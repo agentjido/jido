@@ -75,6 +75,9 @@ defmodule Jido.Telemetry.AI do
   @owned_events @agent_events ++ @reasoning_events ++ @tool_events
   @tool_result_event [:jido, :ai, :tool, :result]
 
+  @model_events for phase <- [:start, :context_ready, :stop, :exception],
+                    do: [:jido, :ai, :model, phase]
+
   @model_log_events [
     [:req_llm, :request, :start],
     [:req_llm, :request, :stop],
@@ -101,6 +104,7 @@ defmodule Jido.Telemetry.AI do
     (@owned_events ++
        [@tool_result_event] ++
        @limit_events ++
+       model_events() ++
        @correlation_events ++
        @runtime_events ++
        Jido.Telemetry.Exec.event_names() ++
@@ -111,6 +115,34 @@ defmodule Jido.Telemetry.AI do
   @doc false
   @spec owned_events() :: [event_name()]
   def owned_events, do: @owned_events
+
+  @doc "Returns lifecycle events for one Core model attempt."
+  @spec model_events() :: [event_name()]
+  def model_events, do: @model_events
+
+  @doc false
+  def with_model_attempt(attempt, work) do
+    :telemetry.span([:jido, :ai, :model], attempt, fn ->
+      result = work.()
+
+      status =
+        case result do
+          {:ok, %{outcome: %{status: status}}} -> status
+          {:error, _reason} -> :error
+        end
+
+      {result, Map.put(attempt, :status, status)}
+    end)
+  end
+
+  @doc false
+  def model_context_ready(attempt, duration) do
+    :telemetry.execute(
+      [:jido, :ai, :model, :context_ready],
+      %{duration: duration, system_time: System.system_time()},
+      attempt
+    )
+  end
 
   @doc "Returns low-cardinality metrics for Agent, tool, and model operations."
   @spec metrics() :: [Telemetry.Metrics.t()]
@@ -373,9 +405,14 @@ defmodule Jido.Telemetry.AI do
   def handle_runtime_event([:req_llm, :request, :start], _measurements, metadata, _config) do
     conversation_id = req_llm_conversation_id(metadata)
 
-    if is_binary(conversation_id) and is_binary(metadata[:request_id]) do
-      CorrelationStore.put({:model_request, conversation_id}, metadata[:request_id])
+    model_attempt_id = get_in(metadata, [:extra_metadata, :jido_model_attempt, :model_attempt_id])
+    model_request_key = model_attempt_id || conversation_id
 
+    if is_binary(model_request_key) and is_binary(metadata[:request_id]) do
+      CorrelationStore.put({:model_request, model_request_key}, metadata[:request_id])
+    end
+
+    if is_binary(conversation_id) and is_binary(metadata[:request_id]) do
       case CorrelationStore.get({:reasoning_conversation, conversation_id}) do
         operation_id when is_binary(operation_id) ->
           CorrelationStore.put({:reasoning_request, operation_id}, metadata[:request_id])
@@ -398,11 +435,11 @@ defmodule Jido.Telemetry.AI do
 
   @doc false
   @spec take_model_request_id(String.t()) :: String.t() | nil
-  def take_model_request_id(conversation_id) when is_binary(conversation_id) do
-    CorrelationStore.take({:model_request, conversation_id})
+  def take_model_request_id(key) when is_binary(key) do
+    CorrelationStore.take({:model_request, key})
   end
 
-  def take_model_request_id(_conversation_id), do: nil
+  def take_model_request_id(_key), do: nil
 
   @doc false
   def handle_semantic_event(event, measurements, metadata, _config) do

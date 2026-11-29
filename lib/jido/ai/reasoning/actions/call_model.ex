@@ -25,15 +25,30 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   end
 
   defp call_model(turn, model_context, params, context) do
-    model = Enum.at(turn.models, turn.model_index)
+    attempt = %{
+      model_attempt_id: Jido.Id.uuid7(),
+      model: Enum.at(turn.models, turn.model_index),
+      attempt: turn.model_attempt + 1,
+      turn_id: context[:turn_id]
+    }
+
+    Telemetry.with_model_attempt(attempt, fn ->
+      execute_model(turn, model_context, params, context, attempt)
+    end)
+  end
+
+  defp execute_model(turn, model_context, params, context, attempt) do
     started_at = System.system_time(:millisecond)
+    started_monotonic = System.monotonic_time()
     session = Jido.Session.decode!(turn.session)
-    correlation = agent_context(turn, session)
+    correlation = Map.merge(agent_context(turn, session), attempt)
     :ok = Telemetry.record_agent_context(context, correlation)
 
     with {:ok, tools} <- model_tools(turn, Map.get(params, :tools, true)),
          {:ok, prepared_context, request} <-
-           prepare_context(model_context, turn, model, tools, started_at, correlation) do
+           prepare_context(model_context, turn, attempt.model, tools, started_at, correlation) do
+      :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
+
       model_call = fn ->
         if turn.stream do
           stream(request, turn, correlation, context)
@@ -52,12 +67,12 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
         end
 
       completed_at = System.system_time(:millisecond)
-      req_llm_request_id = Telemetry.take_model_request_id(correlation.thread_id)
+      req_llm_request_id = Telemetry.take_model_request_id(attempt.model_attempt_id)
 
       normalize(
         result,
         turn,
-        model,
+        attempt,
         started_at,
         completed_at,
         prepared_context,
@@ -74,7 +89,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
            options
            |> Map.drop([:tools, :tool_choice])
            |> apply_prompt_cache_options(model, turn.prompt_cache, correlation.session_id)
-           |> put_conversation_telemetry(correlation.thread_id)
+           |> put_model_telemetry(correlation)
            |> put_budget_timeout(turn, started_at),
          {:ok, transformed} <-
            AIContext.transform(context, operation_id, &%{&1 | tools: tools}),
@@ -282,7 +297,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp normalize(
          {:ok, response},
          turn,
-         model,
+         attempt,
          started_at,
          completed_at,
          context,
@@ -306,7 +321,8 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       tool_calls: Enum.map(classified.tool_calls, &Map.take(&1, [:id, :name, :arguments])),
       req_llm_request_id: call_metadata[:request_id] || observed_request_id,
       response_id: response.id,
-      model: model,
+      model: attempt.model,
+      model_attempt_id: attempt.model_attempt_id,
       usage: usage,
       prompt_cache: Usage.cache_observation(turn.prompt_cache, usage, completed_at),
       started_at_ms: started_at,
@@ -322,7 +338,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp normalize(
          {:error, reason},
          turn,
-         model,
+         attempt,
          started_at,
          completed_at,
          context,
@@ -337,7 +353,8 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       retryable: retryable?(reason),
       reason: error_message(reason),
       req_llm_request_id: observed_request_id,
-      model: model,
+      model: attempt.model,
+      model_attempt_id: attempt.model_attempt_id,
       usage: usage,
       prompt_cache: Usage.cache_observation(turn.prompt_cache, usage, completed_at),
       started_at_ms: started_at,
@@ -402,7 +419,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     end
   end
 
-  defp put_conversation_telemetry(options, thread_id) do
+  defp put_model_telemetry(options, correlation) do
     telemetry =
       case field(options, :telemetry) do
         value when is_map(value) -> value
@@ -410,7 +427,19 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
         _other -> %{}
       end
 
-    Map.put(options, :telemetry, Map.put(telemetry, :conversation_id, thread_id))
+    existing = field(telemetry, :extra_metadata)
+    extra = if is_map(existing), do: existing, else: %{}
+    attempt = Map.take(correlation, [:turn_id, :model_attempt_id])
+    extra = Map.put(extra, :jido_model_attempt, attempt)
+
+    Map.put(
+      options,
+      :telemetry,
+      Map.merge(telemetry, %{
+        conversation_id: correlation.thread_id,
+        extra_metadata: extra
+      })
+    )
   end
 
   defp update_provider_options(options, key, value) do

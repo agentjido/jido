@@ -31,9 +31,9 @@
       "covered": 53
     },
     "jido_ai": {
-      "active": 49,
+      "active": 50,
       "coverage": 1.0,
-      "covered": 49
+      "covered": 50
     }
   },
   "components": {
@@ -5330,10 +5330,10 @@
       }
     },
     "jido_ai.model_execution": {
-      "active": 6,
+      "active": 7,
       "app": "jido_ai",
       "coverage": 1.0,
-      "covered": 6,
+      "covered": 7,
       "form": "light",
       "obligations": {
         "jido_ai.model_execution.I1": {
@@ -5465,6 +5465,16 @@
             "test one embedding Action accepts one value or a batch",
             "test the embedding Action returns provider errors",
             "test the output guard applies the size limit to structured objects"
+          ]
+        },
+        "jido_ai.model_execution.I7": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 1,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test one attempt ID links model boundaries, ReqLLM and the normalized outcome"
           ]
         }
       }
@@ -6357,8 +6367,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 274,
+    "active": 275,
     "coverage": 1.0,
-    "covered": 274
+    "covered": 275
   }
 }

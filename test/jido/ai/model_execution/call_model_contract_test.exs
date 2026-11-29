@@ -9,6 +9,53 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
+  @tag obligation: "jido_ai.model_execution.I7"
+  test "one attempt ID links model boundaries, ReqLLM and the normalized outcome" do
+    alias Jido.Telemetry.AI, as: Telemetry
+
+    handler = {__MODULE__, self()}
+    owner = self()
+
+    assert :ok =
+             :telemetry.attach_many(
+               handler,
+               Telemetry.model_events(),
+               fn event, measurements, metadata, _config ->
+                 send(owner, {List.last(event), measurements, metadata})
+               end,
+               nil
+             )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    stub(ReqLLM, :generate_text, fn model, context, options ->
+      extra = get_in(options, [:telemetry, :extra_metadata])
+      assert extra.fixture == "preserved"
+      assert %{model_attempt_id: id, turn_id: "turn-1"} = extra.jido_model_attempt
+
+      :telemetry.execute([:req_llm, :request, :start], %{}, %{request_id: "req-#{id}", extra_metadata: extra})
+      {:ok, response(model, context)}
+    end)
+
+    turn = turn("contract:model", options: %{telemetry: %{extra_metadata: %{fixture: "preserved"}}})
+
+    ids =
+      for _ <- 1..2 do
+        assert {:ok, %{outcome: %{model_attempt_id: id, req_llm_request_id: request_id}}} =
+                 CallModel.run(%{turn: turn, context: model_context()}, %{turn_id: "turn-1"})
+
+        assert is_binary(id)
+        assert request_id == "req-#{id}"
+        assert_receive {:start, _, %{model_attempt_id: ^id, turn_id: "turn-1"}}
+        assert_receive {:context_ready, %{duration: context_duration}, %{model_attempt_id: ^id}}
+        assert_receive {:stop, %{duration: duration}, %{model_attempt_id: ^id, status: :ok}}
+        assert context_duration >= 0 and duration >= context_duration
+        id
+      end
+
+    assert Enum.uniq(ids) == ids
+  end
+
   @tag obligation: ["jido_ai.model_execution.I1", "jido_ai.model_execution.I5"]
   test "model errors keep stable categories, retryability, and safe messages" do
     errors = %{

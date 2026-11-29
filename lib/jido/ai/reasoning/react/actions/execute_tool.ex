@@ -15,7 +15,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
   @impl Jido.Action
   def run(%{call: call} = params, context) do
     recorder = Jido.Exec.Runtime.tool_recorder()
-    execute = fn -> observe(call, context) end
+    execute = fn -> observe(call, Map.put(context, :jido_tool_call_id, call.id)) end
 
     result =
       case params do

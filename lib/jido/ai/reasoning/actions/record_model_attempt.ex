@@ -50,6 +50,7 @@ defmodule Jido.AI.Reasoning.Actions.RecordModelAttempt do
       reasoning: Map.get(params, :reasoning),
       model: outcome.model,
       req_llm_request_id: outcome[:req_llm_request_id],
+      model_attempt_id: outcome[:model_attempt_id],
       model_index: turn.model_index,
       model_call: turn.model_calls,
       model_attempt: turn.model_attempt,

@@ -59,3 +59,10 @@ requests. It does not own reasoning strategy routing.
 - **must:** Accept one string or an ordered list of strings, use the selected embedding model, and return ordered vectors and usage or one normalized error.
 - **kind:** functional
 - **status:** active
+
+### jido_ai.model_execution.I7 — Model attempt correlation
+
+- **scope:** `Jido.AI.Reasoning.Actions.CallModel`, ReqLLM telemetry, model outcomes
+- **must:** Assign each admitted model attempt a fresh portable identifier. Carry it through attempt and context preparation telemetry, ReqLLM options, and the normalized outcome. Resolve the ReqLLM request identifier by attempt, including for attempts that share a conversation.
+- **kind:** functional
+- **status:** active

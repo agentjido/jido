@@ -549,6 +549,7 @@ defmodule Jido.AI.Turn.ContractTest do
       output: nil,
       tool_calls: [],
       req_llm_request_id: "provider-request-1",
+      model_attempt_id: "model-attempt-1",
       response_id: "response-1",
       model: "provider:model",
       usage: %{input_tokens: 2, output_tokens: 1},
@@ -592,6 +593,7 @@ defmodule Jido.AI.Turn.ContractTest do
     assert attempt.reasoning == %{method: :contract}
     assert attempt.model == "provider:model"
     assert attempt.req_llm_request_id == "provider-request-1"
+    assert attempt.model_attempt_id == "model-attempt-1"
     assert attempt.model_index == 1
     assert attempt.model_call == 2
     assert attempt.model_attempt == 3
@@ -629,6 +631,7 @@ defmodule Jido.AI.Turn.ContractTest do
     recorded_session = Jido.Session.decode!(recorded.session)
     assert [attempt_entry] = Thread.filter_by_kind(recorded_session.thread, :ai_model_attempt)
     assert attempt_entry.refs == %{request_id: "request-1", run_id: "run-1"}
+    assert attempt_entry.payload["model_attempt_id"] == "model-attempt-1"
 
     assert {:ok, %{messages: [user, assistant]}} = Projection.project(recorded_session, %{})
     assert user.role == :user
@@ -1207,6 +1210,7 @@ defmodule Jido.AI.Turn.ContractTest do
       :reasoning,
       :model,
       :req_llm_request_id,
+      :model_attempt_id,
       :model_index,
       :model_call,
       :model_attempt,
