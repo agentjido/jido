@@ -4,21 +4,20 @@ This guide shows how to declare Agent state, set its starting values, change it 
 
 ## Declare the schema
 
-For Jido-owned state, the `state` section accepts a `schema` and an `initial_state`. The schema is a `Jido.Joi.object/2` value.
+For Jido-owned state, the `state` section accepts a `schema` and an `initial_state`. The schema is a `Zoi.object/2` value.
 
 ```elixir
 defmodule StateGuide.TicketAgent do
   use Jido.Agent, name: "ticket"
 
-  alias Jido.Joi
 
   state do
-    schema Joi.object(%{
-             subject: Joi.string(),
-             status: Joi.enum([:open, :closed]) |> Joi.default(:open),
-             assignee: Joi.string() |> Joi.nullable() |> Joi.default(nil),
-             routing: Joi.map() |> Joi.default(%{queue: "general", priority: 3})
-           })
+    schema Zoi.object(%{
+             subject: Zoi.string(),
+             status: Zoi.enum([:open, :closed]) |> Zoi.default(:open),
+             assignee: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+             routing: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{queue: "general", priority: 3})
+           }, unrecognized_keys: :preserve)
 
     initial_state %{status: :open, routing: %{queue: "support", priority: 2}}
   end
@@ -32,15 +31,15 @@ ticket = StateGuide.TicketAgent.instantiate!(id: "t-1", state: %{subject: "Refun
 
 A state schema must be static stored data, because Jido validates and can save it with the definition. `Jido.Agent.define/1` rejects:
 
-- a schema that is not an object, such as `Jido.Joi.string()`;
-- a coercing field, such as `Jido.Joi.integer(coerce: true)`;
-- a transform, such as `Jido.Joi.transform/2` with a function.
+- a schema that is not an object, such as `Zoi.string()`;
+- a coercing field, such as `Zoi.integer(coerce: true)`;
+- a transform, such as `Zoi.transform/2` with a function.
 
 ```elixir
 for schema <- [
-      Jido.Joi.string(),
-      Jido.Joi.object(%{age: Jido.Joi.integer(coerce: true)}),
-      Jido.Joi.object(%{subject: Jido.Joi.string() |> Jido.Joi.transform(&String.trim/1)})
+      Zoi.string(),
+      Zoi.object(%{age: Zoi.integer(coerce: true)}, unrecognized_keys: :preserve),
+      Zoi.object(%{subject: Zoi.string() |> Zoi.transform(&String.trim/1)}, unrecognized_keys: :preserve)
     ] do
   {:error, %Jido.Error.ValidationError{path: [:schema | _]}} =
     Jido.Agent.define(%{name: "ticket", schema: schema})
@@ -213,7 +212,7 @@ defmodule StateGuide.AuditTrail do
   use Jido.Plugin
 
   @impl true
-  def state_spec(_opts), do: {:audit_events, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:audit_events, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def reduce(reduction, _opts), do: {:ok, reduction.plugin_state + 1}
@@ -223,18 +222,18 @@ defmodule StateGuide.AuditedAgent do
   use Jido.Agent, name: "audited_ticket", plugins: [StateGuide.AuditTrail]
 
   state do
-    schema Jido.Joi.object(%{status: Jido.Joi.string() |> Jido.Joi.default("open")})
+    schema Zoi.object(%{status: Zoi.string() |> Zoi.default("open")}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "ticket.close" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | status: "closed"}}
       end
     end
 
     route "ticket.tamper" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | audit_events: 99}}
       end
     end
@@ -273,6 +272,6 @@ State and schema failures are `Jido.Error.ValidationError` values. State checks 
 
 ## Related
 
-- [Jido.Joi Validation](../data/joi-validation.md) covers schema functions.
+- [Zoi Validation](../data/schema-validation.md) covers schema functions.
 - State and Directives covers how a Turn returns state.
 - [Agent Callbacks](agent-callbacks.md) covers `initialize/2`.

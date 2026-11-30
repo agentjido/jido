@@ -15,16 +15,16 @@ defmodule Jido.ActionTest do
     test "creates a valid action with retained metadata" do
       assert FullAction.name() == "full_action"
       assert FullAction.description() == "A full action for testing"
-      assert {:ok, fields} = Jido.Joi.Schema.fields(FullAction.schema())
-      assert Jido.Joi.Schema.kind(FullAction.schema()) == :map
+      assert {:ok, fields} = Jido.Schema.fields(FullAction.schema())
+      assert Jido.Schema.kind(FullAction.schema()) == :map
       assert fields |> field_keys() |> Enum.sort() == [:a, :b]
     end
 
     test "creates a valid action with default schemas" do
       assert NoSchema.name() == "add_two"
       assert NoSchema.description() == "Adds 2 to the input value"
-      assert Jido.Joi.Schema.kind(NoSchema.schema()) == :map
-      assert Jido.Joi.Schema.kind(NoSchema.output_schema()) == :map
+      assert Jido.Schema.kind(NoSchema.schema()) == :map
+      assert Jido.Schema.kind(NoSchema.output_schema()) == :map
     end
 
     test "exposes a JSON-safe Action description" do
@@ -63,7 +63,7 @@ defmodule Jido.ActionTest do
         quote do
           use Jido.Action,
             name: "pid_schema_action",
-            schema: Jido.Joi.object(%{process: Jido.Joi.pid()})
+            schema: Zoi.object(%{process: Zoi.pid()}, unrecognized_keys: :preserve)
 
           @impl true
           def run(params, _context), do: {:ok, params}
@@ -118,8 +118,8 @@ defmodule Jido.ActionTest do
 
     test "runtime compiled action supports non-literal options" do
       module = unique_module("RuntimeDynamicOptionsAction")
-      schema = Jido.Joi.object(%{value: Jido.Joi.integer()})
-      output_schema = Jido.Joi.object(%{doubled: Jido.Joi.integer()})
+      schema = Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
+      output_schema = Zoi.object(%{doubled: Zoi.integer()}, unrecognized_keys: :preserve)
 
       create_module(
         module,
@@ -154,13 +154,13 @@ defmodule Jido.ActionTest do
       create_module(
         module,
         quote do
-          input_type = Jido.Joi.integer()
-          output_type = Jido.Joi.string()
+          input_type = Zoi.integer()
+          output_type = Zoi.string()
 
           use Jido.Action,
             name: "runtime_schema_variable_action",
-            schema: Jido.Joi.object(%{value: input_type}),
-            output_schema: Jido.Joi.object(%{result: output_type})
+            schema: Zoi.object(%{value: input_type}, unrecognized_keys: :preserve),
+            output_schema: Zoi.object(%{result: output_type}, unrecognized_keys: :preserve)
 
           @impl true
           def run(params, _context), do: {:ok, params}
@@ -181,17 +181,23 @@ defmodule Jido.ActionTest do
           use Jido.Action,
             name: "static_mfa_schema_action",
             schema:
-              Jido.Joi.object(%{
-                value:
-                  Jido.Joi.integer()
-                  |> Jido.Joi.refine({Jido.ActionTest, :at_least, [2]})
-              }),
+              Zoi.object(
+                %{
+                  value:
+                    Zoi.integer()
+                    |> Zoi.refine({Jido.ActionTest, :at_least, [2]})
+                },
+                unrecognized_keys: :preserve
+              ),
             output_schema:
-              Jido.Joi.object(%{
-                result:
-                  Jido.Joi.integer()
-                  |> Jido.Joi.refine({Jido.ActionTest, :at_least, [4]})
-              })
+              Zoi.object(
+                %{
+                  result:
+                    Zoi.integer()
+                    |> Zoi.refine({Jido.ActionTest, :at_least, [4]})
+                },
+                unrecognized_keys: :preserve
+              )
 
           @impl true
           def run(params, _context), do: {:ok, params}
@@ -213,9 +219,12 @@ defmodule Jido.ActionTest do
     test "rejects anonymous functions in Action schemas" do
       schema_ast =
         quote do
-          Jido.Joi.object(%{
-            value: Jido.Joi.integer() |> Jido.Joi.refine(fn _value -> :ok end)
-          })
+          Zoi.object(
+            %{
+              value: Zoi.integer() |> Zoi.refine(fn _value -> :ok end)
+            },
+            unrecognized_keys: :preserve
+          )
         end
 
       for option <- [:schema, :output_schema] do
@@ -245,7 +254,7 @@ defmodule Jido.ActionTest do
           quote do
             use Jido.Action,
               name: "lazy_schema_action",
-              schema: Jido.Joi.lazy({Jido.ActionTest, :static_lazy_schema, []})
+              schema: Zoi.lazy({Jido.ActionTest, :static_lazy_schema, []})
           end
         )
       end
@@ -262,7 +271,7 @@ defmodule Jido.ActionTest do
             use Jido.Action,
               name: "removed_schema_bindings_action",
               schema_bindings: [],
-              schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+              schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
           end
         )
       end
@@ -334,7 +343,7 @@ defmodule Jido.ActionTest do
         defmodule #{inspect(module)} do
           use Jido.Action,
             name: "unknown_action_option",
-            output_shema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+            output_shema: Zoi.object(%{value: Zoi.integer()})
         end
         """)
       end
@@ -375,24 +384,26 @@ defmodule Jido.ActionTest do
       assert {:error, "Action name must be a string."} = Config.validate_name([])
     end
 
-    test "accepts Joi schemas and rejects empty lists" do
-      assert :ok = Config.validate_config_schema(Jido.Joi.object(%{value: Jido.Joi.integer()}))
-      assert {:error, "must be a Joi schema"} = Config.validate_config_schema([])
+    test "accepts Zoi schemas and rejects empty lists" do
+      assert :ok = Config.validate_config_schema(Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve))
+      assert {:error, "must be a Zoi schema"} = Config.validate_config_schema([])
     end
 
-    test "rejects non-Joi schemas" do
-      assert {:error, "must be a Joi schema"} = Config.validate_config_schema(%{})
+    test "rejects non-Zoi schemas" do
+      assert {:error, "must be a Zoi schema"} = Config.validate_config_schema(%{})
     end
 
     test "rejects schemas that cannot accept map-shaped data" do
       assert {:error, "must accept map-shaped data"} =
-               Config.validate_map_schema(Jido.Joi.integer())
+               Config.validate_map_schema(Zoi.integer())
 
       assert {:error, "must accept map-shaped data"} =
-               Config.validate_map_schema(Jido.Joi.lazy(fn -> Jido.Joi.integer() end))
+               Config.validate_map_schema(Zoi.lazy(fn -> Zoi.integer() end))
 
       assert :ok =
-               Config.validate_map_schema(Jido.Joi.lazy(fn -> Jido.Joi.object(%{value: Jido.Joi.integer()}) end))
+               Config.validate_map_schema(
+                 Zoi.lazy(fn -> Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve) end)
+               )
 
       module = unique_module("ScalarOutputSchemaAction")
 
@@ -402,7 +413,7 @@ defmodule Jido.ActionTest do
           quote do
             use Jido.Action,
               name: "scalar_output_schema_action",
-              output_schema: Jido.Joi.integer()
+              output_schema: Zoi.integer()
           end
         )
       end
@@ -417,11 +428,11 @@ defmodule Jido.ActionTest do
           use Jido.Action,
             name: "scalar_transform_action",
             schema:
-              Jido.Joi.object(%{})
-              |> Jido.Joi.transform({Jido.ActionTest, :invalid_transform, []}),
+              Zoi.object(%{}, unrecognized_keys: :preserve)
+              |> Zoi.transform({Jido.ActionTest, :invalid_transform, []}),
             output_schema:
-              Jido.Joi.object(%{})
-              |> Jido.Joi.transform({Jido.ActionTest, :invalid_transform, []})
+              Zoi.object(%{}, unrecognized_keys: :preserve)
+              |> Zoi.transform({Jido.ActionTest, :invalid_transform, []})
 
           @impl true
           def run(params, _context), do: {:ok, params}
@@ -497,7 +508,7 @@ defmodule Jido.ActionTest do
           quote do
             use Jido.Action,
               name: "runtime_value_schema_action",
-              schema: Jido.Joi.object(%{value: Jido.Joi.any() |> Jido.Joi.default(self())})
+              schema: Zoi.object(%{value: Zoi.any() |> Zoi.default(self())}, unrecognized_keys: :preserve)
           end
         )
       end
@@ -513,7 +524,7 @@ defmodule Jido.ActionTest do
           quote do
             use Jido.Action,
               name: "observed_lazy_schema_action",
-              schema: Jido.Joi.lazy({Jido.ActionTest, :observed_lazy_schema, [unquote(parent)]})
+              schema: Zoi.lazy({Jido.ActionTest, :observed_lazy_schema, [unquote(parent)]})
           end
         )
       end
@@ -546,8 +557,8 @@ defmodule Jido.ActionTest do
         quote do
           use Jido.Action,
             name: "prepare_params_action",
-            schema: Jido.Joi.object(%{enabled: Jido.Joi.boolean()}),
-            output_schema: Jido.Joi.object(%{enabled: Jido.Joi.boolean()})
+            schema: Zoi.object(%{enabled: Zoi.boolean()}, unrecognized_keys: :preserve),
+            output_schema: Zoi.object(%{enabled: Zoi.boolean()}, unrecognized_keys: :preserve)
 
           @impl true
           def on_before_validate_params(%{"enabled" => value} = params)
@@ -577,7 +588,7 @@ defmodule Jido.ActionTest do
         quote do
           use Jido.Action,
             name: "reject_prepared_params_action",
-            schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+            schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
           @impl true
           def on_before_validate_params(_params), do: {:error, :unsafe_input}
@@ -610,7 +621,7 @@ defmodule Jido.ActionTest do
       assert params == %{a: 1, b: 2, trace_id: "trace-1"}
     end
 
-    test "honors an explicit Joi unknown-key policy" do
+    test "honors an explicit Zoi unknown-key policy" do
       module = unique_module("StrictParamsAction")
 
       create_module(
@@ -618,7 +629,7 @@ defmodule Jido.ActionTest do
         quote do
           use Jido.Action,
             name: "strict_params_action",
-            schema: Jido.Joi.object(%{value: Jido.Joi.integer()}, unrecognized_keys: :error)
+            schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :error)
 
           @impl true
           def run(params, _context), do: {:ok, params}
@@ -642,7 +653,7 @@ defmodule Jido.ActionTest do
         end
       )
 
-      schema = Jido.Joi.struct(params_module, [value: Jido.Joi.integer()], coerce: true)
+      schema = Zoi.struct(params_module, [value: Zoi.integer()], coerce: true, unrecognized_keys: :error)
 
       create_module(
         action_module,
@@ -682,13 +693,13 @@ defmodule Jido.ActionTest do
       assert details.module == module
     end
 
-    test "returns validation error for non-object Joi schemas" do
+    test "returns validation error for non-object Zoi schemas" do
       module = unique_module("ScalarSchemaAction")
 
       create_module(
         module,
         quote do
-          def schema, do: Jido.Joi.integer()
+          def schema, do: Zoi.integer()
         end
       )
 
@@ -752,7 +763,7 @@ defmodule Jido.ActionTest do
 
   def counted_static_schema(counter) do
     Agent.update(counter, &(&1 + 1))
-    Jido.Joi.object(%{value: Jido.Joi.integer()})
+    Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
   end
 
   def at_least(value, minimum, _opts) do
@@ -761,10 +772,10 @@ defmodule Jido.ActionTest do
 
   def invalid_transform(_value, _opts), do: :invalid
 
-  def static_lazy_schema, do: Jido.Joi.object(%{value: Jido.Joi.integer()})
+  def static_lazy_schema, do: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   def observed_lazy_schema(parent) do
     send(parent, :lazy_schema_was_resolved)
-    Jido.Joi.object(%{value: Jido.Joi.integer()})
+    Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
   end
 end

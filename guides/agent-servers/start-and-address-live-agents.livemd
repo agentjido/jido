@@ -19,9 +19,9 @@ defmodule StartGuide.TicketDesk do
   use Jido.Agent, name: "ticket_desk"
 
   state do
-    schema Jido.Joi.object(%{
-             opened: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(%{
+             opened: Zoi.list(Zoi.string()) |> Zoi.default([])
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -29,7 +29,7 @@ defmodule StartGuide.TicketDesk do
 
     route "ticket.open", as: :open do
       action %{subject: subject},
-        schema: Jido.Joi.object(%{subject: Jido.Joi.string()}),
+        schema: Zoi.object(%{subject: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | opened: context.agent_state.opened ++ [subject]}}
       end

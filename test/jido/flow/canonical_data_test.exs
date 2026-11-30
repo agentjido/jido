@@ -221,7 +221,7 @@ defmodule Jido.Flow.CanonicalDataTest do
             kind: :iterate,
             name: "loop",
             action: Add,
-            state: %{schema: Jido.Joi.map(), initial: %{}, update: %{}},
+            state: %{schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}},
             completion: true,
             max_iterations: 1
           }

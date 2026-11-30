@@ -126,7 +126,7 @@ defmodule Jido.Flow.ExprTest do
       Jido.Test.Flow.Component.iterate!(
         name: "loop",
         action: EchoParamsAction,
-        state: [schema: Jido.Joi.map(), initial: %{}, update: %{}],
+        state: [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}],
         completion: condition,
         max_iterations: 2
       )
@@ -290,7 +290,7 @@ defmodule Jido.Flow.ExprTest do
       Jido.Test.Flow.Component.iterate!(
         name: "loop",
         action: EchoParamsAction,
-        state: [schema: Jido.Joi.map(), initial: %{}, update: %{}],
+        state: [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}],
         completion: Expr.new!(:>, [Expr.new!(:+, [Ref.input(:missing), 1]), 0]),
         max_iterations: 2
       )

@@ -5,11 +5,14 @@ defmodule Jido.Persistence.AgentStateTest do
 
   test "checkpoint restore rejects missing defaults and preserves nullable nil" do
     schema =
-      Jido.Joi.object(%{
-        nested:
-          Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.nullable() |> Jido.Joi.default(3)})
-          |> Jido.Joi.default(%{})
-      })
+      Zoi.object(
+        %{
+          nested:
+            Zoi.object(%{count: Zoi.integer() |> Zoi.nullable() |> Zoi.default(3)}, unrecognized_keys: :preserve)
+            |> Zoi.default(%{})
+        },
+        unrecognized_keys: :preserve
+      )
 
     agent =
       Agent.define!(%{name: "restore_defaults", schema: schema})
@@ -27,8 +30,9 @@ defmodule Jido.Persistence.AgentStateTest do
 
   test "input empty values do not remove stored nullable nil" do
     schema =
-      Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.nullable() |> Jido.Joi.default(nil)},
-        empty_values: [nil]
+      Zoi.object(%{count: Zoi.integer() |> Zoi.nullable() |> Zoi.default(nil)},
+        empty_values: [nil],
+        unrecognized_keys: :preserve
       )
 
     agent =

@@ -1,16 +1,17 @@
 defmodule Jido.Examples.RAG.Agentic.LookupPolicy do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "rag_lookup_policy",
     description: "Retrieve policy evidence for one query.",
-    schema: Joi.object(%{query: Joi.string() |> Joi.min(1)}),
+    schema: Zoi.object(%{query: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
     output_schema:
-      Joi.object(%{
-        source_id: Joi.string(),
-        revision: Joi.integer(),
-        text: Joi.string()
-      })
+      Zoi.object(
+        %{
+          source_id: Zoi.string(),
+          revision: Zoi.integer(),
+          text: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{query: query}, _context) do

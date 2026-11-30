@@ -63,7 +63,7 @@ defmodule Jido.Authoring.FlowEquivalenceTest do
 
     iterate_state =
       Jido.Test.Flow.Component.state!(
-        schema: Jido.Joi.object(%{count: Jido.Joi.integer()}),
+        schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve),
         initial: %{count: 0},
         update: %{count: Ref.body_result(:count)}
       )

@@ -45,7 +45,7 @@ defmodule Jido.Exec.ErrorPathsTest do
   end
 
   defmodule InputFlow do
-    use Jido.Flow, name: "error_paths_input", schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    use Jido.Flow, name: "error_paths_input", schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "add", action: Add, params: %{value: input(:value), amount: 1}
@@ -157,7 +157,7 @@ defmodule Jido.Exec.ErrorPathsTest do
       assert {:error, %{message: "iterator initial state must resolve to a plain map"}} =
                Exec.run(flow([iterate(Count, Ref.input(:state), never, 2)]), %{state: 1})
 
-      schema = Jido.Joi.map(%{count: Jido.Joi.integer()})
+      schema = Zoi.map(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
       assert {:error, %{message: "iterator state schema validation failed"}} =
                Exec.run(flow([iterate(Count, Ref.input(:state), never, 2, schema)]), %{
@@ -193,7 +193,7 @@ defmodule Jido.Exec.ErrorPathsTest do
     Flow.new!(%{name: "error_paths", components: components, output: output})
   end
 
-  defp iterate(action, initial, completion, max, schema \\ Jido.Joi.map()) do
+  defp iterate(action, initial, completion, max, schema \\ Zoi.map(unrecognized_keys: :preserve)) do
     %{
       kind: :iterate,
       name: "loop",

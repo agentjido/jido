@@ -4,7 +4,7 @@ defmodule Jido.CatalogTest do
   alias Jido.Catalog.{Entry, Error, Manifest}
 
   test "resolves registered values without deciding their role" do
-    values = %{{"sample/atom", 1} => :ready, {"sample/module", 2} => String, {"sample/schema", 1} => Jido.Joi.string()}
+    values = %{{"sample/atom", 1} => :ready, {"sample/module", 2} => String, {"sample/schema", 1} => Zoi.string()}
     catalog = Catalog.from_targets!(__MODULE__, :jido, values)
 
     for {ref, value} <- values do

@@ -1,8 +1,6 @@
 defmodule Jido.Examples.Statechart.Release do
   @moduledoc "Uses a chart to control release approval alongside a separate Agent route."
 
-  alias Jido.Joi
-
   defmodule Chart do
     @moduledoc "Approves a release after the review Signal reports passing checks."
 
@@ -26,7 +24,7 @@ defmodule Jido.Examples.Statechart.Release do
     plugins: [{Jido.Plugin.Statechart, %{chart: Chart}}]
 
   state do
-    schema Joi.object(%{notes: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{notes: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

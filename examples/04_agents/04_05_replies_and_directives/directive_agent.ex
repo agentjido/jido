@@ -6,14 +6,12 @@ defmodule Jido.Examples.DirectiveAgent do
   supervised runtime. Invalid and failing batches test the commit boundary.
   """
 
-  alias Jido.Joi
-
   alias Jido.Examples.DirectiveAgent.{Effects, Record}
 
   use Jido.Agent, name: "basic_sdk_directives", plugins: [Effects]
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -22,10 +20,13 @@ defmodule Jido.Examples.DirectiveAgent do
     route "basic.directive.set_count", as: :set_count do
       action %{count: count, batch: batch},
         schema:
-          Joi.object(%{
-            count: Joi.integer(),
-            batch: Joi.enum([:valid, :invalid, :dispatch_failure])
-          }),
+          Zoi.object(
+            %{
+              count: Zoi.integer(),
+              batch: Zoi.enum([:valid, :invalid, :dispatch_failure])
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         second =
           case batch do

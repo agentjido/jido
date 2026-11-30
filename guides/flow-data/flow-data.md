@@ -30,7 +30,7 @@ ticket_flow =
   Jido.Flow.new!(%{
     name: "route_ticket",
     description: "Classify a ticket and assign its queue",
-    schema: Jido.Joi.object(%{subject: Jido.Joi.string()}),
+    schema: Zoi.object(%{subject: Zoi.string()}, unrecognized_keys: :preserve),
     components: [
       %{
         kind: :step,
@@ -58,8 +58,8 @@ ticket_flow =
 | `:components` | Yes | None | A non-empty proper list of component maps. |
 | `:output` | Yes | None | A non-nil Flow value. |
 | `:description` | No | `nil` | A string or `nil`. |
-| `:schema` | No | `Jido.Joi.map()` | The input schema. It must be a map-shaped Joi schema. |
-| `:output_schema` | No | `Jido.Joi.map()` | The output schema. It must be a map-shaped Joi schema. |
+| `:schema` | No | `Zoi.map()` | The input schema. It must be a map-shaped Zoi schema. |
+| `:output_schema` | No | `Zoi.map()` | The output schema. It must be a map-shaped Zoi schema. |
 
 Any other key is an error. There is no `:id` or `:vsn` key. Those options belong to Flow modules, as [Flow Identity](flow-identity-and-versioning.md) explains.
 
@@ -151,7 +151,7 @@ Repeats an Action or Flow and updates the state after each call. Supply exactly 
 | `:action` | One target field | An Action module. |
 | `:flow` | One target field | A Flow module. |
 | `:params` | No | A Flow value. |
-| `:state` | Yes | A map with required `:initial`. An Action body also requires `:update`. A Flow body defaults `:update` to the complete body result. The optional `:schema` defaults to `Jido.Joi.map()`. |
+| `:state` | Yes | A map with required `:initial`. An Action body also requires `:update`. A Flow body defaults `:update` to the complete body result. The optional `:schema` defaults to `Zoi.map()`. |
 | `:completion` | Yes | A condition. |
 | `:max_iterations` | Yes | An integer from 1 to 10,000. |
 

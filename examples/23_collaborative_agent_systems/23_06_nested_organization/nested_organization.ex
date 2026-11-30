@@ -1,10 +1,8 @@
 defmodule Jido.Examples.Collaboration.NestedOrganization.Worker do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_nested_organization_worker"
 
   state do
-    schema Joi.object(%{completed: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{completed: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -12,7 +10,7 @@ defmodule Jido.Examples.Collaboration.NestedOrganization.Worker do
 
     route "examples.organization.work", as: :work do
       action input,
-        schema: Joi.object(%{fail: Joi.boolean()}),
+        schema: Zoi.object(%{fail: Zoi.boolean()}, unrecognized_keys: :preserve),
         context: context do
         if input.fail do
           {:error, Jido.Error.execution_error("injected worker failure")}

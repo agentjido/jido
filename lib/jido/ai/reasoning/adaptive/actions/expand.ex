@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Adaptive.Actions.Expand do
-  alias Jido.Joi
   @moduledoc "Expands an Adaptive selection into the selected reasoning Flow."
 
   alias Jido.AI.Reasoning.{
@@ -26,8 +25,8 @@ defmodule Jido.AI.Reasoning.Adaptive.Actions.Expand do
     id: "jido.ai/reasoning/adaptive/actions/expand",
     vsn: 1,
     name: "jido_ai_adaptive_expand",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{strategy: strategy, input: input}, _context) do

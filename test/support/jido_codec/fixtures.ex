@@ -1,18 +1,18 @@
 defmodule Jido.Test.Codec.Fixtures.Address do
   @moduledoc false
 
-  alias Jido.Joi
-
-  @schema Joi.struct(__MODULE__, %{
-            street: Joi.string(),
-            postal_code: Joi.string()
-          })
+  @schema Zoi.struct(
+            __MODULE__,
+            %{
+              street: Zoi.string(),
+              postal_code: Zoi.string()
+            }, unrecognized_keys: :error)
 
   use Jido.Codec, schema: @schema
   codec(:postal_code, as: "postalCode")
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
@@ -20,23 +20,24 @@ end
 defmodule Jido.Test.Codec.Fixtures.Person do
   @moduledoc false
 
-  alias Jido.Joi
   alias Jido.Test.Codec.Fixtures.Address
 
-  @schema Joi.struct(__MODULE__, %{
-            name: Joi.string(),
-            address: Address.schema(),
-            state: Joi.enum([:active, :disabled]),
-            nickname: Joi.string() |> Joi.nullable() |> Joi.default(nil),
-            tag: Joi.string()
-          })
+  @schema Zoi.struct(
+            __MODULE__,
+            %{
+              name: Zoi.string(),
+              address: Address.schema(),
+              state: Zoi.enum([:active, :disabled]),
+              nickname: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+              tag: Zoi.string()
+            }, unrecognized_keys: :error)
 
   use Jido.Codec, schema: @schema
   codec(:name, decode: :normalize_name, encode: :lower_name)
   codec(:nickname, omit: nil)
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
   def normalize_name(value), do: String.trim(value)
@@ -46,12 +47,10 @@ end
 defmodule Jido.Test.Codec.Fixtures.NamedMap do
   @moduledoc false
 
-  alias Jido.Joi
-
-  @schema Joi.map(
+  @schema Zoi.map(
             %{
-              state: Joi.enum([:ready, :stopped]),
-              count: Joi.integer()
+              state: Zoi.enum([:ready, :stopped]),
+              count: Zoi.integer()
             },
             unrecognized_keys: :error
           )

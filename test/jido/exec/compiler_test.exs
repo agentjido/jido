@@ -130,7 +130,7 @@ defmodule Jido.Exec.CompilerTest do
   defmodule OutputProbe do
     use Jido.Action,
       name: "compiler_output_probe",
-      output_schema: Jido.Joi.object(%{id: Jido.Joi.integer()}, unrecognized_keys: :error)
+      output_schema: Zoi.object(%{id: Zoi.integer()}, unrecognized_keys: :error)
 
     def run(%{raw: true}, _context), do: {:ok, Jido.Action.Output.raw(%{actual: 7})}
 

@@ -1,8 +1,8 @@
 defmodule Jido.Test.Flow.Authoring.Greeting.Normalize do
   use Jido.Action,
     name: "authoring_normalize_name",
-    schema: Jido.Joi.object(%{name: Jido.Joi.string()}),
-    output_schema: Jido.Joi.object(%{name: Jido.Joi.string()})
+    schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{name: name}, _context), do: {:ok, %{name: String.trim(name)}}
@@ -11,8 +11,8 @@ end
 defmodule Jido.Test.Flow.Authoring.Greeting.Greet do
   use Jido.Action,
     name: "authoring_greet",
-    schema: Jido.Joi.object(%{name: Jido.Joi.string()}),
-    output_schema: Jido.Joi.object(%{message: Jido.Joi.string()})
+    schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{message: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{name: name}, %{prefix: prefix}), do: {:ok, %{message: prefix <> ", " <> name <> "!"}}
@@ -21,8 +21,8 @@ end
 defmodule Jido.Test.Flow.Authoring.Greeting.Flow do
   use Jido.Flow,
     name: "authoring_greeting",
-    schema: Jido.Joi.object(%{name: Jido.Joi.string()}),
-    output_schema: Jido.Joi.object(%{message: Jido.Joi.string()})
+    schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{message: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "normalize",

@@ -40,7 +40,7 @@ The Flow below waits for a reviewer to approve or reject a refund, and expires a
 defmodule FlowWaitsGuide.ReviewRefund do
   use Jido.Flow,
     name: "flow_waits_guide_review_refund",
-    schema: Jido.Joi.object(%{refund_id: Jido.Joi.string()})
+    schema: Zoi.object(%{refund_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     selection "review" do
@@ -74,10 +74,10 @@ defmodule FlowWaitsGuide.RefundAgent do
   use Jido.Agent, name: "flow_waits_guide_refund_agent"
 
   state do
-    schema Jido.Joi.object(%{
-             status: Jido.Joi.string() |> Jido.Joi.default("open"),
-             reviewer: Jido.Joi.string() |> Jido.Joi.default("none")
-           })
+    schema Zoi.object(%{
+             status: Zoi.string() |> Zoi.default("open"),
+             reviewer: Zoi.string() |> Zoi.default("none")
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

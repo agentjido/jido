@@ -5,7 +5,7 @@ defmodule Jido.Agent.AddressTest do
   alias Jido.Error.ValidationError
 
   test "schema and constructors return the same exact Address" do
-    assert {:ok, Address} = Jido.Joi.Schema.struct_module(Address.schema())
+    assert {:ok, Address} = Jido.Schema.struct_module(Address.schema())
 
     attrs = %{namespace: "shop/primary", partition: "west", id: "order-123"}
 

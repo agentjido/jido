@@ -77,7 +77,7 @@ defmodule Jido.Flow.CodecTest do
 
   test "stored Catalog references include and check vsn" do
     registry = InlineAuthoring.registry()
-    schema = Jido.Joi.object(%{})
+    schema = Zoi.object(%{}, unrecognized_keys: :preserve)
     flow = %{InlineParityFlow.flow() | schema: schema, output_schema: schema}
     assert {:ok, document} = Codec.encode(flow, registry)
 
@@ -964,7 +964,7 @@ defmodule Jido.Flow.CodecTest do
     wrong_registry =
       Catalog.from_targets!(__MODULE__, :jido, %{
         {"targets/child", 1} => NestedFlow,
-        {"schemas/map", 1} => Jido.Joi.map()
+        {"schemas/map", 1} => Zoi.map(unrecognized_keys: :preserve)
       })
 
     assert {:ok, _} = Codec.encode(flow, wrong_registry)
@@ -999,7 +999,7 @@ defmodule Jido.Flow.CodecTest do
     invalid_catalog =
       Catalog.from_targets!(__MODULE__, :jido, %{
         {"targets/child", 1} => %{invalid: :module},
-        {"schemas/map", 1} => Jido.Joi.map()
+        {"schemas/map", 1} => Zoi.map(unrecognized_keys: :preserve)
       })
 
     assert {:error, %ValidationError{}} = Codec.decode(document, invalid_catalog)
@@ -1077,7 +1077,7 @@ defmodule Jido.Flow.CodecTest do
 
   test "reference records reject extra fields and report the exact path" do
     registry = CodecRegistry.mixed()
-    flow = %{FlowAuthoring.mixed_flow!() | schema: Jido.Joi.object(%{})}
+    flow = %{FlowAuthoring.mixed_flow!() | schema: Zoi.object(%{}, unrecognized_keys: :preserve)}
     assert {:ok, document} = Codec.encode(flow, registry)
 
     schema = Map.put(document["schema"], "extra", true)
@@ -1102,7 +1102,7 @@ defmodule Jido.Flow.CodecTest do
 
   test "invalid reference versions report the vsn field" do
     registry = CodecRegistry.mixed()
-    flow = %{FlowAuthoring.mixed_flow!() | schema: Jido.Joi.object(%{})}
+    flow = %{FlowAuthoring.mixed_flow!() | schema: Zoi.object(%{}, unrecognized_keys: :preserve)}
     assert {:ok, document} = Codec.encode(flow, registry)
 
     for invalid_vsn <- [0, "1", nil] do
@@ -1268,7 +1268,7 @@ defmodule Jido.Flow.CodecTest do
     registry =
       Catalog.from_targets!(__MODULE__, :jido, %{
         {"actions/add", 1} => Add,
-        {"schemas/map", 1} => Jido.Joi.map()
+        {"schemas/map", 1} => Zoi.map(unrecognized_keys: :preserve)
       })
 
     assert {:error, %ValidationError{}} = Codec.encode(flow, registry)
@@ -1355,7 +1355,7 @@ defmodule Jido.Flow.CodecTest do
       {"actions/mark/v1", 1} => InlineProbeFlow.step_action("mark"),
       {"flows/not-an-action", 1} => NestedFlow,
       {"atoms/marker", 1} => :marker,
-      {"schemas/map/v1", 1} => Jido.Joi.map()
+      {"schemas/map/v1", 1} => Zoi.map(unrecognized_keys: :preserve)
     })
   end
 

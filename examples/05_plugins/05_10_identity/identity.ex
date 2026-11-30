@@ -1,8 +1,6 @@
 defmodule Jido.Examples.Plugins.Identity.Agent do
   @moduledoc "Verifies signed input before routing and signs replies after execution."
 
-  alias Jido.Joi
-
   alias Jido.Examples.Plugins.Crypto
   alias Jido.Examples.Plugins.Identity.Plugin
 
@@ -13,10 +11,13 @@ defmodule Jido.Examples.Plugins.Identity.Agent do
     ]
 
   state do
-    schema Joi.object(%{
-             accepted: Joi.integer() |> Joi.default(0),
-             last_public_key: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               accepted: Zoi.integer() |> Zoi.default(0),
+               last_public_key: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -24,12 +25,15 @@ defmodule Jido.Examples.Plugins.Identity.Agent do
 
     route "examples.plugins.identity.challenge" do
       action %{"challenge" => challenge},
-        schema: Joi.object(%{"challenge" => Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{"challenge" => Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            reply: Joi.object(%{"challenge" => Joi.string()})
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              reply: Zoi.object(%{"challenge" => Zoi.string()}, unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         next_state = %{
           context.agent_state

@@ -1,19 +1,19 @@
 defmodule Jido.Agent.Directive.Emit do
-  alias Jido.Joi
   @moduledoc "Dispatches one Signal after the Agent state commit."
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              signal: Joi.any(description: "Signal to dispatch"),
-              dispatch: Joi.any(description: "Optional Signal dispatch configuration") |> Joi.optional()
+              signal: Zoi.any(description: "Signal to dispatch"),
+              dispatch: Zoi.any(description: "Optional Signal dispatch configuration") |> Zoi.optional()
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema

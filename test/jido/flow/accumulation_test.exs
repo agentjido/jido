@@ -15,7 +15,7 @@ defmodule Jido.Flow.AccumulationTest do
     registry =
       Catalog.from_targets!(__MODULE__, :jido, %{
         {"action", 1} => AvailableAction,
-        {"schema", 1} => Jido.Joi.map()
+        {"schema", 1} => Zoi.map(unrecognized_keys: :preserve)
       })
 
     flow =

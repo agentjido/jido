@@ -10,7 +10,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
   defmodule AmbiguousReasoning do
     use Jido.Flow,
       name: "ambiguous_reasoning",
-      schema: Jido.Joi.object(%{mode: Jido.Joi.union([Jido.Joi.any(), Jido.Joi.enum([:safe])])})
+      schema: Zoi.object(%{mode: Zoi.union([Zoi.any(), Zoi.enum([:safe])])}, unrecognized_keys: :preserve)
 
     flow do
       step "reply", value <- input(:mode) do

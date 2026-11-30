@@ -23,22 +23,25 @@ defmodule Jido.Plugin.Blackboard.Client do
 
   use Jido.Plugin, option_keys: [agent_server: [:name, :read_on, :timeout]]
 
-  alias Jido.{AgentServer, Blackboard, Joi, Signal}
+  alias Jido.{AgentServer, Blackboard, Signal}
   alias Jido.Plugin.Blackboard.Client.Patch
   alias Jido.Plugin.{Context, Context.Admission, Init}
   alias Jido.Signal.{Router, Router.Route}
 
   @result_type "jido.blackboard.patch.result"
   @default_timeout 500
-  @options Joi.object(%{
-             name: Joi.string() |> Joi.min(1),
-             read_on: Joi.list(Joi.string()) |> Joi.default([]),
-             timeout: Joi.integer() |> Joi.min(1) |> Joi.max(4_294_967_295) |> Joi.default(@default_timeout)
-           })
+  @options Zoi.object(
+             %{
+               name: Zoi.string() |> Zoi.min(1),
+               read_on: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               timeout: Zoi.integer() |> Zoi.min(1) |> Zoi.max(4_294_967_295) |> Zoi.default(@default_timeout)
+             },
+             unrecognized_keys: :preserve
+           )
 
   @impl true
   def validate_options(opts) do
-    with {:ok, parsed} <- Joi.parse(@options, Map.new(opts)) do
+    with {:ok, parsed} <- Zoi.parse(@options, Map.new(opts)) do
       if Enum.all?(parsed.read_on, &(Route.validate_path(&1, []) == :ok)),
         do: :ok,
         else: {:error, :invalid_read_path}

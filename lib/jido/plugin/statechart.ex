@@ -3,7 +3,7 @@ defmodule Jido.Plugin.Statechart do
 
   use Jido.Plugin
 
-  alias Jido.{Joi, Signal}
+  alias Jido.Signal
   alias Jido.Statechart.{SCXML, Sends, Turn}
   alias Jido.Plugin.Statechart.Effects
 
@@ -83,7 +83,7 @@ defmodule Jido.Plugin.Statechart do
   end
 
   @impl Jido.Plugin
-  def state_spec(_opts), do: {:statechart, Joi.any() |> Joi.default(%{session: nil})}
+  def state_spec(_opts), do: {:statechart, Zoi.any() |> Zoi.default(%{session: nil})}
 
   @impl Jido.Plugin
   def prepare(input, opts) do

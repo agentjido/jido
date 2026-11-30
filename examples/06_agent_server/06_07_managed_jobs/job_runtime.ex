@@ -35,27 +35,23 @@ end
 defmodule Jido.Examples.ManagedJobs.JobRuntime.Submit do
   @moduledoc "Portable intent to start one managed job."
 
-  alias Jido.Joi
-
-  @schema Joi.struct(__MODULE__, %{job_id: Joi.string(), value: Joi.integer()})
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @schema Zoi.struct(__MODULE__, %{job_id: Zoi.string(), value: Zoi.integer()}, unrecognized_keys: :error)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, directive)
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, directive)
 end
 
 defmodule Jido.Examples.ManagedJobs.JobRuntime.Cancel do
   @moduledoc "Portable intent to cancel one managed job."
 
-  alias Jido.Joi
-
-  @schema Joi.struct(__MODULE__, %{job_id: Joi.string()})
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @schema Zoi.struct(__MODULE__, %{job_id: Zoi.string()}, unrecognized_keys: :error)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, directive)
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, directive)
 end
 
 defmodule Jido.Examples.ManagedJobs.JobRuntime do

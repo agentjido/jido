@@ -33,7 +33,7 @@ not return Directives.
 defmodule MyApp.MigrateOrderState do
   use Jido.Action,
     name: "migrate_order_state_v2",
-    schema: Jido.Joi.object(%{state: Jido.Joi.map()})
+    schema: Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   def run(%{state: old}, _context) do
     {:ok, %{items: old.items, status: :open}}

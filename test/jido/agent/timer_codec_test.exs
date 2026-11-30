@@ -132,7 +132,7 @@ defmodule Jido.Agent.TimerCodecTest do
 
     Agent.define!(%{
       name: "json_timer",
-      schema: Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)}),
+      schema: Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve),
       plugins: [
         %{
           id: Timer.id(),

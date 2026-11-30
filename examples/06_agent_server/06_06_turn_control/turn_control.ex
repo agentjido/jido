@@ -3,12 +3,10 @@ defmodule Jido.Examples.TurnControl do
   Provides a small state change for the public Turn control lifecycle.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "runtime_turn_control"
 
   state do
-    schema Joi.object(%{completed: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{completed: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -16,7 +14,7 @@ defmodule Jido.Examples.TurnControl do
 
     route "examples.runtime.turn_control.complete", as: :complete do
       action %{name: name},
-        schema: Joi.object(%{name: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{name: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | completed: context.agent_state.completed ++ [name]}}
       end

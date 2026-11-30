@@ -1,16 +1,15 @@
 defmodule Jido.Examples.AgentServer.CommitBeforeEffects.FailingDelivery do
-  alias Jido.Joi
-
   use Jido.Agent.Directive
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
-            %{delivery_id: Joi.string() |> Joi.min(1)},
-            coerce: true
+            %{delivery_id: Zoi.string() |> Zoi.min(1)},
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
@@ -33,8 +32,6 @@ defmodule Jido.Examples.AgentServer.CommitBeforeEffects.DeliveryPlugin do
 end
 
 defmodule Jido.Examples.AgentServer.CommitBeforeEffects.Counter do
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "example_commit_before_effects",
     plugins: [Jido.Examples.AgentServer.CommitBeforeEffects.DeliveryPlugin]
@@ -42,7 +39,7 @@ defmodule Jido.Examples.AgentServer.CommitBeforeEffects.Counter do
   alias Jido.Examples.AgentServer.CommitBeforeEffects.FailingDelivery
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -50,7 +47,7 @@ defmodule Jido.Examples.AgentServer.CommitBeforeEffects.Counter do
 
     route "examples.agent_server.commit_before_effects.increment", as: :increment do
       action %{delivery_id: delivery_id},
-        schema: Joi.object(%{delivery_id: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{delivery_id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         state = %{context.agent_state | count: context.agent_state.count + 1}
         {:ok, state, [%FailingDelivery{delivery_id: delivery_id}]}

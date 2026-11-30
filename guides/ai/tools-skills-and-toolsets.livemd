@@ -19,7 +19,7 @@ defmodule ToolsGuide.LookupOrder do
   use Jido.Action,
     name: "lookup_order",
     description: "Look up one order by ID",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{order_id: order_id}, _context), do: {:ok, %{order_id: order_id, total_cents: 4_200}}
@@ -29,7 +29,7 @@ defmodule ToolsGuide.ApplyDiscount do
   use Jido.Action,
     name: "apply_discount",
     description: "Compute a discounted total",
-    schema: Jido.Joi.object(%{total_cents: Jido.Joi.integer(), percent: Jido.Joi.integer()})
+    schema: Zoi.object(%{total_cents: Zoi.integer(), percent: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{total_cents: total, percent: percent}, _context) do
@@ -41,7 +41,7 @@ defmodule ToolsGuide.DiscountFlow do
   use Jido.Flow,
     name: "discount_order",
     description: "Look up an order and compute its 10 percent discount",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "order", action: ToolsGuide.LookupOrder, params: %{order_id: input(:order_id)}

@@ -29,7 +29,7 @@ defmodule Jido.Telemetry.OpenTelemetryTest do
   defmodule Add do
     use Jido.Action,
       name: "traced_notification_add",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(%{amount: amount}, context),
       do: {:ok, %{context.agent_state | count: context.agent_state.count + amount}}
@@ -39,7 +39,7 @@ defmodule Jido.Telemetry.OpenTelemetryTest do
     use Jido.Agent, name: "traced_notification_agent", plugins: [NotifyPlugin]
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

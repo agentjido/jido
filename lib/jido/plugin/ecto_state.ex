@@ -18,7 +18,6 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
     use Jido.Plugin
 
     alias Ecto.Changeset
-    alias Jido.Joi
 
     defmodule Update do
       @moduledoc "Proposes one Ecto row update in the current Turn."
@@ -57,13 +56,14 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
     @impl Jido.Agent.Extension
     def verify(_config, definition) do
-      if definition.schema == Joi.object(%{}) and definition.initial_state == %{},
+      if definition.schema == Zoi.object(%{}, unrecognized_keys: :preserve) and definition.initial_state == %{},
         do: :ok,
         else: {:error, :ecto_state_schema_conflict}
     end
 
     @impl Jido.Plugin
-    def state_spec(_opts), do: {:ecto_changes, Joi.map() |> Joi.nullable() |> Joi.default(nil)}
+    def state_spec(_opts),
+      do: {:ecto_changes, Zoi.map(unrecognized_keys: :preserve) |> Zoi.nullable() |> Zoi.default(nil)}
 
     @impl Jido.Plugin
     def directives(_opts), do: [Update]

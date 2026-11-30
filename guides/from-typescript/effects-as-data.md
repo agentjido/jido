@@ -62,7 +62,7 @@ end
 defmodule EffectsGuide.PlaceOrder do
   use Jido.Action,
     name: "effects_guide_place_order",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{order_id: order_id}, %{agent_state: state}) do
@@ -74,7 +74,7 @@ defmodule EffectsGuide.Orders do
   use Jido.Agent, name: "effects_guide_orders", plugins: [EffectsGuide.Receipts]
 
   state do
-    schema Jido.Joi.object(%{placed: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{placed: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -85,14 +85,14 @@ defmodule EffectsGuide.Orders do
     # This handler requests a receipt, then returns a state its schema rejects.
     route "order.place_invalid", as: :place_invalid do
       action %{order_id: order_id},
-        schema: Jido.Joi.object(%{order_id: Jido.Joi.string()}),
+        schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | placed: "many"}, [%EffectsGuide.SendReceipt{order_id: order_id}]}
       end
     end
 
     route "order.place_with_tuple", as: :place_with_tuple do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state, [{:send_receipt, "o-9"}]}
       end
     end

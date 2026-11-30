@@ -1,30 +1,29 @@
 defmodule Jido.Thread.Entry do
-  alias Jido.Joi
   alias Jido.Thread.Document
   @moduledoc "One portable entry in a `Jido.Thread`."
 
   @field_aliases Document.aliases([:id, :seq, :at, :kind, :payload, :refs, :__struct__])
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              id: Joi.string() |> Joi.min(1),
-              seq: Joi.integer() |> Joi.min(0),
-              at: Joi.integer(),
-              kind: Joi.any(),
-              payload: Joi.map() |> Joi.default(%{}),
-              refs: Joi.map() |> Joi.default(%{})
+              id: Zoi.string() |> Zoi.min(1),
+              seq: Zoi.integer() |> Zoi.min(0),
+              at: Zoi.integer(),
+              kind: Zoi.any(),
+              payload: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+              refs: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})
             },
             unrecognized_keys: :error
           )
 
   @type kind :: atom() | String.t()
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the Entry schema."
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Creates an Entry. Its Thread assigns the final sequence number."
@@ -86,7 +85,7 @@ defmodule Jido.Thread.Entry do
   @doc false
   @spec validate(t()) :: {:ok, t()} | {:error, :invalid_entry}
   def validate(%__MODULE__{} = entry) do
-    with :ok <- Joi.validate(@schema, entry),
+    with :ok <- Jido.Schema.validate(@schema, entry),
          true <- (is_atom(entry.kind) and not is_nil(entry.kind)) or nonempty?(entry.kind),
          :ok <- Jido.Codec.Term.validate(entry.payload, :thread_entry_payload),
          :ok <- Jido.Codec.Term.validate(entry.refs, :thread_entry_refs) do

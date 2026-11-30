@@ -18,7 +18,7 @@ defmodule Jido.Plugin.Spec do
             module: module(),
             options: keyword(),
             state_key: atom() | nil,
-            state_schema: Jido.Joi.schema() | nil,
+            state_schema: Zoi.schema() | nil,
             directive_modules: [module()],
             route_selector?: boolean()
           }

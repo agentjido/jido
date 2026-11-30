@@ -1,19 +1,20 @@
 defmodule Jido.Examples.AgentLiveDebugger do
   @moduledoc "A small observed Agent plus a read-only redacted inspection view."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_agent_live_debugger",
     description: "Provides public state for a safe debugger snapshot",
     plugins: [Jido.Plugin.Timer]
 
   state do
-    schema Joi.object(%{
-             status: Joi.string() |> Joi.default("idle"),
-             secret_token: Joi.string() |> Joi.default("hidden"),
-             result: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               status: Zoi.string() |> Zoi.default("idle"),
+               secret_token: Zoi.string() |> Zoi.default("hidden"),
+               result: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -21,7 +22,7 @@ defmodule Jido.Examples.AgentLiveDebugger do
 
     route "examples.runtime.inspection.record", as: :record_result do
       action %{result: result},
-        schema: Joi.object(%{result: Joi.string()}),
+        schema: Zoi.object(%{result: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | status: "complete", result: result}}
       end

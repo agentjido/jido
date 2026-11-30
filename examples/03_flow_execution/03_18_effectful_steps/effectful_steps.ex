@@ -1,15 +1,16 @@
 defmodule Jido.Examples.EffectfulSteps do
   @moduledoc "Synchronous effects and transient clients in one Agent Turn."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_effectful_agent"
 
   state do
-    schema Joi.object(%{
-             key: Joi.string() |> Joi.default(""),
-             result: Joi.map() |> Joi.default(%{})
-           })
+    schema Zoi.object(
+             %{
+               key: Zoi.string() |> Zoi.default(""),
+               result: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -25,16 +26,17 @@ end
 defmodule Jido.Examples.EffectfulSteps.Read do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_effect_read",
     schema:
-      Joi.object(%{
-        key: Joi.string() |> Joi.min(1),
-        allowed: Joi.boolean(),
-        expected_revision: Joi.string()
-      })
+      Zoi.object(
+        %{
+          key: Zoi.string() |> Zoi.min(1),
+          allowed: Zoi.boolean(),
+          expected_revision: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{key: key}, %{agent_state: %{key: key} = state}) do
@@ -65,17 +67,21 @@ end
 defmodule Jido.Examples.EffectfulSteps.Pipeline do
   @moduledoc "Guards an external read and selects the state that can commit."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_effects",
     schema:
-      Joi.object(%{
-        key: Joi.string() |> Joi.min(1),
-        allowed: Joi.boolean(),
-        expected_revision: Joi.string()
-      }),
-    output_schema: Joi.object(%{key: Joi.string() |> Joi.min(1), result: Joi.map()})
+      Zoi.object(
+        %{
+          key: Zoi.string() |> Zoi.min(1),
+          allowed: Zoi.boolean(),
+          expected_revision: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      ),
+    output_schema:
+      Zoi.object(%{key: Zoi.string() |> Zoi.min(1), result: Zoi.map(unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "guard", params <- input() do

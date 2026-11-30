@@ -1,6 +1,4 @@
 defmodule Jido.Plugin.Init do
-  alias Jido.Joi
-
   @moduledoc """
   Input for one supervised Agent Plugin runtime generation.
 
@@ -15,37 +13,37 @@ defmodule Jido.Plugin.Init do
   after a later commit.
   """
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              agent_server: Joi.any(description: "Activation-local Agent Server handle"),
-              agent_id: Joi.string(description: "Owning Agent identifier"),
-              module: Joi.module(description: "Plugin module"),
+              agent_server: Zoi.any(description: "Activation-local Agent Server handle"),
+              agent_id: Zoi.string(description: "Owning Agent identifier"),
+              module: Zoi.module(description: "Plugin module"),
               plugin_state:
-                Joi.any(description: "Immutable value of the Plugin-owned Agent field")
-                |> Joi.optional(),
+                Zoi.any(description: "Immutable value of the Plugin-owned Agent field")
+                |> Zoi.optional(),
               state_version:
-                Joi.integer(description: "Agent state version paired with the owned value")
-                |> Joi.min(0)
-                |> Joi.default(0),
-              jido: Joi.atom(description: "Optional Jido instance") |> Joi.optional(),
-              partition: Joi.any(description: "Optional Agent partition") |> Joi.optional(),
+                Zoi.integer(description: "Agent state version paired with the owned value")
+                |> Zoi.min(0)
+                |> Zoi.default(0),
+              jido: Zoi.atom(description: "Optional Jido instance") |> Zoi.optional(),
+              partition: Zoi.any(description: "Optional Agent partition") |> Zoi.optional(),
               options:
-                Joi.list(
-                  Joi.tuple({Joi.atom(), Joi.any()}),
+                Zoi.list(
+                  Zoi.tuple({Zoi.atom(), Zoi.any()}),
                   description: "Plugin options"
                 )
-                |> Joi.default([])
+                |> Zoi.default([])
             },
             coerce: true,
             unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the data schema for Plugin runtime initialization."
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 end

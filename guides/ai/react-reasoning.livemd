@@ -134,7 +134,7 @@ defmodule ReActGuide.ShippingQuote do
   use Jido.Action,
     name: "shipping_quote",
     description: "Quote shipping for one region",
-    schema: Jido.Joi.object(%{region: Jido.Joi.string()})
+    schema: Zoi.object(%{region: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{region: region}, _context), do: {:ok, %{region: region, cents: 900}}

@@ -1,14 +1,12 @@
 defmodule Jido.Examples.Plugins.DSL.Agent do
   @moduledoc "Uses a Plugin to add a threshold language to the Agent DSL."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_dsl_agent",
     plugins: [Jido.Examples.Plugins.DSL.Thresholds]
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   thresholds do
@@ -22,7 +20,7 @@ defmodule Jido.Examples.Plugins.DSL.Agent do
 
     route "examples.plugins.dsl.add", as: :add do
       action %{amount: amount},
-        schema: Joi.object(%{amount: Joi.integer()}),
+        schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | count: context.agent_state.count + amount}}
       end

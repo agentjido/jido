@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Observability.OpenTelemetry.Agent do
   @moduledoc "Produces one Jido Turn that the host OpenTelemetry tracer observes."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "examples_observability_open_telemetry_agent"
 
   state do
-    schema Joi.object(%{value: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -14,7 +12,7 @@ defmodule Jido.Examples.Observability.OpenTelemetry.Agent do
 
     route "examples.observability.open_telemetry.record", as: :record do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | value: value}}
       end

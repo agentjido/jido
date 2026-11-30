@@ -4,5 +4,5 @@ defmodule Jido.Plugin.Timer.Signal.Tick do
   use Jido.Signal,
     type: "jido.agent.heartbeat",
     default_source: "/plugin/heartbeat",
-    schema: Jido.Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve)
 end

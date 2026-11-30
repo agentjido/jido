@@ -19,7 +19,7 @@ This page is the index for Jido project documentation.
 - [Architecture decision records](adr/README.md)
 - [Error component](components/error.md)
 - [ID component](components/id.md)
-- [Joi component](components/joi.md)
+- [Schema policies](components/schema.md)
 - [Expression component](components/expr.md)
 - [Trace component](components/trace.md)
 - [Codec component](components/codec.md)

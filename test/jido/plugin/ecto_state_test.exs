@@ -1,7 +1,7 @@
 defmodule Jido.Plugin.EctoStateTest do
   use Covenant.Case, component: "jido.plugin.ecto_state", async: true
 
-  alias Jido.{Agent, Joi}
+  alias Jido.Agent
   alias Jido.Catalog.Discovery
   alias Jido.Plugin.EctoState
 
@@ -25,13 +25,15 @@ defmodule Jido.Plugin.EctoStateTest do
   end
 
   @tag obligation: "jido.plugin.ecto_state.I1"
-  test "the declaration selects the bundled provider and excludes a Joi domain schema" do
+  test "the declaration selects the bundled provider and excludes a Zoi domain schema" do
     assert EctoState in Discovery.included_plugins()
     definition = RowAgent.definition()
     assert [%{provider: EctoState, data: %{schema: Row}}] = definition.plugins
     assert {:ok, ^definition} = Agent.define(Map.from_struct(definition))
 
-    attrs = Map.from_struct(%{definition | schema: Joi.object(%{also_owned: Joi.integer()})})
+    attrs =
+      Map.from_struct(%{definition | schema: Zoi.object(%{also_owned: Zoi.integer()}, unrecognized_keys: :preserve)})
+
     assert {:error, %Jido.Error.ValidationError{details: %{reason: :ecto_state_schema_conflict}}} = Agent.define(attrs)
   end
 end

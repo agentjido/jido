@@ -61,7 +61,7 @@ end
 defmodule TurnEffectsGuide.Ship do
   use Jido.Action,
     name: "turn_effects_guide_ship",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string(), modes: Jido.Joi.list(Jido.Joi.atom())})
+    schema: Zoi.object(%{order_id: Zoi.string(), modes: Zoi.list(Zoi.atom())}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{order_id: order_id, modes: modes}, %{agent_state: state, observer: observer}) do
@@ -74,7 +74,7 @@ defmodule TurnEffectsGuide.Shipping do
   use Jido.Agent, name: "shipping", plugins: [TurnEffectsGuide.Warehouse]
 
   state do
-    schema Jido.Joi.object(%{shipped: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{shipped: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -82,7 +82,7 @@ defmodule TurnEffectsGuide.Shipping do
     route "order.ship", TurnEffectsGuide.Ship, as: :ship
 
     route "order.count", as: :count do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state}
       end
     end

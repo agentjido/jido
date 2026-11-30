@@ -24,7 +24,7 @@ An Action is one named unit of work. This one adds a payment to an invoice balan
 defmodule GettingStarted.ApplyPayment do
   use Jido.Action,
     name: "getting_started_apply_payment",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{amount_cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount_cents: amount}, %{agent_state: state}) do
@@ -65,10 +65,10 @@ defmodule GettingStarted.InvoiceAgent do
   use Jido.Agent, name: "getting_started_invoice"
 
   state do
-    schema Jido.Joi.object(%{
-             total_cents: Jido.Joi.integer(),
-             paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             total_cents: Zoi.integer(),
+             paid_cents: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

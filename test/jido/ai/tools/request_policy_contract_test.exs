@@ -92,20 +92,24 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
   end
 
   defmodule PolicyFlow do
-    alias Jido.Joi
-
     use Jido.Flow,
       id: "test/ai-policy-flow",
       name: "ai_policy_flow",
       schema:
-        Joi.object(%{
-          input: Joi.string(),
-          instructions: Joi.string(),
-          limits: Joi.map(),
-          tool_policy:
-            Joi.object(%{requirement: Joi.enum([:optional, :required, :disabled])}, unrecognized_keys: :error)
-        }),
-      output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+        Zoi.object(
+          %{
+            input: Zoi.string(),
+            instructions: Zoi.string(),
+            limits: Zoi.map(unrecognized_keys: :preserve),
+            tool_policy:
+              Zoi.object(%{requirement: Zoi.enum([:optional, :required, :disabled])}, unrecognized_keys: :error)
+          },
+          unrecognized_keys: :preserve
+        ),
+      output_schema:
+        Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
+          unrecognized_keys: :preserve
+        )
 
     flow do
       step "reply", params <- input(), inline: [context: context] do

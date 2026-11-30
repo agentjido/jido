@@ -22,17 +22,23 @@ defmodule Jido.Test.Perf.AI.ReActMemory.Tool do
     name: "record_round",
     description: "Return one deterministic payload for a ReAct tool round.",
     schema:
-      Jido.Joi.object(%{
-        round: Jido.Joi.integer(gte: 1),
-        item: Jido.Joi.integer(gte: 1),
-        payload_bytes: Jido.Joi.integer(gte: 0)
-      }),
+      Zoi.object(
+        %{
+          round: Zoi.integer(gte: 1),
+          item: Zoi.integer(gte: 1),
+          payload_bytes: Zoi.integer(gte: 0)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Jido.Joi.object(%{
-        text: Jido.Joi.string(),
-        round: Jido.Joi.integer(gte: 1),
-        item: Jido.Joi.integer(gte: 1)
-      })
+      Zoi.object(
+        %{
+          text: Zoi.string(),
+          round: Zoi.integer(gte: 1),
+          item: Zoi.integer(gte: 1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl Jido.Action
   def run(%{round: round, item: item, payload_bytes: payload_bytes}, _context) do

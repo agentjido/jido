@@ -35,18 +35,17 @@ A Signal module fixes the type and validates data each time you build the Signal
 
 ```elixir
 defmodule GuideCustomSignals.OrderPlaced do
-  alias Jido.Joi
 
   use Jido.Signal,
     type: "order.placed",
     default_source: "/shop/orders",
     datacontenttype: "application/json",
     schema:
-      Joi.object(%{
-        order_id: Joi.string(),
-        total_cents: Joi.integer() |> Joi.min(0),
-        currency: Joi.string() |> Joi.default("USD")
-      })
+      Zoi.object(%{
+        order_id: Zoi.string(),
+        total_cents: Zoi.integer() |> Zoi.min(0),
+        currency: Zoi.string() |> Zoi.default("USD")
+      }, unrecognized_keys: :preserve)
 end
 
 alias GuideCustomSignals.OrderPlaced
@@ -59,7 +58,7 @@ alias GuideCustomSignals.OrderPlaced
 %{order_id: "ord-100", total_cents: 4_200, currency: "USD"} = signal.data
 ```
 
-The Joi schema applied the `currency` default before the Signal was built. [Signal Data Schemas](signal-data-schemas.md) covers schema rules.
+The Zoi schema applied the `currency` default before the Signal was built. [Signal Data Schemas](signal-data-schemas.md) covers schema rules.
 
 ## Definition options
 
@@ -71,7 +70,7 @@ The Joi schema applied the `currency` default before the Signal was built. [Sign
 | `:default_source` | No | URI-reference used when the caller passes no `source`. |
 | `:datacontenttype` | No | Media type, such as `"application/json"`. |
 | `:dataschema` | No | Absolute URI that names the schema version. |
-| `:schema` | No | Static Joi schema. The default accepts any value. |
+| `:schema` | No | Static Zoi schema. The default accepts any value. |
 
 Use dot-separated type segments made of letters, digits, `_`, and `-`. The `type` field accepts other text, but `Jido.Signal.Router` only accepts route paths in this form. A Signal module whose type contains `*` cannot be used as a route path.
 
@@ -81,9 +80,9 @@ The module gets these functions:
 
 | Function | Result |
 | --- | --- |
-| `new(data \\ %{}, opts \\ [])` | `{:ok, signal}`, a list of Joi errors, or an envelope error string. |
-| `new!(data \\ %{}, opts \\ [])` | The Signal. Raises `Jido.Joi.ParseError` for bad data and `ArgumentError` for a bad envelope. |
-| `validate_data(data)` | The result of `Jido.Joi.parse/2` with the module schema. |
+| `new(data \\ %{}, opts \\ [])` | `{:ok, signal}`, a list of Zoi errors, or an envelope error string. |
+| `new!(data \\ %{}, opts \\ [])` | The Signal. Raises `Zoi.ParseError` for bad data and `ArgumentError` for a bad envelope. |
+| `validate_data(data)` | The result of `Zoi.parse/2` with the module schema. |
 | `type/0`, `default_source/0`, `datacontenttype/0`, `dataschema/0`, `schema/0` | The compiled definition values. |
 
 `Jido.Signal.defined?/1` returns `true` for a module built this way. It does not create atoms.
@@ -101,7 +100,7 @@ false = Jido.Signal.defined?(String)
 
 ## Handle invalid data
 
-`new/2` returns Joi errors directly. Each error has a `path` and a `message`.
+`new/2` returns Zoi errors directly. Each error has a `path` and a `message`.
 
 ```elixir
 alias GuideCustomSignals.OrderPlaced

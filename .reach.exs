@@ -2,8 +2,8 @@
   layers: [
     primitives: [
       "Jido.Id",
-      "Jido.Joi",
-      "Jido.Joi.*",
+      "Jido.Schema",
+      "Jido.Schema.*",
       "Jido.Expr",
       "Jido.Expr.*",
       "Jido.Error",
@@ -19,7 +19,7 @@
       "Jido.Codec.Index",
       "Jido.Codec.Issue",
       "Jido.Codec.Compiler",
-      "Zoi.Type.Jido.Joi.Runtime.PolicyNode"
+      "Zoi.Type.Jido.Schema.Runtime.PolicyNode"
     ],
     value_model: [
       "Jido.Signal",
@@ -170,6 +170,7 @@
       "Jido.Config",
       "Jido.Codec.Static",
       "Jido.Codec.Limits",
+      "Jido.Joi",
       "Jido.Joi.Static",
       "Jido.Joi.Error",
       "Jido.Joi.Struct",
@@ -258,6 +259,7 @@
       "lib/jido/config.ex",
       "lib/jido/codec/static.ex",
       "lib/jido/codec/limits.ex",
+      "lib/jido/joi.ex",
       "lib/jido/joi/static.ex",
       "lib/jido/joi/error.ex",
       "lib/jido/joi/struct.ex",

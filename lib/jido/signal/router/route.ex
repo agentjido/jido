@@ -1,6 +1,4 @@
 defmodule Jido.Signal.Router.Route do
-  alias Jido.Joi
-
   @moduledoc """
   A validated Signal routing rule.
 
@@ -13,24 +11,25 @@ defmodule Jido.Signal.Router.Route do
 
   alias Jido.Signal
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
               path:
-                Joi.any()
-                |> Joi.refine({__MODULE__, :validate_path, []}),
-              target: Joi.any(),
+                Zoi.any()
+                |> Zoi.refine({__MODULE__, :validate_path, []}),
+              target: Zoi.any(),
               priority:
-                Joi.any()
-                |> Joi.refine({__MODULE__, :validate_priority, []})
-                |> Joi.default(0)
-                |> Joi.optional(),
+                Zoi.any()
+                |> Zoi.refine({__MODULE__, :validate_priority, []})
+                |> Zoi.default(0)
+                |> Zoi.optional(),
               match:
-                Joi.any()
-                |> Joi.refine({__MODULE__, :validate_match, []})
-                |> Joi.nullable()
-                |> Joi.optional()
-            }
+                Zoi.any()
+                |> Zoi.refine({__MODULE__, :validate_match, []})
+                |> Zoi.nullable()
+                |> Zoi.optional()
+            },
+            unrecognized_keys: :error
           )
 
   @type match :: (Signal.t() -> boolean()) | {module(), atom(), list()}
@@ -42,11 +41,11 @@ defmodule Jido.Signal.Router.Route do
           match: nil | match()
         }
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
-  @doc "Returns the Joi schema for a Route."
-  @spec schema() :: Joi.schema()
+  @doc "Returns the Zoi schema for a Route."
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc false

@@ -7,8 +7,8 @@ defmodule Jido.Flow.ActionBoundaryTest do
   defmodule Increment do
     use Jido.Action,
       name: "flow_action_boundary_increment",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-      output_schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{value: value}, _context), do: {:ok, %{value: value + 1}, [:incremented]}

@@ -10,7 +10,7 @@ An Action on a default route returns the complete next state, with or without Di
 defmodule DirectiveGuide.CloseOrder do
   use Jido.Action,
     name: "directive_guide_close_order",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{order_id: order_id}, %{agent_state: state}) do
@@ -25,10 +25,10 @@ defmodule DirectiveGuide.OrderBook do
   alias Jido.Agent.Directive
 
   state do
-    schema Jido.Joi.object(%{
-             closed: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([]),
-             sent: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             closed: Zoi.list(Zoi.string()) |> Zoi.default([]),
+             sent: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -37,27 +37,27 @@ defmodule DirectiveGuide.OrderBook do
     route "order.close", DirectiveGuide.CloseOrder, as: :close
 
     route "order.closed" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | sent: context.agent_state.sent + 1}}
       end
     end
 
     # Partial state fails complete validation.
     route "order.partial" do
-      action _input, schema: Jido.Joi.object(%{}), context: _context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: _context do
         {:ok, %{closed: []}}
       end
     end
 
     # The output must be a plain Map.
     route "order.not_a_map" do
-      action _input, schema: Jido.Joi.object(%{}), context: _context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: _context do
         {:ok, [:not, :a, :map]}
       end
     end
 
     route "order.archive" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         notice = Jido.Signal.new!("order.archived", %{}, source: "/orders/book")
         {:ok, context.agent_state, [emit(notice), Directive.server_stop(:normal)]}
       end

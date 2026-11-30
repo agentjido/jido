@@ -18,7 +18,7 @@ A route needs something to run. This Action adds a payment to the current state.
 defmodule DefineGuide.ApplyPayment do
   use Jido.Action,
     name: "define_guide_apply_payment",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{amount_cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{amount_cents: amount}, %{agent_state: state}) do
@@ -38,10 +38,10 @@ defmodule DefineGuide.InvoiceAgent do
     description: "Tracks payments for one invoice"
 
   state do
-    schema Jido.Joi.object(%{
-             total_cents: Jido.Joi.integer(),
-             paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             total_cents: Zoi.integer(),
+             paid_cents: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -134,10 +134,10 @@ from_map =
     name: "invoice",
     description: "Tracks payments for one invoice",
     schema:
-      Jido.Joi.object(%{
-        total_cents: Jido.Joi.integer(),
-        paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)
-      }),
+      Zoi.object(%{
+        total_cents: Zoi.integer(),
+        paid_cents: Zoi.integer() |> Zoi.default(0)
+      }, unrecognized_keys: :preserve),
     signal_source: "/billing/invoice",
     routes: [
       %{

@@ -1,18 +1,18 @@
 defmodule Jido.Examples.DistributedAgents.Counter do
   @moduledoc "A shared counter for the distributed Agent examples."
 
-  alias Jido.{Joi, Signal}
+  alias Jido.Signal
 
   use Jido.Agent, name: "distributed_counter"
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "examples.distribution.counter.add", as: :add do
       action %{by: by},
-        schema: Joi.object(%{by: Joi.integer()}),
+        schema: Zoi.object(%{by: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | count: context.agent_state.count + by}}
       end

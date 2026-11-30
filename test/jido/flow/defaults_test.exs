@@ -6,25 +6,25 @@ defmodule Jido.Flow.DefaultsTest do
     use Jido.Flow,
       name: "configured_flow",
       schema:
-        Jido.Joi.object(
+        Zoi.object(
           %{
-            input: Jido.Joi.string(),
-            ambiguous: Jido.Joi.union([Jido.Joi.any(), Jido.Joi.enum([:safe])]),
-            mode: Jido.Joi.enum([:fast, :safe]),
-            modes: Jido.Joi.list(Jido.Joi.enum([:fast, :safe])),
+            input: Zoi.string(),
+            ambiguous: Zoi.union([Zoi.any(), Zoi.enum([:safe])]),
+            mode: Zoi.enum([:fast, :safe]),
+            modes: Zoi.list(Zoi.enum([:fast, :safe])),
             mode_or_modes:
-              Jido.Joi.union([
-                Jido.Joi.enum([:fast, :safe]),
-                Jido.Joi.list(Jido.Joi.enum([:fast, :safe])),
-                Jido.Joi.list(Jido.Joi.list(Jido.Joi.enum([:fast, :safe])))
+              Zoi.union([
+                Zoi.enum([:fast, :safe]),
+                Zoi.list(Zoi.enum([:fast, :safe])),
+                Zoi.list(Zoi.list(Zoi.enum([:fast, :safe])))
               ]),
-            retries: Jido.Joi.integer(gte: 0, lte: 3),
+            retries: Zoi.integer(gte: 0, lte: 3),
             nested:
-              Jido.Joi.object(
+              Zoi.object(
                 %{
-                  enabled: Jido.Joi.boolean(),
-                  mode: Jido.Joi.enum([:fast, :safe]) |> Jido.Joi.optional(),
-                  modes: Jido.Joi.list(Jido.Joi.enum([:fast, :safe])) |> Jido.Joi.optional()
+                  enabled: Zoi.boolean(),
+                  mode: Zoi.enum([:fast, :safe]) |> Zoi.optional(),
+                  modes: Zoi.list(Zoi.enum([:fast, :safe])) |> Zoi.optional()
                 },
                 unrecognized_keys: :error
               )
@@ -42,7 +42,7 @@ defmodule Jido.Flow.DefaultsTest do
   end
 
   defmodule OpenFlow do
-    use Jido.Flow, name: "open_flow", schema: Jido.Joi.map()
+    use Jido.Flow, name: "open_flow", schema: Zoi.map(unrecognized_keys: :preserve)
 
     flow do
       step "done", params <- input() do

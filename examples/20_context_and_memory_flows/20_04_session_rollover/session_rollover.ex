@@ -57,17 +57,18 @@ defmodule Jido.Examples.ContextMemory.SessionRollover.RollOver do
 end
 
 defmodule Jido.Examples.ContextMemory.SessionRollover do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_context_session_rollover",
     schema:
-      Joi.object(%{
-        session: Joi.map(),
-        expected_rev: Joi.integer() |> Joi.min(0),
-        new_session_id: Joi.string() |> Joi.min(1),
-        summary: Joi.string() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          session: Zoi.map(unrecognized_keys: :preserve),
+          expected_rev: Zoi.integer() |> Zoi.min(0),
+          new_session_id: Zoi.string() |> Zoi.min(1),
+          summary: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "rollover",

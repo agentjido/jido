@@ -1,16 +1,17 @@
 defmodule Jido.Examples.CallbackAgent do
   @moduledoc "Uses the public initialize, checkpoint, and restore callbacks."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "agent_callback_example", vsn: 2
 
   state do
     schema(
-      Joi.object(%{
-        count: Joi.integer(),
-        initialized_for: Joi.string()
-      })
+      Zoi.object(
+        %{
+          count: Zoi.integer(),
+          initialized_for: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
     )
 
     initial_state %{count: 0}

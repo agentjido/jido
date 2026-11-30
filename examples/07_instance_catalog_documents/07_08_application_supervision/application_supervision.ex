@@ -1,12 +1,10 @@
 defmodule Jido.Examples.ApplicationSupervision.InstalledAgent do
   @moduledoc "An installed Agent definition started by application bootstrap."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "application_supervision_installed_agent"
 
   state do
-    schema Joi.object(%{ready: Joi.boolean() |> Joi.default(true)})
+    schema Zoi.object(%{ready: Zoi.boolean() |> Zoi.default(true)}, unrecognized_keys: :preserve)
   end
 end
 

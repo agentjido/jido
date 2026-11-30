@@ -2,7 +2,6 @@ defmodule Jido.BehaviorTree.SkillTest do
   use ExUnit.Case, async: true
 
   alias Jido.BehaviorTree.{Skill, Tree}
-  alias Jido.Joi
   alias Jido.BehaviorTree.Nodes.{Action, Wait}
   alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, FailureNode}
 
@@ -41,7 +40,7 @@ defmodule Jido.BehaviorTree.SkillTest do
       assert skill.name == "test_skill"
       assert skill.description == "A test skill"
       assert skill.tree == tree
-      assert skill.schema == Joi.object(%{})
+      assert skill.schema == Zoi.object(%{}, unrecognized_keys: :preserve)
       assert skill.timeout == 30_000
     end
 
@@ -49,7 +48,7 @@ defmodule Jido.BehaviorTree.SkillTest do
       node = SimpleNode.new("test")
       tree = Tree.new(node)
 
-      schema = Joi.object(%{input: Joi.string(), count: Joi.integer() |> Joi.default(1)})
+      schema = Zoi.object(%{input: Zoi.string(), count: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve)
 
       skill =
         Skill.new(
@@ -87,10 +86,13 @@ defmodule Jido.BehaviorTree.SkillTest do
       tree = Tree.new(node)
 
       schema =
-        Joi.object(%{
-          user_id: Joi.integer(description: "User identifier"),
-          name: Joi.string(description: "User name") |> Joi.optional()
-        })
+        Zoi.object(
+          %{
+            user_id: Zoi.integer(description: "User identifier"),
+            name: Zoi.string(description: "User name") |> Zoi.optional()
+          },
+          unrecognized_keys: :preserve
+        )
 
       skill = Skill.new("user_processor", tree, "Processes user data", schema: schema)
 
@@ -120,7 +122,7 @@ defmodule Jido.BehaviorTree.SkillTest do
       node = SimpleNode.new("test")
       tree = Tree.new(node)
 
-      schema = Joi.object(%{required_param: Joi.string()})
+      schema = Zoi.object(%{required_param: Zoi.string()}, unrecognized_keys: :preserve)
 
       skill = Skill.new("validation_skill", tree, "", schema: schema)
 
@@ -147,7 +149,7 @@ defmodule Jido.BehaviorTree.SkillTest do
       node = SimpleNode.new("test")
       tree = Tree.new(node)
 
-      output_schema = Joi.object(%{result: Joi.string()})
+      output_schema = Zoi.object(%{result: Zoi.string()}, unrecognized_keys: :preserve)
 
       skill =
         Skill.new(
@@ -181,18 +183,21 @@ defmodule Jido.BehaviorTree.SkillTest do
   end
 
   describe "Schema conversion" do
-    test "converts Joi types to JSON schema" do
+    test "converts Zoi types to JSON schema" do
       node = SimpleNode.new("test")
       tree = Tree.new(node)
 
       schema =
-        Joi.object(%{
-          string_field: Joi.string(),
-          integer_field: Joi.integer(),
-          boolean_field: Joi.boolean(),
-          map_field: Joi.map(),
-          list_field: Joi.list(Joi.string())
-        })
+        Zoi.object(
+          %{
+            string_field: Zoi.string(),
+            integer_field: Zoi.integer(),
+            boolean_field: Zoi.boolean(),
+            map_field: Zoi.map(unrecognized_keys: :preserve),
+            list_field: Zoi.list(Zoi.string())
+          },
+          unrecognized_keys: :preserve
+        )
 
       skill = Skill.new("schema_test", tree, "", schema: schema)
 

@@ -9,7 +9,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   defmodule Add do
     use Jido.Action,
       name: "durable_activation_add",
-      schema: Jido.Joi.object(%{by: Jido.Joi.integer()})
+      schema: Zoi.object(%{by: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{by: by}, context) do
@@ -20,7 +20,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   defmodule Fail do
     use Jido.Action,
       name: "durable_activation_fail",
-      schema: Jido.Joi.object(%{})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
     @impl true
     def run(_params, _context), do: {:error, :expected_failure}
@@ -60,7 +60,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   defmodule Approval do
     use Jido.Flow,
       name: "durable_activation_approval",
-      schema: Jido.Joi.object(%{request_id: Jido.Joi.string()})
+      schema: Zoi.object(%{request_id: Zoi.string()}, unrecognized_keys: :preserve)
 
     flow do
       selection "decision" do
@@ -143,7 +143,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
       plugins: [StablePlugin]
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -155,7 +155,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     use Jido.Agent, name: "durable_activation_counter"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

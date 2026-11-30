@@ -1,13 +1,14 @@
 defmodule Jido.Examples.Guardrails.ToolBoundaryPolicy.CheckCall do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_guardrail_check_tool_call",
     schema:
-      Joi.object(%{
-        tool: Joi.string() |> Joi.min(1),
-        arguments: Joi.map()
-      })
+      Zoi.object(
+        %{
+          tool: Zoi.string() |> Zoi.min(1),
+          arguments: Zoi.map(unrecognized_keys: :preserve)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{tool: "lookup_policy", arguments: %{"topic" => topic}}, _context)
@@ -60,15 +61,16 @@ defmodule Jido.Examples.Guardrails.ToolBoundaryPolicy.CheckResult do
 end
 
 defmodule Jido.Examples.Guardrails.ToolBoundaryPolicy do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_guardrail_tool_boundary_policy",
     schema:
-      Joi.object(%{
-        tool: Joi.string() |> Joi.min(1),
-        arguments: Joi.map()
-      })
+      Zoi.object(
+        %{
+          tool: Zoi.string() |> Zoi.min(1),
+          arguments: Zoi.map(unrecognized_keys: :preserve)
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.Guardrails.ToolBoundaryPolicy.{CheckCall, CheckResult, ExecuteLocalTool}
 

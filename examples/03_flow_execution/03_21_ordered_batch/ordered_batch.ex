@@ -1,12 +1,12 @@
 defmodule Jido.Examples.OrderedBatch do
   @moduledoc "One batch fixture for Map order, error policy, empty input, and serial Reduce."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_batch_agent"
 
   state do
-    schema Joi.object(%{items: Joi.list(Joi.map()) |> Joi.default([])})
+    schema Zoi.object(%{items: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])},
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -21,11 +21,9 @@ end
 defmodule Jido.Examples.OrderedBatch.Convert do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_batch_convert",
-    schema: Joi.object(%{value: Joi.integer(), index: Joi.integer() |> Joi.min(0)})
+    schema: Zoi.object(%{value: Zoi.integer(), index: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(input, _context) do
@@ -38,12 +36,10 @@ end
 defmodule Jido.Examples.OrderedBatch.Collected do
   @moduledoc "Collected errors retain one result per input position."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_batch_collect",
-    schema: Joi.object(%{values: Joi.list(Joi.integer())}),
-    output_schema: Joi.object(%{items: Joi.list(Joi.map())})
+    schema: Zoi.object(%{values: Zoi.list(Zoi.integer())}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{items: Zoi.list(Zoi.map(unrecognized_keys: :preserve))}, unrecognized_keys: :preserve)
 
   flow do
     map "convert",
@@ -67,12 +63,10 @@ end
 defmodule Jido.Examples.OrderedBatch.Strict do
   @moduledoc "An ordered Map feeds a serial Reduce; any item failure rejects the Turn."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_batch_strict",
-    schema: Joi.object(%{values: Joi.list(Joi.integer())}),
-    output_schema: Joi.object(%{items: Joi.list(Joi.map())})
+    schema: Zoi.object(%{values: Zoi.list(Zoi.integer())}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{items: Zoi.list(Zoi.map(unrecognized_keys: :preserve))}, unrecognized_keys: :preserve)
 
   flow do
     map "convert",

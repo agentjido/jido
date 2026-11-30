@@ -57,7 +57,7 @@ component record.
 | [`Jido`](docs/components/jido.md) | [x] | [x] | [x] | [x] | Reviewed (R12) |
 | [`Jido.Error`](docs/components/error.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R2) |
 | [`Jido.Id`](docs/components/id.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R2) |
-| [`Jido.Joi`](docs/components/joi.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R2) |
+| [`Jido.Schema`](docs/components/schema.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R2) |
 | [`Jido.Expr`](docs/components/expr.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R2) |
 | [`Jido.Trace`](docs/components/trace.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R4) |
 | [`Jido.Codec`](docs/components/codec.md) | [x] | [x] | [x] | [x] | Reviewed (R1, R4) |
@@ -363,7 +363,7 @@ Namespace depth, module count, and Covenant file count are evidence. They do
 not define a component or sub-component. Lower-layer dependencies do not become
 owned modules of a higher-layer component.
 
-This rule is confirmed. It includes utility components such as Codec and Joi
+This rule is confirmed. It includes utility components such as Codec and Schema
 when they own stable behavior and an independent proof surface.
 
 ## Consolidated component inventory
@@ -379,7 +379,7 @@ still needs review.
 | `Jido.Application` | Application composition, not a public component | None | Shared supervisor and runtime child startup | Proposed |
 | `Jido.Error` | Component | None | Error construction, normalization, transport | Proposed |
 | `Jido.Id` | Component | None | Identifier creation and validation | Proposed |
-| `Jido.Joi` | Component | None | Schema model, static validation, runtime validation | Proposed |
+| `Jido.Schema` | Internal component | None | Static definitions and stored-state validation | Confirmed |
 | `Jido.Expr` | Component | None | Parser, operations, limits, runtime evaluation | Proposed |
 | `Jido.Trace` | Component | None | W3C Trace values, causation, process-local context, Signal propagation, OpenTelemetry context bridge | Confirmed |
 | `Jido.Codec` | Component | None | Compiler, documents, encoder, index, references, portable terms, values, errors, issues | Confirmed |
@@ -426,7 +426,7 @@ Jido package
 ├── Jido.Application                         composition root, not a component
 ├── Jido.Error                               component, candidate
 ├── Jido.Id                                  component, candidate
-├── Jido.Joi                                 component, candidate
+├── Jido.Schema                              internal component
 ├── Jido.Expr                                component, candidate
 ├── Jido.Trace                               component, confirmed
 │   ├── Trace value                          proof surface
@@ -467,7 +467,7 @@ Jido package
 The detailed namespace sections below map these components to current Covenant
 surfaces, proof partitions, internal modules, and open migration work.
 
-## `Jido.Error`, `Jido.Id`, `Jido.Joi`, `Jido.Expr`, and `Jido.Trace`
+## `Jido.Error`, `Jido.Id`, `Jido.Schema`, `Jido.Expr`, and `Jido.Trace`
 
 These namespaces provide small foundation behaviors.
 
@@ -475,12 +475,12 @@ These namespaces provide small foundation behaviors.
 | --- | --- | --- | --- | --- |
 | Error | Stable error values and normalization | `jido.error` | `jido.error` | Mostly clear |
 | ID | Stable identifier creation and validation | No focused component | `jido.id` | Proof gap |
-| Joi | Schema definition and validation | Part of broad authoring surfaces | `jido.joi` | Ownership split needed |
+| Schema | Static definitions and stored-state validation | Part of broad authoring surfaces | `jido.schema` | Use Zoi for authoring |
 | Expression | Portable expression parsing and evaluation | `jido_action.expression` | `jido.expr` | Rename needed |
 | Trace | Portable trace and context values | Part of `jido.telemetry` | `jido.trace` | Split from live telemetry |
 
 Open boundary: Decide whether these are five peer components or whether ID and
-Joi are internal primitives with proof attached to their consumers.
+Schema are internal primitives with proof attached to their consumers.
 
 ## `Jido.Codec`
 
@@ -793,7 +793,7 @@ Decision: A component is a stable behavior owner with an independent
 contract and proof surface. Namespace shape and current Covenant file count are
 evidence, but neither one defines component identity by itself.
 
-Utility behavior is not excluded. Codec, Joi, and similar utilities are
+Utility behavior is not excluded. Codec, Schema, and similar utilities are
 components when they meet this rule.
 
 ### D2. Covenant granularity

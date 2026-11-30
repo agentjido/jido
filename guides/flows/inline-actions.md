@@ -152,8 +152,8 @@ defmodule InlineGuide.Settings do
       inline: [
         name: "apply_discount",
         description: "Validates a discount percentage.",
-        schema: Jido.Joi.object(%{percent: Jido.Joi.integer()}),
-        output_schema: Jido.Joi.object(%{rate: Jido.Joi.float()})
+        schema: Zoi.object(%{percent: Zoi.integer()}, unrecognized_keys: :preserve),
+        output_schema: Zoi.object(%{rate: Zoi.float()}, unrecognized_keys: :preserve)
       ] do
       {:ok, %{rate: percent / 100}}
     end

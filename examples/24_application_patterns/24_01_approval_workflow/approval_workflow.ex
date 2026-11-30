@@ -8,36 +8,37 @@ defmodule Jido.Examples.ApprovalWorkflow do
   after commit and sends one result Signal back to the Agent.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_flight_booking",
     description: "Runs a structured flight search and approval process",
     plugins: [Jido.Examples.ApprovalWorkflow.BookingPlugin]
 
   state do
-    schema Joi.object(%{
-             trip_constraints: Joi.map() |> Joi.default(%{}),
-             search_revision: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-             offered_options: Joi.list(Joi.map()) |> Joi.default([]),
-             selection: Joi.map() |> Joi.default(%{}),
-             passenger_ref: Joi.string() |> Joi.default(""),
-             approval: Joi.enum([:not_requested, :pending, :approved]) |> Joi.default(:not_requested),
-             booking_status:
-               Joi.enum([
-                 :idle,
-                 :awaiting_selection,
-                 :awaiting_approval,
-                 :submitting,
-                 :booked,
-                 :failed,
-                 :cancelled
-               ])
-               |> Joi.default(:idle),
-             booking_key: Joi.string() |> Joi.default(""),
-             booking_id: Joi.string() |> Joi.default(""),
-             last_error: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               trip_constraints: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+               search_revision: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+               offered_options: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([]),
+               selection: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+               passenger_ref: Zoi.string() |> Zoi.default(""),
+               approval: Zoi.enum([:not_requested, :pending, :approved]) |> Zoi.default(:not_requested),
+               booking_status:
+                 Zoi.enum([
+                   :idle,
+                   :awaiting_selection,
+                   :awaiting_approval,
+                   :submitting,
+                   :booked,
+                   :failed,
+                   :cancelled
+                 ])
+                 |> Zoi.default(:idle),
+               booking_key: Zoi.string() |> Zoi.default(""),
+               booking_id: Zoi.string() |> Zoi.default(""),
+               last_error: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do

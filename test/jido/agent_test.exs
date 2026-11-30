@@ -41,10 +41,13 @@ defmodule Jido.AgentTest do
       metadata: %{category: "test", tags: ["agent", "immutable"], vsn: "1.0.0"}
 
     state do
-      schema Jido.Joi.object(%{
-               count: Jido.Joi.integer() |> Jido.Joi.default(0),
-               history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-             })
+      schema Zoi.object(
+               %{
+                 count: Zoi.integer() |> Zoi.default(0),
+                 history: Zoi.list(Zoi.string()) |> Zoi.default([])
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do
@@ -58,10 +61,13 @@ defmodule Jido.AgentTest do
     use Jido.Agent, name: "custom_routing_agent"
 
     state do
-      schema Jido.Joi.object(%{
-               count: Jido.Joi.integer() |> Jido.Joi.default(0),
-               history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-             })
+      schema Zoi.object(
+               %{
+                 count: Zoi.integer() |> Zoi.default(0),
+                 history: Zoi.list(Zoi.string()) |> Zoi.default([])
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     def handle_signal(%Jido.Signal{type: "custom.add", data: data}, _agent) do
@@ -101,7 +107,7 @@ defmodule Jido.AgentTest do
 
     @impl true
     def state_spec(_opts),
-      do: {:stop_state, Jido.Joi.any() |> Jido.Joi.nullable() |> Jido.Joi.default(nil)}
+      do: {:stop_state, Zoi.any() |> Zoi.nullable() |> Zoi.default(nil)}
 
     @impl true
     def directives(_opts), do: [StopIntent]
@@ -129,10 +135,13 @@ defmodule Jido.AgentTest do
     use Jido.Agent, name: "callback_persistence_agent"
 
     state do
-      schema Jido.Joi.object(%{
-               count: Jido.Joi.integer() |> Jido.Joi.default(0),
-               history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-             })
+      schema Zoi.object(
+               %{
+                 count: Zoi.integer() |> Zoi.default(0),
+                 history: Zoi.list(Zoi.string()) |> Zoi.default([])
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     @impl Jido.Agent
@@ -184,10 +193,13 @@ defmodule Jido.AgentTest do
     do: Agent.instantiate!(source, Keyword.put_new(opts, :id, Jido.Id.uuid7()))
 
   defp schema do
-    Jido.Joi.object(%{
-      count: Jido.Joi.integer() |> Jido.Joi.default(0),
-      history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-    })
+    Zoi.object(
+      %{
+        count: Zoi.integer() |> Zoi.default(0),
+        history: Zoi.list(Zoi.string()) |> Zoi.default([])
+      },
+      unrecognized_keys: :preserve
+    )
   end
 
   defp agent_with_route(path, target) do
@@ -362,7 +374,7 @@ defmodule Jido.AgentTest do
              build(name: "counter", module: InvalidBehavior)
 
     assert {:error, %{__exception__: true}} =
-             build(name: "counter", schema: Jido.Joi.string())
+             build(name: "counter", schema: Zoi.string())
 
     assert {:error, %{__exception__: true}} =
              build(name: "counter", routes: [{"counter.add", String}])
@@ -513,9 +525,9 @@ defmodule Jido.AgentTest do
 
     test "rejects dynamic Agent state schemas" do
       anonymous_schema =
-        Jido.Joi.object(%{value: Jido.Joi.string() |> Jido.Joi.refine(fn _value -> :ok end)})
+        Zoi.object(%{value: Zoi.string() |> Zoi.refine(fn _value -> :ok end)}, unrecognized_keys: :preserve)
 
-      lazy_schema = Jido.Joi.object(%{value: Jido.Joi.lazy(fn -> Jido.Joi.string() end)})
+      lazy_schema = Zoi.object(%{value: Zoi.lazy(fn -> Zoi.string() end)}, unrecognized_keys: :preserve)
 
       assert {:error, %Jido.Error.ValidationError{}} =
                build(name: "anonymous_schema_agent", schema: anonymous_schema)
@@ -553,7 +565,7 @@ defmodule Jido.AgentTest do
 
     test "raising constructors raise the returned validation error" do
       assert_raise Jido.Error.ValidationError, fn ->
-        build!(name: "invalid_agent", schema: Jido.Joi.string())
+        build!(name: "invalid_agent", schema: Zoi.string())
       end
 
       definition = build!(name: "valid_agent")
@@ -640,10 +652,13 @@ defmodule Jido.AgentTest do
 
     test "set replaces supplied fields and keeps other state and the source Agent" do
       nested_schema =
-        Jido.Joi.object(%{
-          config: Jido.Joi.map() |> Jido.Joi.default(%{a: 1, b: 2}),
-          count: Jido.Joi.integer() |> Jido.Joi.default(7)
-        })
+        Zoi.object(
+          %{
+            config: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{a: 1, b: 2}),
+            count: Zoi.integer() |> Zoi.default(7)
+          },
+          unrecognized_keys: :preserve
+        )
 
       agent =
         build!(name: "nested_agent", schema: nested_schema)

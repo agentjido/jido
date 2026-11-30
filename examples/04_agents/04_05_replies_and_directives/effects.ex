@@ -1,25 +1,24 @@
 defmodule Jido.Examples.DirectiveAgent.Record do
   @moduledoc false
 
-  alias Jido.Joi
-
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              label: Joi.string() |> Joi.min(1),
-              fail?: Joi.boolean() |> Joi.default(false)
+              label: Zoi.string() |> Zoi.min(1),
+              fail?: Zoi.boolean() |> Zoi.default(false)
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 
   def validate(%__MODULE__{} = directive) do
-    case Joi.parse(@schema, Map.from_struct(directive)) do
+    case Zoi.parse(@schema, Map.from_struct(directive)) do
       {:ok, validated} -> {:ok, validated}
       {:error, errors} -> {:error, Jido.Error.validation_error("invalid record", details: errors)}
     end

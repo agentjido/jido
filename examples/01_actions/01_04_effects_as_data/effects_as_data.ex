@@ -1,14 +1,15 @@
 defmodule Jido.Examples.Actions.EffectsAsData.PrepareEmail do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_action_prepare_email",
     schema:
-      Joi.object(%{
-        message_id: Joi.string() |> Joi.min(1),
-        recipient: Joi.string() |> Joi.min(1)
-      }),
-    output_schema: Joi.object(%{status: Joi.enum([:prepared])})
+      Zoi.object(
+        %{
+          message_id: Zoi.string() |> Zoi.min(1),
+          recipient: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      ),
+    output_schema: Zoi.object(%{status: Zoi.enum([:prepared])}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{message_id: id, recipient: recipient}, _context) do

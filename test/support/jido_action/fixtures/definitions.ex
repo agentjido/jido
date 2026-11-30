@@ -3,7 +3,7 @@ defmodule Jido.Test.Action.Fixtures.Actions.BasicAction do
   use Jido.Action,
     name: "basic_action",
     description: "A basic action for testing",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   def run(%{value: value}, _context), do: {:ok, %{value: value}}
 end
@@ -23,8 +23,8 @@ defmodule Jido.Test.Action.Fixtures.Actions.OutputSchemaAction do
   use Jido.Action,
     name: "output_schema_action",
     description: "Action that validates output with schema",
-    schema: Jido.Joi.object(%{input: Jido.Joi.string()}),
-    output_schema: Jido.Joi.object(%{result: Jido.Joi.string(), length: Jido.Joi.integer()})
+    schema: Zoi.object(%{input: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{result: Zoi.string(), length: Zoi.integer()}, unrecognized_keys: :preserve)
 
   def run(%{input: input}, _context) do
     {:ok, %{result: String.upcase(input), length: String.length(input), extra: "not validated"}}
@@ -45,7 +45,7 @@ defmodule Jido.Test.Action.Fixtures.Actions.FullAction do
   use Jido.Action,
     name: "full_action",
     description: "A full action for testing",
-    schema: Jido.Joi.object(%{a: Jido.Joi.integer(), b: Jido.Joi.integer()})
+    schema: Zoi.object(%{a: Zoi.integer(), b: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, _context) do
@@ -59,8 +59,8 @@ defmodule Jido.Test.Action.Fixtures.Actions.Add do
   use Jido.Action,
     name: "add_one",
     description: "Adds 1 to the input value",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer(), amount: Jido.Joi.integer() |> Jido.Joi.default(1)}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    schema: Zoi.object(%{value: Zoi.integer(), amount: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   def run(%{value: value, amount: amount}, _context), do: {:ok, %{value: value + amount}}
 end
@@ -70,7 +70,7 @@ defmodule Jido.Test.Action.Fixtures.Actions.Multiply do
   use Jido.Action,
     name: "multiply",
     description: "Multiplies the input value by 2",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer(), amount: Jido.Joi.integer() |> Jido.Joi.default(2)})
+    schema: Zoi.object(%{value: Zoi.integer(), amount: Zoi.integer() |> Zoi.default(2)}, unrecognized_keys: :preserve)
 
   def run(%{value: value, amount: amount}, _context), do: {:ok, %{value: value * amount}}
 end
@@ -80,8 +80,8 @@ defmodule Jido.Test.Action.Fixtures.Actions.ContextEcho do
   use Jido.Action,
     name: "context_echo",
     description: "Echoes runtime context",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.integer(), trace_id: Jido.Joi.string()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer(), trace_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   def run(%{value: value}, %{trace_id: trace_id}) do
     {:ok, %{value: value, trace_id: trace_id}}
@@ -100,8 +100,8 @@ defmodule Jido.Test.Action.Fixtures.Actions.ExtrasAction do
   use Jido.Action,
     name: "extras_action",
     description: "Returns a normal action output with extras",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   def run(%{value: value}, context) do
     {:ok, %{value: value}, [%{trace_id: Map.get(context, :trace_id)}]}

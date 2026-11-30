@@ -1,6 +1,4 @@
 defmodule Jido.Agent do
-  alias Jido.Joi
-
   @moduledoc """
   Author Agent definitions as Maps or with the Spark DSL.
 
@@ -33,11 +31,11 @@ defmodule Jido.Agent do
   @optional_callbacks checkpoint: 2, restore: 2, initialize: 2
 
   @schema Schema.agent_schema()
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the state schema, including Plugin-owned fields."
-  @spec schema(t()) :: Joi.schema()
+  @spec schema(t()) :: Zoi.schema()
   def schema(%__MODULE__{} = agent),
     do: Validation.state_schema(agent) |> Jido.Error.unwrap!()
 
@@ -67,7 +65,6 @@ defmodule Jido.Agent do
 
   Each optional core section can occur once:
 
-      alias Jido.Joi
 
       use Jido.Agent,
         name: "counter",
@@ -77,7 +74,7 @@ defmodule Jido.Agent do
         plugins: [{MyApp.Plugin, %{mode: :strict}}]
 
       state do
-        schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+        schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)})
         initial_state %{count: 0}
       end
 
@@ -275,7 +272,7 @@ defmodule Jido.Agent do
   end
 
   defp validate_domain_attrs(agent, attrs) do
-    case {Joi.Schema.kind(agent.schema), Joi.Schema.fields(agent.schema)} do
+    case {Jido.Schema.kind(agent.schema), Jido.Schema.fields(agent.schema)} do
       {:map, {:ok, fields}} when is_list(fields) ->
         invalid_keys = Map.keys(attrs) -- Keyword.keys(fields)
 
@@ -289,7 +286,7 @@ defmodule Jido.Agent do
         end
 
       _ ->
-        {:error, Error.validation_error("Agent domain schema must be a Joi object")}
+        {:error, Error.validation_error("Agent domain schema must be a Zoi object")}
     end
   end
 

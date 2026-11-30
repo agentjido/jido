@@ -100,7 +100,7 @@ defmodule Jido.Flow.DSL.CompileOrderTest do
           signal_source("/ordering")
 
           route "ordering.run" do
-            flow schema: Jido.Joi.object(%{}) do
+            flow schema: Zoi.object(%{}) do
               #{declaration}
               output %{items: result("each")}
             end

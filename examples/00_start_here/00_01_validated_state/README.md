@@ -5,7 +5,7 @@ state before work starts.
 
 ## What you will learn
 
-- How an Agent declares state with `Jido.Joi`.
+- How an Agent declares state with `Zoi`.
 - How defaults and validation protect Agent creation.
 
 ## Read the code

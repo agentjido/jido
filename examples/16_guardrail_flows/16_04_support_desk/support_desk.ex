@@ -1,7 +1,6 @@
 defmodule Jido.Examples.Guardrails.SupportDesk do
   @moduledoc "Applies ticket policy to stock ReAct."
 
-  alias Jido.Joi
   alias __MODULE__.{CheckScope, CheckTicket, ReadTicket}
 
   use Jido.Agent, name: "examples_guardrails_support_desk", plugins: [Jido.AI.Agent.Plugin]
@@ -9,10 +8,13 @@ defmodule Jido.Examples.Guardrails.SupportDesk do
   import Jido.AI.Agent.Plugin, only: [ai: 1, reasoning: 2, tools: 1]
 
   state do
-    schema Joi.object(%{
-             session: Jido.AI.Thread.Projection.schema(),
-             ticket_status: Joi.enum([:open, :resolved, :escalated]) |> Joi.default(:open)
-           })
+    schema Zoi.object(
+             %{
+               session: Jido.AI.Thread.Projection.schema(),
+               ticket_status: Zoi.enum([:open, :resolved, :escalated]) |> Zoi.default(:open)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -23,8 +25,8 @@ defmodule Jido.Examples.Guardrails.SupportDesk do
     use Jido.Action,
       name: "read_ticket",
       description: "Read the current support ticket status",
-      schema: Joi.object(%{}),
-      output_schema: Joi.object(%{status: Joi.atom()})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{status: Zoi.atom()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(_params, %{agent_state: %{ticket_status: status}}), do: {:ok, %{status: status}}

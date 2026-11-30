@@ -25,10 +25,13 @@ defmodule Jido.AgentServer.Property.LifecycleModelTest do
     use Jido.Action,
       name: "runtime_property_mutate",
       schema:
-        Jido.Joi.object(%{
-          mode: Jido.Joi.enum([:success, :failure, :invalid_state, :invalid_directive]),
-          by: Jido.Joi.integer()
-        })
+        Zoi.object(
+          %{
+            mode: Zoi.enum([:success, :failure, :invalid_state, :invalid_directive]),
+            by: Zoi.integer()
+          },
+          unrecognized_keys: :preserve
+        )
 
     @impl true
     def run(%{mode: :success, by: by}, %{agent_state: state}) do
@@ -49,10 +52,13 @@ defmodule Jido.AgentServer.Property.LifecycleModelTest do
     use Jido.Agent, name: "runtime_property_counter"
 
     state do
-      schema Jido.Joi.object(%{
-               count: Jido.Joi.integer() |> Jido.Joi.default(0),
-               history: Jido.Joi.list(Jido.Joi.integer()) |> Jido.Joi.default([])
-             })
+      schema Zoi.object(
+               %{
+                 count: Zoi.integer() |> Zoi.default(0),
+                 history: Zoi.list(Zoi.integer()) |> Zoi.default([])
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do

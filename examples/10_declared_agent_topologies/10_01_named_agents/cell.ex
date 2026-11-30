@@ -1,18 +1,19 @@
 defmodule Jido.Examples.Topology.Independent.Cell do
   @moduledoc "A small Agent for topology startup, ownership, and Bus examples."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "topology_independent_cell",
     plugins: [{Jido.Plugin.Timer, %{retry_delay_ms: 25}}]
 
   state do
-    schema Joi.object(%{
-             label: Joi.string() |> Joi.default("cell"),
-             received: Joi.integer() |> Joi.default(0),
-             total: Joi.integer() |> Joi.default(0)
-           })
+    schema Zoi.object(
+             %{
+               label: Zoi.string() |> Zoi.default("cell"),
+               received: Zoi.integer() |> Zoi.default(0),
+               total: Zoi.integer() |> Zoi.default(0)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -20,7 +21,7 @@ defmodule Jido.Examples.Topology.Independent.Cell do
 
     route "examples.topology.cell.schedule", as: :schedule do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, signal} = Jido.Examples.Topology.Independent.Cell.work_signal(%{value: value})
         {:ok, context.agent_state, [Jido.Plugin.Timer.schedule(0, signal)]}
@@ -29,7 +30,7 @@ defmodule Jido.Examples.Topology.Independent.Cell do
 
     route "examples.topology.cell.work", as: :work do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok,
          %{

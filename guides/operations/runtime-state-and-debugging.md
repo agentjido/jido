@@ -12,7 +12,7 @@ The next code starts a dispatch Agent with one Turn held open, so the calls belo
 defmodule DebugGuide.Route do
   use Jido.Action,
     name: "debug_guide_route",
-    schema: Jido.Joi.object(%{truck: Jido.Joi.string()})
+    schema: Zoi.object(%{truck: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{truck: truck}, %{agent_state: state} = context) do
@@ -32,7 +32,7 @@ defmodule DebugGuide.Dispatch do
   use Jido.Agent, name: "debug_guide_dispatch"
 
   state do
-    schema Jido.Joi.object(%{trucks: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{trucks: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

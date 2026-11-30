@@ -1,12 +1,10 @@
 defmodule Jido.Examples.CausalTrace.Worker do
   @moduledoc "A temporary child Agent that reports one computed value to its parent."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_causal_worker"
 
   state do
-    schema Joi.object(%{value: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -15,11 +13,14 @@ defmodule Jido.Examples.CausalTrace.Worker do
     route "examples.runtime.causal_trace.compute", as: :compute do
       action input,
         schema:
-          Joi.object(%{
-            request_id: Joi.string(),
-            slot: Joi.enum([:left, :right]),
-            value: Joi.integer()
-          }),
+          Zoi.object(
+            %{
+              request_id: Zoi.string(),
+              slot: Zoi.enum([:left, :right]),
+              value: Zoi.integer()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         value = input.value * 2
 

@@ -1,4 +1,4 @@
-defmodule Jido.Agent.JoiRuntimeTest do
+defmodule Jido.Agent.SchemaRuntimeTest do
   use Covenant.Case, component: "jido.agent", async: true
 
   alias Jido.Agent
@@ -6,12 +6,16 @@ defmodule Jido.Agent.JoiRuntimeTest do
   @tag obligation: ["jido.agent.I8", "jido.agent.I9"]
   test "container defaults are checked during creation and never filled in stored state" do
     for container <- [
-          Jido.Joi.list(Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(1)})),
-          Jido.Joi.map(Jido.Joi.string(), Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(1)}))
+          Zoi.list(Zoi.object(%{count: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve)),
+          Zoi.map(Zoi.string(), Zoi.object(%{count: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve),
+            unrecognized_keys: :preserve
+          )
         ] do
-      input = if Jido.Joi.Schema.kind(container) == :array, do: [%{}], else: %{"item" => %{}}
+      input = if Jido.Schema.kind(container) == :array, do: [%{}], else: %{"item" => %{}}
       expected = if is_list(input), do: [%{count: 1}], else: %{"item" => %{count: 1}}
-      definition = Agent.define!(%{name: "containers", schema: Jido.Joi.object(%{items: container})})
+
+      definition =
+        Agent.define!(%{name: "containers", schema: Zoi.object(%{items: container}, unrecognized_keys: :preserve)})
 
       assert {:ok, agent} = Agent.instantiate(definition, id: "one", state: %{items: input})
       assert agent.state == %{items: expected}
@@ -24,12 +28,14 @@ defmodule Jido.Agent.JoiRuntimeTest do
   test "discriminated union defaults cannot bypass validation" do
     for default <- [1, "invalid"] do
       union =
-        Jido.Joi.discriminated_union(:kind, [
-          Jido.Joi.object(%{kind: Jido.Joi.literal(:count), count: Jido.Joi.integer() |> Jido.Joi.default(default)}),
-          Jido.Joi.object(%{kind: Jido.Joi.literal(:text), text: Jido.Joi.string()})
+        Zoi.discriminated_union(:kind, [
+          Zoi.object(%{kind: Zoi.literal(:count), count: Zoi.integer() |> Zoi.default(default)},
+            unrecognized_keys: :preserve
+          ),
+          Zoi.object(%{kind: Zoi.literal(:text), text: Zoi.string()}, unrecognized_keys: :preserve)
         ])
 
-      definition = Agent.define!(%{name: "union", schema: Jido.Joi.object(%{item: union})})
+      definition = Agent.define!(%{name: "union", schema: Zoi.object(%{item: union}, unrecognized_keys: :preserve)})
       result = Agent.instantiate(definition, id: "one", state: %{item: %{kind: :count}})
 
       if is_integer(default) do
@@ -43,15 +49,20 @@ defmodule Jido.Agent.JoiRuntimeTest do
   end
 
   @tag obligation: ["jido.agent.I8", "jido.agent.I9"]
-  test "keyword defaults are checked with Hex Joi" do
+  test "keyword defaults are checked with Hex Zoi" do
     for default <- [1, "invalid"] do
       definition =
         Agent.define!(%{
           name: "keyword",
           schema:
-            Jido.Joi.object(%{
-              options: Jido.Joi.keyword(count: Jido.Joi.integer() |> Jido.Joi.default(default)) |> Jido.Joi.default([])
-            })
+            Zoi.object(
+              %{
+                options:
+                  Zoi.keyword([count: Zoi.integer() |> Zoi.default(default)], unrecognized_keys: :preserve)
+                  |> Zoi.default([])
+              },
+              unrecognized_keys: :preserve
+            )
         })
 
       result = Agent.instantiate(definition, id: "one")

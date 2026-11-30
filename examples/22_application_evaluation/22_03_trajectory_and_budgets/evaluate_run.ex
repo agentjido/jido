@@ -26,11 +26,12 @@ defmodule Jido.Examples.Evaluation.RunChecks.Check do
 end
 
 defmodule Jido.Examples.Evaluation.RunChecks do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_evaluation_run_checks",
-    schema: Joi.object(%{run: Joi.map(), expected: Joi.map()})
+    schema:
+      Zoi.object(%{run: Zoi.map(unrecognized_keys: :preserve), expected: Zoi.map(unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "check",

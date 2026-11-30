@@ -12,7 +12,7 @@ defmodule Jido.Agent.DirectiveContractTest do
   defmodule SchemaDirective do
     use Jido.Agent.Directive
 
-    @schema Jido.Joi.struct(__MODULE__, %{value: Jido.Joi.integer()}, coerce: true)
+    @schema Zoi.struct(__MODULE__, %{value: Zoi.integer()}, coerce: true, unrecognized_keys: :error)
     defstruct [:value]
     def schema, do: @schema
   end

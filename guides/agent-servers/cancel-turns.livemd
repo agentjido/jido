@@ -18,7 +18,7 @@ The Action sends its PID to this notebook, then waits for a message.
 defmodule CancelGuide.BuildReport do
   use Jido.Action,
     name: "cancel_guide_build_report",
-    schema: Jido.Joi.object(%{name: Jido.Joi.string()})
+    schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{name: name}, %{agent_state: state, notify: notify}) do
@@ -34,7 +34,7 @@ defmodule CancelGuide.Reports do
   use Jido.Agent, name: "reports"
 
   state do
-    schema Jido.Joi.object(%{reports: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{reports: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

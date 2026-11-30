@@ -77,7 +77,7 @@ defmodule Jido.AI.Agent do
         only: [ai: 1, reasoning: 1, reasoning: 2, tools: 1]
 
       state do
-        schema Jido.Joi.object(%{session: Jido.AI.Thread.Projection.schema()})
+        schema Zoi.object(%{session: Jido.AI.Thread.Projection.schema()}, unrecognized_keys: :preserve)
       end
 
       routes do

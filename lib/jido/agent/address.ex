@@ -1,6 +1,4 @@
 defmodule Jido.Agent.Address do
-  alias Jido.Joi
-
   @moduledoc """
   Stable identity for one logical Agent.
 
@@ -15,38 +13,38 @@ defmodule Jido.Agent.Address do
 
   @version 1
 
-  @nonempty_binary_schema Joi.string(description: "Nonempty Agent identity value")
-                          |> Joi.refine({__MODULE__, :validate_nonempty_binary, []})
+  @nonempty_binary_schema Zoi.string(description: "Nonempty Agent identity value")
+                          |> Zoi.refine({__MODULE__, :validate_nonempty_binary, []})
 
   @fields %{
     namespace: @nonempty_binary_schema,
     partition:
       @nonempty_binary_schema
-      |> Joi.nullable()
-      |> Joi.default(nil),
+      |> Zoi.nullable()
+      |> Zoi.default(nil),
     id: @nonempty_binary_schema
   }
 
-  @schema Joi.struct(__MODULE__, @fields, unrecognized_keys: :error)
-  @attrs_schema Joi.map(@fields, unrecognized_keys: :error)
+  @schema Zoi.struct(__MODULE__, @fields, unrecognized_keys: :error)
+  @attrs_schema Zoi.map(@fields, unrecognized_keys: :error)
 
-  @map_schema Joi.map(
+  @map_schema Zoi.map(
                 %{
-                  "version" => Joi.literal(@version),
+                  "version" => Zoi.literal(@version),
                   "namespace" => @nonempty_binary_schema,
-                  "partition" => @nonempty_binary_schema |> Joi.nullable(),
+                  "partition" => @nonempty_binary_schema |> Zoi.nullable(),
                   "id" => @nonempty_binary_schema
                 },
                 unrecognized_keys: :error
               )
 
-  @type t :: unquote(Joi.type_spec(@schema))
+  @type t :: unquote(Zoi.type_spec(@schema))
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the static schema for an Agent Address."
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Creates and validates one Agent Address."
@@ -64,7 +62,7 @@ defmodule Jido.Agent.Address do
   end
 
   def new(attrs) when is_map(attrs) and not is_struct(attrs) do
-    case Joi.parse(@attrs_schema, attrs) do
+    case Zoi.parse(@attrs_schema, attrs) do
       {:ok, parsed} -> {:ok, struct!(__MODULE__, parsed)}
       {:error, issues} -> invalid("Agent Address attributes are invalid", %{issues: issues})
     end
@@ -98,7 +96,7 @@ defmodule Jido.Agent.Address do
   @doc "Validates one Agent Address without changing its identity fields."
   @spec validate(term()) :: {:ok, t()} | {:error, Error.ValidationError.t()}
   def validate(%__MODULE__{} = address) do
-    case Joi.parse(@schema, address) do
+    case Zoi.parse(@schema, address) do
       {:ok, validated} -> {:ok, validated}
       {:error, issues} -> invalid("Agent Address is invalid", %{issues: issues})
     end
@@ -169,7 +167,7 @@ defmodule Jido.Agent.Address do
   @doc "Decodes and validates one exact version-1 Agent Address map."
   @spec from_map(term()) :: {:ok, t()} | {:error, Error.ValidationError.t()}
   def from_map(value) do
-    case Joi.parse(@map_schema, value) do
+    case Zoi.parse(@map_schema, value) do
       {:ok, decoded} ->
         {:ok,
          %__MODULE__{

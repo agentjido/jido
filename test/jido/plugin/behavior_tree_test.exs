@@ -6,12 +6,12 @@ defmodule Jido.Plugin.BehaviorTreeTest do
   alias Jido.BehaviorTree.Test.Nodes.{ErrorNode, FailureNode}
   alias Jido.Plugin.BehaviorTree
   alias Jido.Plugin.BehaviorTree.StateUpdate
-  alias Jido.{Joi, Signal}
+  alias Jido.Signal
 
   defmodule Add do
     use Jido.Action,
       name: "bt_add",
-      schema: Joi.object(%{amount: Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{amount: amount}, %{agent_state: %{total: total}}) do
@@ -69,7 +69,9 @@ defmodule Jido.Plugin.BehaviorTreeTest do
       ]
 
     state do
-      schema Joi.object(%{total: Joi.integer() |> Joi.default(0), unrelated: Joi.string() |> Joi.default("kept")})
+      schema Zoi.object(%{total: Zoi.integer() |> Zoi.default(0), unrelated: Zoi.string() |> Zoi.default("kept")},
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do
@@ -181,7 +183,7 @@ defmodule Jido.Plugin.BehaviorTreeTest do
       Jido.Agent.define!(%{
         name: "bt_failure",
         signal_source: "/bt/test/agent",
-        schema: Joi.object(%{total: Joi.integer() |> Joi.default(0)}),
+        schema: Zoi.object(%{total: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve),
         plugins: [plugin(%{tree: tree})]
       })
 

@@ -1,6 +1,4 @@
 defmodule Jido.Examples.ContextMemory.LongRunning.RecallTurn do
-  alias Jido.Joi
-
   alias Jido.Examples.ContextMemory.LongRunning.Transcript
   alias Jido.Thread.Entry
 
@@ -10,11 +8,14 @@ defmodule Jido.Examples.ContextMemory.LongRunning.RecallTurn do
     name: "recall_turn",
     description: "Read one page of an archived message by Turn number, message number, and byte offset",
     schema:
-      Joi.object(%{
-        number: Joi.integer(gte: 1),
-        message: Joi.integer(gte: 1) |> Joi.default(1),
-        offset: Joi.integer(gte: 0) |> Joi.default(0)
-      })
+      Zoi.object(
+        %{
+          number: Zoi.integer(gte: 1),
+          message: Zoi.integer(gte: 1) |> Zoi.default(1),
+          offset: Zoi.integer(gte: 0) |> Zoi.default(0)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{number: number, message: index, offset: offset}, %{transcript_table: table}) do

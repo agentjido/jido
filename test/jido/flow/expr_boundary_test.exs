@@ -344,7 +344,7 @@ defmodule Jido.Flow.ExprBoundaryTest do
       Jido.Test.Flow.Component.iterate!(
         name: "loop",
         action: EchoParamsAction,
-        state: [schema: Jido.Joi.map(), initial: %{}, update: %{}],
+        state: [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}],
         completion: condition,
         max_iterations: 1
       )

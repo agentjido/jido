@@ -10,7 +10,7 @@ defmodule Jido.Signal.CatalogTest do
       type: "example.message.received",
       default_source: "/messages",
       dataschema: "https://example.com/message/v1",
-      schema: Jido.Joi.object(%{"text" => Jido.Joi.string(), "room" => Jido.Joi.string()}, unrecognized_keys: :error)
+      schema: Zoi.object(%{"text" => Zoi.string(), "room" => Zoi.string()}, unrecognized_keys: :error)
   end
 
   defmodule MessageReceivedV2 do
@@ -18,7 +18,7 @@ defmodule Jido.Signal.CatalogTest do
       type: "example.message.received",
       default_source: "/messages",
       dataschema: "https://example.com/message/v2",
-      schema: Jido.Joi.object(%{"body" => Jido.Joi.string()}, unrecognized_keys: :error)
+      schema: Zoi.object(%{"body" => Zoi.string()}, unrecognized_keys: :error)
   end
 
   defmodule ConflictingMessage do
@@ -32,10 +32,13 @@ defmodule Jido.Signal.CatalogTest do
       type: "example.sensor.temperature",
       default_source: "/sensors",
       schema:
-        Jido.Joi.object(%{
-          "celsius" => Jido.Joi.number(),
-          "unit" => Jido.Joi.string() |> Jido.Joi.default("C")
-        })
+        Zoi.object(
+          %{
+            "celsius" => Zoi.number(),
+            "unit" => Zoi.string() |> Zoi.default("C")
+          },
+          unrecognized_keys: :preserve
+        )
   end
 
   defmodule TemperatureMeasuredV2 do
@@ -43,60 +46,64 @@ defmodule Jido.Signal.CatalogTest do
       type: "example.sensor.temperature",
       default_source: "/sensors",
       dataschema: "urn:example:temperature:v2",
-      schema: Jido.Joi.object(%{"kelvin" => Jido.Joi.number()}, unrecognized_keys: :error)
+      schema: Zoi.object(%{"kelvin" => Zoi.number()}, unrecognized_keys: :error)
   end
 
   defmodule StrictAtomKeys do
     use Jido.Signal,
       type: "example.atom.strict",
       default_source: "/test",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
   end
 
   defmodule CoercedKeys do
     use Jido.Signal,
       type: "example.keys.coerced",
       default_source: "/test",
-      schema: Jido.Joi.object(%{"nested" => Jido.Joi.object(%{value: Jido.Joi.integer()}, coerce: true)}, coerce: true)
+      schema:
+        Zoi.object(%{"nested" => Zoi.object(%{value: Zoi.integer()}, coerce: true, unrecognized_keys: :preserve)},
+          coerce: true,
+          unrecognized_keys: :preserve
+        )
   end
 
   defmodule BinaryData do
     use Jido.Signal,
       type: "example.binary",
       default_source: "/test",
-      schema: Jido.Joi.string()
+      schema: Zoi.string()
   end
 
   defmodule DefaultedData do
     use Jido.Signal,
       type: "example.defaulted",
-      schema: Jido.Joi.string() |> Jido.Joi.default("fallback")
+      schema: Zoi.string() |> Zoi.default("fallback")
   end
 
   defmodule NullableData do
     use Jido.Signal,
       type: "example.nullable",
-      schema: Jido.Joi.string() |> Jido.Joi.nullable()
+      schema: Zoi.string() |> Zoi.nullable()
   end
 
   defmodule NumberData do
     use Jido.Signal,
       type: "example.number",
-      schema: Jido.Joi.number() |> Jido.Joi.transform({Jido.Signal.CatalogTest, :float_value, []})
+      schema: Zoi.number() |> Zoi.transform({Jido.Signal.CatalogTest, :float_value, []})
   end
 
   defmodule NormalizedData do
     use Jido.Signal,
       type: "example.normalized",
       schema:
-        Jido.Joi.union([Jido.Joi.string(), Jido.Joi.object(%{"text" => Jido.Joi.string()})])
-        |> Jido.Joi.transform({Jido.Signal.CatalogTest, :normalize_text, []})
+        Zoi.union([Zoi.string(), Zoi.object(%{"text" => Zoi.string()}, unrecognized_keys: :preserve)])
+        |> Zoi.transform({Jido.Signal.CatalogTest, :normalize_text, []})
   end
 
   defmodule ChangesData do
     use Jido.Signal,
       type: "example.changed",
-      schema: Jido.Joi.any() |> Jido.Joi.transform({Jido.Signal.CatalogTest, :change_data, []})
+      schema: Zoi.any() |> Zoi.transform({Jido.Signal.CatalogTest, :change_data, []})
   end
 
   defmodule IncompleteDefinition do
@@ -112,7 +119,7 @@ defmodule Jido.Signal.CatalogTest do
   end
 
   defmodule FragmentMetadata do
-    def __signal_definition__, do: %{type: type(), dataschema: "https://example.com/schema#v1", schema: Jido.Joi.any()}
+    def __signal_definition__, do: %{type: type(), dataschema: "https://example.com/schema#v1", schema: Zoi.any()}
     def type, do: "legacy.fragment"
   end
 
@@ -124,14 +131,14 @@ defmodule Jido.Signal.CatalogTest do
     def __signal_definition__, do: :invalid
     def type, do: "invalid.metadata"
     def dataschema, do: nil
-    def schema, do: Jido.Joi.any()
+    def schema, do: Zoi.any()
   end
 
   defmodule RaisingMetadata do
     def __signal_definition__, do: raise(ArgumentError, "invalid definition metadata")
     def type, do: "raising.metadata"
     def dataschema, do: nil
-    def schema, do: Jido.Joi.any()
+    def schema, do: Zoi.any()
   end
 
   defmodule ThrowingMetadata do
@@ -148,7 +155,7 @@ defmodule Jido.Signal.CatalogTest do
     use Jido.Signal,
       type: "example.faulty",
       default_source: "/test",
-      schema: Jido.Joi.any() |> Jido.Joi.refine({Jido.Signal.CatalogTest, :faulty_validator, []})
+      schema: Zoi.any() |> Zoi.refine({Jido.Signal.CatalogTest, :faulty_validator, []})
   end
 
   setup do
@@ -186,7 +193,7 @@ defmodule Jido.Signal.CatalogTest do
             type: "snapshot.event",
             default_source: "/test",
             dataschema: "urn:example:snapshot:v1",
-            schema: Jido.Joi.string()
+            schema: Zoi.string()
         end
       )
 
@@ -202,7 +209,7 @@ defmodule Jido.Signal.CatalogTest do
             type: "snapshot.event",
             default_source: "/test",
             dataschema: "urn:example:snapshot:v2",
-            schema: Jido.Joi.integer()
+            schema: Zoi.integer()
         end
       )
 
@@ -264,7 +271,7 @@ defmodule Jido.Signal.CatalogTest do
                 MessageReceived.dataschema() => {MessageReceived, :invalid}
               }
             },
-            %{MessageReceived.type() => %{MessageReceived.dataschema() => {"module", Jido.Joi.any()}}}
+            %{MessageReceived.type() => %{MessageReceived.dataschema() => {"module", Zoi.any()}}}
           ] do
         invalid = %{catalog | definitions: definitions}
         error = assert_error(Catalog.validate(invalid, message()), :invalid_input)

@@ -1,14 +1,12 @@
 defmodule Jido.AI.Reasoning.Actions.ExpandDecision do
-  alias Jido.Joi
-
   @moduledoc "Expands a trusted reasoning decision with an explicit next target."
 
   use Jido.Action,
     id: "jido.ai/reasoning/actions/expand-decision",
     vsn: 1,
     name: "jido_ai_expand_reasoning_decision",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{kind: :complete, output: output}, _context), do: {:ok, output}

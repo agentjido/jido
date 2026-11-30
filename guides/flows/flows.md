@@ -8,7 +8,7 @@ A Flow is a named graph of Action calls that you declare as data and run through
 defmodule Orders.LoadOrder do
   use Jido.Action,
     name: "load_order",
-    schema: Jido.Joi.object(%{id: Jido.Joi.integer()})
+    schema: Zoi.object(%{id: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{id: id}, _context), do: {:ok, %{id: id, subtotal: 120}}
@@ -18,8 +18,8 @@ defmodule Orders.PriceOrder do
   use Jido.Flow,
     name: "price_order",
     description: "Loads an order and adds tax.",
-    schema: Jido.Joi.object(%{id: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{id: Jido.Joi.integer(), total: Jido.Joi.number()})
+    schema: Zoi.object(%{id: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{id: Zoi.integer(), total: Zoi.number()}, unrecognized_keys: :preserve)
 
   flow do
     step "load",

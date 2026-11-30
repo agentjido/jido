@@ -1,8 +1,6 @@
 defmodule Jido.Examples.Capabilities.SensorManager.Agent do
   @moduledoc "Owns a tagged reading sensor through Sensor Manager Directives."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_capabilities_sensor_manager_agent",
     plugins: [{Jido.Plugin.SensorManager, %{retry_delay_ms: 10}}]
@@ -11,9 +9,12 @@ defmodule Jido.Examples.Capabilities.SensorManager.Agent do
   alias Jido.Plugin.SensorManager
 
   state do
-    schema Joi.object(%{
-             readings: Joi.list(Joi.map()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               readings: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -22,10 +23,13 @@ defmodule Jido.Examples.Capabilities.SensorManager.Agent do
     route "examples.capabilities.sensor_manager.start", as: :start_sensor do
       action %{multiplier: multiplier, tag: tag},
         schema:
-          Joi.object(%{
-            multiplier: Joi.integer(),
-            tag: Joi.string() |> Joi.min(1)
-          }),
+          Zoi.object(
+            %{
+              multiplier: Zoi.integer(),
+              tag: Zoi.string() |> Zoi.min(1)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         directive =
           SensorManager.start(tag, ReadingSensor, %{
@@ -39,7 +43,7 @@ defmodule Jido.Examples.Capabilities.SensorManager.Agent do
 
     route "examples.capabilities.sensor_manager.stop", as: :stop_sensor do
       action %{tag: tag},
-        schema: Joi.object(%{tag: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{tag: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         {:ok, context.agent_state, [SensorManager.stop(tag)]}
       end
@@ -48,10 +52,13 @@ defmodule Jido.Examples.Capabilities.SensorManager.Agent do
     route "examples.capabilities.sensor_manager.reading" do
       action reading,
         schema:
-          Joi.object(%{
-            tag: Joi.string() |> Joi.min(1),
-            value: Joi.integer()
-          }),
+          Zoi.object(
+            %{
+              tag: Zoi.string() |> Zoi.min(1),
+              value: Zoi.integer()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         {:ok, %{context.agent_state | readings: context.agent_state.readings ++ [reading]}}
       end

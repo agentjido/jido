@@ -49,7 +49,7 @@ defmodule ScheduleGuide.Reminders do
     plugins: [Jido.Plugin.Timer]
 
   state do
-    schema Jido.Joi.object(%{sent: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{sent: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -205,7 +205,7 @@ defmodule ScheduleGuide.Statements do
     plugins: [{Jido.Plugin.Timer, %{time_scale: ScheduleGuide.FastClock}}]
 
   state do
-    schema Jido.Joi.object(%{slots: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{slots: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

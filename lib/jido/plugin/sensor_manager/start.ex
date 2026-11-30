@@ -1,24 +1,25 @@
 defmodule Jido.Plugin.SensorManager.Start do
-  alias Jido.Joi
   @moduledoc "Declares one desired sensor process."
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              tag: Joi.any(description: "Stable sensor tag"),
-              sensor: Joi.module(description: "Sensor OTP module"),
-              config: Joi.map(description: "Portable sensor configuration") |> Joi.default(%{})
+              tag: Zoi.any(description: "Stable sensor tag"),
+              sensor: Zoi.module(description: "Sensor OTP module"),
+              config:
+                Zoi.map(description: "Portable sensor configuration", unrecognized_keys: :preserve) |> Zoi.default(%{})
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
   @typedoc "A Directive that adds or replaces one managed sensor."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Validates one portable desired sensor declaration."

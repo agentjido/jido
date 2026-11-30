@@ -1,12 +1,10 @@
 defmodule Jido.Examples.FailureOutcome do
   @moduledoc "Shows failed and committed AgentServer Turn results."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "runtime_failure_outcome"
 
   state do
-    schema Joi.object(%{accepted: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{accepted: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -19,7 +17,7 @@ defmodule Jido.Examples.FailureOutcome do
     @moduledoc false
     use Jido.Action,
       name: "runtime_failure_outcome_reject",
-      schema: Joi.object(%{reason: Joi.string() |> Joi.min(1)})
+      schema: Zoi.object(%{reason: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
     def run(%{reason: reason}, _context) do
       {:error, Jido.Error.execution_error("Request was rejected", details: %{reason: reason})}
@@ -30,7 +28,7 @@ defmodule Jido.Examples.FailureOutcome do
     @moduledoc false
     use Jido.Action,
       name: "runtime_failure_outcome_accept",
-      schema: Joi.object(%{name: Joi.string() |> Joi.min(1)})
+      schema: Zoi.object(%{name: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
     def run(%{name: name}, context) do
       {:ok, %{context.agent_state | accepted: context.agent_state.accepted ++ [name]}}

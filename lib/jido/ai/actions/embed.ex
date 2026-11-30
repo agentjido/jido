@@ -1,5 +1,4 @@
 defmodule Jido.AI.Actions.Embed do
-  alias Jido.Joi
   @moduledoc "Generates one embedding or a batch of embeddings."
 
   alias Jido.AI.InferenceClient.Selection
@@ -11,12 +10,15 @@ defmodule Jido.AI.Actions.Embed do
     name: "jido_ai_embed",
     description: "Generate embeddings with ReqLLM",
     schema:
-      Joi.object(%{
-        model: Joi.string() |> Joi.default("openai:text-embedding-3-small"),
-        input: Joi.union([Joi.string(), Joi.list(Joi.string())]),
-        options: ModelOptions.schema() |> Joi.default(%{})
-      }),
-    output_schema: Joi.map()
+      Zoi.object(
+        %{
+          model: Zoi.string() |> Zoi.default("openai:text-embedding-3-small"),
+          input: Zoi.union([Zoi.string(), Zoi.list(Zoi.string())]),
+          options: ModelOptions.schema() |> Zoi.default(%{})
+        },
+        unrecognized_keys: :preserve
+      ),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{model: model, input: input, options: options}, context) do

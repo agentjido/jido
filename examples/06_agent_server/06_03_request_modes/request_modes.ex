@@ -3,12 +3,10 @@ defmodule Jido.Examples.RequestModes do
   Records labels so callers can compare Agent Server request modes.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "runtime_request_modes"
 
   state do
-    schema Joi.object(%{history: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{history: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -16,7 +14,7 @@ defmodule Jido.Examples.RequestModes do
 
     route "examples.runtime.request_modes.record", as: :record do
       action %{label: label},
-        schema: Joi.object(%{label: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{label: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | history: context.agent_state.history ++ [label]}}
       end

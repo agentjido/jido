@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.RecordModelAttempt do
-  alias Jido.Joi
   @moduledoc "Records one model attempt and any accepted assistant message."
 
   alias Jido.AI.{Context, Thread.Projection}
@@ -11,8 +10,8 @@ defmodule Jido.AI.Reasoning.Actions.RecordModelAttempt do
     vsn: 1,
     name: "jido_ai_record_model_attempt",
     description: "Record a model attempt in the canonical Session",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn, outcome: %{status: :budget} = outcome} = params, _context) do

@@ -1,8 +1,6 @@
 Code.require_file("sequential_flow.ex", __DIR__)
 
 defmodule Jido.Examples.Workflow.SequentialFlowTest do
-  alias Jido.Joi
-
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
 
@@ -14,7 +12,7 @@ defmodule Jido.Examples.Workflow.SequentialFlowTest do
     assert {:ok, flow} =
              Jido.Flow.new(%{
                name: "workflow_inline_reuse",
-               schema: Joi.object(%{amount: Joi.integer()}),
+               schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
                components: [
                  %{
                    kind: :step,

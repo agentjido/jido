@@ -28,7 +28,7 @@ end
 defmodule TestingJido.ChargeCard do
   use Jido.Action,
     name: "testing_jido_charge_card",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{amount_cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount_cents: amount}, context) do
@@ -53,8 +53,8 @@ end
 defmodule TestingJido.PayInvoice do
   use Jido.Flow,
     name: "testing_jido_pay_invoice",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{paid_cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{amount_cents: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{paid_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   flow do
     step "charge", action: TestingJido.ChargeCard, params: %{amount_cents: input(:amount_cents)}
@@ -71,7 +71,7 @@ defmodule TestingJido.InvoiceAgent do
   use Jido.Agent, name: "testing_jido_invoice"
 
   state do
-    schema Jido.Joi.object(%{paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{paid_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

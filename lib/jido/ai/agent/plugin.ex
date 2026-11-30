@@ -24,7 +24,6 @@ defmodule Jido.AI.Agent.Plugin do
   alias Jido.Agent.Schema
   alias Jido.Error
   alias Jido.Codec.{Issue, Reference}
-  alias Jido.Joi
   alias Spark.Dsl.Extension, as: SparkExtension
 
   @request_type "jido.ai.request"
@@ -481,7 +480,11 @@ defmodule Jido.AI.Agent.Plugin do
         quote do
           [
             name: "reasoning",
-            output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+            output_schema:
+              Zoi.object(
+                %{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
+                unrecognized_keys: :preserve
+              )
           ]
         end,
         body,

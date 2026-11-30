@@ -13,10 +13,10 @@ defmodule AuditGuide.ApproveInvoice do
   use Jido.Action,
     name: "audit_guide_approve_invoice",
     schema:
-      Jido.Joi.object(%{
-        invoice_id: Jido.Joi.string(),
-        approver: Jido.Joi.string()
-      })
+      Zoi.object(%{
+        invoice_id: Zoi.string(),
+        approver: Zoi.string()
+      }, unrecognized_keys: :preserve)
 
   alias Jido.Plugin.Audit
 
@@ -37,7 +37,7 @@ defmodule AuditGuide.Ledger do
     plugins: [{Jido.Plugin.Audit, %{max_entries: 2}}]
 
   state do
-    schema Jido.Joi.object(%{approved: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{approved: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

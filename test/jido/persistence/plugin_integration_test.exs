@@ -9,7 +9,7 @@ defmodule Jido.Persistence.PluginIntegrationTest do
   defmodule AgentFacet do
     @behaviour Jido.Plugin
 
-    def state_spec(_opts), do: {:owned, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_opts), do: {:owned, Zoi.integer() |> Zoi.default(0)}
   end
 
   defmodule PersistenceFacet do
@@ -76,7 +76,7 @@ defmodule Jido.Persistence.PluginIntegrationTest do
       plugins: [{Package, %{prefix: "sealed:"}}]
 
     state do
-      schema Jido.Joi.object(%{value: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     @impl Jido.Agent
@@ -92,14 +92,15 @@ defmodule Jido.Persistence.PluginIntegrationTest do
     @impl true
     def state_spec(_opts) do
       {:owned,
-       Jido.Joi.object(
+       Zoi.object(
          %{
-           count: Jido.Joi.integer() |> Jido.Joi.nullable() |> Jido.Joi.default(3),
-           optional: Jido.Joi.integer() |> Jido.Joi.default(7) |> Jido.Joi.optional()
+           count: Zoi.integer() |> Zoi.nullable() |> Zoi.default(3),
+           optional: Zoi.integer() |> Zoi.default(7) |> Zoi.optional()
          },
-         empty_values: [nil]
+         empty_values: [nil],
+         unrecognized_keys: :preserve
        )
-       |> Jido.Joi.default(%{})}
+       |> Zoi.default(%{})}
     end
 
     @impl true
@@ -122,7 +123,7 @@ defmodule Jido.Persistence.PluginIntegrationTest do
     agent =
       Agent.define!(%{
         name: "persistence_plugin_integration",
-        schema: Jido.Joi.object(%{visible: Jido.Joi.integer() |> Jido.Joi.default(1)}),
+        schema: Zoi.object(%{visible: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve),
         plugins: [
           %{id: Package.id(), provider: Package, vsn: Package.vsn(), data: Map.new(options)}
         ]
@@ -388,7 +389,7 @@ defmodule Jido.Persistence.PluginIntegrationTest do
   defp owned_agent(id) do
     Agent.define!(%{
       name: "persistence_plugin_faults",
-      schema: Jido.Joi.object(%{visible: Jido.Joi.integer() |> Jido.Joi.default(1)}),
+      schema: Zoi.object(%{visible: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve),
       plugins: [
         %{id: Package.id(), provider: Package, vsn: Package.vsn(), data: %{prefix: "sealed:"}}
       ]

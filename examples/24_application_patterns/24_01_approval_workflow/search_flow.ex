@@ -1,11 +1,9 @@
 defmodule Jido.Examples.ApprovalWorkflow.ValidateRequest do
   @moduledoc "Validates one flight-search request."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_validate_request",
-    schema: Joi.object(%{constraints: Joi.map()})
+    schema: Zoi.object(%{constraints: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   alias Jido.Error
 
@@ -29,11 +27,9 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.SearchFlights do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_search",
-    schema: Joi.object(%{constraints: Joi.map()})
+    schema: Zoi.object(%{constraints: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   alias Jido.Error
 
@@ -57,15 +53,16 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.PrepareOptions do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_prepare_options",
     schema:
-      Joi.object(%{
-        constraints: Joi.map(),
-        options: Joi.list(Joi.map())
-      })
+      Zoi.object(
+        %{
+          constraints: Zoi.map(unrecognized_keys: :preserve),
+          options: Zoi.list(Zoi.map(unrecognized_keys: :preserve))
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Error
 
@@ -106,11 +103,9 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.SearchFlow do
   @moduledoc "Validates, searches, filters, and commits one offer revision."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "examples_flight_booking_search_flow",
-    schema: Joi.object(%{constraints: Joi.map()})
+    schema: Zoi.object(%{constraints: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   flow do
     step "validate",

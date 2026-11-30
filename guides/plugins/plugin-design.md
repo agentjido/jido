@@ -24,7 +24,7 @@ defmodule PluginDesign.TurnCounter do
   use Jido.Plugin
 
   @impl true
-  def state_spec(_opts), do: {:turns, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:turns, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def reduce(reduction, _opts), do: {:ok, reduction.plugin_state + 1}
@@ -34,14 +34,14 @@ defmodule PluginDesign.Ticket do
   use Jido.Agent, name: "ticket", plugins: [PluginDesign.TurnCounter]
 
   state do
-    schema Jido.Joi.object(%{open: Jido.Joi.boolean() |> Jido.Joi.default(true)})
+    schema Zoi.object(%{open: Zoi.boolean() |> Zoi.default(true)}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/support/ticket"
 
     route "ticket.close", as: :close do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | open: false}}
       end
     end
@@ -119,14 +119,14 @@ defmodule PluginDesign.LabeledTicket do
     plugins: [{PluginDesign.Labeler, %{label: "billing", strict: true}}]
 
   state do
-    schema Jido.Joi.object(%{label: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{label: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/support/labeled"
 
     route "ticket.label", as: :label do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         prepared = context.plugin_inputs[PluginDesign.Labeler].prepared
         {:ok, %{context.agent_state | label: prepared.label}}
       end
@@ -231,7 +231,7 @@ defmodule PluginDesign.EscalationPolicy do
   end
 
   @impl Jido.Plugin
-  def state_spec(_opts), do: {:escalated, Jido.Joi.list(Jido.Joi.atom()) |> Jido.Joi.default([])}
+  def state_spec(_opts), do: {:escalated, Zoi.list(Zoi.atom()) |> Zoi.default([])}
 
   @impl Jido.Plugin
   def reduce(reduction, opts) do
@@ -249,7 +249,7 @@ defmodule PluginDesign.EscalatingTicket do
   use Jido.Agent, name: "escalating_ticket", plugins: [PluginDesign.EscalationPolicy]
 
   state do
-    schema Jido.Joi.object(%{replies: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{replies: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   escalations do
@@ -262,7 +262,7 @@ defmodule PluginDesign.EscalatingTicket do
     signal_source "/support/escalating"
 
     route "ticket.reply", as: :reply do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | replies: context.agent_state.replies + 1}}
       end
     end

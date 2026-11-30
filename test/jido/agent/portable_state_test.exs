@@ -36,7 +36,7 @@ defmodule Jido.Agent.PortableStateTest do
     ]
 
     definition =
-      Agent.define!(%{name: "portable_state", schema: Jido.Joi.object(%{payload: Jido.Joi.any()})})
+      Agent.define!(%{name: "portable_state", schema: Zoi.object(%{payload: Zoi.any()}, unrecognized_keys: :preserve)})
 
     for value <- values do
       assert {:ok, agent} =
@@ -72,7 +72,7 @@ defmodule Jido.Agent.PortableStateTest do
 
   test "bounds every diagnostic path segment" do
     definition =
-      Agent.define!(%{name: "portable_path", schema: Jido.Joi.object(%{payload: Jido.Joi.any()})})
+      Agent.define!(%{name: "portable_path", schema: Zoi.object(%{payload: Zoi.any()}, unrecognized_keys: :preserve)})
 
     long_binary = String.duplicate("b", 100)
     long_integer = String.to_integer(String.duplicate("9", 100))
@@ -105,7 +105,7 @@ defmodule Jido.Agent.PortableStateTest do
     definition =
       Agent.define!(%{
         name: "local_transition",
-        schema: Jido.Joi.object(%{payload: Jido.Joi.any()}),
+        schema: Zoi.object(%{payload: Zoi.any()}, unrecognized_keys: :preserve),
         routes: [
           %{
             path: "local.run",
@@ -133,7 +133,8 @@ defmodule Jido.Agent.PortableStateTest do
   end
 
   test "live local values must still match the declared schema and identity" do
-    definition = Agent.define!(%{name: "typed_local", schema: Jido.Joi.object(%{payload: Jido.Joi.pid()})})
+    definition =
+      Agent.define!(%{name: "typed_local", schema: Zoi.object(%{payload: Zoi.pid()}, unrecognized_keys: :preserve)})
 
     agent =
       Agent.instantiate!(definition, id: Jido.Id.uuid7(), state: %{payload: self()})

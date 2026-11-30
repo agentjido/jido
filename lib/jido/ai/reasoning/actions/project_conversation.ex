@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.ProjectConversation do
-  alias Jido.Joi
   @moduledoc "Projects the canonical Thread into one model request."
 
   alias Jido.AI.{Context, Thread.Projection}
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.Actions.ProjectConversation do
     vsn: 1,
     name: "jido_ai_project_conversation",
     description: "Project Session history into model messages",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn}, _context) do

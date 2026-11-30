@@ -10,26 +10,29 @@ defmodule Jido.Signal.DefinitionTest do
       datacontenttype: "application/json",
       dataschema: "https://example.com/schemas/user-created",
       schema:
-        Jido.Joi.object(%{
-          user_id: Jido.Joi.string(),
-          email:
-            Jido.Joi.string()
-            |> Jido.Joi.refine({Jido.Signal.DefinitionTest, :valid_email, []}),
-          count: Jido.Joi.integer() |> Jido.Joi.default(1)
-        })
+        Zoi.object(
+          %{
+            user_id: Zoi.string(),
+            email:
+              Zoi.string()
+              |> Zoi.refine({Jido.Signal.DefinitionTest, :valid_email, []}),
+            count: Zoi.integer() |> Zoi.default(1)
+          },
+          unrecognized_keys: :preserve
+        )
   end
 
   defmodule ExplicitSource do
     use Jido.Signal,
       type: "explicit.source",
-      schema: Jido.Joi.object(%{value: Jido.Joi.string()})
+      schema: Zoi.object(%{value: Zoi.string()}, unrecognized_keys: :preserve)
   end
 
   defmodule TextMessage do
     use Jido.Signal,
       type: "text.message",
       default_source: "/messages",
-      schema: Jido.Joi.string()
+      schema: Zoi.string()
   end
 
   defmodule OpaqueMessage do
@@ -80,19 +83,19 @@ defmodule Jido.Signal.DefinitionTest do
       assert signal.source == "/test"
     end
 
-    test "returns Joi validation errors without a package wrapper" do
+    test "returns Zoi validation errors without a package wrapper" do
       assert {:error, [%{} = error]} =
                UserCreated.new(%{user_id: "123", email: "not-an-email"})
 
       assert error.path == [:email]
       assert error.message == "must contain @"
 
-      assert_raise Jido.Joi.ParseError, fn ->
+      assert_raise Zoi.ParseError, fn ->
         UserCreated.new!(%{user_id: "123", email: "not-an-email"})
       end
     end
 
-    test "accepts non-map data defined by Joi" do
+    test "accepts non-map data defined by Zoi" do
       assert {:ok, text_signal} = TextMessage.new("hello")
       assert text_signal.data == "hello"
 
@@ -118,7 +121,7 @@ defmodule Jido.Signal.DefinitionTest do
       assert UserCreated.default_source() == "/accounts"
       assert UserCreated.datacontenttype() == "application/json"
       assert UserCreated.dataschema() == "https://example.com/schemas/user-created"
-      assert Jido.Joi.Schema.kind(UserCreated.schema()) == :map
+      assert Jido.Schema.kind(UserCreated.schema()) == :map
       assert Jido.Signal.defined?(UserCreated)
       refute Jido.Signal.defined?(Jido.Signal)
       refute Jido.Signal.defined?(String)
@@ -147,7 +150,7 @@ defmodule Jido.Signal.DefinitionTest do
     end
   end
 
-  describe "static Joi schema checks" do
+  describe "static Zoi schema checks" do
     test "rejects a fragment in a new definition's dataschema" do
       module = unique_module("FragmentDataschema")
 
@@ -179,9 +182,12 @@ defmodule Jido.Signal.DefinitionTest do
               type: "anonymous.schema",
               default_source: "/test",
               schema:
-                Jido.Joi.object(%{
-                  value: Jido.Joi.string() |> Jido.Joi.refine(fn _value, _opts -> :ok end)
-                })
+                Zoi.object(
+                  %{
+                    value: Zoi.string() |> Zoi.refine(fn _value, _opts -> :ok end)
+                  },
+                  unrecognized_keys: :preserve
+                )
           end
         )
       end
@@ -200,8 +206,8 @@ defmodule Jido.Signal.DefinitionTest do
               type: "anonymous.mfa.argument",
               default_source: "/test",
               schema:
-                Jido.Joi.string()
-                |> Jido.Joi.refine({Jido.Signal.DefinitionTest, :valid_email, [runtime_function]})
+                Zoi.string()
+                |> Zoi.refine({Jido.Signal.DefinitionTest, :valid_email, [runtime_function]})
           end
         )
       end
@@ -220,8 +226,8 @@ defmodule Jido.Signal.DefinitionTest do
               type: "runtime.schema.value",
               default_source: "/test",
               schema:
-                Jido.Joi.string()
-                |> Jido.Joi.refine({Jido.Signal.DefinitionTest, :valid_email, [runtime_reference]})
+                Zoi.string()
+                |> Zoi.refine({Jido.Signal.DefinitionTest, :valid_email, [runtime_reference]})
           end
         )
       end
@@ -237,7 +243,7 @@ defmodule Jido.Signal.DefinitionTest do
             use Jido.Signal,
               type: "improper.schema.list",
               default_source: "/test",
-              schema: Jido.Joi.string(example: ["head" | :tail])
+              schema: Zoi.string(example: ["head" | :tail])
           end
         )
       end
@@ -253,13 +259,13 @@ defmodule Jido.Signal.DefinitionTest do
             use Jido.Signal,
               type: "lazy.schema",
               default_source: "/test",
-              schema: Jido.Joi.lazy(fn -> Jido.Joi.object(%{value: Jido.Joi.string()}) end)
+              schema: Zoi.lazy(fn -> Zoi.object(%{value: Zoi.string()}, unrecognized_keys: :preserve) end)
           end
         )
       end
     end
 
-    test "rejects malformed Joi effects at compile time" do
+    test "rejects malformed Zoi effects at compile time" do
       module = unique_module("MalformedEffect")
 
       assert_raise CompileError, ~r/custom schema effects must use.*MFA/, fn ->
@@ -270,9 +276,12 @@ defmodule Jido.Signal.DefinitionTest do
               type: "malformed.effect",
               default_source: "/test",
               schema:
-                Jido.Joi.object(%{
-                  value: Jido.Joi.string() |> Jido.Joi.refine(:not_an_mfa)
-                })
+                Zoi.object(
+                  %{
+                    value: Zoi.string() |> Zoi.refine(:not_an_mfa)
+                  },
+                  unrecognized_keys: :preserve
+                )
           end
         )
       end
@@ -309,10 +318,10 @@ defmodule Jido.Signal.DefinitionTest do
       assert error =~ "options"
     end
 
-    test "rejects non-Joi schemas at compile time" do
+    test "rejects non-Zoi schemas at compile time" do
       module = unique_module("InvalidSchema")
 
-      assert_raise CompileError, ~r/must be a Joi schema/, fn ->
+      assert_raise CompileError, ~r/must be a Zoi schema/, fn ->
         create_module(
           module,
           quote do
@@ -331,7 +340,7 @@ defmodule Jido.Signal.DefinitionTest do
       create_module(
         module,
         quote do
-          data_schema = Jido.Joi.list(Jido.Joi.integer())
+          data_schema = Zoi.list(Zoi.integer())
 
           use Jido.Signal,
             type: "schema.variable",

@@ -80,7 +80,7 @@ defmodule ToolCallsGuide.CheckStock do
   use Jido.Action,
     name: "check_stock",
     description: "Check stock for one product",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{sku: "MISSING"}, _context), do: {:error, Jido.Error.execution_error("warehouse is offline")}

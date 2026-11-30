@@ -27,13 +27,12 @@ Build the catalog at startup from an explicit list. Input never selects a module
 
 ```elixir
 defmodule GuideBoundaries.PaymentSettled do
-  alias Jido.Joi
 
   use Jido.Signal,
     type: "payment.settled",
     default_source: "/payments",
     schema:
-      Joi.object(%{"payment_id" => Joi.string(), "amount_cents" => Joi.integer()},
+      Zoi.object(%{"payment_id" => Zoi.string(), "amount_cents" => Zoi.integer()},
         unrecognized_keys: :error
       )
 end

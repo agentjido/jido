@@ -69,7 +69,7 @@ The review evidence below describes the pinned release before these changes.
   the first `close/1` add one to the revision and retain a nondecreasing
   timestamp. Metadata changes remain valid after close. Repeated close
   returns the same value. `open?/1` checks the status.
-- `schema/0` and `state_schema/0` return the same closed Joi struct schema.
+- `schema/0` and `state_schema/0` return the same closed Zoi struct schema.
   The hidden `validate/1` also checks version, revision, time order, Thread
   invariants, and portable metadata. The stored-state schema and full value
   checks differ on the pinned commit. See issue #487 below.
@@ -175,7 +175,7 @@ recommendations remain open.
 
 | Surface | Operations and results |
 | --- | --- |
-| Schema | `schema/0`, `state_schema/0` return the same strict Joi struct schema. |
+| Schema | `schema/0`, `state_schema/0` return the same strict Zoi struct schema. |
 | Construction | `new/0,1` creates an open Session. Options are `id`, `now`, `thread`, and `metadata`. `from_thread/1,2` wraps a Thread; options are `id`, `created_at`, `updated_at`, and `metadata`. Invalid values raise `ArgumentError`. |
 | Change | `append/2`, `put_metadata/2`, `close/1` return a complete new value. `open?/1` checks status. |
 | Portable form | `encode/1` returns a map with type `jido.session` and version 1. `decode/1` accepts a struct or map and returns `{:ok, session}`, `{:error, :invalid_session}`, or `{:error, :unsupported_version}`. `decode!/1` raises `ArgumentError`. |
@@ -196,7 +196,7 @@ and silently ignore unknown option names.
 
 ### Ownership, dependencies, and callers at R5
 
-Session is a pure value in Reach `value_model`. It uses Thread, Joi, Id, Term,
+Session is a pure value in Reach `value_model`. It uses Thread, Zoi, Id, Term,
 and the Runic identity protocol. It owns no GenServer, storage, model message
 format, commit, or recovery policy. AI owns model projection.
 
@@ -220,7 +220,7 @@ direct contract tests but no production caller found in `lib/`.
   collision and marker policy before changing decode. Session and Thread
   repeat field lookup, version, key, and portable metadata checks. A small
   shared helper can reduce repetition only after those policies agree.
-- Session validation checks the Thread again after Joi checks its schema.
+- Session validation checks the Thread again after Zoi checks its schema.
   Retain domain invariants, but measure repeat traversal before changing it.
   This matters when AI appends many entries.
 - The Session/Thread component split remains Mike's open decision. Current

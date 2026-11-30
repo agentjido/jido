@@ -1,12 +1,12 @@
 defmodule Jido.Examples.BoundedIteration do
   @moduledoc "Local repair state is separate from the Agent's committed state."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_iteration_agent"
 
   state do
-    schema Joi.object(%{result: Joi.map() |> Joi.default(%{})})
+    schema Zoi.object(%{result: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -18,15 +18,17 @@ end
 
 defmodule Jido.Examples.BoundedIteration.Repair do
   @moduledoc false
-  alias Jido.Joi
 
   use Jido.Flow,
     name: "workflow_iteration_repair",
     schema:
-      Joi.object(%{
-        current: Joi.object(%{missing: Joi.integer(), repairs: Joi.integer()}),
-        repair_size: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          current: Zoi.object(%{missing: Zoi.integer(), repairs: Zoi.integer()}, unrecognized_keys: :preserve),
+          repair_size: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "normalize", params <- input() do
@@ -44,28 +46,38 @@ end
 defmodule Jido.Examples.BoundedIteration.Pipeline do
   @moduledoc "A while loop validates each replacement state and permits at most three repairs."
 
-  alias Jido.Joi
-
-  @state_schema Joi.object(%{
-                  missing: Joi.integer() |> Joi.min(0),
-                  repairs: Joi.integer() |> Joi.min(0)
-                })
+  @state_schema Zoi.object(
+                  %{
+                    missing: Zoi.integer() |> Zoi.min(0),
+                    repairs: Zoi.integer() |> Zoi.min(0)
+                  },
+                  unrecognized_keys: :preserve
+                )
 
   use Jido.Flow,
     name: "workflow_iteration",
     schema:
-      Joi.object(%{
-        missing: Joi.integer() |> Joi.min(0),
-        repair_size: Joi.integer() |> Joi.min(1) |> Joi.default(1)
-      }),
+      Zoi.object(
+        %{
+          missing: Zoi.integer() |> Zoi.min(0),
+          repair_size: Zoi.integer() |> Zoi.min(1) |> Zoi.default(1)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        result:
-          Joi.object(%{
-            iterations: Joi.integer() |> Joi.min(0),
-            state: @state_schema
-          })
-      })
+      Zoi.object(
+        %{
+          result:
+            Zoi.object(
+              %{
+                iterations: Zoi.integer() |> Zoi.min(0),
+                state: @state_schema
+              },
+              unrecognized_keys: :preserve
+            )
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     iterate "repair" do

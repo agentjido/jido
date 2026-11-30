@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Durable.SavedProgress do
   @moduledoc "A sequential ten-step Flow with one Action per recovery boundary."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "durable_saved_progress",
-    schema: Joi.object(%{value: Joi.integer()}),
-    output_schema: Joi.object(%{value: Joi.integer()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   alias Jido.Examples.Durable.SavedProgress.Advance
 
@@ -29,12 +27,10 @@ end
 defmodule Jido.Examples.Durable.SavedProgress.Agent do
   @moduledoc "Runs the ten-step Flow as one serial AgentServer Turn."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "durable_saved_progress_agent"
 
   state do
-    schema Joi.object(%{value: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

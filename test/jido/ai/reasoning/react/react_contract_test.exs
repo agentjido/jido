@@ -223,11 +223,11 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
 
   @tag obligation: "jido_ai.react.I8"
   test "omitted and partial provider options do not add hidden generation limits" do
-    assert {:ok, without_options} = Jido.Joi.parse(ReAct.schema(), %{input: "Answer"})
+    assert {:ok, without_options} = Zoi.parse(ReAct.schema(), %{input: "Answer"})
     assert without_options.options == %{}
 
     assert {:ok, partial_options} =
-             Jido.Joi.parse(ReAct.schema(), %{
+             Zoi.parse(ReAct.schema(), %{
                input: "Answer",
                options: %{api_key: "offline"}
              })

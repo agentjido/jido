@@ -3,7 +3,7 @@ defmodule Jido.Flow.Inspection do
 
   alias Jido.Action.Output
   alias Jido.Flow.{Component, Value}
-  alias Jido.Joi.Schema
+  alias Jido.Schema
 
   @output_envelope Output.__struct__()
 

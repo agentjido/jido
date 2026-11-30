@@ -55,7 +55,7 @@ defmodule Jido.Flow.DSL.LiteralAuthoringTest do
           end
         end
         iterate "loop" do
-          state Jido.Joi.map() do
+          state Zoi.map() do
             initial %{module: value(Text)}
           end
           action Echo

@@ -25,26 +25,27 @@ end
 defmodule Jido.Examples.Plugins.PreparedInput.Agent do
   @moduledoc "Uses portable data prepared from the unchanged source Signal."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_prepared_input_agent",
     plugins: [{Jido.Examples.Plugins.PreparedInput.Plugin, %{subject_prefix: "tenant/"}}]
 
   state do
-    schema Joi.object(%{
-             accepted: Joi.integer() |> Joi.default(0),
-             last_signal_id: Joi.string() |> Joi.default(""),
-             last_subject: Joi.string() |> Joi.default(""),
-             tenant: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               accepted: Zoi.integer() |> Zoi.default(0),
+               last_signal_id: Zoi.string() |> Zoi.default(""),
+               last_subject: Zoi.string() |> Zoi.default(""),
+               tenant: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
     signal_source "/examples/plugins/prepared_input"
 
     route "examples.plugins.prepared_input.accept" do
-      action _input, schema: Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         prepared = context.plugin_inputs[Jido.Examples.Plugins.PreparedInput.Plugin].prepared
 
         {:ok,

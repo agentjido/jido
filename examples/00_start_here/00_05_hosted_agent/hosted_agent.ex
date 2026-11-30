@@ -1,19 +1,20 @@
 defmodule Jido.Examples.StartHere.HostedExpense do
   @moduledoc "Runs expense triage as a supervised AgentServer Turn."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "start_here_hosted_expense",
     description: "Hosts one expense submission"
 
   state do
-    schema Joi.object(%{
-             report_id: Joi.string() |> Joi.default(""),
-             amount_cents: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-             status: Joi.enum([:draft, :submitted]) |> Joi.default(:draft),
-             review: Joi.enum([:none, :automatic, :manual]) |> Joi.default(:none)
-           })
+    schema Zoi.object(
+             %{
+               report_id: Zoi.string() |> Zoi.default(""),
+               amount_cents: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+               status: Zoi.enum([:draft, :submitted]) |> Zoi.default(:draft),
+               review: Zoi.enum([:none, :automatic, :manual]) |> Zoi.default(:none)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -28,15 +29,16 @@ end
 defmodule Jido.Examples.StartHere.HostedExpense.Triage do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "start_here_hosted_expense_triage",
     schema:
-      Joi.object(%{
-        report_id: Joi.string() |> Joi.min(1),
-        amount_cents: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          report_id: Zoi.string() |> Zoi.min(1),
+          amount_cents: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "triage", expense <- input() do

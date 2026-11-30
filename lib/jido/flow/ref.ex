@@ -1,5 +1,4 @@
 defmodule Jido.Flow.Ref do
-  alias Jido.Joi
   @moduledoc "A portable reference in a canonical Flow expression."
 
   alias Jido.Instruction.Config
@@ -47,24 +46,25 @@ defmodule Jido.Flow.Ref do
   @spec sources() :: [source()]
   def sources, do: @sources
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
               source:
-                Joi.enum(
+                Zoi.enum(
                   @sources,
                   description: "Reference source"
                 ),
-              component: Joi.string(description: "Result component name") |> Joi.optional(),
-              path: Joi.list(Joi.any(), description: "Nested value path") |> Joi.default([])
+              component: Zoi.string(description: "Result component name") |> Zoi.optional(),
+              path: Zoi.list(Zoi.any(), description: "Nested value path") |> Zoi.default([])
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
+  @type t :: unquote(Zoi.type_spec(@schema))
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Builds a Flow input reference with a required path."
   @spec input(term()) :: t()

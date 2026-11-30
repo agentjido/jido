@@ -14,12 +14,11 @@ A normal Action output is a map. `Jido.Exec.run/4` validates it against `:output
 
 ```elixir
 defmodule ActionEffects.ApproveRefund do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "approve_refund",
-    schema: Joi.object(%{order_id: Joi.string(), amount_cents: Joi.integer()}),
-    output_schema: Joi.object(%{refund_id: Joi.string(), amount_cents: Joi.integer()})
+    schema: Zoi.object(%{order_id: Zoi.string(), amount_cents: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{refund_id: Zoi.string(), amount_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, _context) do
@@ -111,7 +110,7 @@ end
 defmodule ActionEffects.BadOutputWithEffects do
   use Jido.Action,
     name: "bad_output_with_effects",
-    output_schema: Jido.Joi.object(%{refund_id: Jido.Joi.string()})
+    output_schema: Zoi.object(%{refund_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, _context), do: {:ok, %{refund_id: 42}, [{:send_email, "never"}]}
@@ -140,7 +139,7 @@ defmodule ActionEffects.ExportRefunds do
 
   use Jido.Action,
     name: "export_refunds",
-    output_schema: Jido.Joi.object(%{never: Jido.Joi.string()})
+    output_schema: Zoi.object(%{never: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{format: :csv}, _context), do: {:ok, Output.raw("id,amount\no1,500\n")}
@@ -188,13 +187,12 @@ A stream runs in the process that consumes it, after the Action task has exited.
 ```elixir
 defmodule ActionEffects.RefundSummary do
   alias Jido.Action.Output
-  alias Jido.Joi
 
   defstruct [:total_cents]
 
   use Jido.Action,
     name: "refund_summary",
-    output_schema: Joi.struct(__MODULE__, %{total_cents: Joi.integer()}, coerce: true)
+    output_schema: Zoi.struct(__MODULE__, %{total_cents: Zoi.integer()}, coerce: true, unrecognized_keys: :error)
 
   @impl true
   def run(%{total_cents: total, keep_struct: true}, _context) do
@@ -247,7 +245,7 @@ end
 defmodule ActionEffects.RefundFlow do
   use Jido.Flow,
     name: "refund_flow",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "reserve", action: ActionEffects.Reserve, params: %{order_id: input(:order_id)}
@@ -273,7 +271,7 @@ An Agent is one caller that gives effects a defined meaning. When a route runs a
 defmodule ActionEffects.RecordRefund do
   use Jido.Action,
     name: "record_refund",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{amount_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount_cents: amount}, context) do
@@ -292,7 +290,7 @@ defmodule ActionEffects.RefundAgent do
   use Jido.Agent, name: "refund_agent"
 
   state do
-    schema Jido.Joi.object(%{refunded_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{refunded_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

@@ -1,20 +1,24 @@
 defmodule Jido.Examples.AI.MediaOperations.GenerateImage do
   @moduledoc "Runs one application-owned image-generation operation."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_ai_media_generate_image",
     schema:
-      Joi.object(%{
-        model: Joi.string(),
-        prompt: Joi.string()
-      }),
+      Zoi.object(
+        %{
+          model: Zoi.string(),
+          prompt: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        bytes: Joi.integer() |> Joi.min(0),
-        kind: Joi.enum([:image])
-      })
+      Zoi.object(
+        %{
+          bytes: Zoi.integer() |> Zoi.min(0),
+          kind: Zoi.enum([:image])
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do
@@ -29,20 +33,24 @@ end
 defmodule Jido.Examples.AI.MediaOperations.ReadDocument do
   @moduledoc "Runs OCR through the selected inference client."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_ai_media_read_document",
     schema:
-      Joi.object(%{
-        document: Joi.string(),
-        model: Joi.string()
-      }),
+      Zoi.object(
+        %{
+          document: Zoi.string(),
+          model: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        bytes: Joi.integer() |> Joi.min(0),
-        text: Joi.string()
-      })
+      Zoi.object(
+        %{
+          bytes: Zoi.integer() |> Zoi.min(0),
+          text: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do
@@ -54,20 +62,24 @@ end
 defmodule Jido.Examples.AI.MediaOperations.SpeechRoundTrip do
   @moduledoc "Creates speech, then transcribes the local result."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_ai_media_speech_round_trip",
     schema:
-      Joi.object(%{
-        model: Joi.string(),
-        text: Joi.string()
-      }),
+      Zoi.object(
+        %{
+          model: Zoi.string(),
+          text: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        audio_bytes: Joi.integer() |> Joi.min(0),
-        transcript: Joi.string()
-      })
+      Zoi.object(
+        %{
+          audio_bytes: Zoi.integer() |> Zoi.min(0),
+          transcript: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do
@@ -83,20 +95,24 @@ end
 defmodule Jido.Examples.AI.MediaOperations.GenerateVideo do
   @moduledoc "Starts, waits for, and retrieves one video operation."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_ai_media_generate_video",
     schema:
-      Joi.object(%{
-        model: Joi.string(),
-        prompt: Joi.string()
-      }),
+      Zoi.object(
+        %{
+          model: Zoi.string(),
+          prompt: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        bytes: Joi.integer() |> Joi.min(0),
-        task_id: Joi.string()
-      })
+      Zoi.object(
+        %{
+          bytes: Zoi.integer() |> Zoi.min(0),
+          task_id: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do

@@ -26,7 +26,7 @@ defmodule Jido.Flow.Preparation do
 
   defp validate_output(%{output: value, output_schema: schema}, module?)
        when is_number(value) or is_binary(value) or is_atom(value) or is_list(value) do
-    plain_map? = Jido.Joi.Schema.kind(schema) == :map and Map.get(schema, :coerce) != true
+    plain_map? = Jido.Schema.kind(schema) == :map and Map.get(schema, :coerce) != true
 
     if module? or plain_map? do
       {:error,

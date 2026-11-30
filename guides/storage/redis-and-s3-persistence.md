@@ -99,7 +99,7 @@ defmodule RedisGuide.Session do
   use Jido.Agent, name: "redis_guide_session"
 
   state do
-    schema Jido.Joi.object(%{cart_items: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{cart_items: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 end
 
@@ -257,7 +257,7 @@ defmodule S3Guide.Report do
   use Jido.Agent, name: "s3_guide_report"
 
   state do
-    schema Jido.Joi.object(%{title: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{title: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 end
 

@@ -70,7 +70,7 @@ defmodule Jido.Instance.WakeTest do
     use Jido.Agent, name: "wake_test_timed_agent"
 
     state do
-      schema Jido.Joi.object(%{finished: Jido.Joi.boolean() |> Jido.Joi.default(false)})
+      schema Zoi.object(%{finished: Zoi.boolean() |> Zoi.default(false)}, unrecognized_keys: :preserve)
     end
 
     routes do

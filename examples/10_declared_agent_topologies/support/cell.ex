@@ -1,16 +1,17 @@
 defmodule Jido.Examples.Topology.Cell do
   @moduledoc "A small Agent for topology startup, ownership, and Bus examples."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "topology_cell"
 
   state do
-    schema Joi.object(%{
-             label: Joi.string() |> Joi.default("cell"),
-             received: Joi.integer() |> Joi.default(0),
-             total: Joi.integer() |> Joi.default(0)
-           })
+    schema Zoi.object(
+             %{
+               label: Zoi.string() |> Zoi.default("cell"),
+               received: Zoi.integer() |> Zoi.default(0),
+               total: Zoi.integer() |> Zoi.default(0)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -18,7 +19,7 @@ defmodule Jido.Examples.Topology.Cell do
 
     route "examples.topology.cell.work", as: :work do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok,
          %{

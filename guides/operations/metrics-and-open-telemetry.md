@@ -11,14 +11,14 @@ defmodule MetricsGuide.Ticket do
   use Jido.Agent, name: "metrics_guide_ticket"
 
   state do
-    schema Jido.Joi.object(%{closed: Jido.Joi.boolean() |> Jido.Joi.default(false)})
+    schema Zoi.object(%{closed: Zoi.boolean() |> Zoi.default(false)}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/support"
 
     route "ticket.close", as: :close do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | closed: true}}
       end
     end

@@ -8,7 +8,7 @@ defmodule Jido.Test.AgentServer.CommitProjection.AgentFacet do
   @moduledoc false
   @behaviour Jido.Plugin
 
-  def state_spec(opts), do: {Keyword.fetch!(opts, :key), Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(opts), do: {Keyword.fetch!(opts, :key), Zoi.integer() |> Zoi.default(0)}
 
   def directives(opts),
     do: if(opts[:key] == :first, do: [Jido.Test.AgentServer.CommitProjection.Effect], else: [])

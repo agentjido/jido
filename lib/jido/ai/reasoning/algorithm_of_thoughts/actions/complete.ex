@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.AlgorithmOfThoughts.Actions.Complete do
-  alias Jido.Joi
   @moduledoc "Builds the terminal result from one validated Algorithm of Thoughts object."
 
   alias Jido.AI.Reasoning.Result
@@ -8,8 +7,8 @@ defmodule Jido.AI.Reasoning.AlgorithmOfThoughts.Actions.Complete do
     id: "jido.ai/reasoning/algorithm-of-thoughts/actions/complete",
     vsn: 1,
     name: "jido_ai_algorithm_of_thoughts_complete",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: %{model_outcome: %{status: :error}} = turn}, _context),

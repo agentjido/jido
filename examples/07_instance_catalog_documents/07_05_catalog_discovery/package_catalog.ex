@@ -1,14 +1,12 @@
 defmodule Jido.Examples.PackageCatalog.NormalizeName do
   @moduledoc "A package Action that contributes itself and its schemas."
 
-  alias Jido.Joi
-
   use Jido.Action,
     id: "examples/catalog/normalize-name",
     vsn: 1,
     name: "example_catalog_normalize_name",
-    schema: Joi.object(%{name: Joi.string()}),
-    output_schema: Joi.object(%{name: Joi.string()})
+    schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{name: name}, _context), do: {:ok, %{name: name |> String.trim() |> String.downcase()}}

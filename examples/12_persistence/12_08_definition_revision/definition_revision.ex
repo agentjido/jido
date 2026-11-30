@@ -1,8 +1,6 @@
 defmodule Jido.Examples.DefinitionRevision do
   @moduledoc "A saved definition retains its version and checks its executable references."
 
-  alias Jido.Joi
-
   defmodule Add do
     use Jido.Action,
       name: "definition_revision_add"
@@ -29,7 +27,7 @@ defmodule Jido.Examples.DefinitionRevision do
   use Jido.Agent, name: "examples_versioned_cart", vsn: 1
 
   state do
-    schema Joi.object(%{total: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{total: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

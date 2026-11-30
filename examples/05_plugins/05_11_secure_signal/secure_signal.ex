@@ -1,8 +1,6 @@
 defmodule Jido.Examples.Plugins.SecureSignal.Agent do
   @moduledoc "Verifies and decrypts secure input, then encrypts and signs its correlated reply."
 
-  alias Jido.Joi
-
   alias Jido.Examples.Plugins.Crypto
   alias Jido.Examples.Plugins.SecureSignal.Identity.Plugin, as: IdentityPlugin
   alias Jido.Examples.Plugins.SecureSignal.Plugin, as: SecureSignalPlugin
@@ -15,10 +13,13 @@ defmodule Jido.Examples.Plugins.SecureSignal.Agent do
     ]
 
   state do
-    schema Joi.object(%{
-             accepted: Joi.integer() |> Joi.default(0),
-             peer: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               accepted: Zoi.integer() |> Zoi.default(0),
+               peer: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -26,16 +27,22 @@ defmodule Jido.Examples.Plugins.SecureSignal.Agent do
 
     route "examples.plugins.secure_signal.request" do
       action %{"message_id" => message_id},
-        schema: Joi.object(%{"message_id" => Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{"message_id" => Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            reply:
-              Joi.object(%{
-                "message_id" => Joi.string(),
-                "secure" => Joi.map()
-              })
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              reply:
+                Zoi.object(
+                  %{
+                    "message_id" => Zoi.string(),
+                    "secure" => Zoi.map(unrecognized_keys: :preserve)
+                  },
+                  unrecognized_keys: :preserve
+                )
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         secure = context.plugin_inputs[SecureSignalPlugin].runtime
 

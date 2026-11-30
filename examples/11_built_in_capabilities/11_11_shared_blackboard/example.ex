@@ -15,7 +15,6 @@ end
 defmodule Jido.Examples.SharedBlackboard.Counter do
   @moduledoc "Reads a count and requests a conditional change to the inventory board."
 
-  alias Jido.Joi
   alias Jido.Plugin.Blackboard.Client
   alias Jido.Plugin.Blackboard.Client.Patch
 
@@ -59,17 +58,20 @@ defmodule Jido.Examples.SharedBlackboard.Counter do
     ]
 
   state do
-    schema Joi.object(%{
-             observed_count: Joi.integer() |> Joi.default(0),
-             revision: Joi.string() |> Joi.nullable() |> Joi.default(nil)
-           })
+    schema Zoi.object(
+             %{
+               observed_count: Zoi.integer() |> Zoi.default(0),
+               revision: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
     signal_source "/examples/blackboard/inventory"
 
     route "examples.blackboard.inventory.read", as: :read do
-      action _params, schema: Joi.object(%{}), context: context do
+      action _params, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         snapshot = context.plugin_inputs[Client].runtime
 
         {:ok,
@@ -79,7 +81,10 @@ defmodule Jido.Examples.SharedBlackboard.Counter do
 
     route "examples.blackboard.inventory.count", as: :count do
       action %{count: count, request_id: request_id},
-        schema: Joi.object(%{count: Joi.integer() |> Joi.min(0), request_id: Joi.string() |> Joi.min(1)}),
+        schema:
+          Zoi.object(%{count: Zoi.integer() |> Zoi.min(0), request_id: Zoi.string() |> Zoi.min(1)},
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 

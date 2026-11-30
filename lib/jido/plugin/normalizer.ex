@@ -2,7 +2,6 @@ defmodule Jido.Plugin.Normalizer do
   @moduledoc false
 
   alias Jido.Agent.Directive.Kind, as: DirectiveKind
-  alias Jido.Joi
   alias Jido.Plugin.{Manifest, Spec}
   alias Jido.Plugin, as: PluginBoundary
   alias Jido.Plugin.Spec.Agent, as: AgentSpec
@@ -605,7 +604,7 @@ defmodule Jido.Plugin.Normalizer do
   end
 
   defp validate_state_result({:error, reason} = result, package) do
-    if Joi.Schema.schema?(reason), do: validate_state_spec(result, package), else: result
+    if Jido.Schema.schema?(reason), do: validate_state_spec(result, package), else: result
   end
 
   defp validate_state_result(result, package), do: validate_state_spec(result, package)
@@ -628,15 +627,15 @@ defmodule Jido.Plugin.Normalizer do
 
   defp validate_state_spec({key, schema}, package)
        when is_atom(key) and not is_nil(key) and key != :__struct__ and is_struct(schema) do
-    if not Joi.Schema.schema?(schema) do
-      PluginBoundary.validation_error("Plugin-owned Agent state schema must be a Joi schema", %{
+    if not Jido.Schema.schema?(schema) do
+      PluginBoundary.validation_error("Plugin-owned Agent state schema must be a Zoi schema", %{
         plugin: package,
         schema: schema
       })
     else
-      case Joi.validate_static(schema) do
+      case Jido.Schema.validate_static(schema) do
         :ok ->
-          {:ok, {key, schema}}
+          {:ok, {key, Jido.Schema.canonicalize(schema)}}
 
         {:error, reason} ->
           PluginBoundary.validation_error("Plugin-owned Agent state schema must contain static data", %{

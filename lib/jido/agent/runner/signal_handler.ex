@@ -1,9 +1,8 @@
 defmodule Jido.Agent.Runner.SignalHandler do
-  alias Jido.Joi
   @moduledoc false
   use Jido.Action,
     name: "agent_signal_handler",
-    schema: Joi.object(%{handler: Joi.any()})
+    schema: Zoi.object(%{handler: Zoi.any()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{handler: %{kind: :forward, target: target}}, context) do

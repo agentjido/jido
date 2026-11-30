@@ -30,11 +30,11 @@ defmodule CallbackGuide.InvoiceAgent do
   use Jido.Agent, name: "invoice"
 
   state do
-    schema Jido.Joi.object(%{
-             number: Jido.Joi.string(),
-             total_cents: Jido.Joi.integer(),
-             currency: Jido.Joi.string() |> Jido.Joi.default("USD")
-           })
+    schema Zoi.object(%{
+             number: Zoi.string(),
+             total_cents: Zoi.integer(),
+             currency: Zoi.string() |> Zoi.default("USD")
+           }, unrecognized_keys: :preserve)
 
     initial_state %{total_cents: 0, draft_note: "seed"}
   end
@@ -81,10 +81,10 @@ defmodule CallbackGuide.CartAgent do
   use Jido.Agent, name: "cart"
 
   state do
-    schema Jido.Joi.object(%{
-             items: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([]),
-             item_count: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             items: Zoi.list(Zoi.string()) |> Zoi.default([]),
+             item_count: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   @impl Jido.Agent

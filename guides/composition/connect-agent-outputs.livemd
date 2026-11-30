@@ -21,13 +21,13 @@ defmodule ConnectGuide.Packer do
   use Jido.Agent, name: "connect_packer"
 
   state do
-    schema Jido.Joi.object(%{total: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{total: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "order.requested" do
       action %{amount: amount},
-        schema: Jido.Joi.object(%{amount: Jido.Joi.integer()}),
+        schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         packed =
           Jido.Signal.new!("order.packed", %{amount: amount}, source: "/orders/packer")
@@ -55,7 +55,7 @@ defmodule ConnectGuide.Desk do
   use Jido.Agent, name: "connect_desk"
 
   state do
-    schema Jido.Joi.object(%{receipted: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{receipted: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -67,7 +67,7 @@ defmodule ConnectGuide.Desk do
 
     route "order.receipt" do
       action %{amount: amount},
-        schema: Jido.Joi.object(%{amount: Jido.Joi.integer()}),
+        schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | receipted: context.agent_state.receipted + amount}}
       end
@@ -157,7 +157,7 @@ defmodule ConnectGuide.Notifier do
   use Jido.Agent, name: "connect_notifier"
 
   state do
-    schema Jido.Joi.object(%{sent: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{sent: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -173,7 +173,7 @@ defmodule ConnectGuide.Dispatch do
   use Jido.Agent, name: "connect_dispatch", plugins: [Jido.Plugin.Bus.DSL]
 
   state do
-    schema Jido.Joi.object(%{notifiers: Jido.Joi.integer() |> Jido.Joi.default(3)})
+    schema Zoi.object(%{notifiers: Zoi.integer() |> Zoi.default(3)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -181,7 +181,7 @@ defmodule ConnectGuide.Dispatch do
 
     route "order.ship", as: :ship do
       action %{order_id: order_id},
-        schema: Jido.Joi.object(%{order_id: Jido.Joi.string()}),
+        schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         shipped =
           Jido.Signal.new!("order.shipped", %{order_id: order_id}, source: "/orders/dispatch")

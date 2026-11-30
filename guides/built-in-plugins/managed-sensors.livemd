@@ -100,10 +100,10 @@ defmodule SensorGuide.ManageMailbox do
   use Jido.Action,
     name: "sensor_guide_manage_mailbox",
     schema:
-      Jido.Joi.object(%{
-        operation: Jido.Joi.enum([:start, :stop]),
-        mailbox: Jido.Joi.string()
-      })
+      Zoi.object(%{
+        operation: Zoi.enum([:start, :stop]),
+        mailbox: Zoi.string()
+      }, unrecognized_keys: :preserve)
 
   alias Jido.Plugin.SensorManager
 
@@ -126,7 +126,7 @@ defmodule SensorGuide.Inbox do
     plugins: [{Jido.Plugin.SensorManager, %{retry_delay_ms: 20}}]
 
   state do
-    schema Jido.Joi.object(%{message_ids: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{message_ids: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -134,7 +134,7 @@ defmodule SensorGuide.Inbox do
 
     route "mail.received" do
       action %{message_id: message_id},
-        schema: Jido.Joi.object(%{message_id: Jido.Joi.string()}),
+        schema: Zoi.object(%{message_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
 

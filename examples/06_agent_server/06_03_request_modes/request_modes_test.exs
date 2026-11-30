@@ -3,11 +3,9 @@ Code.require_file("request_modes.ex", __DIR__)
 defmodule Jido.Test.Examples.Runtime.RequestModesBlockingAction do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "test_runtime_request_modes_blocking_action",
-    schema: Joi.object(%{label: Joi.string() |> Joi.min(1)})
+    schema: Zoi.object(%{label: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   alias Jido.Test.AgentServer.RuntimeBarrier
 
@@ -20,12 +18,10 @@ end
 defmodule Jido.Test.Examples.Runtime.RequestModesBlockingAgent do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "test_runtime_request_modes_blocking_agent"
 
   state do
-    schema Joi.object(%{history: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{history: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

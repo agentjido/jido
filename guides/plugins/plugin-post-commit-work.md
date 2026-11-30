@@ -19,7 +19,7 @@ defmodule PostCommitGuide.Indexer do
   alias Jido.Plugin.Context.Commit
 
   @impl true
-  def state_spec(_opts), do: {:indexed_title, Jido.Joi.string() |> Jido.Joi.default("")}
+  def state_spec(_opts), do: {:indexed_title, Zoi.string() |> Zoi.default("")}
 
   @impl true
   def reduce(reduction, _opts), do: {:ok, reduction.candidate_state.title}
@@ -41,7 +41,7 @@ defmodule PostCommitGuide.Article do
     plugins: [{PostCommitGuide.Indexer, %{index: PostCommitGuide.SearchIndex}}]
 
   state do
-    schema Jido.Joi.object(%{title: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{title: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -49,7 +49,7 @@ defmodule PostCommitGuide.Article do
 
     route "article.rename", as: :rename do
       action %{title: title},
-        schema: Jido.Joi.object(%{title: Jido.Joi.string()}),
+        schema: Zoi.object(%{title: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | title: title}}
       end
@@ -173,7 +173,7 @@ defmodule PostCommitGuide.Publisher do
     signal_source "/content/publisher"
 
     route "article.publish", as: :publish do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         notice = Jido.Signal.new!("article.published", %{}, source: "/content/publisher")
         {:ok, context.agent_state, [Jido.Agent.Directive.emit(notice, {:pid, target: context.observer})]}
       end

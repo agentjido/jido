@@ -57,7 +57,7 @@ row and the schema changeset for an optimistic update.
   `:stale_ecto_state` and writes no ledger entry. A fresh Turn saves 42.
 - A missing row or invalid changeset fails the Turn.
 - A Turn without a proposal can read the row without advancing its version.
-- Both orders of the Ecto and Joi declarations fail at compile time.
+- Both orders of the Ecto and Zoi declarations fail at compile time.
 
 ### Success Criteria
 

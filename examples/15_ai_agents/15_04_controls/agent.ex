@@ -1,13 +1,11 @@
 defmodule Jido.Examples.AI.Controls.MemberOnly do
   @moduledoc "Allows requests from members."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "member_only",
     description: "Allow requests from members",
-    schema: Joi.object(%{input: Joi.string()}),
-    output_schema: Joi.object(%{allowed: Joi.boolean()})
+    schema: Zoi.object(%{input: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{allowed: Zoi.boolean()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(_params, %{role: :member}), do: {:ok, %{allowed: true}}

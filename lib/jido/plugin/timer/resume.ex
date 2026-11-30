@@ -1,15 +1,17 @@
 defmodule Jido.Plugin.Timer.Resume do
   @moduledoc "Resumes one paused recurring interval."
 
-  alias Jido.Joi
   alias Jido.Plugin.Timer.CronRules
 
-  @schema Joi.struct(__MODULE__, %{job_id: Joi.any(description: "Agent-local job id")}, coerce: true)
+  @schema Zoi.struct(__MODULE__, %{job_id: Zoi.any(description: "Agent-local job id")},
+            coerce: true,
+            unrecognized_keys: :error
+          )
 
   @typedoc "A recurring interval resume Directive."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema

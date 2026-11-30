@@ -18,14 +18,18 @@ defmodule Jido.Plugin.SensorManager do
 
   use Jido.Plugin, option_keys: [agent_server: [:retry_delay_ms]]
 
-  alias Jido.Joi
   alias Jido.Plugin.{Context, Init}
   alias Jido.Plugin.SensorManager.{Runtime, Start, Stop}
 
   @runtime_timeout 5_000
-  @sensor_schema Joi.object(%{module: Joi.module(), config: Joi.map() |> Joi.default(%{})})
-  @state_schema Joi.object(%{desired: Joi.map(Joi.any(), @sensor_schema) |> Joi.default(%{})})
-                |> Joi.default(%{})
+  @sensor_schema Zoi.object(%{module: Zoi.module(), config: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+                   unrecognized_keys: :preserve
+                 )
+  @state_schema Zoi.object(
+                  %{desired: Zoi.map(Zoi.any(), @sensor_schema, unrecognized_keys: :preserve) |> Zoi.default(%{})},
+                  unrecognized_keys: :preserve
+                )
+                |> Zoi.default(%{})
 
   @typedoc "One Sensor Manager Plugin option."
   @type option :: {:retry_delay_ms, 1..4_294_967_295}

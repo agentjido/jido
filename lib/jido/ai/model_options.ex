@@ -1,15 +1,13 @@
 defmodule Jido.AI.ModelOptions do
   @moduledoc false
 
-  alias Jido.Joi
-
   @known_keys ReqLLM.Provider.Options.all_generation_keys() ++
                 Keyword.keys(ReqLLM.Embedding.schema().schema) ++
                 [:output, :output_validation]
   @keys_by_name Map.new(@known_keys, &{Atom.to_string(&1), &1})
 
   def schema do
-    Joi.map() |> Joi.transform({__MODULE__, :normalize, []})
+    Zoi.map(unrecognized_keys: :preserve) |> Zoi.transform({__MODULE__, :normalize, []})
   end
 
   def normalize(options, _context \\ [])

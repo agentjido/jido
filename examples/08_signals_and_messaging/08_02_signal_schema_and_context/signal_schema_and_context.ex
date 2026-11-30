@@ -1,14 +1,15 @@
 defmodule Jido.Examples.Signals.SignalSchemaAndContext.TenantRequest do
-  alias Jido.Joi
-
   use Jido.Signal,
     type: "examples.requests.created",
     default_source: "/examples/requests",
     schema:
-      Joi.object(%{
-        request_id: Joi.string() |> Joi.min(1),
-        operation: Joi.enum([:read, :write])
-      })
+      Zoi.object(
+        %{
+          request_id: Zoi.string() |> Zoi.min(1),
+          operation: Zoi.enum([:read, :write])
+        },
+        unrecognized_keys: :preserve
+      )
 
   def new_for_tenant!(data, tenant_id) do
     signal = new!(data)

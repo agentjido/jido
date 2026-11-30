@@ -34,8 +34,8 @@ defmodule Jido.Exec.ApiTest do
   defmodule CallerProcessAction do
     use Jido.Action,
       name: "caller_process_action",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-      output_schema: Jido.Joi.map()
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+      output_schema: Zoi.map(unrecognized_keys: :preserve)
 
     @impl true
     def run(%{value: value}, _context), do: {:ok, %{pid: self(), value: value}, [:effect]}
@@ -97,21 +97,21 @@ defmodule Jido.Exec.ApiTest do
   defmodule StructSchemaAction do
     use Jido.Action,
       name: "exec_struct_schema",
-      schema: Jido.Joi.struct(StructInput, %{id: Jido.Joi.integer()}, coerce: true)
+      schema: Zoi.struct(StructInput, %{id: Zoi.integer()}, coerce: true, unrecognized_keys: :error)
 
     @impl true
     def run(%{id: id}, _context), do: {:ok, %{id: id}}
   end
 
   defmodule AtomSchemaAction do
-    use Jido.Action, name: "exec_atom_schema", schema: Jido.Joi.object(%{mode: Jido.Joi.atom()})
+    use Jido.Action, name: "exec_atom_schema", schema: Zoi.object(%{mode: Zoi.atom()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{mode: mode}, _context), do: {:ok, %{mode: mode}}
   end
 
   @tag obligation: "jido_action.boundary.I5"
-  test "run/4 executes Actions after Joi projects their schemas" do
+  test "run/4 executes Actions after Zoi projects their schemas" do
     assert %{"input_schema" => %{"type" => "object"}} =
              StructSchemaAction.authoring_contract()
 

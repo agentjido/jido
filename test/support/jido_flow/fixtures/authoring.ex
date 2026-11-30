@@ -90,7 +90,7 @@ defmodule Jido.Test.Flow.Fixtures.FlowAuthoring do
           action: Add,
           params: %{value: Jido.Flow.Ref.state(:count), amount: 1},
           state: %{
-            schema: Jido.Joi.map(),
+            schema: Zoi.map(unrecognized_keys: :preserve),
             initial: %{count: 0},
             update: %{count: Jido.Flow.Ref.body_result(:value)}
           },

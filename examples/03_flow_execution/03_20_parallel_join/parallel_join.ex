@@ -1,12 +1,12 @@
 defmodule Jido.Examples.ParallelJoin do
   @moduledoc "Two independent Flow branches join before one Agent commit."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_parallel_agent"
 
   state do
-    schema Joi.object(%{result: Joi.map() |> Joi.default(%{})})
+    schema Zoi.object(%{result: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -19,16 +19,17 @@ end
 defmodule Jido.Examples.ParallelJoin.Fetch do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_parallel_fetch",
     schema:
-      Joi.object(%{
-        side: Joi.enum([:left, :right]),
-        value: Joi.integer(),
-        fail: Joi.enum([:none, :left, :right])
-      })
+      Zoi.object(
+        %{
+          side: Zoi.enum([:left, :right]),
+          value: Zoi.integer(),
+          fail: Zoi.enum([:none, :left, :right])
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do
@@ -43,19 +44,26 @@ end
 defmodule Jido.Examples.ParallelJoin.Pipeline do
   @moduledoc "Two independent reads and one join with inferred dependencies."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_parallel",
     schema:
-      Joi.object(%{
-        value: Joi.integer(),
-        fail: Joi.enum([:none, :left, :right]) |> Joi.default(:none)
-      }),
+      Zoi.object(
+        %{
+          value: Zoi.integer(),
+          fail: Zoi.enum([:none, :left, :right]) |> Zoi.default(:none)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        result: Joi.object(%{left: Joi.map(), right: Joi.map()})
-      })
+      Zoi.object(
+        %{
+          result:
+            Zoi.object(%{left: Zoi.map(unrecognized_keys: :preserve), right: Zoi.map(unrecognized_keys: :preserve)},
+              unrecognized_keys: :preserve
+            )
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "left",

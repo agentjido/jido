@@ -13,7 +13,7 @@ defmodule Jido.Plugin.BehaviorTree do
 
   alias Jido.Agent.Schema
   alias Jido.BehaviorTree.{Blackboard, Tree}
-  alias Jido.{Error, Joi}
+  alias Jido.Error
   alias Jido.Plugin.BehaviorTree.{Command, StateUpdate}
 
   @routes [
@@ -25,11 +25,11 @@ defmodule Jido.Plugin.BehaviorTree do
   ]
 
   @config_keys [:tree, :blackboard, :reset_on_completion]
-  @config_schema Joi.object(
+  @config_schema Zoi.object(
                    %{
-                     tree: Joi.struct(Tree),
-                     blackboard: Joi.map() |> Joi.default(%{}),
-                     reset_on_completion: Joi.boolean() |> Joi.default(false)
+                     tree: Zoi.struct(Tree, unrecognized_keys: :error),
+                     blackboard: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                     reset_on_completion: Zoi.boolean() |> Zoi.default(false)
                    },
                    unrecognized_keys: :error
                  )
@@ -72,7 +72,7 @@ defmodule Jido.Plugin.BehaviorTree do
       tick_count: 0
     }
 
-    {:behavior_tree, StateUpdate.state_schema() |> Joi.default(initial)}
+    {:behavior_tree, StateUpdate.state_schema() |> Zoi.default(initial)}
   end
 
   @doc false

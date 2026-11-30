@@ -1,15 +1,16 @@
 defmodule Jido.Examples.Durable.DurableWait do
   @moduledoc "Runs one durable approval Flow that releases its Worker while it waits."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "durable_approval_wait"
 
   state do
-    schema Joi.object(%{
-             request_id: Joi.string() |> Joi.default(""),
-             status: Joi.enum([:idle, :approved, :expired, :cancelled]) |> Joi.default(:idle)
-           })
+    schema Zoi.object(
+             %{
+               request_id: Zoi.string() |> Zoi.default(""),
+               status: Zoi.enum([:idle, :approved, :expired, :cancelled]) |> Zoi.default(:idle)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -29,11 +30,9 @@ end
 defmodule Jido.Examples.Durable.DurableWait.Approval do
   @moduledoc "Waits for approval, cancellation, or a one-hour deadline in the same Turn."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "durable_wait_approval",
-    schema: Joi.object(%{request_id: Joi.string() |> Joi.min(1)})
+    schema: Zoi.object(%{request_id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   flow do
     step "request", request <- input(), inline: [context: context] do

@@ -110,7 +110,7 @@ target, not a rule that one namespace must have one component.
 
 | Reach layer | Target Covenant components |
 |---|---|
-| `primitives` | `jido.codec.compiler`, `jido.codec.term`, `jido.error`, `jido.expr`, `jido.id`, `jido.joi`, `jido.trace` |
+| `primitives` | `jido.codec.compiler`, `jido.codec.term`, `jido.error`, `jido.expr`, `jido.id`, `jido.schema`, `jido.trace` |
 | `value_model` | `jido.catalog`, `jido.conversation`, `jido.codec`, `jido.signal` |
 | `definitions` | `jido.action`, `jido.action.inline`, `jido.action.output`, `jido.action.validation`, `jido.flow`, `jido.flow.inline`, `jido.instruction`, `jido.plugin.definition`, `jido.signal.routing` |
 | `execution` | `jido.execution`, `jido.execution.action_boundary` |
@@ -154,7 +154,7 @@ Regenerate coverage after each slice.
 3. Split the six current cross-layer components.
 4. Remove duplicate module owners.
 5. Rename all `jido_action.*` and `jido_ai.*` component IDs.
-6. Add contracts for stable gaps: Id, Joi, Catalog, Signal, and application
+6. Add contracts for stable gaps: Id, Zoi, Catalog, Signal, and application
    composition. Use existing tests when they already prove the behavior.
 7. Enable the alignment check in CI.
 8. Run focused Covenant checks and mutation checks for each changed component.

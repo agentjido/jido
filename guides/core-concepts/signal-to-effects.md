@@ -19,7 +19,7 @@ defmodule SignalLife.Tracer do
   alias SignalLife.Trace
 
   @impl true
-  def state_spec(_opts), do: {:turns, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:turns, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def prepare(_preparation, _opts) do
@@ -55,12 +55,12 @@ end
 defmodule SignalLife.PlaceOrder do
   use Jido.Action,
     name: "signal_life_place_order",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()}),
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve),
     output_schema:
-      Jido.Joi.object(%{
-        next_state: Jido.Joi.map(),
-        confirmation: Jido.Joi.object(%{order_id: Jido.Joi.string()})
-      })
+      Zoi.object(%{
+        next_state: Zoi.map(unrecognized_keys: :preserve),
+        confirmation: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
+      }, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{order_id: order_id}, %{agent_state: state, audit_log: audit_log}) do
@@ -79,7 +79,7 @@ defmodule SignalLife.OrderDesk do
   use Jido.Agent, name: "order_desk", plugins: [SignalLife.Tracer]
 
   state do
-    schema Jido.Joi.object(%{placed: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{placed: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

@@ -2,20 +2,19 @@ defmodule Jido.Plugin.BehaviorTree.Command do
   @moduledoc false
 
   alias Jido.BehaviorTree.{Blackboard, Tick, Tree}
-  alias Jido.Joi
   alias Jido.Plugin.BehaviorTree, as: Plugin
   alias Jido.Plugin.BehaviorTree.StateUpdate
 
   use Jido.Action,
     name: "behavior_tree_command",
-    schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve)
 
   @inputs %{
-    "jido.bt.tick" => Joi.object(%{}, unrecognized_keys: :error),
-    "jido.bt.halt" => Joi.object(%{}, unrecognized_keys: :error),
-    "jido.bt.reset" => Joi.object(%{}, unrecognized_keys: :error),
-    "jido.bt.blackboard.put" => Joi.object(%{key: Joi.any(), value: Joi.any()}, unrecognized_keys: :error),
-    "jido.bt.blackboard.merge" => Joi.object(%{data: Joi.map()}, unrecognized_keys: :error)
+    "jido.bt.tick" => Zoi.object(%{}, unrecognized_keys: :error),
+    "jido.bt.halt" => Zoi.object(%{}, unrecognized_keys: :error),
+    "jido.bt.reset" => Zoi.object(%{}, unrecognized_keys: :error),
+    "jido.bt.blackboard.put" => Zoi.object(%{key: Zoi.any(), value: Zoi.any()}, unrecognized_keys: :error),
+    "jido.bt.blackboard.merge" => Zoi.object(%{data: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :error)
   }
 
   @impl true

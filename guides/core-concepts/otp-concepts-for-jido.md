@@ -12,7 +12,7 @@ A live Agent is a process that holds one of those values and replaces it at each
 defmodule OtpGuide.PackOrder do
   use Jido.Action,
     name: "otp_guide_pack_order",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{order_id: order_id}, %{agent_state: state, notify: notify}) do
@@ -28,7 +28,7 @@ defmodule OtpGuide.Packer do
   use Jido.Agent, name: "packer"
 
   state do
-    schema Jido.Joi.object(%{packed: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{packed: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

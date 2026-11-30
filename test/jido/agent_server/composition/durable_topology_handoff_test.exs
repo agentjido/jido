@@ -70,7 +70,7 @@ defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
     use Jido.Agent, name: "topology_handoff_child"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -95,7 +95,7 @@ defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
     use Jido.Agent, name: "topology_handoff_root"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

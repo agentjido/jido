@@ -1,22 +1,20 @@
 defmodule Jido.Exec.ActionEffectCountTest do
   use ExUnit.Case, async: false
 
-  alias Jido.Joi
-
   defmodule Effects do
-    use Jido.Action, name: "effect_count_effects", schema: Joi.map()
+    use Jido.Action, name: "effect_count_effects", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(_params, _context), do: {:ok, %{ok: true}, [:first, :second]}
   end
 
   defmodule NoEffects do
-    use Jido.Action, name: "effect_count_none", schema: Joi.map()
+    use Jido.Action, name: "effect_count_none", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(_params, _context), do: {:ok, %{ok: true}}
   end
 
   defmodule NestedThenNoEffects do
-    use Jido.Action, name: "effect_count_nested", schema: Joi.map()
+    use Jido.Action, name: "effect_count_nested", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(_params, _context) do
       {:ok, _output, [_, _]} = Jido.Exec.run(Effects)

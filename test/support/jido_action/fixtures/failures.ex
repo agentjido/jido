@@ -54,8 +54,8 @@ defmodule Jido.Test.Action.Fixtures.Actions.InvalidOutput do
   use Jido.Action,
     name: "invalid_output",
     description: "Returns invalid output for validation tests",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   def run(%{value: value}, _context), do: {:ok, %{value: Integer.to_string(value)}}
 end
@@ -111,8 +111,8 @@ defmodule Jido.Test.Action.Fixtures.InvalidOutput do
   @moduledoc false
   use Jido.Action,
     name: "iterator_invalid_output",
-    schema: Jido.Joi.object(%{count: Jido.Joi.integer(), index: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{count: Jido.Joi.integer()})
+    schema: Zoi.object(%{count: Zoi.integer(), index: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, _context), do: {:ok, %{count: "bad"}}

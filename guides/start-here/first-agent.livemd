@@ -20,7 +20,7 @@ An Agent's behavior lives in Actions and Flows. Each one reads the current state
 defmodule FirstAgent.ApplyPayment do
   use Jido.Action,
     name: "first_agent_apply_payment",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{amount_cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount_cents: amount}, %{agent_state: state}) do
@@ -33,7 +33,7 @@ end
 defmodule FirstAgent.SumLines do
   use Jido.Action,
     name: "first_agent_sum_lines",
-    schema: Jido.Joi.object(%{lines: Jido.Joi.list(Jido.Joi.integer())})
+    schema: Zoi.object(%{lines: Zoi.list(Zoi.integer())}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{lines: lines}, _context), do: {:ok, %{subtotal_cents: Enum.sum(lines)}}
@@ -42,7 +42,7 @@ end
 defmodule FirstAgent.RecordTotal do
   use Jido.Action,
     name: "first_agent_record_total",
-    schema: Jido.Joi.object(%{subtotal_cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{subtotal_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{subtotal_cents: subtotal}, %{agent_state: state}) do
@@ -54,12 +54,12 @@ end
 defmodule FirstAgent.PriceInvoice do
   use Jido.Flow,
     name: "first_agent_price_invoice",
-    schema: Jido.Joi.object(%{lines: Jido.Joi.list(Jido.Joi.integer())}),
+    schema: Zoi.object(%{lines: Zoi.list(Zoi.integer())}, unrecognized_keys: :preserve),
     output_schema:
-      Jido.Joi.object(%{
-        next_state: Jido.Joi.map(),
-        total_cents: Jido.Joi.integer()
-      })
+      Zoi.object(%{
+        next_state: Zoi.map(unrecognized_keys: :preserve),
+        total_cents: Zoi.integer()
+      }, unrecognized_keys: :preserve)
 
   flow do
     step "sum", action: FirstAgent.SumLines, params: %{lines: input(:lines)}
@@ -86,12 +86,12 @@ defmodule FirstAgent.InvoiceAgent do
     description: "Prices one invoice and tracks its payments"
 
   state do
-    schema Jido.Joi.object(%{
-             tax_percent: Jido.Joi.integer() |> Jido.Joi.default(10),
-             total_cents: Jido.Joi.integer() |> Jido.Joi.default(0),
-             paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0),
-             status: Jido.Joi.string() |> Jido.Joi.default("draft")
-           })
+    schema Zoi.object(%{
+             tax_percent: Zoi.integer() |> Zoi.default(10),
+             total_cents: Zoi.integer() |> Zoi.default(0),
+             paid_cents: Zoi.integer() |> Zoi.default(0),
+             status: Zoi.string() |> Zoi.default("draft")
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

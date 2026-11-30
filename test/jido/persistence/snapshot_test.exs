@@ -35,7 +35,7 @@ defmodule Jido.Persistence.SnapshotTest do
   defmodule RuntimePlugin do
     use Jido.Plugin
 
-    def state_spec(_opts), do: {:runtime_owned, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_opts), do: {:runtime_owned, Zoi.integer() |> Zoi.default(0)}
   end
 
   defmodule StaticExtension do
@@ -54,13 +54,19 @@ defmodule Jido.Persistence.SnapshotTest do
     use Jido.Action,
       name: "persistence_schema_action",
       schema:
-        Jido.Joi.object(%{
-          input: Jido.Joi.any() |> Jido.Joi.refine({Jido.Persistence.SnapshotTest.InputCheck, :valid, []})
-        }),
+        Zoi.object(
+          %{
+            input: Zoi.any() |> Zoi.refine({Jido.Persistence.SnapshotTest.InputCheck, :valid, []})
+          },
+          unrecognized_keys: :preserve
+        ),
       output_schema:
-        Jido.Joi.object(%{
-          output: Jido.Joi.any() |> Jido.Joi.refine({Jido.Persistence.SnapshotTest.OutputCheck, :valid, []})
-        })
+        Zoi.object(
+          %{
+            output: Zoi.any() |> Zoi.refine({Jido.Persistence.SnapshotTest.OutputCheck, :valid, []})
+          },
+          unrecognized_keys: :preserve
+        )
 
     def run(input, _context), do: {:ok, %{output: input.input}}
   end
@@ -77,7 +83,7 @@ defmodule Jido.Persistence.SnapshotTest do
     use Jido.Agent, name: "snapshot_inline_agent"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -711,9 +717,12 @@ defmodule Jido.Persistence.SnapshotTest do
   @tag obligation: "jido.persistence.I7"
   test "schema refinements are code references and tuple defaults remain data" do
     schema =
-      Jido.Joi.object(%{
-        value: Jido.Joi.any() |> Jido.Joi.refine({F.Checks, :valid, []}) |> Jido.Joi.default({NotAModule, :tuple, []})
-      })
+      Zoi.object(
+        %{
+          value: Zoi.any() |> Zoi.refine({F.Checks, :valid, []}) |> Zoi.default({NotAModule, :tuple, []})
+        },
+        unrecognized_keys: :preserve
+      )
 
     agent = Agent.define!(%{name: "schema", schema: schema}) |> Agent.instantiate!(id: "schema")
     assert {:ok, snapshot} = Persistence.snapshot(agent)
@@ -753,7 +762,7 @@ defmodule Jido.Persistence.SnapshotTest do
             Jido.Agent.define!(%{
               name: "after",
               module: __MODULE__,
-              schema: Jido.Joi.object(%{required: Jido.Joi.integer()})
+              schema: Zoi.object(%{required: Zoi.integer()}, unrecognized_keys: :preserve)
             })
 
         def checkpoint(_, _), do: raise("new checkpoint must not run")

@@ -22,7 +22,7 @@ Each table is generated from the function documents. The arity shown is the high
 defmodule ApiGuide.Reserve do
   use Jido.Action,
     name: "reserve_stock",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{sku: sku}, _context), do: {:ok, %{reserved: sku}}
@@ -31,7 +31,7 @@ end
 defmodule ApiGuide.OrderFlow do
   use Jido.Flow,
     name: "order_flow",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "reserve", action: ApiGuide.Reserve, params: %{sku: input(:sku)}
@@ -43,14 +43,14 @@ defmodule ApiGuide.Order do
   use Jido.Agent, name: "api_guide_order"
 
   state do
-    schema Jido.Joi.object(%{status: Jido.Joi.string() |> Jido.Joi.default("new")})
+    schema Zoi.object(%{status: Zoi.string() |> Zoi.default("new")}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/orders"
 
     route "order.place", as: :place do
-      action %{}, schema: Jido.Joi.object(%{}), context: context do
+      action %{}, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | status: "placed"}}
       end
     end
@@ -61,7 +61,7 @@ defmodule ApiGuide.OrderPlaced do
   use Jido.Signal,
     type: "order.placed",
     default_source: "/orders",
-    schema: Jido.Joi.object(%{id: Jido.Joi.string()})
+    schema: Zoi.object(%{id: Zoi.string()}, unrecognized_keys: :preserve)
 end
 
 for {module, functions} <- [
@@ -100,7 +100,7 @@ Implement these to extend Jido. An optional callback can be left out.
 
 ## Schemas
 
-`Jido.Joi` has 93 public functions, one for each schema type and refinement, so this guide does not list them. See [Jido.Joi Validation](../data/joi-validation.md) and the `Jido.Joi` module page.
+Use Zoi to declare schemas and parse input. See [Zoi Validation](../data/schema-validation.md) for Jido's stored-state rules.
 
 ## Instances and stable Agent Addresses
 
@@ -446,7 +446,7 @@ Defines the Jido event envelope.
 | `Jido.Signal.new!/1` | Creates a Signal and raises when its envelope is invalid. |
 | `Jido.Signal.new!/3` | Creates a Signal with explicit type and data, or raises when it is invalid. |
 | `Jido.Signal.put_context/3` | Adds a CloudEvents extension context attribute. |
-| `Jido.Signal.schema/0` | Returns the Joi schema for the core Signal envelope. |
+| `Jido.Signal.schema/0` | Returns the Zoi schema for the core Signal envelope. |
 
 ### `Jido.Signal.Context`
 
@@ -508,7 +508,7 @@ Maps Signal type patterns to ordered targets.
 | `Jido.Signal.Router.path/1` | Resolves a route path. |
 | `Jido.Signal.Router.remove/2` | Removes all routes that have one of the specified paths. |
 | `Jido.Signal.Router.route/2` | Returns all targets whose route path and optional `Route.match` predicate match a Signal. |
-| `Jido.Signal.Router.validate/1` | Validates one or more Route values with the Route Joi schema. |
+| `Jido.Signal.Router.validate/1` | Validates one or more Route values with the Route Zoi schema. |
 
 ### `Jido.Signal.Dispatch`
 
@@ -741,7 +741,7 @@ One validated W3C trace value for Jido.
 | `Jido.Trace.from_traceparent/2` | Parses a W3C version 00 traceparent value. |
 | `Jido.Trace.metadata/1` | Returns the W3C carrier and semantic fields as one flat metadata map. |
 | `Jido.Trace.new/1` | Creates a new root Trace. |
-| `Jido.Trace.schema/0` | Returns the Joi schema for a Trace value. |
+| `Jido.Trace.schema/0` | Returns the Zoi schema for a Trace value. |
 | `Jido.Trace.telemetry_context/1` | Returns the trace fields used as semantic telemetry metadata. |
 | `Jido.Trace.to_traceparent/1` | Formats a Trace as a W3C version 00 traceparent value. |
 | `Jido.Trace.valid?/1` | Checks a Trace struct or traceparent string. |
@@ -753,7 +753,7 @@ Guides: [Jido.Codec Documents](../data/versioned-documents.md), [Catalog and Dis
 
 ### `Jido.Codec`
 
-Compiles Joi-backed JSON codecs and routes trusted versioned documents.
+Compiles Zoi-backed JSON codecs and routes trusted versioned documents.
 
 | Function | Summary |
 | --- | --- |
@@ -944,7 +944,7 @@ The lifecycle boundary for one ReqLLM call.
 | `Jido.AI.Context.complete/3` | Attaches the exact ReqLLM result without changing the request. |
 | `Jido.AI.Context.new/2` | Builds an open lifecycle around an existing ReqLLM context. |
 | `Jido.AI.Context.prepare/2` | Freezes the exact ReqLLM model, context, and options for one call. |
-| `Jido.AI.Context.schema/0` | Returns the Joi schema for a model-call context. |
+| `Jido.AI.Context.schema/0` | Returns the Zoi schema for a model-call context. |
 | `Jido.AI.Context.transform/3` | Applies one idempotent transformation to the open ReqLLM context. |
 | `Jido.AI.Context.validate/1` | Validates the lifecycle and its ReqLLM context. |
 

@@ -64,7 +64,7 @@ defmodule Jido.Exec.Perf.LoadTest do
 
     flow do
       iterate "loop" do
-        state Jido.Joi.map(), initial: %{id: input(:id), count: 0}
+        state Zoi.map(unrecognized_keys: :preserve), initial: %{id: input(:id), count: 0}
         flow IterateChild
         params %{id: state(:id), count: state(:count), index: iteration_index()}
         while state(:count) < input(:iterations)

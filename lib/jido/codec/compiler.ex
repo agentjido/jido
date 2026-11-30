@@ -1,8 +1,7 @@
 defmodule Jido.Codec.Compiler do
   @moduledoc false
 
-  alias Jido.Joi
-  alias Jido.Joi.Schema
+  alias Jido.Schema
 
   @field_options [:as, :decode, :encode, :omit]
   @codec_options [:schema]
@@ -52,8 +51,9 @@ defmodule Jido.Codec.Compiler do
     field_declarations = Module.get_attribute(env.module, :jido_codec_fields)
     field_options = field_options!(field_declarations, env)
     validate_schema!(schema, env)
+    schema = Schema.canonicalize(schema)
     plan = compile_plan!(schema, field_options, env)
-    json_schema = schema |> Joi.to_json_schema() |> wire_json_schema(plan, env.module)
+    json_schema = schema |> Jido.Schema.JSON.to_json_schema() |> wire_json_schema(plan, env.module)
     functions = functions_ast(schema, plan, json_schema)
     encoder = encoder_ast(schema, env.module, env)
 
@@ -65,20 +65,20 @@ defmodule Jido.Codec.Compiler do
 
   defp functions_ast(schema, plan, json_schema) do
     quote do
-      @doc "Decodes a JSON object with this module's Joi schema."
+      @doc "Decodes a JSON object with this module's Zoi schema."
       @spec decode(binary()) :: {:ok, term()} | {:error, term()}
       def decode(json) when is_binary(json) do
         with {:ok, value} <- JSON.decode(json),
              do: from_map(value)
       end
 
-      def decode(_value), do: {:error, [Joi.invalid_type_issue(:string)]}
+      def decode(_value), do: {:error, [Zoi.Error.invalid_type(:string)]}
 
       @doc "Decodes a JSON object or raises on invalid input."
       @spec decode!(binary()) :: term()
       def decode!(json) when is_binary(json), do: json |> JSON.decode!() |> from_map!()
 
-      @doc "Converts a decoded JSON object with this module's Joi schema."
+      @doc "Converts a decoded JSON object with this module's Zoi schema."
       @spec from_map(map()) :: {:ok, term()} | {:error, term()}
       def from_map(value) do
         Jido.Codec.Compiler.from_map(
@@ -174,7 +174,7 @@ defmodule Jido.Codec.Compiler do
   @doc false
   def from_map(value, schema, plan, owner) do
     with {:ok, decoded} <- decode_value(value, plan, owner, []),
-         do: Joi.parse(schema, decoded)
+         do: Zoi.parse(schema, decoded)
   rescue
     error -> {:error, error}
   end
@@ -182,8 +182,8 @@ defmodule Jido.Codec.Compiler do
   @doc false
   def from_map!(value, schema, plan, owner) do
     case decode_value(value, plan, owner, []) do
-      {:ok, decoded} -> Joi.parse!(schema, decoded)
-      {:error, errors} when is_list(errors) -> raise Jido.Joi.ParseError, errors: errors
+      {:ok, decoded} -> Zoi.parse!(schema, decoded)
+      {:error, errors} when is_list(errors) -> raise Zoi.ParseError, errors: errors
       {:error, error} -> raise error
     end
   end
@@ -211,14 +211,14 @@ defmodule Jido.Codec.Compiler do
 
   defp validate_schema!(schema, env) do
     unless Schema.schema?(schema) do
-      compile_error!(env, "schema must be a Joi schema, got: #{inspect(schema)}")
+      compile_error!(env, "schema must be a Zoi schema, got: #{inspect(schema)}")
     end
 
     unless Schema.kind(schema) in [:struct, :map] do
       compile_error!(env, "codec schema must describe a struct or map")
     end
 
-    case Joi.validate_static(schema) do
+    case Jido.Schema.validate_static(schema) do
       :ok -> :ok
       {:error, reason} -> compile_error!(env, "codec schema is not static: #{reason}")
     end
@@ -296,7 +296,7 @@ defmodule Jido.Codec.Compiler do
         :atom
 
       :lazy ->
-        compile_error!(env, "lazy Joi schemas cannot be compiled into JSON codecs")
+        compile_error!(env, "lazy Zoi schemas cannot be compiled into JSON codecs")
 
       _kind ->
         :value
@@ -441,7 +441,7 @@ defmodule Jido.Codec.Compiler do
   defp decode_value(value, {:union, branches}, owner, path) do
     Enum.find_value(branches, {:ok, value}, fn {schema, plan} ->
       with {:ok, decoded} <- decode_value(value, plan, owner, path),
-           {:ok, _validated} <- Joi.parse(schema, decoded) do
+           {:ok, _validated} <- Zoi.parse(schema, decoded) do
         {:ok, decoded}
       else
         _error -> false
@@ -481,7 +481,7 @@ defmodule Jido.Codec.Compiler do
   defp check_unknown_keys(value, json_keys, :error, path) do
     case Enum.find(Map.keys(value), &(not MapSet.member?(json_keys, &1))) do
       nil -> :ok
-      key -> {:error, [Joi.unrecognized_key_issue(key) |> Map.put(:path, path ++ [key])]}
+      key -> {:error, [Zoi.Error.unrecognized_key(key) |> Map.put(:path, path ++ [key])]}
     end
   end
 
@@ -537,7 +537,7 @@ defmodule Jido.Codec.Compiler do
        do: Atom.to_string(value)
 
   defp encode_value(value, {:union, branches}, owner) do
-    case Enum.find(branches, fn {schema, _plan} -> match?({:ok, _}, Joi.parse(schema, value)) end) do
+    case Enum.find(branches, fn {schema, _plan} -> match?({:ok, _}, Zoi.parse(schema, value)) end) do
       {_schema, plan} -> encode_value(value, plan, owner)
       nil -> value
     end

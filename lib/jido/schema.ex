@@ -1,5 +1,16 @@
-defmodule Jido.Joi.Schema do
-  @moduledoc false
+defmodule Jido.Schema do
+  @moduledoc """
+  Checks Zoi schemas and values at Jido's stored-state and definition boundaries.
+
+  Use `Zoi` to declare schemas and parse external input. Use `initialize/2` to
+  add checked defaults to new stored values and `validate/2` to check existing
+  values without changing them.
+  """
+
+  @type schema :: Zoi.schema()
+  @type input :: Zoi.input()
+  @type result :: Zoi.result()
+  @type error :: Zoi.Error.t()
 
   @type kind ::
           :any
@@ -27,33 +38,33 @@ defmodule Jido.Joi.Schema do
   # enter generated module code or durable fingerprints. Keep ordered schema
   # branches, keyword fields, effects, and default data in their original order.
   @doc false
-  def canonicalize_fields(%module{fields: fields} = schema)
+  def canonicalize(%module{fields: fields} = schema)
       when module in [Zoi.Types.Map, Zoi.Types.Struct] and is_list(fields) do
     normalized =
       schema
       |> Map.from_struct()
       |> Map.delete(:fields)
-      |> canonicalize_fields()
-      |> Map.put(:fields, fields |> canonicalize_fields() |> Enum.sort_by(&elem(&1, 0)))
+      |> canonicalize()
+      |> Map.put(:fields, fields |> canonicalize() |> Enum.sort_by(&elem(&1, 0)))
 
     struct!(module, normalized)
   end
 
-  def canonicalize_fields(%_{} = schema), do: canonicalize_struct(schema)
+  def canonicalize(%_{} = schema), do: canonicalize_struct(schema)
 
-  def canonicalize_fields(value) when is_map(value),
-    do: Map.new(value, fn {key, child} -> {key, canonicalize_fields(child)} end)
+  def canonicalize(value) when is_map(value),
+    do: Map.new(value, fn {key, child} -> {key, canonicalize(child)} end)
 
-  def canonicalize_fields([head | tail]),
-    do: [canonicalize_fields(head) | canonicalize_fields(tail)]
+  def canonicalize([head | tail]),
+    do: [canonicalize(head) | canonicalize(tail)]
 
-  def canonicalize_fields(value) when is_tuple(value),
-    do: value |> Tuple.to_list() |> Enum.map(&canonicalize_fields/1) |> List.to_tuple()
+  def canonicalize(value) when is_tuple(value),
+    do: value |> Tuple.to_list() |> Enum.map(&canonicalize/1) |> List.to_tuple()
 
-  def canonicalize_fields(value), do: value
+  def canonicalize(value), do: value
 
   defp canonicalize_struct(%module{} = schema),
-    do: module |> struct!(schema |> Map.from_struct() |> canonicalize_fields())
+    do: module |> struct!(schema |> Map.from_struct() |> canonicalize())
 
   def kind(%Zoi.Types.Any{}), do: :any
   def kind(%Zoi.Types.Array{}), do: :array
@@ -151,7 +162,7 @@ defmodule Jido.Joi.Schema do
   def validate_stored(schema) do
     if schema?(schema),
       do: validate_stored_value(schema, []),
-      else: stored_error("expected a Joi schema", [])
+      else: stored_error("expected a Zoi schema", [])
   end
 
   def close(schema), do: rewrite_unknown_keys(schema, :error)
@@ -290,4 +301,145 @@ defmodule Jido.Joi.Schema do
 
   defp stored_error(reason, []), do: {:error, reason}
   defp stored_error(reason, path), do: {:error, "#{reason} at #{inspect(path)}"}
+
+  @doc "Checks that a schema is safe for stored values."
+  @spec validate_stored_schema(schema()) :: :ok | {:error, String.t()}
+  def validate_stored_schema(schema) do
+    with :ok <- __MODULE__.validate_stored(schema),
+         do: validate_static(schema)
+  end
+
+  @doc "Initialize stored state with checked defaults."
+  @spec initialize(schema(), input()) :: result()
+  def initialize(schema, input) do
+    case validate_stored_schema(schema) do
+      :ok -> Jido.Schema.Runtime.initialize(schema, input)
+      {:error, reason} -> stored_schema_error(reason)
+    end
+  end
+
+  @doc "Validate an existing stored value without changing it."
+  @spec validate(schema(), input()) :: :ok | {:error, [error()]}
+  def validate(schema, value) do
+    case validate_stored_schema(schema) do
+      :ok -> Jido.Schema.Runtime.validate(schema, value)
+      {:error, reason} -> stored_schema_error(reason)
+    end
+  end
+
+  @doc "Checks that authoring data contains no runtime-only values or dynamic schema effects."
+  @spec validate_static(term()) :: :ok | {:error, String.t()}
+  def validate_static(term), do: validate_static_value(term, [])
+
+  @doc "Returns the stable code from one schema issue."
+  @spec error_code(error()) :: atom()
+  def error_code(%{code: code}), do: code
+
+  @doc "Returns the data path from one schema issue."
+  @spec error_path(error()) :: [term()]
+  def error_path(%{path: path}), do: path
+
+  @doc "Returns the message from one schema issue."
+  @spec error_message(error()) :: String.t()
+  def error_message(%{message: message}), do: message
+
+  @doc "Reports whether parsing would change an existing stored value."
+  @spec changed_value?(error()) :: boolean()
+  def changed_value?(%{code: :joi_changed_value}), do: true
+  def changed_value?(_error), do: false
+
+  defp validate_static_value(term, path) when is_function(term),
+    do: static_error("anonymous functions are not supported", path)
+
+  defp validate_static_value(term, path)
+       when is_pid(term) or is_port(term) or is_reference(term),
+       do: static_error("runtime process values are not supported", path)
+
+  defp validate_static_value(term, path) when is_map(term) do
+    case __MODULE__.kind(term) do
+      :lazy ->
+        static_error("lazy schemas are not supported", path)
+
+      :meta ->
+        with :ok <- validate_static_effects(__MODULE__.effects(term), path ++ [:effects]) do
+          term
+          |> Map.from_struct()
+          |> Map.delete(:effects)
+          |> validate_static_value(path)
+        end
+
+      _other ->
+        term
+        |> Map.to_list()
+        |> Enum.sort_by(fn {key, _value} -> :erlang.term_to_binary(key) end)
+        |> validate_static_pairs(path)
+    end
+  end
+
+  defp validate_static_value(term, path) when is_list(term),
+    do: validate_static_list(term, path, 0)
+
+  defp validate_static_value(term, path) when is_tuple(term),
+    do: validate_static_list(Tuple.to_list(term), path, 0)
+
+  defp validate_static_value(_term, _path), do: :ok
+
+  defp validate_static_pairs([], _path), do: :ok
+
+  defp validate_static_pairs([{key, value} | rest], path) do
+    with :ok <- validate_static_value(key, path ++ [:key]),
+         :ok <- validate_static_value(value, path ++ [key]),
+         do: validate_static_pairs(rest, path)
+  end
+
+  defp validate_static_list([], _path, _index), do: :ok
+
+  defp validate_static_list([value | rest], path, index) when is_list(rest) do
+    with :ok <- validate_static_value(value, path ++ [index]),
+         do: validate_static_list(rest, path, index + 1)
+  end
+
+  defp validate_static_list([value | _tail], path, index) do
+    with :ok <- validate_static_value(value, path ++ [index]),
+         do: static_error("improper list tails are not supported", path ++ [index + 1])
+  end
+
+  defp validate_static_effects(effects, path) when is_list(effects) do
+    effects
+    |> Enum.with_index()
+    |> Enum.reduce_while(:ok, fn {effect, index}, :ok ->
+      case validate_static_effect(effect, path ++ [index]) do
+        :ok -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp validate_static_effects(_effects, path),
+    do: static_error("schema effects must be a list", path)
+
+  defp validate_static_effect({kind, {module, function, args}}, path)
+       when kind in [:refine, :transform] and is_atom(module) and is_atom(function) and
+              is_list(args),
+       do: validate_static_value(args, path ++ [1, 2])
+
+  defp validate_static_effect({kind, effect}, path)
+       when kind in [:refine, :transform] and is_function(effect),
+       do: static_error("anonymous functions are not supported", path ++ [1])
+
+  defp validate_static_effect(_effect, path),
+    do: static_error("custom schema effects must use {Module, :function, args} MFA values", path)
+
+  defp static_error(reason, []), do: {:error, reason}
+  defp static_error(reason, path), do: {:error, "#{reason} at #{inspect(path)}"}
+
+  defp stored_schema_error(reason) do
+    {:error,
+     [
+       Zoi.Error.new(
+         code: :joi_invalid_stored_schema,
+         message: reason
+       )
+     ]}
+  end
 end

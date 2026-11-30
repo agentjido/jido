@@ -16,8 +16,8 @@ A child is an ordinary Flow module. You can run it alone. This one has its own i
 defmodule NestedFlows.Tax do
   use Jido.Flow,
     name: "nested_flows_tax",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{tax: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{tax: Zoi.integer()}, unrecognized_keys: :preserve)
 
   flow do
     step "compute", cents <- input(:cents), inline: [context: ctx] do

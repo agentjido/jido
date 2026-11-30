@@ -1,6 +1,4 @@
 defmodule Jido.Agent.Plugin do
-  alias Jido.Joi
-
   @moduledoc """
   Executes the Agent callbacks of `Jido.Plugin`.
 
@@ -33,11 +31,11 @@ defmodule Jido.Agent.Plugin do
         do: {module, Enum.sort(data)}
   end
 
-  @type state_spec :: :none | {atom(), Joi.schema()}
+  @type state_spec :: :none | {atom(), Zoi.schema()}
 
   @doc false
-  @spec compose_schema(Joi.schema(), [Jido.Plugin.declaration()] | [Jido.Plugin.Spec.t()]) ::
-          {:ok, Joi.schema()} | {:error, term()}
+  @spec compose_schema(Zoi.schema(), [Jido.Plugin.declaration()] | [Jido.Plugin.Spec.t()]) ::
+          {:ok, Zoi.schema()} | {:error, term()}
   def compose_schema(domain_schema, declarations) do
     if field_object?(domain_schema) do
       with {:ok, specs} <- Normalizer.normalize_all(declarations),
@@ -51,7 +49,7 @@ defmodule Jido.Agent.Plugin do
   @doc false
   def compose_schema_from_specs(domain_schema, plugin_specs) do
     with true <- field_object?(domain_schema),
-         {:ok, fields} <- Joi.Schema.fields(domain_schema) do
+         {:ok, fields} <- Jido.Schema.fields(domain_schema) do
       agent_specs = specs(plugin_specs)
 
       with :ok <- state_key_conflicts(fields, agent_specs) do
@@ -61,21 +59,21 @@ defmodule Jido.Agent.Plugin do
               into: %{},
               do: {key, schema}
 
-        extended = Joi.extend(domain_schema, plugin_fields)
-        {:ok, extended_fields} = Joi.Schema.fields(extended)
-        {:ok, Joi.Schema.put_fields(domain_schema, extended_fields)}
+        extended = Zoi.extend(domain_schema, plugin_fields)
+        {:ok, extended_fields} = Jido.Schema.fields(extended)
+        {:ok, Jido.Schema.put_fields(domain_schema, extended_fields)}
       end
     else
       _ ->
-        PluginBoundary.validation_error("Agent domain schema must be a field-based Joi object", %{
+        PluginBoundary.validation_error("Agent domain schema must be a field-based Zoi object", %{
           schema: domain_schema
         })
     end
   end
 
   defp field_object?(schema) do
-    Joi.Schema.kind(schema) == :map and
-      match?({:ok, fields} when is_list(fields), Joi.Schema.fields(schema))
+    Jido.Schema.kind(schema) == :map and
+      match?({:ok, fields} when is_list(fields), Jido.Schema.fields(schema))
   end
 
   @doc false

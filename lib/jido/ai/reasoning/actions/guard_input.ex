@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.GuardInput do
-  alias Jido.Joi
   @moduledoc "Checks one request before its reasoning graph starts."
 
   alias Jido.AI.Reasoning.ReAct.Guards
@@ -11,8 +10,8 @@ defmodule Jido.AI.Reasoning.Actions.GuardInput do
     vsn: 1,
     name: "jido_ai_guard_input",
     description: "Check one request before model work starts",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn} = params, context) do

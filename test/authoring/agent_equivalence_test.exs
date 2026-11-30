@@ -16,10 +16,13 @@ defmodule Jido.Authoring.AgentEquivalenceTest do
       plugins: [{Jido.Test.Agent.Authoring.Audit, %{enabled: false}}]
 
     state do
-      schema Jido.Joi.object(%{
-               value: Jido.Joi.string() |> Jido.Joi.default("initial"),
-               count: Jido.Joi.integer() |> Jido.Joi.default(0)
-             })
+      schema Zoi.object(
+               %{
+                 value: Zoi.string() |> Zoi.default("initial"),
+                 count: Zoi.integer() |> Zoi.default(0)
+               },
+               unrecognized_keys: :preserve
+             )
 
       initial_state %{value: "seed", count: 0}
     end
@@ -68,10 +71,13 @@ defmodule Jido.Authoring.AgentEquivalenceTest do
       vsn: 2,
       metadata: %{enabled: false, count: 0, note: nil},
       schema:
-        Jido.Joi.object(%{
-          value: Jido.Joi.string() |> Jido.Joi.default("initial"),
-          count: Jido.Joi.integer() |> Jido.Joi.default(0)
-        }),
+        Zoi.object(
+          %{
+            value: Zoi.string() |> Zoi.default("initial"),
+            count: Zoi.integer() |> Zoi.default(0)
+          },
+          unrecognized_keys: :preserve
+        ),
       initial_state: %{value: "seed", count: 0},
       signal_source: "/authoring/complete",
       routes: [

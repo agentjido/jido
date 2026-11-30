@@ -3,17 +3,20 @@ defmodule Jido.Examples.DistributedAgents.Ticket do
 
   alias Jido.Agent.Address
   alias Jido.AgentServer.Pending
-  alias Jido.{Joi, Signal}
+  alias Jido.Signal
 
   use Jido.Agent, name: "distributed_support_ticket"
 
   @signal_source "/examples/distribution/support"
 
   state do
-    schema Joi.object(%{
-             status: Joi.enum([:open, :approved, :escalated]) |> Joi.default(:open),
-             last_note: Joi.string() |> Joi.nullable() |> Joi.default(nil)
-           })
+    schema Zoi.object(
+             %{
+               status: Zoi.enum([:open, :approved, :escalated]) |> Zoi.default(:open),
+               last_note: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -22,7 +25,7 @@ defmodule Jido.Examples.DistributedAgents.Ticket do
 
     route "examples.distribution.ticket.note", as: :note do
       action %{text: text},
-        schema: Joi.object(%{text: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{text: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | last_note: text}}
       end
@@ -50,11 +53,9 @@ end
 defmodule Jido.Examples.DistributedAgents.Ticket.Deadline do
   @moduledoc "Waits for approval until the ticket reaches its deadline."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "distributed_support_ticket_deadline",
-    schema: Joi.object(%{ticket_id: Joi.string() |> Joi.min(1)})
+    schema: Zoi.object(%{ticket_id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   flow do
     selection "decision" do

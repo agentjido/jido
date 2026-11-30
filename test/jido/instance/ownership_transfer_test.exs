@@ -11,7 +11,7 @@ defmodule Jido.Instance.OwnershipTransferTest do
   defmodule Increment do
     use Jido.Action,
       name: "ownership_transfer_increment",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{amount: amount}, context) do
@@ -37,7 +37,7 @@ defmodule Jido.Instance.OwnershipTransferTest do
     use Jido.Agent, name: "ownership_transfer_counter"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

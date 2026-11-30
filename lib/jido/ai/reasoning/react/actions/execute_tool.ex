@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
-  alias Jido.Joi
   @moduledoc "Executes one resolved tool and returns a timed observation envelope."
 
   alias Jido.AI.{ToolResult, ToolSource}
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
     vsn: 1,
     name: "jido_ai_react_execute_tool",
     description: "Execute one static or dynamic tool through the Agent graph",
-    schema: Joi.object(%{call: Joi.map()}),
-    output_schema: Joi.map()
+    schema: Zoi.object(%{call: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{call: call} = params, context) do

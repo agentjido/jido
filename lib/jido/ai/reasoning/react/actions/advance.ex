@@ -9,7 +9,6 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.Advance do
   alias Jido.AI.Reasoning.ReAct
   alias Jido.AI.Reasoning.ReAct.Actions.{DecideNext, DetectToolCycle}
   alias Jido.AI.Reasoning.ReAct.ToolRound
-  alias Jido.Joi
 
   @moduledoc "Runs one transition of the fixed ReAct loop."
 
@@ -24,8 +23,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.Advance do
     vsn: 1,
     name: "jido_ai_react_advance",
     description: "Advance the fixed ReAct loop by one model transition",
-    schema: Joi.object(%{state: Joi.map()}),
-    output_schema: Joi.map()
+    schema: Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{state: %{done: false, turn: turn}}, context) do

@@ -7,11 +7,14 @@ defmodule Jido.Agent.StateTest do
     use Jido.Agent, name: "initializing_agent"
 
     state do
-      schema Jido.Joi.object(%{
-               value: Jido.Joi.integer(),
-               initialized_for: Jido.Joi.string(),
-               defaulted: Jido.Joi.boolean() |> Jido.Joi.default(false)
-             })
+      schema Zoi.object(
+               %{
+                 value: Zoi.integer(),
+                 initialized_for: Zoi.string(),
+                 defaulted: Zoi.boolean() |> Zoi.default(false)
+               },
+               unrecognized_keys: :preserve
+             )
 
       initial_state %{value: 1, transient: true}
     end
@@ -50,9 +53,12 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I8"
   test "initialization validates unchanged state once" do
     schema =
-      Jido.Joi.object(%{
-        count: Jido.Joi.integer() |> Jido.Joi.refine({__MODULE__, :observe, []}) |> Jido.Joi.default(0)
-      })
+      Zoi.object(
+        %{
+          count: Zoi.integer() |> Zoi.refine({__MODULE__, :observe, []}) |> Zoi.default(0)
+        },
+        unrecognized_keys: :preserve
+      )
 
     definition = Agent.define!(%{name: "single_validation", schema: schema})
 
@@ -67,10 +73,13 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: ["jido.agent.I6", "jido.agent.I8"]
   test "initial state can be partial and the merged state uses one schema validation" do
     schema =
-      Jido.Joi.object(%{
-        count: Jido.Joi.integer() |> Jido.Joi.refine({__MODULE__, :observe, []}),
-        enabled: Jido.Joi.boolean() |> Jido.Joi.default(true)
-      })
+      Zoi.object(
+        %{
+          count: Zoi.integer() |> Zoi.refine({__MODULE__, :observe, []}),
+          enabled: Zoi.boolean() |> Zoi.default(true)
+        },
+        unrecognized_keys: :preserve
+      )
 
     definition =
       Agent.define!(%{
@@ -96,8 +105,11 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I8"
   test "defaults and explicit nil cannot insert invalid values" do
     for schema <- [
-          Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default("invalid")}),
-          Jido.Joi.object(%{nested: Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default("invalid")})})
+          Zoi.object(%{count: Zoi.integer() |> Zoi.default("invalid")}, unrecognized_keys: :preserve),
+          Zoi.object(
+            %{nested: Zoi.object(%{count: Zoi.integer() |> Zoi.default("invalid")}, unrecognized_keys: :preserve)},
+            unrecognized_keys: :preserve
+          )
         ],
         state <- [%{}, %{count: nil}, %{nested: %{}}] do
       definition = Agent.define!(%{name: "invalid_default", schema: schema})
@@ -110,11 +122,14 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: ["jido.agent.I8", "jido.agent.I9"]
   test "initialization retains nested defaults, explicit nil, and supplied values" do
     schema =
-      Jido.Joi.object(%{
-        config: Jido.Joi.map() |> Jido.Joi.default(%{first: 1, second: 2}),
-        count: Jido.Joi.integer() |> Jido.Joi.default(3),
-        optional: Jido.Joi.string() |> Jido.Joi.nullable() |> Jido.Joi.default(nil)
-      })
+      Zoi.object(
+        %{
+          config: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{first: 1, second: 2}),
+          count: Zoi.integer() |> Zoi.default(3),
+          optional: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil)
+        },
+        unrecognized_keys: :preserve
+      )
 
     definition = Agent.define!(%{name: "nested_defaults", schema: schema})
 
@@ -143,15 +158,18 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I8"
   test "nested defaults reach the leaf and validate it once" do
     for depth <- [0, 1, 2, 64, 70] do
-      leaf = Jido.Joi.integer() |> Jido.Joi.refine({__MODULE__, :observe, []}) |> Jido.Joi.default(1)
+      leaf = Zoi.integer() |> Zoi.refine({__MODULE__, :observe, []}) |> Zoi.default(1)
 
       nested =
         Enum.reduce(1..depth//1, leaf, fn _, child ->
-          Jido.Joi.object(%{child: child}) |> Jido.Joi.default(%{})
+          Zoi.object(%{child: child}, unrecognized_keys: :preserve) |> Zoi.default(%{})
         end)
 
       expected = Enum.reduce(1..depth//1, 1, fn _, child -> %{child: child} end)
-      definition = Agent.define!(%{name: "deep_defaults", schema: Jido.Joi.object(%{root: nested})})
+
+      definition =
+        Agent.define!(%{name: "deep_defaults", schema: Zoi.object(%{root: nested}, unrecognized_keys: :preserve)})
+
       assert {:ok, agent} = Agent.instantiate(definition, id: Jido.Id.uuid7())
       assert agent.state === %{root: expected}
       assert_received {:validated, 1}
@@ -165,15 +183,18 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I8"
   test "deep invalid defaults fail during initialization" do
     for depth <- [0, 1, 2, 64, 70] do
-      leaf = Jido.Joi.integer() |> Jido.Joi.default("bad")
+      leaf = Zoi.integer() |> Zoi.default("bad")
 
       nested =
         Enum.reduce(1..depth//1, leaf, fn _, child ->
-          Jido.Joi.object(%{child: child}) |> Jido.Joi.default(%{})
+          Zoi.object(%{child: child}, unrecognized_keys: :preserve) |> Zoi.default(%{})
         end)
 
       definition =
-        Agent.define!(%{name: "deep_invalid_defaults", schema: Jido.Joi.object(%{root: nested})})
+        Agent.define!(%{
+          name: "deep_invalid_defaults",
+          schema: Zoi.object(%{root: nested}, unrecognized_keys: :preserve)
+        })
 
       assert {:error, %Jido.Error.ValidationError{details: %{issues: [%{path: path}]}}} =
                Agent.instantiate(definition, id: Jido.Id.uuid7())
@@ -185,12 +206,13 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I9"
   test "state schemas reject transforms and coercion before callbacks run" do
     for field <- [
-          Jido.Joi.integer() |> Jido.Joi.transform({__MODULE__, :increment, []}),
-          Jido.Joi.integer(coerce: true),
-          Jido.Joi.list(Jido.Joi.integer() |> Jido.Joi.transform({__MODULE__, :increment, []})),
-          Jido.Joi.union([Jido.Joi.integer(), Jido.Joi.string(coerce: true)])
+          Zoi.integer() |> Zoi.transform({__MODULE__, :increment, []}),
+          Zoi.integer(coerce: true),
+          Zoi.list(Zoi.integer() |> Zoi.transform({__MODULE__, :increment, []})),
+          Zoi.union([Zoi.integer(), Zoi.string(coerce: true)])
         ] do
-      schema = Jido.Joi.object(%{nested: Jido.Joi.object(%{value: field})})
+      schema =
+        Zoi.object(%{nested: Zoi.object(%{value: field}, unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
       assert {:error, %Jido.Error.ValidationError{path: [:schema | _]}} =
                Agent.define(%{name: "invalid_schema", schema: schema})
@@ -201,9 +223,12 @@ defmodule Jido.Agent.StateTest do
 
   @tag obligation: "jido.agent.I9"
   test "input conversion types and dynamic schemas cannot bypass the state contract" do
-    for field <- [Jido.Joi.string_boolean(), Jido.Joi.lazy({__MODULE__, :lazy_transform, []})] do
+    for field <- [Zoi.string_boolean(), Zoi.lazy({__MODULE__, :lazy_transform, []})] do
       assert {:error, %Jido.Error.ValidationError{path: [:schema | _]}} =
-               Agent.define(%{name: "conversion_schema", schema: Jido.Joi.object(%{value: field})})
+               Agent.define(%{
+                 name: "conversion_schema",
+                 schema: Zoi.object(%{value: field}, unrecognized_keys: :preserve)
+               })
 
       refute_received :lazy_schema_called
     end
@@ -211,15 +236,18 @@ defmodule Jido.Agent.StateTest do
 
   def lazy_transform do
     send(self(), :lazy_schema_called)
-    Jido.Joi.integer() |> Jido.Joi.transform({__MODULE__, :increment, []})
+    Zoi.integer() |> Zoi.transform({__MODULE__, :increment, []})
   end
 
   @tag obligation: "jido.agent.I8"
   test "a successful refinement cannot change initialized state" do
     schema =
-      Jido.Joi.object(%{
-        count: Jido.Joi.integer() |> Jido.Joi.refine({__MODULE__, :mutate, []}) |> Jido.Joi.default(1)
-      })
+      Zoi.object(
+        %{
+          count: Zoi.integer() |> Zoi.refine({__MODULE__, :mutate, []}) |> Zoi.default(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
     definition = Agent.define!(%{name: "mutating_refinement", schema: schema})
 
@@ -233,9 +261,13 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I9"
   test "stored state checks do not fill defaults or replace explicit nil" do
     schema =
-      Jido.Joi.object(%{
-        nested: Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(1)}) |> Jido.Joi.default(%{})
-      })
+      Zoi.object(
+        %{
+          nested:
+            Zoi.object(%{count: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve) |> Zoi.default(%{})
+        },
+        unrecognized_keys: :preserve
+      )
 
     definition = Agent.define!(%{name: "stored_defaults", schema: schema})
     agent = Agent.instantiate!(definition, id: Jido.Id.uuid7())
@@ -252,7 +284,7 @@ defmodule Jido.Agent.StateTest do
 
   @tag obligation: ["jido.agent.I8", "jido.agent.I9"]
   test "optional defaulted fields stay absent in input and stored state" do
-    schema = Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(1) |> Jido.Joi.optional()})
+    schema = Zoi.object(%{count: Zoi.integer() |> Zoi.default(1) |> Zoi.optional()}, unrecognized_keys: :preserve)
     definition = Agent.define!(%{name: "optional_default", schema: schema})
     agent = Agent.instantiate!(definition, id: Jido.Id.uuid7())
     assert agent.state === %{}
@@ -268,12 +300,12 @@ defmodule Jido.Agent.StateTest do
   @tag obligation: "jido.agent.I8"
   test "nil defaults need a nullable schema" do
     for nullable? <- [false, true] do
-      field = if nullable?, do: Jido.Joi.integer() |> Jido.Joi.nullable(), else: Jido.Joi.integer()
+      field = if nullable?, do: Zoi.integer() |> Zoi.nullable(), else: Zoi.integer()
 
       definition =
         Agent.define!(%{
           name: "nil_default",
-          schema: Jido.Joi.object(%{count: Jido.Joi.default(field, nil)})
+          schema: Zoi.object(%{count: Zoi.default(field, nil)}, unrecognized_keys: :preserve)
         })
 
       if nullable? do
@@ -290,7 +322,11 @@ defmodule Jido.Agent.StateTest do
 
   @tag obligation: "jido.agent.I9"
   test "stored checks cannot silently strip nested keys" do
-    schema = Jido.Joi.object(%{nested: Jido.Joi.map(%{count: Jido.Joi.integer()})})
+    schema =
+      Zoi.object(%{nested: Zoi.map(%{count: Zoi.integer()}, unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
+
     definition = Agent.define!(%{name: "stored_unknown", schema: schema})
 
     agent =
@@ -307,9 +343,7 @@ defmodule Jido.Agent.StateTest do
     use Jido.Plugin
     @impl true
     def state_spec(_opts),
-      do:
-        {:plugin_count,
-         Jido.Joi.integer() |> Jido.Joi.transform({Jido.Agent.StateTest, :increment, []}) |> Jido.Joi.default(1)}
+      do: {:plugin_count, Zoi.integer() |> Zoi.transform({Jido.Agent.StateTest, :increment, []}) |> Zoi.default(1)}
   end
 
   @tag obligation: "jido.agent.I10"

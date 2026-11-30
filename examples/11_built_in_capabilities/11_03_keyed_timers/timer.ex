@@ -45,43 +45,40 @@ end
 defmodule Jido.Examples.BurstBuncher.Timer.Replace do
   @moduledoc "Replaces one keyed timer and its pending Signal."
 
-  alias Jido.Joi
-
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              timer_id: Joi.any(),
-              delay_ms: Joi.integer() |> Joi.min(0),
-              signal: Joi.struct(Jido.Signal)
+              timer_id: Zoi.any(),
+              delay_ms: Zoi.integer() |> Zoi.min(0),
+              signal: Zoi.struct(Jido.Signal, unrecognized_keys: :error)
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema
 
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, Map.from_struct(directive))
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, Map.from_struct(directive))
 end
 
 defmodule Jido.Examples.BurstBuncher.Timer.Cancel do
   @moduledoc "Cancels one keyed timer."
 
-  alias Jido.Joi
+  @schema Zoi.struct(__MODULE__, %{timer_id: Zoi.any()}, coerce: true, unrecognized_keys: :error)
 
-  @schema Joi.struct(__MODULE__, %{timer_id: Joi.any()}, coerce: true)
-
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema
 
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, Map.from_struct(directive))
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, Map.from_struct(directive))
 end
 
 defmodule Jido.Examples.BurstBuncher.Timer.Runtime do

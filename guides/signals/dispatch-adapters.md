@@ -272,12 +272,11 @@ Implement `Jido.Signal.Dispatch.Adapter` and pass the module as the adapter. Dis
 defmodule GuideDispatch.OutboxAdapter do
   @behaviour Jido.Signal.Dispatch.Adapter
 
-  alias Jido.Joi
 
   @impl true
   def options_schema do
-    Joi.keyword(
-      [table: Joi.atom() |> Joi.required(), tag: Joi.string() |> Joi.default("default")],
+    Zoi.keyword(
+      [table: Zoi.atom() |> Zoi.required(), tag: Zoi.string() |> Zoi.default("default")],
       unrecognized_keys: :error
     )
   end

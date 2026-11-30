@@ -250,7 +250,7 @@ The current format has `type` `"jido.flow"` and `vsn` `2`. This is the `charge_o
 
 Strings, numbers, Booleans, `null`, and JSON arrays stand for themselves. A plain JSON object is not a valid value, so a hand-written document must use the `$type` map form. `:step` and `:subflow` are stored as `"call"`, and timers, awaits, and selections are stored as `"wait"`. The kinds `step` and `timer` are not accepted in a document.
 
-The `schema` and `output_schema` fields appear only when they differ from `Jido.Joi.map()`.
+The `schema` and `output_schema` fields appear only when they differ from `Zoi.map()`.
 
 ## Change the stored format
 

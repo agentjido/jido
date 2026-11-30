@@ -1,6 +1,4 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.Resume do
-  alias Jido.Joi
-
   @moduledoc "Creates fixed-loop state after an approved tool round."
 
   use Jido.Action,
@@ -8,8 +6,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.Resume do
     vsn: 1,
     name: "jido_ai_react_resume",
     description: "Resume the fixed ReAct loop after tool review",
-    schema: Joi.object(%{turn: Joi.any()}),
-    output_schema: Joi.map()
+    schema: Zoi.object(%{turn: Zoi.any()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn}, _context),

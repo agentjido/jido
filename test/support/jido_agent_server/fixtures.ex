@@ -62,10 +62,13 @@ defmodule Jido.Test.AgentServer.Fixtures.CounterAgent do
   use Jido.Agent, name: "counter_agent", description: "A module-authored Agent"
 
   state do
-    schema Jido.Joi.object(%{
-             count: Jido.Joi.integer() |> Jido.Joi.default(0),
-             history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               count: Zoi.integer() |> Zoi.default(0),
+               history: Zoi.list(Zoi.string()) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do

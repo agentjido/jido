@@ -40,7 +40,7 @@ The rest of this guide runs that path in code. The Agent keeps a payment total f
 defmodule MentalModel.ApplyPayment do
   use Jido.Action,
     name: "mental_model_apply_payment",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{amount_cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount_cents: amount}, %{agent_state: state}) do
@@ -52,7 +52,7 @@ defmodule MentalModel.InvoiceAgent do
   use Jido.Agent, name: "mental_model_invoice"
 
   state do
-    schema Jido.Joi.object(%{paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{paid_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

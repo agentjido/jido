@@ -26,7 +26,7 @@ defmodule Jido.Agent.Runner do
 
     @type t :: %__MODULE__{
             agent: map(),
-            schema: Jido.Joi.schema(),
+            schema: Zoi.schema(),
             signal: Jido.Signal.t(),
             source_signal: Jido.Signal.t(),
             route: map(),

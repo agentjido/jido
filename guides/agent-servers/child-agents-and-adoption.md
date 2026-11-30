@@ -13,7 +13,7 @@ defmodule CourierGuide.Courier do
   use Jido.Agent, name: "delivery_courier"
 
   state do
-    schema Jido.Joi.object(%{delivered: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{delivered: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -21,7 +21,7 @@ defmodule CourierGuide.Courier do
 
     route "parcel.deliver", as: :deliver do
       action %{count: count},
-        schema: Jido.Joi.object(%{count: Jido.Joi.integer()}),
+        schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | delivered: context.agent_state.delivered + count}}
       end

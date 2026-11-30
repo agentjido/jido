@@ -3,7 +3,7 @@ defmodule Jido.AgentServer.EctoStateTest do
 
   alias Ecto.Adapters.SQL
   alias Ecto.Changeset
-  alias Jido.{AgentServer, Joi}
+  alias Jido.AgentServer
   alias Jido.AgentServer.TurnResult
   alias Jido.Plugin.EctoState
   alias Jido.Test.Eventually
@@ -29,7 +29,7 @@ defmodule Jido.AgentServer.EctoStateTest do
     end
 
     @impl true
-    def state_spec(_opts), do: {:ledger_count, Joi.integer() |> Joi.nullable() |> Joi.default(nil)}
+    def state_spec(_opts), do: {:ledger_count, Zoi.integer() |> Zoi.nullable() |> Zoi.default(nil)}
 
     @impl true
     def reduce(reduction, _opts) do
@@ -81,7 +81,7 @@ defmodule Jido.AgentServer.EctoStateTest do
   end
 
   defmodule Add do
-    use Jido.Action, name: "ecto_state_add", schema: Joi.object(%{by: Joi.integer()})
+    use Jido.Action, name: "ecto_state_add", schema: Zoi.object(%{by: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{by: by}, context) do

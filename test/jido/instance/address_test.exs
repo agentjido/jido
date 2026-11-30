@@ -16,7 +16,7 @@ defmodule Jido.Instance.AddressTest do
   defmodule Add do
     use Jido.Action,
       name: "instance_ref_add",
-      schema: Jido.Joi.object(%{by: Jido.Joi.integer()})
+      schema: Zoi.object(%{by: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{by: by}, context) do
@@ -34,7 +34,7 @@ defmodule Jido.Instance.AddressTest do
 
   defmodule StatePlugin do
     use Jido.Plugin
-    def state_spec(_opts), do: {:owned, Jido.Joi.integer() |> Jido.Joi.default(9)}
+    def state_spec(_opts), do: {:owned, Zoi.integer() |> Zoi.default(9)}
   end
 
   defmodule ReadyPlugin do
@@ -51,7 +51,7 @@ defmodule Jido.Instance.AddressTest do
     use Jido.Agent, name: "instance_ref_counter"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -73,7 +73,7 @@ defmodule Jido.Instance.AddressTest do
     use Jido.Agent, name: "instance_ref_renamed_counter"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

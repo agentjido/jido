@@ -6,8 +6,8 @@ defmodule Jido.Test.Perf.AI.ReActSupport.Echo do
     vsn: 1,
     name: "ai_bench_echo",
     description: "Return one deterministic benchmark result",
-    schema: Jido.Joi.object(%{}),
-    output_schema: Jido.Joi.object(%{text: Jido.Joi.string()})
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{text: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, _context), do: {:ok, %{text: "ok"}}

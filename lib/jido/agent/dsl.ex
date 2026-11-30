@@ -1,5 +1,4 @@
 defmodule Jido.Agent.DSL do
-  alias Jido.Joi
   @moduledoc false
   alias Jido.Agent.{Extension, Validation}
   alias Jido.Agent.Plugin.Declaration
@@ -59,7 +58,7 @@ defmodule Jido.Agent.DSL do
       def vsn, do: @agent_definition.vsn
 
       @doc "Returns the complete state schema, including Plugin-owned fields."
-      @spec schema() :: Joi.schema()
+      @spec schema() :: Zoi.schema()
       def schema, do: Jido.Agent.schema(definition())
 
       @doc false
@@ -262,7 +261,7 @@ defmodule Jido.Agent.DSL do
           |> Map.new()
           |> Map.merge(%{
             module: module,
-            schema: E.get_opt(dsl, [:__state__], :schema, Joi.object(%{})),
+            schema: E.get_opt(dsl, [:__state__], :schema, Zoi.object(%{}, unrecognized_keys: :preserve)),
             initial_state: E.get_opt(dsl, [:__state__], :initial_state, %{}),
             signal_source: E.get_opt(dsl, [:__routes__], :signal_source),
             routes:
@@ -275,7 +274,7 @@ defmodule Jido.Agent.DSL do
           })
 
         with {:ok, definition} <- Validation.define(input, related?: false) do
-          {:ok, definition, length(input.routes)}
+          {:ok, Jido.Schema.canonicalize(definition), length(input.routes)}
         end
       end
 

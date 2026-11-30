@@ -3,23 +3,24 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.Analyst do
 end
 
 defmodule Jido.Examples.Collaboration.IncidentResponse.TriageTeam do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_incident_triage_team"
 
   state do
-    schema Joi.object(%{triaged: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{triaged: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "examples.incident.triage.request" do
       action input,
         schema:
-          Joi.object(%{
-            incident_id: Joi.string(),
-            severity: Joi.string(),
-            fail_audit: Joi.boolean()
-          }),
+          Zoi.object(
+            %{
+              incident_id: Zoi.string(),
+              severity: Zoi.string(),
+              fail_audit: Zoi.boolean()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         completed =
           Jido.Signal.new!(
@@ -46,24 +47,25 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.TriageTeam do
 end
 
 defmodule Jido.Examples.Collaboration.IncidentResponse.RemediationTeam do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_incident_remediation_team"
 
   state do
-    schema Joi.object(%{contained: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{contained: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "examples.incident.triage.completed" do
       action input,
         schema:
-          Joi.object(%{
-            incident_id: Joi.string(),
-            severity: Joi.string(),
-            fail_audit: Joi.boolean(),
-            finding: Joi.string()
-          }),
+          Zoi.object(
+            %{
+              incident_id: Zoi.string(),
+              severity: Zoi.string(),
+              fail_audit: Zoi.boolean(),
+              finding: Zoi.string()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         contained =
           Jido.Signal.new!(
@@ -83,24 +85,27 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.RemediationTeam do
 end
 
 defmodule Jido.Examples.Collaboration.IncidentResponse.AuditTeam do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_incident_audit_team"
 
   state do
-    schema Joi.object(%{records: Joi.list(Joi.map()) |> Joi.default([])})
+    schema Zoi.object(%{records: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])},
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
     route "examples.incident.triage.completed" do
       action input,
         schema:
-          Joi.object(%{
-            incident_id: Joi.string(),
-            severity: Joi.string(),
-            fail_audit: Joi.boolean(),
-            finding: Joi.string()
-          }),
+          Zoi.object(
+            %{
+              incident_id: Zoi.string(),
+              severity: Zoi.string(),
+              fail_audit: Zoi.boolean(),
+              finding: Zoi.string()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         if input.fail_audit do
           {:error, Jido.Error.execution_error("injected audit team failure")}
@@ -114,20 +119,21 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.AuditTeam do
 end
 
 defmodule Jido.Examples.Collaboration.IncidentResponse.Coordinator do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_incident_response_coordinator"
 
   state do
-    schema Joi.object(%{
-             incident_id: Joi.string() |> Joi.default(""),
-             status:
-               Joi.enum([:idle, :triaging, :awaiting_approval, :resolved])
-               |> Joi.default(:idle),
-             severity: Joi.string() |> Joi.default(""),
-             remediation: Joi.string() |> Joi.default(""),
-             events: Joi.list(Joi.map()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               incident_id: Zoi.string() |> Zoi.default(""),
+               status:
+                 Zoi.enum([:idle, :triaging, :awaiting_approval, :resolved])
+                 |> Zoi.default(:idle),
+               severity: Zoi.string() |> Zoi.default(""),
+               remediation: Zoi.string() |> Zoi.default(""),
+               events: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -136,11 +142,14 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.Coordinator do
     route "examples.incident.reported", as: :report do
       action input,
         schema:
-          Joi.object(%{
-            incident_id: Joi.string() |> Joi.min(1),
-            severity: Joi.string() |> Joi.min(1),
-            fail_audit: Joi.boolean()
-          }),
+          Zoi.object(
+            %{
+              incident_id: Zoi.string() |> Zoi.min(1),
+              severity: Zoi.string() |> Zoi.min(1),
+              fail_audit: Zoi.boolean()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 
@@ -166,11 +175,14 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.Coordinator do
     route "examples.incident.remediation.contained" do
       action input,
         schema:
-          Joi.object(%{
-            incident_id: Joi.string(),
-            action: Joi.string(),
-            finding: Joi.string()
-          }),
+          Zoi.object(
+            %{
+              incident_id: Zoi.string(),
+              action: Zoi.string(),
+              finding: Zoi.string()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 
@@ -190,7 +202,7 @@ defmodule Jido.Examples.Collaboration.IncidentResponse.Coordinator do
 
     route "examples.incident.approved", as: :approve do
       action %{incident_id: incident_id},
-        schema: Joi.object(%{incident_id: Joi.string()}),
+        schema: Zoi.object(%{incident_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
 

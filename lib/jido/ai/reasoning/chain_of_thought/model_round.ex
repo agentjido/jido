@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.ChainOfThought.ModelRound do
-  alias Jido.Joi
   @moduledoc "Runs one structured Chain of Thought model response."
 
   alias Jido.AI.Reasoning.Actions.{
@@ -15,8 +14,8 @@ defmodule Jido.AI.Reasoning.ChainOfThought.ModelRound do
     id: "jido.ai/reasoning/chain-of-thought/model-round",
     vsn: 1,
     name: "jido_ai_chain_of_thought_model_round",
-    schema: Joi.object(%{turn: Joi.any()}),
-    output_schema: Joi.map()
+    schema: Zoi.object(%{turn: Zoi.any()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   flow do
     step "project",

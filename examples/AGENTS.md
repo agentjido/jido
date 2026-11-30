@@ -72,7 +72,7 @@ Follow these rules:
 
 1. Put the main Agent, Flow, or application module first in the primary source
    file.
-2. Use `Jido.Joi` schemas at Agent, Action, Flow, Signal, and Plugin boundaries.
+2. Use `Zoi` schemas at Agent, Action, Flow, Signal, and Plugin boundaries.
 3. Use an inline Action or inline Flow step when only one owner uses the work.
 4. Use a named Action when it is reused, needs a stable identity, is an
    extension point, or is the subject of the example.

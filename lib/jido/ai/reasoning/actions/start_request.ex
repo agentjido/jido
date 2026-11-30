@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.StartRequest do
-  alias Jido.Joi
   @moduledoc "Initializes one request and appends its user message to the Session."
 
   alias Jido.AI.Agent.Plugin
@@ -12,8 +11,8 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
     vsn: 1,
     name: "jido_ai_start_request",
     description: "Load conversation state and start one graph request",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(params, context) do

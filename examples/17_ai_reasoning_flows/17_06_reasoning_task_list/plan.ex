@@ -3,7 +3,6 @@ defmodule Jido.Examples.AI.Reasoning.TaskList.Plan do
 
   alias Jido.AI.InferenceClient.Selection
   alias Jido.Examples.AI.Reasoning.TaskList
-  alias Jido.Joi
   alias ReqLLM.{Context, Response}
 
   @plan_schema TaskList.plan_schema()
@@ -13,7 +12,7 @@ defmodule Jido.Examples.AI.Reasoning.TaskList.Plan do
     id: "jido.ai/examples/reasoning/task-list-plan",
     vsn: 1,
     name: "examples_ai_task_list_plan",
-    schema: Joi.object(%{input: Joi.string() |> Joi.min(1) |> Joi.max(1_000)}, unrecognized_keys: :error),
+    schema: Zoi.object(%{input: Zoi.string() |> Zoi.min(1) |> Zoi.max(1_000)}, unrecognized_keys: :error),
     output_schema: TaskList.turn_output_schema()
 
   flow do
@@ -32,7 +31,7 @@ defmodule Jido.Examples.AI.Reasoning.TaskList.Plan do
     end
 
     step "accept_plan", plan <- result("propose_plan", :plan), inline: [context: context] do
-      with {:ok, %{"tasks" => ids}} <- Joi.parse(@plan_schema, plan),
+      with {:ok, %{"tasks" => ids}} <- Zoi.parse(@plan_schema, plan),
            :ok <- unique_tasks(ids) do
         tasks = Enum.map(ids, &new_task/1)
         {:ok, TaskList.turn_output(%{context.agent_state | tasks: tasks})}

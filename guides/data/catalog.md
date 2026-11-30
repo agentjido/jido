@@ -29,7 +29,7 @@ defmodule MyApp.Values do
     [
       %{target: MyApp.Connector},
       %{target: :connected},
-      %{name: :request, target: Jido.Joi.object(%{query: Jido.Joi.string()})},
+      %{name: :request, target: Zoi.object(%{query: Zoi.string()}, unrecognized_keys: :preserve)},
       %{id: "my_app/stable-value", vsn: 2, target: :legacy}
     ]
   end

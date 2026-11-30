@@ -1,4 +1,4 @@
-defmodule Jido.Joi.Runtime do
+defmodule Jido.Schema.Runtime do
   @moduledoc false
 
   alias Zoi.Types.Meta
@@ -8,9 +8,9 @@ defmodule Jido.Joi.Runtime do
     defstruct [:schema, :mode, :meta]
   end
 
-  defimpl Zoi.Type, for: Jido.Joi.Runtime.PolicyNode do
+  defimpl Zoi.Type, for: Jido.Schema.Runtime.PolicyNode do
     def parse(node, input, _opts) do
-      Jido.Joi.Runtime.parse(node.schema, input, node.mode)
+      Jido.Schema.Runtime.parse(node.schema, input, node.mode)
     end
   end
 

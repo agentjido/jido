@@ -23,7 +23,7 @@ A definition holds nil `id` and `state`. An Agent module compiles to one, and a 
 defmodule LayersGuide.AddTicket do
   use Jido.Action,
     name: "layers_guide_add_ticket",
-    schema: Jido.Joi.object(%{subject: Jido.Joi.string()})
+    schema: Zoi.object(%{subject: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{subject: subject}, %{agent_state: state}) do
@@ -35,7 +35,7 @@ defmodule LayersGuide.Queue do
   use Jido.Agent, name: "ticket_queue"
 
   state do
-    schema Jido.Joi.object(%{open: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{open: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

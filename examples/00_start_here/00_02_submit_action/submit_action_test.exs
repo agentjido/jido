@@ -18,4 +18,13 @@ defmodule Jido.Examples.StartHere.SubmitExpenseTest do
     assert {:error, %Jido.Error.ValidationError{}} =
              Jido.Exec.run(SubmitExpense, %{report_id: "", amount_cents: 0})
   end
+
+  test "a misspelled field fails even when all required fields are present" do
+    assert {:error, %Jido.Error.ValidationError{details: %{errors: [%{code: :unrecognized_key}]}}} =
+             Jido.Exec.run(SubmitExpense, %{
+               report_id: "report-7",
+               amount_cents: 12_500,
+               ammount_cents: 13_000
+             })
+  end
 end

@@ -43,28 +43,35 @@ defmodule Jido.Examples.ContextMemory.ContextAssembly.Project do
 end
 
 defmodule Jido.Examples.ContextMemory.ContextAssembly do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_context_assembly",
     schema:
-      Joi.object(%{
-        instructions: Joi.string() |> Joi.min(1),
-        request: Joi.string() |> Joi.min(1),
-        agent:
-          Joi.object(%{
-            name: Joi.string() |> Joi.min(1),
-            plan: Joi.string() |> Joi.min(1)
-          }),
-        session: Joi.object(%{summary: Joi.string()}),
-        resource:
-          Joi.object(%{
-            title: Joi.string() |> Joi.min(1),
-            excerpt: Joi.string()
-          }),
-        tenant: Joi.object(%{policy: Joi.string()}),
-        cache_observation: Joi.map()
-      })
+      Zoi.object(
+        %{
+          instructions: Zoi.string() |> Zoi.min(1),
+          request: Zoi.string() |> Zoi.min(1),
+          agent:
+            Zoi.object(
+              %{
+                name: Zoi.string() |> Zoi.min(1),
+                plan: Zoi.string() |> Zoi.min(1)
+              },
+              unrecognized_keys: :preserve
+            ),
+          session: Zoi.object(%{summary: Zoi.string()}, unrecognized_keys: :preserve),
+          resource:
+            Zoi.object(
+              %{
+                title: Zoi.string() |> Zoi.min(1),
+                excerpt: Zoi.string()
+              },
+              unrecognized_keys: :preserve
+            ),
+          tenant: Zoi.object(%{policy: Zoi.string()}, unrecognized_keys: :preserve),
+          cache_observation: Zoi.map(unrecognized_keys: :preserve)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "project",

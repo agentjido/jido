@@ -57,14 +57,14 @@ defmodule TelemetryGuide.Ticket do
   use Jido.Agent, name: "telemetry_guide_ticket"
 
   state do
-    schema Jido.Joi.object(%{subject: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{subject: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/support"
 
     route "ticket.update", as: :update do
-      action %{subject: subject}, schema: Jido.Joi.object(%{subject: Jido.Joi.string()}), context: context do
+      action %{subject: subject}, schema: Zoi.object(%{subject: Zoi.string()}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | subject: subject}}
       end
     end

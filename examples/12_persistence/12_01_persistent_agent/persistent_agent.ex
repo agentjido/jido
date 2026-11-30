@@ -7,24 +7,25 @@ defmodule Jido.Examples.Persistence.PersistentAgent do
   the count twice.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_persistent_agent",
     description: "Creates, commits, and restores one persistent Agent"
 
   state do
-    schema Joi.object(%{
-             count: Joi.integer() |> Joi.default(0),
-             handled_signal_ids: Joi.list(Joi.string()) |> Joi.default([]),
-             last_command: Joi.map() |> Joi.nullable() |> Joi.default(nil)
-           })
+    schema Zoi.object(
+             %{
+               count: Zoi.integer() |> Zoi.default(0),
+               handled_signal_ids: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               last_command: Zoi.map(unrecognized_keys: :preserve) |> Zoi.nullable() |> Zoi.default(nil)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
     route "examples.persistence.persistent_agent.increment" do
       action %{amount: amount},
-        schema: Joi.object(%{amount: Joi.integer()}),
+        schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
         signal_id = context.signal.id

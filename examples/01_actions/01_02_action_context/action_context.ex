@@ -1,15 +1,16 @@
 defmodule Jido.Examples.Actions.ActionContext.CalculateQuote do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_action_calculate_quote",
-    schema: Joi.object(%{subtotal_cents: Joi.integer() |> Joi.min(0)}),
+    schema: Zoi.object(%{subtotal_cents: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve),
     output_schema:
-      Joi.object(%{
-        subtotal_cents: Joi.integer(),
-        tax_cents: Joi.integer(),
-        total_cents: Joi.integer()
-      })
+      Zoi.object(
+        %{
+          subtotal_cents: Zoi.integer(),
+          tax_cents: Zoi.integer(),
+          total_cents: Zoi.integer()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{subtotal_cents: subtotal}, %{tax_basis_points: basis_points}) do

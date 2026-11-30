@@ -1,19 +1,19 @@
 defmodule Jido.Plugin.Timer.Cancel do
   @moduledoc "Cancels one recurring Signal schedule."
 
-  alias Jido.Joi
   alias Jido.Plugin.Timer.CronRules
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
-            %{job_id: Joi.any(description: "Agent-local job id")},
-            coerce: true
+            %{job_id: Zoi.any(description: "Agent-local job id")},
+            coerce: true,
+            unrecognized_keys: :error
           )
 
   @typedoc "A recurring schedule cancellation Directive."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema

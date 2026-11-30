@@ -1,5 +1,4 @@
 defmodule Jido.Agent.Topology do
-  alias Jido.Joi
   @moduledoc "Logical members and output connections. These declarations do not start processes."
   alias Jido.Agent.{Extension, Plugin, Route, Schema}
   alias Jido.Error
@@ -216,12 +215,12 @@ defmodule Jido.Agent.Topology do
 
   defp partial_value(schema, state) do
     cond do
-      Joi.Schema.kind(schema) == :map and
-        match?({:ok, fields} when is_list(fields), Joi.Schema.fields(schema)) and
+      Jido.Schema.kind(schema) == :map and
+        match?({:ok, fields} when is_list(fields), Jido.Schema.fields(schema)) and
         is_map(state) and not is_struct(state) ->
         partial_map(schema, state)
 
-      Joi.Schema.kind(schema) == :array and is_list(state) ->
+      Jido.Schema.kind(schema) == :array and is_list(state) ->
         partial_array(schema, state)
 
       true ->
@@ -230,7 +229,7 @@ defmodule Jido.Agent.Topology do
   end
 
   defp partial_map(schema, state) do
-    {:ok, fields} = Joi.Schema.fields(schema)
+    {:ok, fields} = Jido.Schema.fields(schema)
     known = Map.new(fields)
 
     with {:ok, _} <- Schema.fields(state, Map.keys(known)),
@@ -243,8 +242,8 @@ defmodule Jido.Agent.Topology do
   end
 
   defp partial_array(schema, value) do
-    {:ok, inner} = Joi.Schema.inner(schema)
-    open_schema = Joi.Schema.put_inner(schema, Joi.any())
+    {:ok, inner} = Jido.Schema.inner(schema)
+    open_schema = Jido.Schema.put_inner(schema, Zoi.any())
 
     with {:ok, _} <- Schema.parse_value(open_schema, value),
          {:ok, _} <-

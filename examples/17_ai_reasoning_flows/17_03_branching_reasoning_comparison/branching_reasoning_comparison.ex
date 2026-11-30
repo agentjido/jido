@@ -1,15 +1,13 @@
 defmodule Jido.Examples.AI.Reasoning.BranchingComparison do
   @moduledoc "Runs Tree of Thoughts and Graph of Thoughts over one input."
 
-  alias Jido.Joi
-
   alias Jido.AI.Reasoning.{GraphOfThoughts, TreeOfThoughts}
 
   use Jido.Flow,
     name: "examples_ai_branching_reasoning_comparison",
     schema:
-      Joi.object(
-        %{input: Joi.string()},
+      Zoi.object(
+        %{input: Zoi.string()},
         unrecognized_keys: :error
       )
 

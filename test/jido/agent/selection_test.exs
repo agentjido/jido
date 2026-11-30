@@ -35,7 +35,7 @@ defmodule Jido.Agent.SelectionTest do
   defmodule ValidatedRecord do
     use Jido.Action,
       name: "selection_validated_record",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(input, context), do: Record.run(input, context)
@@ -45,10 +45,13 @@ defmodule Jido.Agent.SelectionTest do
     use Jido.Agent, name: "selection_routed"
 
     state do
-      schema Jido.Joi.object(%{
-               input: Jido.Joi.map() |> Jido.Joi.default(%{}),
-               calls: Jido.Joi.integer() |> Jido.Joi.default(0)
-             })
+      schema Zoi.object(
+               %{
+                 input: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                 calls: Zoi.integer() |> Zoi.default(0)
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do

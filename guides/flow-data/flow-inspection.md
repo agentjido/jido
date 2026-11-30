@@ -101,7 +101,7 @@ map = Jido.Flow.to_map(ShippingInspection.Definition.flow())
 %{kind: :call, needs: ["audit"], meta: %{team: "fulfillment"}} = List.last(map.components)
 ```
 
-References stay `Jido.Flow.Ref` structs and schemas stay Joi values. For database storage, use the versioned JSON document. [Store Flows as JSON](flow-storage.md)
+References stay `Jido.Flow.Ref` structs and schemas stay Zoi values. For database storage, use the versioned JSON document. [Store Flows as JSON](flow-storage.md)
 
 ## Edit an authoring map
 
@@ -186,7 +186,7 @@ defmodule ShippingInspection.Label do
     vsn: 2,
     name: "buy_label",
     description: "Buy a shipping label",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "buy", action: ShippingInspection.Work, params: %{sku: input(:sku)}
@@ -208,7 +208,7 @@ end
 | --- | --- |
 | `flow/0` | The canonical `Jido.Flow` value. |
 | `name/0`, `description/0` | The module's metadata. |
-| `schema/0`, `output_schema/0` | The input and output Joi schemas. |
+| `schema/0`, `output_schema/0` | The input and output Zoi schemas. |
 | `authoring_contract/0` | A JSON-safe map with `id`, `vsn`, `kind`, `name`, `description`, `input_schema`, and `output_schema`. |
 | `validate_params/1`, `validate_output/1` | The validated data or an error, without running Flow work. |
 | `step_action/1` | The Action target of one named Step. |

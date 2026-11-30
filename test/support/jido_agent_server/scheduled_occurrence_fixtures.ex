@@ -23,10 +23,13 @@ defmodule Jido.Test.AgentServer.ScheduledOccurrenceFixtures.FastRuntimeAgent do
   use Jido.Agent, name: "fast_runtime_agent", plugins: [{Timer, %{time_scale: Clock}}]
 
   state do
-    schema Jido.Joi.object(%{
-             events: Jido.Joi.list(Jido.Joi.any()) |> Jido.Joi.default([]),
-             ticks: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(
+             %{
+               events: Zoi.list(Zoi.any()) |> Zoi.default([]),
+               ticks: Zoi.integer() |> Zoi.default(0)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -47,10 +50,13 @@ defmodule Jido.Test.AgentServer.ScheduledOccurrenceFixtures.TimedAgent do
   use Jido.Agent, name: "timed_occurrence_probe", plugins: [{Timer, %{time_scale: Clock}}]
 
   state do
-    schema Jido.Joi.object(%{
-             generation: Jido.Joi.integer() |> Jido.Joi.default(0),
-             ticks: Jido.Joi.list(Jido.Joi.map()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               generation: Zoi.integer() |> Zoi.default(0),
+               ticks: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -58,7 +64,7 @@ defmodule Jido.Test.AgentServer.ScheduledOccurrenceFixtures.TimedAgent do
 
     route "test.schedule.arm", as: :arm_schedule do
       action input,
-        schema: Jido.Joi.object(%{job_id: Jido.Joi.string() |> Jido.Joi.min(1), cron: Jido.Joi.string()}),
+        schema: Zoi.object(%{job_id: Zoi.string() |> Zoi.min(1), cron: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         generation = context.agent_state.generation + 1
 
@@ -79,10 +85,13 @@ defmodule Jido.Test.AgentServer.ScheduledOccurrenceFixtures.TimedAgent do
     route "test.interval.arm", as: :arm_interval do
       action input,
         schema:
-          Jido.Joi.object(%{
-            job_id: Jido.Joi.string() |> Jido.Joi.min(1),
-            interval_ms: Jido.Joi.integer() |> Jido.Joi.min(1)
-          }),
+          Zoi.object(
+            %{
+              job_id: Zoi.string() |> Zoi.min(1),
+              interval_ms: Zoi.integer() |> Zoi.min(1)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         generation = context.agent_state.generation + 1
 

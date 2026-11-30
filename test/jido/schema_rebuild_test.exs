@@ -1,10 +1,10 @@
-defmodule Jido.JoiRebuildTest do
+defmodule Jido.SchemaRebuildTest do
   use Jido.Test.AgentServer.PeerCase, async: false
 
   @moduletag distributed: false
 
-  @fixture Jido.Test.JoiRebuildFixture
-  @action Jido.Test.JoiRebuildAction
+  @fixture Jido.Test.SchemaRebuildFixture
+  @action Jido.Test.SchemaRebuildAction
   @source_file "joi_rebuild_fixture.ex"
 
   test "independent builds retain schema order, code identity, and checkpoints", c do
@@ -55,50 +55,48 @@ defmodule Jido.JoiRebuildTest do
 
   defp source(body) do
     """
-    defmodule Jido.Test.JoiRebuildStruct do
+    defmodule Jido.Test.SchemaRebuildStruct do
       @keys Enum.map(1..48, &String.to_atom("joi_rebuild_field_\#{&1}"))
       defstruct @keys
     end
 
-    defmodule Jido.Test.JoiRebuildFixture do
-      alias Jido.Joi
+    defmodule Jido.Test.SchemaRebuildFixture do
       @fields Map.new(1..48, fn n ->
-        {String.to_atom("joi_rebuild_field_\#{n}"), Joi.integer() |> Joi.default(0)}
+        {String.to_atom("joi_rebuild_field_\#{n}"), Zoi.integer() |> Zoi.default(0)}
       end)
       @schemas %{
-        object: Joi.object(@fields),
-        map: Joi.map(@fields),
-        struct: Joi.struct(Jido.Test.JoiRebuildStruct, @fields),
-        nested: Joi.object(%{payload: Joi.object(@fields)})
+        object: Zoi.object(@fields),
+        map: Zoi.map(@fields),
+        struct: Zoi.struct(Jido.Test.SchemaRebuildStruct, @fields),
+        nested: Zoi.object(%{payload: Zoi.object(@fields)})
       }
-      def schemas, do: @schemas
+      def schemas, do: Jido.Schema.canonicalize(@schemas)
 
       def snapshot do
-        Jido.Test.JoiRebuildAgent.instantiate!(
+        Jido.Test.SchemaRebuildAgent.instantiate!(
           id: "joi-rebuild-agent", state: %{count: 42}
         )
         |> Jido.Persistence.snapshot()
       end
     end
 
-    defmodule Jido.Test.JoiRebuildAction do
-      alias Jido.Joi
+    defmodule Jido.Test.SchemaRebuildAction do
       @fields Map.new(1..48, fn n ->
-        {String.to_atom("joi_rebuild_field_\#{n}"), Joi.integer() |> Joi.default(0)}
+        {String.to_atom("joi_rebuild_field_\#{n}"), Zoi.integer() |> Zoi.default(0)}
       end)
       use Jido.Action,
         name: "joi_rebuild_action",
-        schema: Joi.object(%{payload: Joi.object(@fields)})
+        schema: Zoi.object(%{payload: Zoi.object(@fields)})
       def run(params, _context), do: #{body}
     end
 
-    defmodule Jido.Test.JoiRebuildAgent do
+    defmodule Jido.Test.SchemaRebuildAgent do
       use Jido.Agent, name: "joi_rebuild_agent"
       state do
-        schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+        schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)})
       end
       routes do
-        route "rebuild.test", Jido.Test.JoiRebuildAction
+        route "rebuild.test", Jido.Test.SchemaRebuildAction
       end
     end
     """

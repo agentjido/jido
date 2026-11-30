@@ -2,7 +2,6 @@ defmodule Jido.BehaviorTree.AgentTest do
   use ExUnit.Case, async: true
 
   alias Jido.BehaviorTree.{Agent, Tree, Blackboard}
-  alias Jido.Joi
   alias Jido.BehaviorTree.Nodes.{Action, SetBlackboard}
   alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, RunningNode, FailureNode}
 
@@ -23,7 +22,7 @@ defmodule Jido.BehaviorTree.AgentTest do
     use Jido.Agent, name: "bt_runtime_context_agent"
 
     state do
-      schema Joi.object(%{status: Joi.atom() |> Joi.default(:idle)})
+      schema Zoi.object(%{status: Zoi.atom() |> Zoi.default(:idle)}, unrecognized_keys: :preserve)
     end
   end
 

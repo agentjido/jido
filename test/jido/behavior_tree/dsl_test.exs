@@ -14,8 +14,6 @@ defmodule Jido.BehaviorTree.DSLTest do
   defmodule Trees do
     use Jido.BehaviorTree.DSL
 
-    alias Jido.Joi
-
     tree :reservation do
       selector :choose do
         sequence :reserve do
@@ -24,7 +22,7 @@ defmodule Jido.BehaviorTree.DSLTest do
 
           action :record,
                  units <- blackboard("quantity") + 1,
-                 inline: [schema: Joi.object(%{units: Joi.integer()}), context: context] do
+                 inline: [schema: Zoi.object(%{units: Zoi.integer()}, unrecognized_keys: :preserve), context: context] do
             {:ok, %{total: total(units, context)}}
           end
         end

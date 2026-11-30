@@ -11,14 +11,14 @@ defmodule RevisionsGuide.Ticket do
   use Jido.Agent, name: "revisions_ticket"
 
   state do
-    schema Jido.Joi.object(%{status: Jido.Joi.string() |> Jido.Joi.default("open")})
+    schema Zoi.object(%{status: Zoi.string() |> Zoi.default("open")}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/guides/revisions"
 
     route "ticket.close" do
-      action _input, schema: Jido.Joi.object(%{}) do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve) do
         {:ok, %{status: "closed"}}
       end
     end

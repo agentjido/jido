@@ -71,16 +71,17 @@ defmodule Jido.Examples.ContextMemory.TrimAndCompact.CompactDropped do
 end
 
 defmodule Jido.Examples.ContextMemory.TrimAndCompact do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_context_trim_and_compact",
     schema:
-      Joi.object(%{
-        history: Joi.list(Joi.map()),
-        max_messages: Joi.integer() |> Joi.min(1),
-        max_bytes: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          history: Zoi.list(Zoi.map(unrecognized_keys: :preserve)),
+          max_messages: Zoi.integer() |> Zoi.min(1),
+          max_bytes: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.ContextMemory.TrimAndCompact.{CompactDropped, TrimHistory}
 

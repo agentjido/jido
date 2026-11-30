@@ -18,7 +18,7 @@ Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentji
 | Construction | `Thread.new/0,1` creates a Thread with an optional `id`, `now`, and `metadata`. `Entry.new/1` accepts a map or keyword list and gives omitted fields their defaults. Invalid field values can raise `ArgumentError`. |
 | Append and reads | `append/2` accepts one Entry or map, a list of them, or nil. Nil and an empty list return the original value. The Thread assigns contiguous sequences from zero. Its revision and stats count the entries. `updated_at` is nondecreasing. Supplied Entry timestamps can go backward. `to_list/1`, `filter_by_kind/2`, and inclusive `slice/3` use append order. `last/1` and `get_entry/2` return nil for missing entries. A nil Thread gives an empty kind filter result. |
 | Portable maps | Thread encode writes `jido.thread` version 1. Entry encode tags atom and string kinds. Thread decode rebuilds stats, and both decoders accept struct or map input. Thread decode returns `{:ok, thread}`, `{:error, :invalid_thread}`, or `{:error, :unsupported_version}`. Entry decode returns `{:ok, entry}` or `{:error, :invalid_entry}`. Atom tags require an existing atom. Payload, refs, and metadata use the BEAM storage policy in `Jido.Codec.Term`. |
-| Validation and identity | `schema/0` in both modules exposes the Joi shape. The full validators also check domain and portability rules. `Entry.normalize/3` is Thread's internal builder for append. Both Runic identity implementations return their encode documents. |
+| Validation and identity | `schema/0` in both modules exposes the Zoi shape. The full validators also check domain and portability rules. `Entry.normalize/3` is Thread's internal builder for append. Both Runic identity implementations return their encode documents. |
 
 ### Callers and test evidence
 
@@ -31,7 +31,7 @@ Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentji
 
 Thread and Entry form one immutable component in Reach `value_model`. Session owns lifecycle and uses Thread in one direction. AI consumes the ordered history. AgentServer and Persistence own runtime and storage. Keep the list, the version 1 form, and the current public struct fields for this release. The list supports an ordered read without a copy. Append copies the existing list prefix. A queue or a different representation needs a separate compatibility decision.
 
-The Joi shape and domain checks have different roles. A probe showed that Joi accepts a Thread with a wrong revision, while the full validator returns `{:error, :invalid_thread}`. Keep domain checks at the value boundary. The review covers Entry with Thread and checks how AI projection uses the history. At the review commit, `jido_ai.conversation` covered Session, Thread, and projection. [Reach layers](../../.reach.exs) · [Conversation decisions](../../test/contracts/jido_ai/conversation.decisions.yml)
+The Zoi shape and domain checks have different roles. A probe showed that Zoi accepts a Thread with a wrong revision, while the full validator returns `{:error, :invalid_thread}`. Keep domain checks at the value boundary. The review covers Entry with Thread and checks how AI projection uses the history. At the review commit, `jido_ai.conversation` covered Session, Thread, and projection. [Reach layers](../../.reach.exs) · [Conversation decisions](../../test/contracts/jido_ai/conversation.decisions.yml)
 
 ### Defects
 
@@ -60,7 +60,7 @@ The earlier unchecked Entry encode defect was fixed at this commit. A modified E
   `Thread.to_list/1` in append order.
   [#507](https://github.com/agentjido/jido/issues/507)
 - Each Thread operation checks entry contents once. A single history scan
-  checks order and counts entries. The same Joi schema checks the remaining
+  checks order and counts entries. The same Zoi schema checks the remaining
   Thread fields. The public value shape and version 1 output stay compatible.
   [#509](https://github.com/agentjido/jido/issues/509)
 
@@ -119,7 +119,7 @@ does not support. Thread reconstructs stats on decode and omits them on encode.
 
 ### Ownership, dependencies, and usage
 
-Both files belong to Reach `value_model`. They use Joi, Id, Term, and Runic
+Both files belong to Reach `value_model`. They use Zoi, Id, Term, and Runic
 identity. Entry is an internal value of the Thread component, not a separate
 sub-component. There is no process, persistence, model schema, or context
 window policy here.

@@ -1,21 +1,25 @@
 defmodule Jido.Examples.StateMigration do
   @moduledoc "Migrates one portable wallet snapshot while the Agent is inactive."
 
-  alias Jido.Joi
-
   defmodule WalletV1ToV2 do
     @moduledoc "Converts a version 1 wallet snapshot to version 2."
     use Jido.Action,
       name: "wallet_v1_to_v2"
 
-    @schema Joi.object(%{
-              wallet:
-                Joi.object(%{
-                  format: Joi.literal(2),
-                  amount: Joi.integer(),
-                  currency: Joi.enum(["USD", "EUR"])
-                })
-            })
+    @schema Zoi.object(
+              %{
+                wallet:
+                  Zoi.object(
+                    %{
+                      format: Zoi.literal(2),
+                      amount: Zoi.integer(),
+                      currency: Zoi.enum(["USD", "EUR"])
+                    },
+                    unrecognized_keys: :preserve
+                  )
+              },
+              unrecognized_keys: :preserve
+            )
 
     def run(
           %{
@@ -45,10 +49,13 @@ defmodule Jido.Examples.StateMigration do
   use Jido.Agent, name: "runtime_wallet", vsn: 1
 
   state do
-    schema Joi.object(%{
-             wallet:
-               Joi.object(%{format: Joi.literal(1), balance: Joi.integer()})
-               |> Joi.default(%{format: 1, balance: 100})
-           })
+    schema Zoi.object(
+             %{
+               wallet:
+                 Zoi.object(%{format: Zoi.literal(1), balance: Zoi.integer()}, unrecognized_keys: :preserve)
+                 |> Zoi.default(%{format: 1, balance: 100})
+             },
+             unrecognized_keys: :preserve
+           )
   end
 end

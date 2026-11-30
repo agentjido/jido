@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.GraphOfThoughts.ModelRound do
-  alias Jido.Joi
   @moduledoc "Runs one phase of the bounded Graph of Thoughts graph."
 
   alias Jido.AI.Reasoning.Actions.{CallModel, ExpandDecision, GuardOutput, ProjectConversation, RecordModelAttempt}
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.GraphOfThoughts.ModelRound do
     id: "jido.ai/reasoning/graph-of-thoughts/model-round",
     vsn: 1,
     name: "jido_ai_graph_of_thoughts_model_round",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   flow do
     step "prepare", action: PrepareCall, params: %{state: input()}

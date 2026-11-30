@@ -5,9 +5,7 @@ defmodule Jido.Examples.Patterns.SupportDesk.Reasoning do
   alias Jido.AI.Reasoning.Result
 
   defmodule Reject do
-    alias Jido.Joi
-
-    use Jido.Action, name: "examples_support_desk_reject", schema: Joi.map()
+    use Jido.Action, name: "examples_support_desk_reject", schema: Zoi.map(unrecognized_keys: :preserve)
 
     @impl true
     def run(_params, %{agent_state: state}) do
@@ -16,9 +14,7 @@ defmodule Jido.Examples.Patterns.SupportDesk.Reasoning do
   end
 
   defmodule Admit do
-    alias Jido.Joi
-
-    use Jido.Action, name: "examples_support_desk_admit", schema: Joi.map()
+    use Jido.Action, name: "examples_support_desk_admit", schema: Zoi.map(unrecognized_keys: :preserve)
 
     @impl true
     def run(%{input: input} = request, _context) when is_binary(input) do
@@ -36,9 +32,7 @@ defmodule Jido.Examples.Patterns.SupportDesk.Reasoning do
   end
 
   defmodule Expand do
-    alias Jido.Joi
-
-    use Jido.Action, name: "examples_support_desk_expand", schema: Joi.map()
+    use Jido.Action, name: "examples_support_desk_expand", schema: Zoi.map(unrecognized_keys: :preserve)
 
     @impl true
     def run(%{request: request}, _context), do: {:continue, request, ReAct}

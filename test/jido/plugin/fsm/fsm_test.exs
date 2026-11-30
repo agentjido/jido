@@ -10,7 +10,7 @@ defmodule Jido.Plugin.FSMTest do
   defmodule Mark do
     use Jido.Action,
       name: "fsm_mark",
-      schema: Jido.Joi.object(%{label: Jido.Joi.atom()})
+      schema: Zoi.object(%{label: Zoi.atom()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{label: label}, context) do
@@ -47,7 +47,7 @@ defmodule Jido.Plugin.FSMTest do
       plugins: [{FSM, %{definition_vsn: 1}}]
 
     state do
-      schema Jido.Joi.object(%{log: Jido.Joi.list(Jido.Joi.atom()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{log: Zoi.list(Zoi.atom()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     state_machine do
@@ -82,7 +82,7 @@ defmodule Jido.Plugin.FSMTest do
       plugins: [{FSM, %{definition_vsn: 1}}]
 
     state do
-      schema Jido.Joi.object(%{log: Jido.Joi.list(Jido.Joi.atom()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{log: Zoi.list(Zoi.atom()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     state_machine do
@@ -103,7 +103,7 @@ defmodule Jido.Plugin.FSMTest do
       plugins: [{FSM, %{definition_vsn: 1}}]
 
     state do
-      schema Jido.Joi.object(%{log: Jido.Joi.list(Jido.Joi.atom()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{log: Zoi.list(Zoi.atom()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     state_machine do
@@ -128,7 +128,7 @@ defmodule Jido.Plugin.FSMTest do
     map_definition =
       Agent.define!(%{
         name: "map_fsm_guide",
-        schema: Jido.Joi.object(%{log: Jido.Joi.list(Jido.Joi.atom()) |> Jido.Joi.default([])}),
+        schema: Zoi.object(%{log: Zoi.list(Zoi.atom()) |> Zoi.default([])}, unrecognized_keys: :preserve),
         signal_source: "/plugin/fsm/map",
         routes: Guide.definition().routes,
         plugins: [fsm_extension(Map.delete(machine_data(), :definition_vsn))]

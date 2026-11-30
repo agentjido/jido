@@ -23,12 +23,12 @@ defmodule Jido.Plugin.ContextTest do
     }
 
     assert {:ok, %Context{phase: :signal} = context} =
-             Jido.Joi.parse(Context.schema(:signal), attrs)
+             Zoi.parse(Context.schema(:signal), attrs)
 
     assert Map.from_struct(context) == attrs
 
     assert {:error, _reason} =
-             Jido.Joi.parse(Context.schema(:signal), Map.put(attrs, :extra, true))
+             Zoi.parse(Context.schema(:signal), Map.put(attrs, :extra, true))
   end
 
   @tag obligation: "jido.plugin.I9"
@@ -47,7 +47,7 @@ defmodule Jido.Plugin.ContextTest do
     }
 
     assert {:ok, %Context{phase: :signal, turn_context: %{}}} =
-             Jido.Joi.parse(Context.schema(:signal), required)
+             Zoi.parse(Context.schema(:signal), required)
 
     for changes <- [
           %{phase: :directive},
@@ -58,12 +58,12 @@ defmodule Jido.Plugin.ContextTest do
           %{state_version: -1}
         ] do
       assert {:error, _reason} =
-               Jido.Joi.parse(Context.schema(:signal), Map.merge(required, changes))
+               Zoi.parse(Context.schema(:signal), Map.merge(required, changes))
     end
 
     for key <- [:phase, :target] do
       assert {:error, _reason} =
-               Jido.Joi.parse(Context.schema(:signal), Map.delete(required, key))
+               Zoi.parse(Context.schema(:signal), Map.delete(required, key))
     end
   end
 
@@ -87,19 +87,19 @@ defmodule Jido.Plugin.ContextTest do
       options: [label: "test"]
     }
 
-    assert {:ok, %Init{} = init} = Jido.Joi.parse(Init.schema(), attrs)
+    assert {:ok, %Init{} = init} = Zoi.parse(Init.schema(), attrs)
     assert Map.from_struct(init) == attrs
 
     assert {:ok, %Init{state_version: 0, options: []}} =
-             Jido.Joi.parse(Init.schema(), Map.take(attrs, [:agent_server, :agent_id, :module]))
+             Zoi.parse(Init.schema(), Map.take(attrs, [:agent_server, :agent_id, :module]))
 
     for key <- [:agent_server, :agent_id, :module] do
-      assert {:error, _reason} = Jido.Joi.parse(Init.schema(), Map.delete(attrs, key))
+      assert {:error, _reason} = Zoi.parse(Init.schema(), Map.delete(attrs, key))
     end
 
-    assert {:error, _reason} = Jido.Joi.parse(Init.schema(), %{attrs | state_version: -1})
-    assert {:error, _reason} = Jido.Joi.parse(Init.schema(), Map.put(attrs, :extra, true))
-    assert {:error, _reason} = Jido.Joi.parse(Init.schema(), %{attrs | options: [:invalid]})
+    assert {:error, _reason} = Zoi.parse(Init.schema(), %{attrs | state_version: -1})
+    assert {:error, _reason} = Zoi.parse(Init.schema(), Map.put(attrs, :extra, true))
+    assert {:error, _reason} = Zoi.parse(Init.schema(), %{attrs | options: [:invalid]})
   end
 
   @tag obligation: "jido.plugin.I9"
@@ -120,12 +120,12 @@ defmodule Jido.Plugin.ContextTest do
     }
 
     assert {:ok, %Context{phase: :directive} = context} =
-             Jido.Joi.parse(Context.schema(:directive), attrs)
+             Zoi.parse(Context.schema(:directive), attrs)
 
     assert Map.from_struct(context) == Map.put(attrs, :target, nil)
 
     assert {:ok, %Context{phase: :directive, turn_context: %{}}} =
-             Jido.Joi.parse(
+             Zoi.parse(
                Context.schema(:directive),
                Map.drop(attrs, [:turn_context, :jido, :partition])
              )
@@ -140,16 +140,16 @@ defmodule Jido.Plugin.ContextTest do
           :plugin_state
         ] do
       assert {:error, _reason} =
-               Jido.Joi.parse(Context.schema(:directive), Map.delete(attrs, key))
+               Zoi.parse(Context.schema(:directive), Map.delete(attrs, key))
     end
 
     assert {:error, _reason} =
-             Jido.Joi.parse(Context.schema(:directive), %{attrs | state_version: -1})
+             Zoi.parse(Context.schema(:directive), %{attrs | state_version: -1})
 
     assert {:error, _reason} =
-             Jido.Joi.parse(Context.schema(:directive), Map.put(attrs, :extra, true))
+             Zoi.parse(Context.schema(:directive), Map.put(attrs, :extra, true))
 
     assert {:error, _reason} =
-             Jido.Joi.parse(Context.schema(:directive), Map.put(attrs, :target, self()))
+             Zoi.parse(Context.schema(:directive), Map.put(attrs, :target, self()))
   end
 end

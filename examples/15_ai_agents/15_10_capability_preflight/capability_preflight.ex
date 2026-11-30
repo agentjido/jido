@@ -1,23 +1,27 @@
 defmodule Jido.Examples.AI.CapabilityPreflight do
   @moduledoc "Checks an application model profile before one offline model call."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "examples_ai_capability_preflight",
     schema:
-      Joi.object(%{
-        model: Joi.string() |> Joi.min(1),
-        profile: Joi.map(),
-        prompt: Joi.string() |> Joi.min(1),
-        required: Joi.list(Joi.enum([:text, :image_input, :structured_output, :tools]))
-      }),
+      Zoi.object(
+        %{
+          model: Zoi.string() |> Zoi.min(1),
+          profile: Zoi.map(unrecognized_keys: :preserve),
+          prompt: Zoi.string() |> Zoi.min(1),
+          required: Zoi.list(Zoi.enum([:text, :image_input, :structured_output, :tools]))
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        checked: Joi.list(Joi.atom()),
-        model: Joi.string(),
-        output: Joi.string()
-      })
+      Zoi.object(
+        %{
+          checked: Zoi.list(Zoi.atom()),
+          model: Zoi.string(),
+          output: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "preflight",

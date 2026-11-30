@@ -11,9 +11,9 @@ defmodule Jido.Agent.DirectiveErrorsTest do
     @moduledoc false
     use Jido.Agent.Directive
 
-    @schema Jido.Joi.struct(__MODULE__, %{name: Jido.Joi.string() |> Jido.Joi.min(1)}, coerce: true)
-    @enforce_keys Jido.Joi.enforce_keys(@schema)
-    defstruct Jido.Joi.struct_fields(@schema)
+    @schema Zoi.struct(__MODULE__, %{name: Zoi.string() |> Zoi.min(1)}, coerce: true, unrecognized_keys: :error)
+    @enforce_keys Zoi.Struct.enforce_keys(@schema)
+    defstruct Zoi.Struct.struct_fields(@schema)
 
     def schema, do: @schema
   end
@@ -24,7 +24,7 @@ defmodule Jido.Agent.DirectiveErrorsTest do
     defstruct [:name]
 
     @impl true
-    def validate(%__MODULE__{name: name}), do: Jido.Joi.parse(Jido.Joi.string(), name)
+    def validate(%__MODULE__{name: name}), do: Zoi.parse(Zoi.string(), name)
   end
 
   defmodule ReasonEffect do

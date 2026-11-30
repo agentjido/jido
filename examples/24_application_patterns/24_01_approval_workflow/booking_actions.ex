@@ -1,16 +1,17 @@
 defmodule Jido.Examples.ApprovalWorkflow.SelectFare do
   @moduledoc "Selects one current fare for later approval."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_select",
     schema:
-      Joi.object(%{
-        option_id: Joi.string() |> Joi.min(1),
-        search_revision: Joi.integer() |> Joi.min(1),
-        passenger_ref: Joi.string() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          option_id: Zoi.string() |> Zoi.min(1),
+          search_revision: Zoi.integer() |> Zoi.min(1),
+          passenger_ref: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Error
 
@@ -51,11 +52,9 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.ApproveBooking do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_approve",
-    schema: Joi.object(%{})
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
   alias Jido.Error
   alias Jido.Examples.ApprovalWorkflow.BookingPlugin
@@ -88,7 +87,7 @@ defmodule Jido.Examples.ApprovalWorkflow.ApproveBooking do
   end
 
   defp booking_adapter(context) do
-    case Joi.parse(Joi.tuple({Joi.atom(), Joi.any()}), Map.get(context, :booking_adapter)) do
+    case Zoi.parse(Zoi.tuple({Zoi.atom(), Zoi.any()}), Map.get(context, :booking_adapter)) do
       {:ok, adapter} ->
         {:ok, adapter}
 
@@ -101,15 +100,16 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.BookingSucceeded do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_succeeded",
     schema:
-      Joi.object(%{
-        booking_key: Joi.string() |> Joi.min(1),
-        booking_id: Joi.string() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          booking_key: Zoi.string() |> Zoi.min(1),
+          booking_id: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{booking_key: key, booking_id: booking_id}, %{
@@ -124,11 +124,9 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.BookingFailed do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_failed",
-    schema: Joi.object(%{booking_key: Joi.string() |> Joi.min(1), reason: Joi.string()})
+    schema: Zoi.object(%{booking_key: Zoi.string() |> Zoi.min(1), reason: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{booking_key: key, reason: reason}, %{
@@ -143,11 +141,9 @@ end
 defmodule Jido.Examples.ApprovalWorkflow.Cancel do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_flight_booking_cancel",
-    schema: Joi.object(%{})
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
   alias Jido.Error
 

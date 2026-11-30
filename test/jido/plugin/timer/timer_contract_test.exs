@@ -102,7 +102,7 @@ defmodule Jido.Plugin.Timer.ContractTest do
            } = Timer.__jido_plugin__()
 
     assert {:timer, empty_schema} = Timer.state_spec([])
-    assert {:ok, %{cron: %{}, every: %{}}} = Jido.Joi.parse(empty_schema, nil)
+    assert {:ok, %{cron: %{}, every: %{}}} = Zoi.parse(empty_schema, nil)
 
     options = [
       interval: 25,
@@ -120,7 +120,7 @@ defmodule Jido.Plugin.Timer.ContractTest do
             }} = Timer.static_configuration(options)
 
     assert {:timer, schema} = Timer.state_spec(options)
-    assert {:ok, state} = Jido.Joi.parse(schema, nil)
+    assert {:ok, state} = Zoi.parse(schema, nil)
     assert state.cron == %{}
     assert state.every.heartbeat.interval_ms == 25
     assert state.every.heartbeat.generation == 0
@@ -240,7 +240,7 @@ defmodule Jido.Plugin.Timer.ContractTest do
   @tag obligation: "jido.plugin.timer.I10"
   test "status reads the static heartbeat interval" do
     {:timer, schema} = Timer.state_spec(interval: 25)
-    {:ok, timer} = Jido.Joi.parse(schema, nil)
+    {:ok, timer} = Zoi.parse(schema, nil)
 
     assert {:ok, %{kind: :every, status: :active, generation: 0}} =
              Timer.status(%{timer: timer}, :heartbeat)
@@ -343,18 +343,18 @@ defmodule Jido.Plugin.Timer.ContractTest do
     {:timer, schema} = Timer.state_spec([])
 
     assert {:ok, %{cron: %{}, every: %{}}} =
-             Jido.Joi.parse(schema, %{cron: %{}})
+             Zoi.parse(schema, %{cron: %{}})
 
     base = CronRules.build_spec("* * * * *", tick(), nil, 1)
 
     for generation <- [0, 2_147_483_647] do
       valid = CronRules.build_spec("* * * * *", tick(), nil, generation)
-      assert {:ok, _state} = Jido.Joi.parse(schema, %{cron: %{boundary: valid}})
+      assert {:ok, _state} = Zoi.parse(schema, %{cron: %{boundary: valid}})
     end
 
     for generation <- [-1, 2_147_483_648] do
       invalid = CronRules.build_spec("* * * * *", tick(), nil, generation)
-      assert {:error, _errors} = Jido.Joi.parse(schema, %{cron: %{boundary: invalid}})
+      assert {:error, _errors} = Zoi.parse(schema, %{cron: %{boundary: invalid}})
     end
 
     for retired <- [
@@ -363,7 +363,7 @@ defmodule Jido.Plugin.Timer.ContractTest do
           %{last_scheduled_at: nil}
         ] do
       state = %{cron: %{old: Map.merge(base, retired)}}
-      assert {:error, errors} = Jido.Joi.parse(schema, state)
+      assert {:error, errors} = Zoi.parse(schema, state)
       assert Enum.any?(errors, &(&1.code == :unrecognized_key))
     end
   end
@@ -550,7 +550,7 @@ defmodule Jido.Plugin.Timer.ContractTest do
     assert {:ok, first} = Occurrence.attach(first, @scope, "job-1", 1, @instant)
     assert {:ok, second} = Occurrence.attach(second, @scope, "job-1", 1, @instant)
     assert {:ok, %Occurrence{} = occurrence} = Occurrence.from_signal(first)
-    assert {:ok, ^occurrence} = Jido.Joi.parse(Occurrence.schema(), Map.from_struct(occurrence))
+    assert {:ok, ^occurrence} = Zoi.parse(Occurrence.schema(), Map.from_struct(occurrence))
     assert {:ok, ^occurrence} = Occurrence.from_signal(second)
     assert occurrence.id == "occ_JEa_q126OmcNwQorAlhQjtFbE93wjJ-qFlReVurgnHg"
     assert first.data == %{value: 7}

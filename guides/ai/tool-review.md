@@ -11,7 +11,7 @@ defmodule ToolReviewGuide.RefundOrder do
   use Jido.Action,
     name: "refund_order",
     description: "Refund one order",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{order_id: order_id}, _context), do: {:ok, %{refunded: order_id}}

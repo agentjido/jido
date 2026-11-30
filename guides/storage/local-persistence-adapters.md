@@ -15,7 +15,7 @@ defmodule LocalStoresGuide.Ticket do
   use Jido.Agent, name: "local_stores_guide_ticket"
 
   state do
-    schema Jido.Joi.object(%{status: Jido.Joi.string() |> Jido.Joi.default("open")})
+    schema Zoi.object(%{status: Zoi.string() |> Zoi.default("open")}, unrecognized_keys: :preserve)
   end
 end
 

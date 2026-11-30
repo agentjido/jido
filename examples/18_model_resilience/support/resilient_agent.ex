@@ -1,10 +1,8 @@
 defmodule Jido.Examples.ModelResilience.FailureTool do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "resilience_failure_tool",
     description: "Return one deterministic retryable tool failure.",
-    schema: Joi.object(%{item: Joi.string() |> Joi.min(1)})
+    schema: Zoi.object(%{item: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, _context) do

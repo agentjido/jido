@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.FinalizeTurn do
-  alias Jido.Joi
   @moduledoc "Finalizes one graph request and returns the Agent commit envelope."
 
   alias Jido.AI.{Budget, Thread.Projection}
@@ -12,8 +11,16 @@ defmodule Jido.AI.Reasoning.Actions.FinalizeTurn do
     vsn: 1,
     name: "jido_ai_finalize_turn",
     description: "Commit the terminal request Session",
-    schema: Joi.object(%{outcome: Joi.object(%{turn: Joi.any(), result: Joi.map()})}),
-    output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+    schema:
+      Zoi.object(
+        %{
+          outcome:
+            Zoi.object(%{turn: Zoi.any(), result: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
+        }, unrecognized_keys: :preserve),
+    output_schema:
+      Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
 
   @impl Jido.Action
   def run(%{outcome: %{turn: turn, result: result}}, context) do

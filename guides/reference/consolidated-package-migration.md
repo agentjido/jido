@@ -31,7 +31,7 @@ def deps do
 end
 ```
 
-Elixir `~> 1.18` is still required. `:jido` now brings `req_llm`, `runic`, `spark`, `splode`, `sched_ex`, `yaml_elixir`, `zoi`, `telemetry`, `telemetry_metrics`, and `multigraph` for every application, including one with no AI Agents. It requires `zoi ~> 0.19.0`, where `jido` and `jido_action` required `~> 0.18.11`.
+Elixir `~> 1.18` is still required. `:jido` now brings `req_llm`, `runic`, `spark`, `splode`, `sched_ex`, `yaml_elixir`, `zoi`, `telemetry`, `telemetry_metrics`, and `multigraph` for every application, including one with no AI Agents. It accepts Zoi 0.19.x or 0.20.x. The released ReqLLM and LLMDB dependencies currently select Zoi 0.19.x.
 
 These remain optional. Add one only if you use it: `ecto_sql`, `opentelemetry_api`, and `phoenix_pubsub`.
 
@@ -66,28 +66,28 @@ Every key now lives under `:jido`. A value under an old application name is igno
 
 ## Change your schemas
 
-`Jido.Joi` is now the schema API, and every Jido guide uses it. Replace `Zoi.` with `Jido.Joi.` in Action, Flow, Signal, and Agent schemas. A Joi schema is an ordinary Zoi schema, so a remaining `Zoi` schema still runs. The two differ on undeclared fields, which can change your data:
+Use `Zoi` directly in Action, Flow, Signal, and Agent schemas. If your code used `Jido.Joi`, replace its schema constructors with the corresponding `Zoi` constructors. Zoi removes undeclared fields from object schemas by default. Use `unrecognized_keys: :preserve` where your application needs to keep those fields.
 
 ```elixir
-defmodule PackageGuide.WithZoi do
-  use Jido.Action, name: "with_zoi", schema: Zoi.object(%{sku: Zoi.string()})
+defmodule PackageGuide.DeclaredFields do
+  use Jido.Action, name: "declared_fields", schema: Zoi.object(%{sku: Zoi.string()})
 
   @impl true
   def run(params, _context), do: {:ok, params}
 end
 
-defmodule PackageGuide.WithJoi do
-  use Jido.Action, name: "with_joi", schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+defmodule PackageGuide.PreservedFields do
+  use Jido.Action, name: "preserved_fields", schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, _context), do: {:ok, params}
 end
 
-{:ok, %{sku: "a-1"}} = Jido.Exec.run(PackageGuide.WithZoi, %{sku: "a-1", note: "rush"})
-{:ok, %{sku: "a-1", note: "rush"}} = Jido.Exec.run(PackageGuide.WithJoi, %{sku: "a-1", note: "rush"})
+{:ok, %{sku: "a-1"}} = Jido.Exec.run(PackageGuide.DeclaredFields, %{sku: "a-1", note: "rush"})
+{:ok, %{sku: "a-1", note: "rush"}} = Jido.Exec.run(PackageGuide.PreservedFields, %{sku: "a-1", note: "rush"})
 ```
 
-Set `unrecognized_keys: :error` when an undeclared field must fail. See [Jido.Joi Validation](../data/joi-validation.md).
+Set `unrecognized_keys: :error` when an undeclared field must fail. See [Zoi Validation](../data/schema-validation.md).
 
 ## Replace renamed modules
 
@@ -112,7 +112,7 @@ These modules moved or merged. Each row is checked against the current build.
 | Jido.Config | `jido` | `Jido.Plugin.Config` |
 | Jido.Persistence.Adapter | `jido` | `Jido.Persistence.Store` |
 | Jido.Plugin.Bus | `jido` | `Jido.Plugin.Bus.Manager` and `Jido.Plugin.Bus.Client`, which it only described |
-| Jido.Schema | `jido` | Private. Use `Jido.Joi`. |
+| Jido.Joi | `jido` | Use `Zoi` for schema construction and parsing. |
 | Jido.AI.Telemetry | `jido_ai` | `Jido.Telemetry.AI` |
 | Each Flow's Actions.ExpandNext, such as Jido.AI.Reasoning.TRM.Actions.ExpandNext | `jido_ai` | `Jido.AI.Reasoning.Actions.ExpandDecision` |
 
@@ -145,7 +145,7 @@ signal = Jido.Signal.new!("order.unknown", %{}, source: "/orders")
   PackageGuide.Counter.cmd(agent, signal)
 
 {:error, %Jido.Error.ValidationError{kind: :config}} =
-  Jido.Exec.run(PackageGuide.WithJoi, %{sku: "a-1"}, %{}, max_retries: 3)
+  Jido.Exec.run(PackageGuide.PreservedFields, %{sku: "a-1"}, %{}, max_retries: 3)
 ```
 
 ## Replace changed functions
@@ -190,7 +190,7 @@ Handlers keep working with the same event prefixes: `[:jido, :agent_server]`, `[
 
 1. Replace the four dependencies with one, and remove the old application names.
 2. Move each configuration key to `:jido`.
-3. Replace Zoi calls with `Jido.Joi`, and decide the unknown-key policy for each schema.
+3. Replace Zoi calls with `Zoi`, and decide the unknown-key policy for each schema.
 4. Rename modules, and match `Jido.Error` structs.
 5. Pass the instance to `Jido` functions in place of the generated instance API.
 6. Run your tests. An unknown old module name fails at compile time or as `UndefinedFunctionError`, while a moved configuration key fails silently, so check step 2 by reading your config files.

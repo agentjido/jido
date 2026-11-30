@@ -1,21 +1,20 @@
 defmodule Jido.Signal.Bus.Selector do
-  alias Jido.Joi
   @moduledoc false
 
   alias Jido.Signal
 
   @max_value_bytes 4_096
-  @value_schema Joi.string() |> Joi.refine({__MODULE__, :validate_value_size, []})
-  @schema Joi.keyword(
+  @value_schema Zoi.string() |> Zoi.refine({__MODULE__, :validate_value_size, []})
+  @schema Zoi.keyword(
             [
               source:
                 @value_schema
-                |> Joi.refine({Signal, :validate_uri_reference, []})
-                |> Joi.optional(),
+                |> Zoi.refine({Signal, :validate_uri_reference, []})
+                |> Zoi.optional(),
               subject:
                 @value_schema
-                |> Joi.refine({Signal, :validate_utf8_string, []})
-                |> Joi.optional()
+                |> Zoi.refine({Signal, :validate_utf8_string, []})
+                |> Zoi.optional()
             ],
             unrecognized_keys: :error
           )
@@ -26,9 +25,9 @@ defmodule Jido.Signal.Bus.Selector do
   @spec compile(term()) :: {:ok, match()} | {:error, {:invalid_selector, String.t()}}
   def compile(selector) do
     if valid_shape?(selector) do
-      case Joi.parse(@schema, selector) do
+      case Zoi.parse(@schema, selector) do
         {:ok, fields} -> {:ok, compile_match(fields)}
-        {:error, errors} -> {:error, {:invalid_selector, Joi.prettify_errors(errors)}}
+        {:error, errors} -> {:error, {:invalid_selector, Zoi.prettify_errors(errors)}}
       end
     else
       {:error, {:invalid_selector, "must contain :source and/or :subject once each"}}

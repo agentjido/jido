@@ -93,16 +93,17 @@ defmodule Jido.Examples.RAG.TwoStep.CheckAnswer do
 end
 
 defmodule Jido.Examples.RAG.TwoStep do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_two_step_rag",
     schema:
-      Joi.object(%{
-        query: Joi.string() |> Joi.min(1),
-        documents: Joi.list(Joi.map()),
-        top_k: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          query: Zoi.string() |> Zoi.min(1),
+          documents: Zoi.list(Zoi.map(unrecognized_keys: :preserve)),
+          top_k: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.RAG.TwoStep.{CheckAnswer, Generate, Retrieve}
 

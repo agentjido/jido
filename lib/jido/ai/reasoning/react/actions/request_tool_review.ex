@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
-  alias Jido.Joi
   @moduledoc "Publishes one review request before the durable Flow wait."
 
   alias Jido.AI.Reasoning.ReAct.Guards
@@ -10,8 +9,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
     vsn: 1,
     name: "jido_ai_react_request_tool_review",
     description: "Request approval for one tool group",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn}, context) do

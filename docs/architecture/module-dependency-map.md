@@ -94,7 +94,7 @@ primitives <- value_model <- definitions <- execution <- agent_domain <- live_ru
 
 | Current layer | Current namespace slices | Allowed lower layers |
 |---|---|---|
-| `primitives` | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | None |
+| `primitives` | `Jido.Id`, `Jido.Schema`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | None |
 | `value_model` | Signal, Session, Thread, immutable Catalog values, and common Codec contracts and portable values | `primitives` |
 | `definitions` | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Config`, `Jido.Plugin.Manifest`, `Jido.Plugin.Spec`, Signal catalogs and routers, and definition codecs | `primitives`, `value_model` |
 | `execution` | `Jido.Exec` and Jido-owned Runic implementations | `primitives`, `value_model`, `definitions` |
@@ -157,7 +157,7 @@ The earlier source survey grouped the current files as follows:
 | Current slice | Files | Main responsibility |
 |---|---:|---|
 | Signal | 33 | Signal values, routing, Bus, dispatch, codec, context, and compatibility helpers |
-| Stable definitions and execution | 110 | Id, Joi, Action, Codec, Discovery, Expr, Instruction, Session, Thread, Flow, and Exec |
+| Stable definitions and execution | 110 | Id, Schema, Action, Codec, Discovery, Expr, Instruction, Session, Thread, Flow, and Exec |
 | Core Agent runtime | 162 | Agent, AgentServer, Plugin, Persistence, Instance, telemetry, tracing, and application services |
 | AI | 70 | AI Agent authoring, context, tools, inference, reasoning, budget, usage, and telemetry |
 
@@ -212,8 +212,8 @@ modules, functions, argument shapes, return shapes, or call paths.
 - Keep an entry point that owns a stable public composition API, dependency
   boundary, behavior, protocol implementation, data type, or process boundary.
   It can delegate an implementation step when callers depend on its contract.
-- `Jido.Joi` stays. It is the Jido validation boundary over Zoi and owns Jido
-  validation policy. It is not an obsolete compatibility facade.
+- Use `Zoi` directly to declare schemas and parse input. `Jido.Schema` owns
+  the stored-state and static-definition policies.
 - Runtime operations on `Jido` require an explicit instance. `Jido.Default` is
   the explicit instance for scripts and Livebook. `Jido` does not copy
   AgentServer pending-reply operations or Telemetry debug operations.
@@ -257,7 +257,7 @@ contracts:
 
 | Adapter group | Reason it stays |
 |---|---|
-| `Jido.Joi` to Zoi | Public validation dependency boundary and Jido validation policy |
+| `Jido.Schema` to Zoi | Stored-state, definition, and export policies |
 | `Jido.Agent`, `Jido.Flow`, `Jido.Exec`, and `Jido.Expr` entry points | Stable public composition APIs over internal owners |
 | Agent DSL helpers | Generated Agent authoring contract |
 | Jido-owned Runic implementations | Protocol and workflow-node adapter contracts |
@@ -322,7 +322,7 @@ Telemetry and Trace integration. [ADR 0013](../adr/0013-telemetry-proof-ownershi
 ### Codec
 
 `Jido.Codec.Compiler` is the small general compile-time layer. It generates
-strict JSON codecs for structs and named maps from Joi schemas. Joi remains the
+strict JSON codecs for structs and named maps from Zoi schemas. Zoi remains the
 only source for field types, required fields, defaults, coercion, validation,
 unknown-key policy, and JSON Schema output.
 
@@ -340,7 +340,7 @@ Domain and portability rules stay with their owners:
 - `Jido.Codec.Term` owns portable Erlang term validation.
 - `Jido.Codec.Value` owns the restricted portable JSON value format.
 - `Jido.Codec.Reference` owns stable Catalog reference encoding.
-- `Jido.Joi.validate_static/1` owns static authoring-data policy.
+- `Jido.Schema.validate_static/1` owns static authoring-data policy.
 
 Do not add a forwarding module for an old Codec owner name. Moves are direct,
 and all callers move in the same change.
@@ -396,7 +396,7 @@ Action -> Flow -> Agent -> AgentServer -> Status and semantic events
 ```
 
 - `Jido.Action`, `Jido.Flow`, and direct `Jido.Agent` Turns remain process-free test boundaries.
-- `Jido.Error`, `Jido.Joi`, `Jido.Flow.Validation`, and `Jido.Agent.Validation` preserve definition paths and source locations.
+- `Jido.Error`, `Jido.Schema`, `Jido.Flow.Validation`, and `Jido.Agent.Validation` preserve definition paths and source locations.
 - `Jido.AgentServer.Status` and `Jido.Telemetry.AgentServer` support inspection without private process access.
 - Ash integration stays in `ash_jido` or another external integration package. It does not create a required `Jido.Ash` core namespace.
 - A sandbox implementation is an optional Plugin or extension package. It cannot bypass Action validation, Catalog view limits, application authorization, budgets, or telemetry.
@@ -452,7 +452,7 @@ flowchart TD
   Flow --> Action
   Flow --> Definitions["Instruction · Plugin specifications"]
   Flow --> ValueModel["Catalog · Codec · Signal · Session · Thread"]
-  Flow --> Primitives["Id · Joi · Expr · Trace · Error"]
+  Flow --> Primitives["Id · Schema · Expr · Trace · Error"]
 
   Action --> Primitives
   Session --> Primitives
@@ -483,7 +483,7 @@ primitives
 
 | Target layer | Main modules | Dependency rule |
 |---|---|---|
-| `primitives` | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | General policies and tools that do not know the Jido domain model |
+| `primitives` | `Jido.Id`, `Jido.Schema`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | General policies and tools that do not know the Jido domain model |
 | `value_model` | `Jido.Signal`, `Jido.Session`, `Jido.Thread`, immutable Catalog values, and common Codec contracts and portable values | Process-free Jido values, inventories, references, and serialization contracts |
 | `definitions` | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Spec`, `Jido.Plugin.Config`, Signal routing, and definition codecs | Declarative behavior and capability definitions that use only lower values and validation |
 | `execution` | `Jido.Exec`, Wait, compiler, and runtime policy | Executes definitions but does not commit Agent state |
@@ -559,7 +559,7 @@ Disposition terms:
 | Current module | Disposition | Target or reason |
 |---|---|---|
 | `Jido.Codec` | Reduce | Public compile-time JSON codec entry point and retained versioned-document facade |
-| `Jido.Codec.Compiler` | Keep | Compiles Joi schemas into JSON map and struct codecs; this is not instruction compilation |
+| `Jido.Codec.Compiler` | Keep | Compiles Zoi schemas into JSON map and struct codecs; this is not instruction compilation |
 | `Jido.Instruction.Compiler` | Move | `Jido.Instruction.Compiler` owns instruction compilation |
 | `Jido.Instruction.Config` | Move | `Jido.Instruction.Config` owns instruction authoring configuration |
 | `Jido.Codec.Contract` | Keep for now | Retained versioned document contract used by current Agent and Flow codecs |
@@ -570,7 +570,7 @@ Disposition terms:
 | `Jido.Codec.Limits` | Removed | The small generator owns its bounded input checks directly |
 | `Jido.Codec.Manifest` | Removed | General definition entries moved to `Jido.Catalog.Manifest`; each domain owner validates its own data |
 | `Jido.Codec.Registry` | Removed | Catalog owns stable references, and domain codecs use direct owner calls |
-| `Jido.Codec.Static` | Removed | Static authoring-data policy belongs to `Jido.Joi.validate_static/1` |
+| `Jido.Codec.Static` | Removed | Static authoring-data policy belongs to `Jido.Schema.validate_static/1` |
 | `Jido.Codec.Reference` | Keep | Stable Catalog reference encoding used by current domain codecs |
 | `Jido.Codec.Value` | Keep | Restricted portable JSON values used by current domain codecs |
 | `Jido.Codec.Term` | Keep | Strict portable Erlang term validation used across current library code |
@@ -588,17 +588,14 @@ Disposition terms:
 | `Jido.Catalog.Manifest` | Added | Static package and provider contribution validation |
 | `Jido.Catalog.Discovery` | Added | Composition-owned collection and atomic application-wide publication; `included_plugins/0` publishes the exact first-party list for this release |
 
-### Joi and expression primitives
+### Schema and expression primitives
 
 | Current module | Disposition | Target or reason |
 |---|---|---|
-| `Jido.Joi` | Keep | Stable Jido validation boundary over Zoi; owns Jido parse issues, static-value policy, and struct projection |
-| `Jido.Joi.Error` | Removed | Parse issue helpers now belong to `Jido.Joi` |
-| `Jido.Joi.ParseError` | Keep | Real exception type |
-| `Jido.Joi.Runtime` | Keep | Internal checked runtime access to Zoi values |
-| `Jido.Joi.Schema` | Keep | Internal schema inspection boundary |
-| `Jido.Joi.Static` | Removed | Its policy is now `Jido.Joi.validate_static/1` |
-| `Jido.Joi.Struct` | Removed | Struct field projection now belongs directly to `Jido.Joi` |
+| `Zoi` | Dependency | Schema construction, parsing, parse errors, and struct field projection |
+| `Jido.Schema` | Keep internal | Stored-state validation, static-definition checks, and schema inspection |
+| `Jido.Schema.Runtime` | Keep internal | Applies checked defaults or validates stored values as supplied |
+| `Jido.Schema.JSON` | Keep internal | Sets required fields for Jido JSON Schema exports |
 | `Jido.Expr` | Keep | Public grammar, construction, validation, and evaluation API |
 | `Jido.Expr.Error` | Keep | Specific expression construction and evaluation error |
 | `Jido.Expr.Limits` | Keep internal | Shared resource accounting, callback containment, and bounded error policy for Parser and Runtime |
@@ -866,7 +863,7 @@ Jido
 ├── Id
 ├── Instance
 ├── Instruction
-├── Joi
+├── Schema
 ├── Persistence
 ├── Plugin
 │   ├── Audit
@@ -930,8 +927,8 @@ Reach patterns must be explicit for Catalog, Codec, Plugin, Signal, and Telemetr
 The namespace migrations in the earlier consolidation order are implemented.
 The fastest path to close the remaining work is:
 
-1. **Complete:** Record the refined facade rule. `Jido.Joi` and other real
-   public contract, behavior, protocol, data, and process boundaries stay.
+1. **Complete:** Keep public contract, behavior, protocol, data, and process boundaries.
+   Jido uses `Zoi` directly for schemas.
 2. **Complete:** Put Signal values, Context, Router, and codecs in the low
    `value_model` or `definitions` layer by responsibility. Put Bus, Dispatch,
    and Signal runtime telemetry in `live_runtime`.
@@ -993,7 +990,7 @@ The target map is complete when all these statements are true:
 - Each retained public entry-point module owns substantial policy, composition,
   or a stable contract. No retained module exists only to rename, delegate,
   reshape arguments, or reshape return values.
-- `Jido.Joi` stays as the selected validation dependency boundary over Zoi.
+- Definitions use `Zoi` directly to construct schemas.
 - The V3 release contains no compatibility-only module, function, alias,
   wrapper, deprecated path, or test. A replaced API is deleted when its callers
   move to the canonical owner.

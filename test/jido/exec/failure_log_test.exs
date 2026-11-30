@@ -5,8 +5,6 @@ defmodule Jido.Exec.FailureLogTest do
 
   require Logger
 
-  alias Jido.Joi
-
   @param "FAILURE-LOG-PARAM-SENTINEL"
   @secret "FAILURE-LOG-CONTEXT-SENTINEL"
   @literal "FAILURE-LOG-LITERAL-SENTINEL"
@@ -14,31 +12,31 @@ defmodule Jido.Exec.FailureLogTest do
   @context %{api_key: @secret}
 
   defmodule Boom do
-    use Jido.Action, name: "failure_log_boom", schema: Joi.map()
+    use Jido.Action, name: "failure_log_boom", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(_params, _context), do: {:error, "FAILURE-LOG-REASON-SENTINEL"}
   end
 
   defmodule Clause do
-    use Jido.Action, name: "failure_log_clause", schema: Joi.map()
+    use Jido.Action, name: "failure_log_clause", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(%{never: true}, _context), do: {:ok, %{}}
   end
 
   defmodule InvalidReturn do
-    use Jido.Action, name: "failure_log_invalid_return", schema: Joi.map()
+    use Jido.Action, name: "failure_log_invalid_return", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(params, _context), do: params
   end
 
   defmodule Counter do
-    use Jido.Action, name: "failure_log_counter", schema: Joi.map()
+    use Jido.Action, name: "failure_log_counter", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(%{n: n, card: card}, _context), do: {:ok, %{n: n + 1, card: card}}
   end
 
   defmodule Loud do
-    use Jido.Action, name: "failure_log_loud", schema: Joi.map()
+    use Jido.Action, name: "failure_log_loud", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(_params, _context) do
       Logger.info("application info before failure")
@@ -112,7 +110,7 @@ defmodule Jido.Exec.FailureLogTest do
 
     flow do
       iterate "loop" do
-        state Joi.object(%{n: Joi.integer(), card: Joi.string()}),
+        state Zoi.object(%{n: Zoi.integer(), card: Zoi.string()}, unrecognized_keys: :preserve),
           initial: %{n: 0, card: input(:card)}
 
         action Counter

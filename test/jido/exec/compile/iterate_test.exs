@@ -46,7 +46,7 @@ defmodule Jido.Exec.Compile.IterateTest do
 
     flow do
       iterate "count" do
-        state Jido.Joi.map(), initial: %{count: 0}
+        state Zoi.map(unrecognized_keys: :preserve), initial: %{count: 0}
         flow Child
         params %{count: state(:count), index: iteration_index(), previous: body_result(), fail_at: input(:fail_at)}
         while state(:count) < input(:limit)

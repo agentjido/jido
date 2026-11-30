@@ -1,15 +1,16 @@
 defmodule Jido.Examples.Observability.RuntimeTimeline.Agent do
   @moduledoc "Waits for one matching release Signal."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "examples_observability_runtime_timeline_agent"
 
   state do
-    schema Joi.object(%{
-             request_id: Joi.string() |> Joi.default(""),
-             status: Joi.enum([:idle, :completed]) |> Joi.default(:idle)
-           })
+    schema Zoi.object(
+             %{
+               request_id: Zoi.string() |> Zoi.default(""),
+               status: Zoi.enum([:idle, :completed]) |> Zoi.default(:idle)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -33,11 +34,9 @@ end
 defmodule Jido.Examples.Observability.RuntimeTimeline.ReleaseFlow do
   @moduledoc "Keeps the wait and completion in one Turn."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "examples_observability_runtime_timeline_release",
-    schema: Joi.object(%{request_id: Joi.string() |> Joi.min(1)})
+    schema: Zoi.object(%{request_id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   flow do
     step "request", request <- input() do

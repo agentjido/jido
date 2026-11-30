@@ -1,13 +1,11 @@
 defmodule Jido.Examples.RouteSelection do
   @moduledoc "Shows route declaration order with exact, wildcard, and fallback routes."
 
-  alias Jido.Joi
-
   defmodule Record do
     @moduledoc "Stores the selected handler name."
     use Jido.Action,
       name: "basic_route_selection_record",
-      schema: Joi.object(%{handler: Joi.string()})
+      schema: Zoi.object(%{handler: Zoi.string()}, unrecognized_keys: :preserve)
 
     def run(%{handler: handler}, %{agent_state: state}),
       do: {:ok, %{state | handler: handler}}
@@ -18,7 +16,7 @@ defmodule Jido.Examples.RouteSelection do
   alias __MODULE__.Record
 
   state do
-    schema Joi.object(%{handler: Joi.string() |> Joi.default("")})
+    schema Zoi.object(%{handler: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -48,19 +46,17 @@ end
 defmodule Jido.Examples.RouteSelection.Strict do
   @moduledoc "Has no fallback route, so unmatched input returns an unmatched_input error."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "basic_strict_route_selection"
 
   state do
-    schema Joi.object(%{handled: Joi.boolean() |> Joi.default(false)})
+    schema Zoi.object(%{handled: Zoi.boolean() |> Zoi.default(false)}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/examples/basic/route_selection"
 
     route "examples.basic.route_selection.order.create" do
-      action _input, schema: Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | handled: true}}
       end
     end

@@ -1,6 +1,4 @@
 defmodule Jido.Signal do
-  alias Jido.Joi
-
   @moduledoc """
   Defines the Jido event envelope.
 
@@ -34,24 +32,23 @@ defmodule Jido.Signal do
   ## Custom Signal modules
 
       defmodule MyApp.UserCreated do
-        alias Jido.Joi
 
         use Jido.Signal,
           type: "user.created",
           default_source: "/accounts",
           schema:
-            Joi.object(%{
-              user_id: Joi.string()
+            Zoi.object(%{
+              user_id: Zoi.string()
             })
       end
 
-  Custom schemas must be static module data. Joi refinements, transforms, and
+  Custom schemas must be static module data. Zoi refinements, transforms, and
   other callbacks must use named `{Module, :function, args}` MFA values.
   Anonymous functions and lazy schemas are not accepted.
 
   A custom schema can accept any Signal data value. Its `validate_data/1` and
-  `new/2` functions return Joi validation errors directly. Its `new!/2`
-  function raises the Joi parse exception when data validation fails.
+  `new/2` functions return Zoi validation errors directly. Its `new!/2`
+  function raises the Zoi parse exception when data validation fails.
 
   `Jido.Signal.defined?/1` recognizes these modules. `Jido.Signal.Router`
   accepts them as route paths and uses `type/0` as the exact path.
@@ -63,7 +60,7 @@ defmodule Jido.Signal do
   by exact type and schema identity when it decodes or validates a Signal.
   """
 
-  @default_data_schema Joi.any()
+  @default_data_schema Zoi.any()
 
   @core_names ~w[
     specversion id source type subject time
@@ -87,95 +84,96 @@ defmodule Jido.Signal do
     schema: @default_data_schema
   }
 
-  @definition_dataschema Joi.string()
-                         |> Joi.min(1)
-                         |> Joi.refine({__MODULE__, :validate_absolute_uri, []})
+  @definition_dataschema Zoi.string()
+                         |> Zoi.min(1)
+                         |> Zoi.refine({__MODULE__, :validate_absolute_uri, []})
 
-  @definition_schema Joi.keyword(
+  @definition_schema Zoi.keyword(
                        [
                          type:
-                           Joi.string()
-                           |> Joi.min(1)
-                           |> Joi.refine({__MODULE__, :validate_utf8_string, []})
-                           |> Joi.required(),
+                           Zoi.string()
+                           |> Zoi.min(1)
+                           |> Zoi.refine({__MODULE__, :validate_utf8_string, []})
+                           |> Zoi.required(),
                          default_source:
-                           Joi.string()
-                           |> Joi.min(1)
-                           |> Joi.refine({__MODULE__, :validate_uri_reference, []}),
+                           Zoi.string()
+                           |> Zoi.min(1)
+                           |> Zoi.refine({__MODULE__, :validate_uri_reference, []}),
                          datacontenttype:
-                           Joi.string()
-                           |> Joi.min(1)
-                           |> Joi.refine({__MODULE__, :validate_media_type, []}),
+                           Zoi.string()
+                           |> Zoi.min(1)
+                           |> Zoi.refine({__MODULE__, :validate_media_type, []}),
                          dataschema: @definition_dataschema,
                          schema:
-                           Joi.any()
-                           |> Joi.refine({__MODULE__, :validate_definition_schema, []})
-                           |> Joi.default(@default_data_schema)
+                           Zoi.any()
+                           |> Zoi.refine({__MODULE__, :validate_definition_schema, []})
+                           |> Zoi.default(@default_data_schema)
                        ],
                        unrecognized_keys: :error
                      )
 
   @envelope_fields %{
     id:
-      Joi.string()
-      |> Joi.min(1)
-      |> Joi.refine({__MODULE__, :validate_utf8_string, []}),
+      Zoi.string()
+      |> Zoi.min(1)
+      |> Zoi.refine({__MODULE__, :validate_utf8_string, []}),
     source:
-      Joi.string()
-      |> Joi.min(1)
-      |> Joi.refine({__MODULE__, :validate_uri_reference, []}),
+      Zoi.string()
+      |> Zoi.min(1)
+      |> Zoi.refine({__MODULE__, :validate_uri_reference, []}),
     type:
-      Joi.string()
-      |> Joi.min(1)
-      |> Joi.refine({__MODULE__, :validate_utf8_string, []}),
-    specversion: Joi.default(Joi.literal("1.0"), "1.0") |> Joi.optional(),
+      Zoi.string()
+      |> Zoi.min(1)
+      |> Zoi.refine({__MODULE__, :validate_utf8_string, []}),
+    specversion: Zoi.default(Zoi.literal("1.0"), "1.0") |> Zoi.optional(),
     subject:
-      Joi.string()
-      |> Joi.min(1)
-      |> Joi.refine({__MODULE__, :validate_utf8_string, []})
-      |> Joi.nullable()
-      |> Joi.optional(),
+      Zoi.string()
+      |> Zoi.min(1)
+      |> Zoi.refine({__MODULE__, :validate_utf8_string, []})
+      |> Zoi.nullable()
+      |> Zoi.optional(),
     time:
-      Joi.string()
-      |> Joi.refine({__MODULE__, :validate_rfc3339, []})
-      |> Joi.nullable()
-      |> Joi.optional(),
+      Zoi.string()
+      |> Zoi.refine({__MODULE__, :validate_rfc3339, []})
+      |> Zoi.nullable()
+      |> Zoi.optional(),
     datacontenttype:
-      Joi.string()
-      |> Joi.min(1)
-      |> Joi.refine({__MODULE__, :validate_media_type, []})
-      |> Joi.nullable()
-      |> Joi.optional(),
+      Zoi.string()
+      |> Zoi.min(1)
+      |> Zoi.refine({__MODULE__, :validate_media_type, []})
+      |> Zoi.nullable()
+      |> Zoi.optional(),
     dataschema:
-      Joi.string()
-      |> Joi.refine({__MODULE__, :validate_existing_schema_uri, []})
-      |> Joi.nullable()
-      |> Joi.optional(),
-    data: Joi.any() |> Joi.optional(),
-    data_present?: Joi.boolean() |> Joi.default(false) |> Joi.optional(),
-    data_base64?: Joi.boolean() |> Joi.default(false) |> Joi.optional(),
-    extensions: Joi.default(Joi.map(), %{}) |> Joi.optional()
+      Zoi.string()
+      |> Zoi.refine({__MODULE__, :validate_existing_schema_uri, []})
+      |> Zoi.nullable()
+      |> Zoi.optional(),
+    data: Zoi.any() |> Zoi.optional(),
+    data_present?: Zoi.boolean() |> Zoi.default(false) |> Zoi.optional(),
+    data_base64?: Zoi.boolean() |> Zoi.default(false) |> Zoi.optional(),
+    extensions: Zoi.default(Zoi.map(unrecognized_keys: :preserve), %{}) |> Zoi.optional()
   }
 
-  @signal_schema Joi.struct(__MODULE__, @envelope_fields)
-  @constructor_schema Joi.struct(
+  @signal_schema Zoi.struct(__MODULE__, @envelope_fields, unrecognized_keys: :error)
+  @constructor_schema Zoi.struct(
                         __MODULE__,
                         %{
                           @envelope_fields
                           | dataschema:
-                              Joi.string()
-                              |> Joi.refine({__MODULE__, :validate_absolute_uri, []})
-                              |> Joi.nullable()
-                              |> Joi.optional()
-                        }
+                              Zoi.string()
+                              |> Zoi.refine({__MODULE__, :validate_absolute_uri, []})
+                              |> Zoi.nullable()
+                              |> Zoi.optional()
+                        },
+                        unrecognized_keys: :error
                       )
 
-  @type t :: unquote(Joi.type_spec(@signal_schema))
-  @enforce_keys Joi.enforce_keys(@signal_schema)
-  defstruct Joi.struct_fields(@signal_schema)
+  @type t :: unquote(Zoi.type_spec(@signal_schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@signal_schema)
+  defstruct Zoi.Struct.struct_fields(@signal_schema)
 
-  @doc "Returns the Joi schema for the core Signal envelope."
-  @spec schema() :: Joi.schema()
+  @doc "Returns the Zoi schema for the core Signal envelope."
+  @spec schema() :: Zoi.schema()
   def schema, do: @signal_schema
 
   @doc """
@@ -193,7 +191,7 @@ defmodule Jido.Signal do
 
   def defined?(_module), do: false
 
-  @doc "Defines a custom Signal module with a static Joi data schema."
+  @doc "Defines a custom Signal module with a static Zoi data schema."
   defmacro __using__(opts_ast) do
     quote location: :keep do
       @signal_definition Jido.Signal.__compile_definition__(unquote(opts_ast), __ENV__)
@@ -218,13 +216,13 @@ defmodule Jido.Signal do
       @spec dataschema() :: String.t() | nil
       def dataschema, do: @signal_definition[:dataschema]
 
-      @doc "Returns the static Joi data schema."
-      @spec schema() :: Joi.schema()
+      @doc "Returns the static Zoi data schema."
+      @spec schema() :: Zoi.schema()
       def schema, do: @signal_definition[:schema]
 
-      @doc "Validates data with the static Joi schema."
-      @spec validate_data(term()) :: Joi.result()
-      def validate_data(data), do: Joi.parse(schema(), data)
+      @doc "Validates data with the static Zoi schema."
+      @spec validate_data(term()) :: Zoi.result()
+      def validate_data(data), do: Zoi.parse(schema(), data)
 
       @doc """
       Creates a Signal with the definition's type, dataschema, and validated data.
@@ -233,7 +231,7 @@ defmodule Jido.Signal do
       keeps it absent. Other envelope attributes can be supplied in options.
       """
       @spec new(term(), keyword() | map()) ::
-              {:ok, Jido.Signal.t()} | {:error, [Joi.error()] | String.t()}
+              {:ok, Jido.Signal.t()} | {:error, [Zoi.error()] | String.t()}
       def new(data \\ %{}, opts \\ []) do
         defaults =
           %{
@@ -260,7 +258,7 @@ defmodule Jido.Signal do
             signal
 
           {:error, errors} when is_list(errors) ->
-            raise Joi.ParseError, errors: errors
+            raise Zoi.ParseError, errors: errors
 
           {:error, reason} ->
             raise ArgumentError, "invalid signal: #{reason}"
@@ -272,17 +270,17 @@ defmodule Jido.Signal do
   @doc false
   @spec __compile_definition__(keyword(), Macro.Env.t()) :: map() | no_return()
   def __compile_definition__(raw_opts, env) do
-    case Joi.parse(@definition_schema, raw_opts) do
+    case Zoi.parse(@definition_schema, raw_opts) do
       {:ok, validated_opts} ->
         definition = Map.merge(@definition_defaults, Map.new(validated_opts))
         ensure_static_schema!(definition.schema, env)
-        definition
+        %{definition | schema: Jido.Schema.canonicalize(definition.schema)}
 
       {:error, errors} ->
         raise CompileError,
           description:
             "Invalid configuration given to use Jido.Signal (#{env.module}): " <>
-              Joi.prettify_errors(errors),
+              Zoi.prettify_errors(errors),
           file: env.file,
           line: env.line
     end
@@ -315,10 +313,10 @@ defmodule Jido.Signal do
   @doc false
   @spec validate_definition_schema(term(), keyword()) :: :ok | {:error, String.t()}
   def validate_definition_schema(value, _opts) do
-    if Joi.Schema.schema?(value) do
+    if Jido.Schema.schema?(value) do
       :ok
     else
-      {:error, "must be a Joi schema"}
+      {:error, "must be a Zoi schema"}
     end
   end
 
@@ -506,7 +504,7 @@ defmodule Jido.Signal do
   def validate_existing_schema_uri(_value, _opts), do: {:error, "must be an absolute URI"}
 
   @doc false
-  def __definition_dataschema_schema__, do: @definition_dataschema |> Joi.nullable() |> Joi.optional()
+  def __definition_dataschema_schema__, do: @definition_dataschema |> Zoi.nullable() |> Zoi.optional()
 
   @doc false
   def validate_rfc3339(value, _opts) when is_binary(value) do
@@ -551,7 +549,7 @@ defmodule Jido.Signal do
   def __validate_envelope__(%__MODULE__{} = signal) do
     with {:ok, extensions} <- normalize_extensions(signal.extensions),
          :ok <- validate_existing_presence(signal) do
-      Joi.parse(@signal_schema, %{signal | extensions: extensions})
+      Zoi.parse(@signal_schema, %{signal | extensions: extensions})
     end
   end
 
@@ -636,9 +634,9 @@ defmodule Jido.Signal do
         type: Map.get(attrs, "type")
       )
 
-    case Joi.parse(schema, signal) do
+    case Zoi.parse(schema, signal) do
       {:ok, validated} -> {:ok, validated}
-      {:error, errors} -> {:error, "parse error: #{Joi.prettify_errors(errors)}"}
+      {:error, errors} -> {:error, "parse error: #{Zoi.prettify_errors(errors)}"}
     end
   end
 
@@ -762,7 +760,7 @@ defmodule Jido.Signal do
   end
 
   defp ensure_static_schema!(schema, env) do
-    case Jido.Joi.validate_static(schema) do
+    case Jido.Schema.validate_static(schema) do
       :ok ->
         :ok
 

@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview do
-  alias Jido.Joi
   @moduledoc "Turns a durable wait result into an explicit graph decision."
 
   alias Jido.AI.{Reasoning.Result, Thread.Projection}
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview do
     vsn: 1,
     name: "jido_ai_react_resolve_tool_review",
     description: "Resolve an approved, denied, or expired tool review",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn, decision: decision, routes: routes}, _context) do

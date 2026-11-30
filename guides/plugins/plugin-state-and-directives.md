@@ -6,9 +6,9 @@ A Plugin can own one field in the complete Agent state. This guide gives the rul
 
 `state_spec/1` receives the Agent-owned options and returns one of:
 
-- `{key, schema}` to own the field `key`, validated by a `Jido.Joi` schema.
+- `{key, schema}` to own the field `key`, validated by a `Zoi` schema.
 - `:none` to own nothing.
-- `{:error, reason}` to reject the declaration. When the second element is a Joi schema, the tuple declares the field `:error`.
+- `{:error, reason}` to reject the declaration. When the second element is a Zoi schema, the tuple declares the field `:error`.
 
 Jido merges the field into the Agent's schema, so domain fields and Plugin fields share one Map and one validation pass. Give the schema a default so that the Agent can instantiate without a value.
 
@@ -21,11 +21,11 @@ defmodule PluginStateGuide.ReplyLog do
   @impl true
   def state_spec(_opts) do
     {:reply_log,
-     Jido.Joi.object(%{
-       count: Jido.Joi.integer() |> Jido.Joi.min(0),
-       recent: Jido.Joi.list(Jido.Joi.string())
-     })
-     |> Jido.Joi.default(%{count: 0, recent: []})}
+     Zoi.object(%{
+       count: Zoi.integer() |> Zoi.min(0),
+       recent: Zoi.list(Zoi.string())
+     }, unrecognized_keys: :preserve)
+     |> Zoi.default(%{count: 0, recent: []})}
   end
 
   @impl true
@@ -51,7 +51,7 @@ defmodule PluginStateGuide.Ticket do
     plugins: [{PluginStateGuide.ReplyLog, %{limit: 2}}]
 
   state do
-    schema Jido.Joi.object(%{last_reply: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{last_reply: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -59,14 +59,14 @@ defmodule PluginStateGuide.Ticket do
 
     route "ticket.reply", as: :reply do
       action %{text: text},
-        schema: Jido.Joi.object(%{text: Jido.Joi.string()}),
+        schema: Zoi.object(%{text: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | last_reply: text}}
       end
     end
 
     route "ticket.touch", as: :touch do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state}
       end
     end
@@ -91,7 +91,7 @@ These state keys fail when Jido loads the Plugin:
 - A key that another Plugin on the Agent owns.
 - A key that appears in the Agent's domain schema.
 
-The schema must be a `Jido.Joi` schema that contains only static data.
+The schema must be a `Zoi` schema that contains only static data.
 
 ## Write the reducer
 
@@ -119,7 +119,7 @@ defmodule PluginStateGuide.BadCounter do
   use Jido.Plugin
 
   @impl true
-  def state_spec(_opts), do: {:counter, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:counter, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def reduce(_reduction, _opts), do: {:ok, "not an integer"}
@@ -132,7 +132,7 @@ defmodule PluginStateGuide.BadTicket do
     signal_source "/support/bad"
 
     route "ticket.touch", as: :touch do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state}
       end
     end

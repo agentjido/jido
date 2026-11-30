@@ -54,10 +54,10 @@ defmodule HeartbeatGuide.Monitor do
     plugins: [{Jido.Plugin.Timer, %{interval: 20, signal_data: %{check: "disk"}}}]
 
   state do
-    schema Jido.Joi.object(%{
-             beats: Jido.Joi.integer() |> Jido.Joi.default(0),
-             last: Jido.Joi.map() |> Jido.Joi.default(%{})
-           })
+    schema Zoi.object(%{
+             beats: Zoi.integer() |> Zoi.default(0),
+             last: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -119,13 +119,13 @@ defmodule HeartbeatGuide.InvoiceSweeper do
     ]
 
   state do
-    schema Jido.Joi.object(%{sweeps: Jido.Joi.list(Jido.Joi.integer()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{sweeps: Zoi.list(Zoi.integer()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "invoice.sweep_due" do
       action %{batch_size: batch_size},
-        schema: Jido.Joi.object(%{batch_size: Jido.Joi.integer()}),
+        schema: Zoi.object(%{batch_size: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | sweeps: context.agent_state.sweeps ++ [batch_size]}}
       end

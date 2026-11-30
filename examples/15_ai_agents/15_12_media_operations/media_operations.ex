@@ -1,23 +1,27 @@
 defmodule Jido.Examples.AI.MediaOperations do
   @moduledoc "Runs image, OCR, speech, transcription, and video as normal Flow work."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "examples_ai_media_operations",
     schema:
-      Joi.object(%{
-        document: Joi.string(),
-        model: Joi.string() |> Joi.min(1),
-        prompt: Joi.string() |> Joi.min(1)
-      }),
+      Zoi.object(
+        %{
+          document: Zoi.string(),
+          model: Zoi.string() |> Zoi.min(1),
+          prompt: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        image: Joi.map(),
-        ocr: Joi.map(),
-        speech: Joi.map(),
-        video: Joi.map()
-      })
+      Zoi.object(
+        %{
+          image: Zoi.map(unrecognized_keys: :preserve),
+          ocr: Zoi.map(unrecognized_keys: :preserve),
+          speech: Zoi.map(unrecognized_keys: :preserve),
+          video: Zoi.map(unrecognized_keys: :preserve)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "image",

@@ -1,21 +1,17 @@
 defmodule Jido.Examples.Plugins.StateMiddleware.Note do
   @moduledoc "A validated fact that the state middleware records."
 
-  alias Jido.Joi
-
   use Jido.Agent.Directive
 
-  @schema Joi.struct(__MODULE__, %{label: Joi.string() |> Joi.min(1)}, coerce: true)
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @schema Zoi.struct(__MODULE__, %{label: Zoi.string() |> Zoi.min(1)}, coerce: true, unrecognized_keys: :error)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
 
 defmodule Jido.Examples.Plugins.StateMiddleware.Plugin do
   @moduledoc "Observes each successful candidate and reduces one owned audit field."
-
-  alias Jido.Joi
 
   use Jido.Plugin
 
@@ -25,13 +21,16 @@ defmodule Jido.Examples.Plugins.StateMiddleware.Plugin do
   @impl true
   def state_spec(_opts) do
     {:audit,
-     Joi.object(%{
-       count_after: Joi.integer(),
-       count_before: Joi.integer(),
-       label: Joi.string(),
-       turns: Joi.integer() |> Joi.min(0)
-     })
-     |> Joi.default(%{count_after: 0, count_before: 0, label: "", turns: 0})}
+     Zoi.object(
+       %{
+         count_after: Zoi.integer(),
+         count_before: Zoi.integer(),
+         label: Zoi.string(),
+         turns: Zoi.integer() |> Zoi.min(0)
+       },
+       unrecognized_keys: :preserve
+     )
+     |> Zoi.default(%{count_after: 0, count_before: 0, label: "", turns: 0})}
   end
 
   @impl true
@@ -62,14 +61,12 @@ end
 defmodule Jido.Examples.Plugins.StateMiddleware.Agent do
   @moduledoc "Changes domain state while a Plugin reduces its separate owned field."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_state_middleware_agent",
     plugins: [Jido.Examples.Plugins.StateMiddleware.Plugin]
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -77,7 +74,7 @@ defmodule Jido.Examples.Plugins.StateMiddleware.Agent do
 
     route "examples.plugins.state_middleware.add" do
       action %{amount: amount, label: label},
-        schema: Joi.object(%{amount: Joi.integer(), label: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{amount: Zoi.integer(), label: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         next_state = %{context.agent_state | count: context.agent_state.count + amount}
         note = %Jido.Examples.Plugins.StateMiddleware.Note{label: label}

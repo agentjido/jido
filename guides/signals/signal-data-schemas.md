@@ -1,6 +1,6 @@
 # Signal Data Schemas
 
-Validate Signal `data` with a static Joi schema, keep data ready for JSON, and select the right schema version for a Signal that you did not build. [Custom Signals](signals-and-custom-types.md) introduces the module form. [Jido.Joi Validation](../data/joi-validation.md) covers the Joi API.
+Validate Signal `data` with a static Zoi schema, keep data ready for JSON, and select the right schema version for a Signal that you did not build. [Custom Signals](signals-and-custom-types.md) introduces the module form. [Zoi Validation](../data/schema-validation.md) covers the Zoi API.
 
 ## Where validation runs
 
@@ -26,17 +26,16 @@ defmodule GuideDataSchemas.Rules do
 end
 
 defmodule GuideDataSchemas.StockChanged do
-  alias Jido.Joi
 
   use Jido.Signal,
     type: "inventory.stock.changed",
     default_source: "/warehouses/east",
     schema:
-      Joi.object(%{
-        "sku" => Joi.string() |> Joi.refine({GuideDataSchemas.Rules, :valid_sku, []}),
-        "quantity" => Joi.integer(),
-        "unit" => Joi.string() |> Joi.transform({GuideDataSchemas.Rules, :upcase, []}) |> Joi.default("EA")
-      })
+      Zoi.object(%{
+        "sku" => Zoi.string() |> Zoi.refine({GuideDataSchemas.Rules, :valid_sku, []}),
+        "quantity" => Zoi.integer(),
+        "unit" => Zoi.string() |> Zoi.transform({GuideDataSchemas.Rules, :upcase, []}) |> Zoi.default("EA")
+      }, unrecognized_keys: :preserve)
 end
 
 alias GuideDataSchemas.StockChanged
@@ -67,19 +66,18 @@ Choose the key type for how the Signal travels. `Jido.Signal.Codec` encodes JSON
 
 | Data travels | Use |
 | --- | --- |
-| Over JSON, HTTP, or through `Jido.Signal.Catalog.decode/3` | String-key schemas such as `%{"sku" => Joi.string()}`. |
+| Over JSON, HTTP, or through `Jido.Signal.Catalog.decode/3` | String-key schemas such as `%{"sku" => Zoi.string()}`. |
 | Only inside one BEAM application | Atom-key or string-key schemas. |
 
 ```elixir
 alias Jido.Signal.Codec
 
 defmodule GuideDataSchemas.AtomKeyed do
-  alias Jido.Joi
 
   use Jido.Signal,
     type: "inventory.audit.requested",
     default_source: "/warehouses/east",
-    schema: Joi.object(%{sku: Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 end
 
 atom_keyed = GuideDataSchemas.AtomKeyed.new!(%{sku: "SKU-42"})
@@ -100,7 +98,7 @@ defmodule GuideDataSchemas.TicketNote do
   use Jido.Signal,
     type: "ticket.note.added",
     default_source: "/support/tickets",
-    schema: Jido.Joi.string()
+    schema: Zoi.string()
 end
 
 defmodule GuideDataSchemas.RawWebhook do
@@ -126,24 +124,22 @@ fragment. The Catalog always uses an exact match on the full schema URI.
 
 ```elixir
 defmodule GuideDataSchemas.MessageV1 do
-  alias Jido.Joi
 
   use Jido.Signal,
     type: "chat.message.received",
     default_source: "/chat",
     dataschema: "https://example.com/schemas/chat-message/v1",
-    schema: Joi.object(%{"text" => Joi.string()}, unrecognized_keys: :error)
+    schema: Zoi.object(%{"text" => Zoi.string()}, unrecognized_keys: :error)
 end
 
 defmodule GuideDataSchemas.MessageV2 do
-  alias Jido.Joi
 
   use Jido.Signal,
     type: "chat.message.received",
     default_source: "/chat",
     dataschema: "https://example.com/schemas/chat-message/v2",
     schema:
-      Joi.object(%{"body" => Joi.string(), "lang" => Joi.string() |> Joi.default("en")},
+      Zoi.object(%{"body" => Zoi.string(), "lang" => Zoi.string() |> Zoi.default("en")},
         unrecognized_keys: :error
       )
 end
@@ -216,7 +212,7 @@ bad_data = %{MessageV1.new!(%{"text" => "hello"}) | data: %{"body" => "hello"}}
 | `:invalid_envelope` | An existing Signal or its extension attributes are invalid. |
 | `:unknown_type` | No definition has this type. |
 | `:unknown_dataschema` | The type is known, but the schema identity is not. |
-| `:invalid_data` | The selected schema rejected the data. `details.reason` holds the Joi errors. |
+| `:invalid_data` | The selected schema rejected the data. `details.reason` holds the Zoi errors. |
 | `:validation_failed` | A schema callback raised, threw, or exited. |
 
 ## Related

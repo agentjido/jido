@@ -1,16 +1,17 @@
 defmodule Jido.Examples.CorrelatedRequests do
   @moduledoc "Coordinates two durable Agents with explicit stable Addresses."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_correlated_requests"
 
   state do
-    schema Joi.object(%{
-             request_id: Joi.string() |> Joi.default(""),
-             status: Joi.enum([:idle, :waiting, :completed]) |> Joi.default(:idle),
-             result: Joi.integer() |> Joi.nullable() |> Joi.default(nil)
-           })
+    schema Zoi.object(
+             %{
+               request_id: Zoi.string() |> Zoi.default(""),
+               status: Zoi.enum([:idle, :waiting, :completed]) |> Zoi.default(:idle),
+               result: Zoi.integer() |> Zoi.nullable() |> Zoi.default(nil)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -18,7 +19,7 @@ defmodule Jido.Examples.CorrelatedRequests do
 
     route "examples.multi_agent.requests.start", as: :request do
       action %{request_id: request_id},
-        schema: Joi.object(%{request_id: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{request_id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         if context.agent_state.status == :waiting do
           {:error, Jido.Error.validation_error("a request is already waiting")}
@@ -31,10 +32,13 @@ defmodule Jido.Examples.CorrelatedRequests do
     route "examples.multi_agent.requests.complete", as: :complete do
       action %{request_id: request_id, value: value},
         schema:
-          Joi.object(%{
-            request_id: Joi.string() |> Joi.min(1),
-            value: Joi.integer()
-          }),
+          Zoi.object(
+            %{
+              request_id: Zoi.string() |> Zoi.min(1),
+              value: Zoi.integer()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 

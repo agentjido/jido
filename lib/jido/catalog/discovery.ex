@@ -55,7 +55,7 @@ defmodule Jido.Catalog.Discovery do
   @base_entry %{
     id: "jido/schemas/map",
     vsn: 1,
-    target: Jido.Joi.map(),
+    target: Zoi.map(unrecognized_keys: :preserve),
     provider: Jido.Codec,
     application: :jido
   }

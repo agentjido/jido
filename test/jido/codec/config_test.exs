@@ -11,7 +11,7 @@ defmodule Jido.Instruction.ConfigTest do
 
   def schema(boundary) do
     send(self(), {:schema_built, boundary})
-    Jido.Joi.object(%{value: Jido.Joi.integer() |> Jido.Joi.default(1)})
+    Zoi.object(%{value: Zoi.integer() |> Zoi.default(1)}, unrecognized_keys: :preserve)
   end
 
   @tag obligation: "jido_action.action.I1"
@@ -24,8 +24,8 @@ defmodule Jido.Instruction.ConfigTest do
       module = compile_module(kind, options)
       assert module.name() == "defaults"
       assert module.description() == nil
-      assert Jido.Joi.Schema.kind(module.schema()) == :map
-      assert Jido.Joi.Schema.kind(module.output_schema()) == :map
+      assert Jido.Schema.kind(module.schema()) == :map
+      assert Jido.Schema.kind(module.output_schema()) == :map
       assert %{"type" => "object"} = module.authoring_contract()["input_schema"]
       assert %{"type" => "object"} = module.authoring_contract()["output_schema"]
     end
@@ -35,8 +35,8 @@ defmodule Jido.Instruction.ConfigTest do
 
     assert config.name == "defaults"
     assert config.description == nil
-    assert Jido.Joi.Schema.kind(config.schema) == :map
-    assert Jido.Joi.Schema.kind(config.output_schema) == :map
+    assert Jido.Schema.kind(config.schema) == :map
+    assert Jido.Schema.kind(config.output_schema) == :map
   end
 
   @tag obligation: "jido_action.action.I1"
@@ -77,7 +77,7 @@ defmodule Jido.Instruction.ConfigTest do
       {"name: \"valid\", description: nil", "invalid type: expected string, at description"},
       {"name: 2, description: 2, schema: 2, output_schema: 2, extra: true",
        "invalid type: expected string, at name\ninvalid type: expected string, at description\n" <>
-         "must be a Joi schema, at schema\nmust be a Joi schema, at output_schema\n" <>
+         "must be a Zoi schema, at schema\nmust be a Zoi schema, at output_schema\n" <>
          "unrecognized key: extra"}
     ]
 
@@ -110,10 +110,10 @@ defmodule Jido.Instruction.ConfigTest do
   test "schema failures keep boundary formatting and static errors take Action priority" do
     for field <- [:schema, :output_schema] do
       for {source, reason} <- [
-            {"[]", "must be a Joi schema"},
-            {":invalid", "must be a Joi schema"},
-            {"Jido.Joi.integer()", "must accept map-shaped data"},
-            {"Jido.Joi.object(%{value: Jido.Joi.integer() |> Jido.Joi.refine(fn _ -> :ok end)})",
+            {"[]", "must be a Zoi schema"},
+            {":invalid", "must be a Zoi schema"},
+            {"Zoi.integer()", "must accept map-shaped data"},
+            {"Zoi.object(%{value: Zoi.integer() |> Zoi.refine(fn _ -> :ok end)})",
              "must be static module data; anonymous functions are not supported at [:fields, 0, 1, :meta, :effects, 0, 1]"}
           ] do
         action_error =
@@ -154,7 +154,7 @@ defmodule Jido.Instruction.ConfigTest do
   test "Flow data retains field details and nil descriptions" do
     assert {:ok, %{description: nil}} = Config.validate_flow(%{name: "valid", description: nil})
 
-    assert {:error, %ValidationError{message: "schema must be a Joi schema", details: details}} =
+    assert {:error, %ValidationError{message: "schema must be a Zoi schema", details: details}} =
              Config.validate_flow(%{name: "valid", schema: :invalid})
 
     assert details == %{field: "schema"}

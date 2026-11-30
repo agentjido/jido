@@ -1,12 +1,11 @@
 defmodule Jido.AI.Reasoning.Adaptive.Actions.Select do
-  alias Jido.Joi
   @moduledoc "Selects one reasoning Flow from request text or an explicit override."
   use Jido.Action,
     id: "jido.ai/reasoning/adaptive/actions/select",
     vsn: 1,
     name: "jido_ai_adaptive_select",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @tool ~w(search find lookup fetch calculate compute execute run tool)
   @synthesis ~w(synthesize combine merge integrate relationships perspectives)

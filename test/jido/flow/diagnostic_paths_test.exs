@@ -133,7 +133,7 @@ defmodule Jido.Flow.DiagnosticPathsTest do
   defp registry do
     Catalog.from_targets!(__MODULE__, :jido, %{
       {"actions/echo", 1} => EchoParamsAction,
-      {"schemas/map", 1} => Jido.Joi.map()
+      {"schemas/map", 1} => Zoi.map(unrecognized_keys: :preserve)
     })
   end
 

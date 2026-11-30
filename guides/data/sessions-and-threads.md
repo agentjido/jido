@@ -183,7 +183,7 @@ defmodule SessionGuide.SupportDesk do
   use Jido.Agent, name: "support_desk"
 
   state do
-    schema Jido.Joi.object(%{session: Jido.Session.state_schema()})
+    schema Zoi.object(%{session: Jido.Session.state_schema()}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -191,7 +191,7 @@ defmodule SessionGuide.SupportDesk do
 
     route "ticket.note", as: :note do
       action %{text: text},
-        schema: Jido.Joi.object(%{text: Jido.Joi.string()}),
+        schema: Zoi.object(%{text: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         session = Jido.Session.append(context.agent_state.session, %{kind: "ticket.note", payload: %{"text" => text}})
         {:ok, %{context.agent_state | session: session}}

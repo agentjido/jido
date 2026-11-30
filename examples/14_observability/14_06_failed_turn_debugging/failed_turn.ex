@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Observability.FailedTurn.Agent do
   @moduledoc "Validates one value before it can change committed state."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "examples_observability_failed_turn_agent"
 
   state do
-    schema Joi.object(%{value: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -14,7 +12,7 @@ defmodule Jido.Examples.Observability.FailedTurn.Agent do
 
     route "examples.observability.failed_turn.set", as: :set do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer() |> Joi.min(0)}),
+        schema: Zoi.object(%{value: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | value: value}}
       end

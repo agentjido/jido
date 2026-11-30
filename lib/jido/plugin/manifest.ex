@@ -2,7 +2,6 @@ defmodule Jido.Plugin.Manifest do
   @moduledoc false
 
   alias Jido.Error
-  alias Jido.Joi
 
   @owners [:agent, :agent_server, :persistence]
 
@@ -146,7 +145,7 @@ defmodule Jido.Plugin.Manifest do
     do: invalid("Plugin option mapping must be a map", %{option_keys: option_keys})
 
   defp validate_static_options(options) do
-    case Joi.validate_static(options) do
+    case Jido.Schema.validate_static(options) do
       :ok ->
         :ok
 

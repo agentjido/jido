@@ -1,43 +1,41 @@
 defmodule Jido.Examples.RecoverableDelivery.Deliver do
   @moduledoc "Portable intent to deliver one value under a stable effect ID."
 
-  alias Jido.Joi
+  @schema Zoi.struct(
+            __MODULE__,
+            %{
+              effect_id: Zoi.string() |> Zoi.min(1),
+              value: Zoi.integer()
+            }, unrecognized_keys: :error)
 
-  @schema Joi.struct(__MODULE__, %{
-            effect_id: Joi.string() |> Joi.min(1),
-            value: Joi.integer()
-          })
-
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, directive)
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, directive)
 end
 
 defmodule Jido.Examples.RecoverableDelivery.Confirm do
   @moduledoc "Portable intent to acknowledge one completed delivery."
 
-  alias Jido.Joi
+  @schema Zoi.struct(
+            __MODULE__,
+            %{
+              effect_id: Zoi.string() |> Zoi.min(1),
+              value: Zoi.integer()
+            }, unrecognized_keys: :error)
 
-  @schema Joi.struct(__MODULE__, %{
-            effect_id: Joi.string() |> Joi.min(1),
-            value: Joi.integer()
-          })
-
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, directive)
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, directive)
 end
 
 defmodule Jido.Examples.RecoverableDelivery.Output do
   @moduledoc "A delivery Plugin with pending and completed work in Agent state."
-
-  alias Jido.Joi
 
   use Jido.Plugin
 
@@ -45,11 +43,11 @@ defmodule Jido.Examples.RecoverableDelivery.Output do
 
   @impl true
   def state_spec(_opts) do
-    entries = Joi.map(Joi.string() |> Joi.min(1), Joi.integer())
+    entries = Zoi.map(Zoi.string() |> Zoi.min(1), Zoi.integer(), unrecognized_keys: :preserve)
 
     {:delivery,
-     Joi.object(%{pending: entries, completed: entries})
-     |> Joi.default(%{pending: %{}, completed: %{}})}
+     Zoi.object(%{pending: entries, completed: entries}, unrecognized_keys: :preserve)
+     |> Zoi.default(%{pending: %{}, completed: %{}})}
   end
 
   @impl true

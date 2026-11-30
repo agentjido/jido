@@ -19,10 +19,10 @@ defmodule RoutesGuide.SubmitOrder do
   use Jido.Action,
     name: "routes_guide_submit_order",
     schema:
-      Jido.Joi.object(%{
-        sku: Jido.Joi.string(),
-        channel: Jido.Joi.string()
-      })
+      Zoi.object(%{
+        sku: Zoi.string(),
+        channel: Zoi.string()
+      }, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{sku: sku, channel: channel}, %{agent_state: state}) do
@@ -33,12 +33,12 @@ end
 defmodule RoutesGuide.PriceOrder do
   use Jido.Action,
     name: "routes_guide_price_order",
-    schema: Jido.Joi.object(%{quantity: Jido.Joi.integer()}),
+    schema: Zoi.object(%{quantity: Zoi.integer()}, unrecognized_keys: :preserve),
     output_schema:
-      Jido.Joi.object(%{
-        next_state: Jido.Joi.map(),
-        quote: Jido.Joi.object(%{total_cents: Jido.Joi.integer()})
-      })
+      Zoi.object(%{
+        next_state: Zoi.map(unrecognized_keys: :preserve),
+        quote: Zoi.object(%{total_cents: Zoi.integer()}, unrecognized_keys: :preserve)
+      }, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{quantity: quantity}, %{agent_state: state}) do
@@ -53,7 +53,7 @@ end
 defmodule RoutesGuide.AddNote do
   use Jido.Action,
     name: "routes_guide_add_note",
-    schema: Jido.Joi.object(%{note: Jido.Joi.string()})
+    schema: Zoi.object(%{note: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{note: note}, %{agent_state: state}) do
@@ -71,13 +71,13 @@ defmodule RoutesGuide.OrderAgent do
   use Jido.Agent, name: "order"
 
   state do
-    schema Jido.Joi.object(%{
-             last_sku: Jido.Joi.string() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
-             channel: Jido.Joi.string() |> Jido.Joi.default("none"),
-             handled_by: Jido.Joi.string() |> Jido.Joi.default("none"),
-             quotes: Jido.Joi.integer() |> Jido.Joi.default(0),
-             notes: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(%{
+             last_sku: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+             channel: Zoi.string() |> Zoi.default("none"),
+             handled_by: Zoi.string() |> Zoi.default("none"),
+             quotes: Zoi.integer() |> Zoi.default(0),
+             notes: Zoi.list(Zoi.string()) |> Zoi.default([])
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -97,7 +97,7 @@ defmodule RoutesGuide.OrderAgent do
     # An inline Action. The pattern matches validated input.
     route "order.cancel", as: :cancel do
       action %{reason: reason},
-        schema: Jido.Joi.object(%{reason: Jido.Joi.string()}),
+        schema: Zoi.object(%{reason: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | handled_by: "cancel:" <> reason}}
       end
@@ -105,7 +105,7 @@ defmodule RoutesGuide.OrderAgent do
 
     # An inline Flow. Its output is the next state.
     route "order.annotate", as: :annotate do
-      flow schema: Jido.Joi.object(%{note: Jido.Joi.string()}) do
+      flow schema: Zoi.object(%{note: Zoi.string()}, unrecognized_keys: :preserve) do
         step "add_note", note <- input(:note), inline: [context: ctx] do
           RoutesGuide.OrderAgent.add_note(ctx.agent_state, note)
         end
@@ -116,7 +116,7 @@ defmodule RoutesGuide.OrderAgent do
 
     # A read that returns reply data and keeps the current state.
     route "order.inspect", as: :inspect do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{quote_count: context.agent_state.quotes}}
       end
 
@@ -260,7 +260,7 @@ Without a matching route, a Turn returns an error. This Agent has a `**` fallbac
 strict =
   Jido.Agent.define!(%{
     name: "strict_order",
-    schema: Jido.Joi.object(%{notes: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])}),
+    schema: Zoi.object(%{notes: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve),
     routes: [%{path: "order.note", handler: %{kind: :action, target: RoutesGuide.AddNote}}]
   })
   |> Jido.Agent.instantiate!(id: "strict-1")
@@ -283,7 +283,7 @@ The same fields work in `Jido.Agent.define/1`. The `state` and `reply` selectors
   Jido.Agent.define(%{
     name: "pricing",
     signal_source: "/shop/pricing",
-    schema: Jido.Joi.object(%{quotes: Jido.Joi.integer() |> Jido.Joi.default(0)}),
+    schema: Zoi.object(%{quotes: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve),
     routes: [
       %{
         path: "order.price",

@@ -156,7 +156,7 @@ defmodule Jido.Flow.UnknownKeyValidationTest do
     end
 
     flow = Flow.new!(%{name: "wait", components: [%{await | event: "approuvé"}], output: %{}})
-    catalog = Catalog.from_targets!(__MODULE__, :jido, %{{"map", 1} => Jido.Joi.map()})
+    catalog = Catalog.from_targets!(__MODULE__, :jido, %{{"map", 1} => Zoi.map(unrecognized_keys: :preserve)})
     assert {:ok, document} = Codec.encode(flow, catalog)
     [component] = document["components"]
     [option] = component["options"]
@@ -177,7 +177,7 @@ defmodule Jido.Flow.UnknownKeyValidationTest do
     registry =
       Catalog.from_targets!(__MODULE__, :jido, %{
         {"add", 1} => Add,
-        {"map", 1} => Jido.Joi.map()
+        {"map", 1} => Zoi.map(unrecognized_keys: :preserve)
       })
 
     assert {:ok, document} = Codec.encode(flow, registry)

@@ -3,35 +3,35 @@ defmodule Jido.Plugin.Timer.Every do
 
   alias Jido.Codec.Term
   alias Jido.Error
-  alias Jido.Joi
   alias Jido.Plugin.Timer.{CronRules, Occurrence}
   alias Jido.Signal
 
   @timer_max 4_294_967_295
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              job_id: Joi.any(description: "Agent-local job id"),
+              job_id: Zoi.any(description: "Agent-local job id"),
               interval_ms:
-                Joi.integer(description: "Positive fixed delay in milliseconds")
-                |> Joi.min(1)
-                |> Joi.max(@timer_max),
-              signal: Joi.struct(Jido.Signal, description: "Signal to send"),
+                Zoi.integer(description: "Positive fixed delay in milliseconds")
+                |> Zoi.min(1)
+                |> Zoi.max(@timer_max),
+              signal: Zoi.struct(Jido.Signal, description: "Signal to send", unrecognized_keys: :error),
               generation:
-                Joi.integer(description: "Optional explicit generation for occurrence metadata")
-                |> Joi.min(0)
-                |> Joi.max(2_147_483_647)
-                |> Joi.nullable()
-                |> Joi.optional()
+                Zoi.integer(description: "Optional explicit generation for occurrence metadata")
+                |> Zoi.min(0)
+                |> Zoi.max(2_147_483_647)
+                |> Zoi.nullable()
+                |> Zoi.optional()
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
   @typedoc "A recurring fixed-delay Signal Directive."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema

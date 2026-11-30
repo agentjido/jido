@@ -12,10 +12,16 @@ defmodule Jido.Agent.RouteTest do
     use Jido.Action,
       name: "route_nested_output",
       output_schema:
-        Jido.Joi.object(%{
-          state: Jido.Joi.object(%{count: Jido.Joi.integer()}),
-          reply: Jido.Joi.object(%{details: Jido.Joi.object(%{id: Jido.Joi.integer()})})
-        })
+        Zoi.object(
+          %{
+            state: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve),
+            reply:
+              Zoi.object(%{details: Zoi.object(%{id: Zoi.integer()}, unrecognized_keys: :preserve)},
+                unrecognized_keys: :preserve
+              )
+          },
+          unrecognized_keys: :preserve
+        )
 
     def run(_params, _context), do: {:ok, %{}}
   end
@@ -24,10 +30,12 @@ defmodule Jido.Agent.RouteTest do
     use Jido.Action,
       name: "route_struct_output",
       output_schema:
-        Jido.Joi.struct(OutputStruct, %{
-          id: Jido.Joi.integer(),
-          details: Jido.Joi.object(%{"label" => Jido.Joi.string()})
-        })
+        Zoi.struct(
+          OutputStruct,
+          %{
+            id: Zoi.integer(),
+            details: Zoi.object(%{"label" => Zoi.string()}, unrecognized_keys: :preserve)
+          }, unrecognized_keys: :error)
 
     def run(_params, _context), do: {:ok, %OutputStruct{}}
   end
@@ -40,7 +48,7 @@ defmodule Jido.Agent.RouteTest do
   defmodule AmbiguousOutput do
     use Jido.Action,
       name: "route_ambiguous_output",
-      output_schema: Jido.Joi.object([{:id, Jido.Joi.integer()}, {"id", Jido.Joi.string()}])
+      output_schema: Zoi.object([{:id, Zoi.integer()}, {"id", Zoi.string()}], unrecognized_keys: :preserve)
 
     def run(_params, _context), do: {:ok, %{}}
   end
@@ -151,7 +159,7 @@ defmodule Jido.Agent.RouteTest do
                Map.put(base, :reply, %{
                  type: "work.done",
                  from: %{source: :output, path: []},
-                 schema: Jido.Joi.any()
+                 schema: Zoi.any()
                }),
                false
              )

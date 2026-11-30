@@ -1,6 +1,4 @@
 defmodule Jido.Plugin.Context do
-  alias Jido.Joi
-
   @moduledoc """
   Phase-tagged context for one Plugin runtime callback.
 
@@ -10,30 +8,31 @@ defmodule Jido.Plugin.Context do
   """
 
   @common_fields %{
-    turn_id: Joi.string(description: "Source Turn identifier"),
-    agent_id: Joi.string(description: "Owning Agent identifier"),
-    source_signal: Joi.struct(Jido.Signal, description: "Signal received by the Server"),
-    effective_signal: Joi.struct(Jido.Signal, description: "Signal used for the Agent Turn"),
-    state_version: Joi.integer(description: "Committed Agent state version") |> Joi.min(0),
-    plugin_state: Joi.any(description: "Committed value from the Plugin-owned Agent field"),
-    turn_context: Joi.map(description: "Admitted transient Turn context") |> Joi.default(%{}),
-    jido: Joi.atom(description: "Optional Jido instance") |> Joi.optional(),
-    partition: Joi.any(description: "Optional Agent partition") |> Joi.optional()
+    turn_id: Zoi.string(description: "Source Turn identifier"),
+    agent_id: Zoi.string(description: "Owning Agent identifier"),
+    source_signal: Zoi.struct(Jido.Signal, description: "Signal received by the Server", unrecognized_keys: :error),
+    effective_signal: Zoi.struct(Jido.Signal, description: "Signal used for the Agent Turn", unrecognized_keys: :error),
+    state_version: Zoi.integer(description: "Committed Agent state version") |> Zoi.min(0),
+    plugin_state: Zoi.any(description: "Committed value from the Plugin-owned Agent field"),
+    turn_context:
+      Zoi.map(description: "Admitted transient Turn context", unrecognized_keys: :preserve) |> Zoi.default(%{}),
+    jido: Zoi.atom(description: "Optional Jido instance") |> Zoi.optional(),
+    partition: Zoi.any(description: "Optional Agent partition") |> Zoi.optional()
   }
 
-  @signal_schema Joi.struct(
+  @signal_schema Zoi.struct(
                    __MODULE__,
                    Map.merge(@common_fields, %{
-                     phase: Joi.literal(:signal),
-                     target: Joi.any(description: "Outbound Signal target")
+                     phase: Zoi.literal(:signal),
+                     target: Zoi.any(description: "Outbound Signal target")
                    }),
                    coerce: true,
                    unrecognized_keys: :error
                  )
 
-  @directive_schema Joi.struct(
+  @directive_schema Zoi.struct(
                       __MODULE__,
-                      Map.put(@common_fields, :phase, Joi.literal(:directive)),
+                      Map.put(@common_fields, :phase, Zoi.literal(:directive)),
                       coerce: true,
                       unrecognized_keys: :error
                     )
@@ -67,7 +66,7 @@ defmodule Jido.Plugin.Context do
   defstruct @enforce_keys ++ [turn_context: %{}, target: nil, jido: nil, partition: nil]
 
   @doc "Returns the schema for one Plugin callback phase."
-  @spec schema(phase()) :: Joi.schema()
+  @spec schema(phase()) :: Zoi.schema()
   def schema(:signal), do: @signal_schema
   def schema(:directive), do: @directive_schema
 end

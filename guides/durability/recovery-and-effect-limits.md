@@ -53,7 +53,7 @@ end
 defmodule RecoveryLimitsGuide.Publish do
   use Jido.Action,
     name: "recovery_limits_publish",
-    schema: Jido.Joi.object(%{operation_id: Jido.Joi.string(), report: Jido.Joi.string()})
+    schema: Zoi.object(%{operation_id: Zoi.string(), report: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{operation_id: id, report: report}, _context) do
@@ -67,7 +67,7 @@ end
 defmodule RecoveryLimitsGuide.PublishReport do
   use Jido.Flow,
     name: "recovery_limits_publish_report",
-    schema: Jido.Joi.object(%{report: Jido.Joi.string()})
+    schema: Zoi.object(%{report: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     # The AgentServer confirms this result before the next step starts.

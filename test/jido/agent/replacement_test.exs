@@ -15,7 +15,9 @@ defmodule Jido.Agent.ReplacementTest do
     use Jido.Agent, name: "agent_replacement_configured"
 
     state do
-      schema Jido.Joi.object(%{config: Jido.Joi.map() |> Jido.Joi.default(%{})})
+      schema Zoi.object(%{config: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do

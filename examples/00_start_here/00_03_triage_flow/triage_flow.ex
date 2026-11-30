@@ -1,15 +1,16 @@
 defmodule Jido.Examples.StartHere.TriageExpense.Submit do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "start_here_triage_submit",
     schema:
-      Joi.object(%{
-        report_id: Joi.string() |> Joi.min(1),
-        amount_cents: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          report_id: Zoi.string() |> Zoi.min(1),
+          amount_cents: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, _context), do: {:ok, Map.put(input, :status, :submitted)}
@@ -18,22 +19,26 @@ end
 defmodule Jido.Examples.StartHere.TriageExpense do
   @moduledoc "Submits and classifies one expense with a deterministic Flow."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "start_here_triage_expense",
     schema:
-      Joi.object(%{
-        report_id: Joi.string() |> Joi.min(1),
-        amount_cents: Joi.integer() |> Joi.min(1)
-      }),
+      Zoi.object(
+        %{
+          report_id: Zoi.string() |> Zoi.min(1),
+          amount_cents: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        report_id: Joi.string(),
-        amount_cents: Joi.integer(),
-        status: Joi.enum([:submitted]),
-        review: Joi.enum([:automatic, :manual])
-      })
+      Zoi.object(
+        %{
+          report_id: Zoi.string(),
+          amount_cents: Zoi.integer(),
+          status: Zoi.enum([:submitted]),
+          review: Zoi.enum([:automatic, :manual])
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "submit",

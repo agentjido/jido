@@ -18,9 +18,9 @@ A custom Directive is a struct whose module uses `Jido.Agent.Directive`. That ma
 defmodule PluginDirectiveGuide.AddLabel do
   use Jido.Agent.Directive
 
-  @schema Jido.Joi.struct(__MODULE__, %{name: Jido.Joi.string() |> Jido.Joi.min(1)}, coerce: true)
-  @enforce_keys Jido.Joi.enforce_keys(@schema)
-  defstruct Jido.Joi.struct_fields(@schema)
+  @schema Zoi.struct(__MODULE__, %{name: Zoi.string() |> Zoi.min(1)}, coerce: true, unrecognized_keys: :error)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
@@ -42,7 +42,7 @@ defmodule PluginDirectiveGuide.Labels do
   alias PluginDirectiveGuide.AddLabel
 
   @impl true
-  def state_spec(_opts), do: {:labels, Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])}
+  def state_spec(_opts), do: {:labels, Zoi.list(Zoi.string()) |> Zoi.default([])}
 
   @impl true
   def directives(_opts), do: [AddLabel]
@@ -58,7 +58,7 @@ defmodule PluginDirectiveGuide.Ticket do
   use Jido.Agent, name: "ticket", plugins: [PluginDirectiveGuide.Labels]
 
   state do
-    schema Jido.Joi.object(%{open: Jido.Joi.boolean() |> Jido.Joi.default(true)})
+    schema Zoi.object(%{open: Zoi.boolean() |> Zoi.default(true)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -66,7 +66,7 @@ defmodule PluginDirectiveGuide.Ticket do
 
     route "ticket.label", as: :label do
       action %{name: name},
-        schema: Jido.Joi.object(%{name: Jido.Joi.string()}),
+        schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, context.agent_state, [%PluginDirectiveGuide.AddLabel{name: name}]}
       end
@@ -107,7 +107,7 @@ defmodule PluginDirectiveGuide.NoOwner do
     signal_source "/support/no_owner"
 
     route "ticket.label", as: :label do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state, [%PluginDirectiveGuide.AddLabel{name: "billing"}]}
       end
     end
@@ -137,17 +137,17 @@ The next cell starts a small mailbox process that stands in for an email service
 defmodule PluginDirectiveGuide.SendEmail do
   use Jido.Agent.Directive
 
-  @schema Jido.Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              to: Jido.Joi.string() |> Jido.Joi.min(1),
-              subject: Jido.Joi.string(),
-              fail: Jido.Joi.boolean() |> Jido.Joi.default(false)
+              to: Zoi.string() |> Zoi.min(1),
+              subject: Zoi.string(),
+              fail: Zoi.boolean() |> Zoi.default(false)
             },
-            coerce: true
+            coerce: true, unrecognized_keys: :error
           )
-  @enforce_keys Jido.Joi.enforce_keys(@schema)
-  defstruct Jido.Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
@@ -176,7 +176,7 @@ defmodule PluginDirectiveGuide.Notifier do
     plugins: [{PluginDirectiveGuide.Email, %{mailbox: PluginDirectiveGuide.Mailbox}}]
 
   state do
-    schema Jido.Joi.object(%{closed: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{closed: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -184,7 +184,7 @@ defmodule PluginDirectiveGuide.Notifier do
 
     route "ticket.close", as: :close do
       action %{to: to, fail: fail},
-        schema: Jido.Joi.object(%{to: Jido.Joi.string(), fail: Jido.Joi.boolean() |> Jido.Joi.default(false)}),
+        schema: Zoi.object(%{to: Zoi.string(), fail: Zoi.boolean() |> Zoi.default(false)}, unrecognized_keys: :preserve),
         context: context do
         emails = [
           %PluginDirectiveGuide.SendEmail{to: to, subject: "Your ticket closed", fail: fail},

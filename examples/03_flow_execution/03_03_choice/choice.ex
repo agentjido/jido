@@ -6,11 +6,9 @@ defmodule Jido.Examples.Execution.Choice.Label do
 end
 
 defmodule Jido.Examples.Execution.Choice do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_exec_choice",
-    schema: Joi.object(%{score: Joi.integer()})
+    schema: Zoi.object(%{score: Zoi.integer()}, unrecognized_keys: :preserve)
 
   alias Jido.Examples.Execution.Choice.Label
 

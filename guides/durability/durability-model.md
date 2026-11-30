@@ -38,7 +38,7 @@ The next example runs all four rows against an in-memory adapter.
 defmodule DurabilityModelGuide.Charge do
   use Jido.Action,
     name: "durability_model_charge",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{cents: cents}, %{agent_state: state}) do
@@ -51,7 +51,7 @@ end
 defmodule DurabilityModelGuide.ChargeFlow do
   use Jido.Flow,
     name: "durability_model_charge_flow",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   flow do
     step "charge", action: DurabilityModelGuide.Charge, params: %{cents: input(:cents)}
@@ -63,7 +63,7 @@ defmodule DurabilityModelGuide.Invoice do
   use Jido.Agent, name: "durability_model_invoice"
 
   state do
-    schema Jido.Joi.object(%{balance_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{balance_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

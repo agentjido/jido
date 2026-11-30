@@ -63,7 +63,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   defmodule Step do
     use Jido.Action,
       name: "durable_probe_step",
-      schema: Jido.Joi.object(%{step: Jido.Joi.integer(), value: Jido.Joi.integer()})
+      schema: Zoi.object(%{step: Zoi.integer(), value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(input, _) do
       :ok = Probe.enter(input.step)
@@ -75,11 +75,14 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
     use Jido.Flow,
       name: "durable_probe_flow",
       schema:
-        Jido.Joi.object(%{
-          value: Jido.Joi.integer(),
-          blob: Jido.Joi.string() |> Jido.Joi.optional()
-        }),
-      output_schema: Jido.Joi.object(%{count: Jido.Joi.integer()})
+        Zoi.object(
+          %{
+            value: Zoi.integer(),
+            blob: Zoi.string() |> Zoi.optional()
+          },
+          unrecognized_keys: :preserve
+        ),
+      output_schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "one", action: Step, params: %{step: 1, value: input(:value)}
@@ -104,7 +107,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   defmodule BadOutput do
     use Jido.Flow,
       name: "durable_bad_output",
-      schema: Jido.Joi.object(%{})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
     flow do
       step "pid", _input <- input() do
@@ -118,7 +121,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   defmodule EffectsFlow do
     use Jido.Flow,
       name: "durable_effects_flow",
-      schema: Jido.Joi.object(%{})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
     flow do
       step "effect", _input <- input() do
@@ -213,7 +216,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
     use Jido.Agent, name: "durable_probe_agent"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

@@ -191,7 +191,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
       defmodule Jido.Test.DeclaredOutputAction#{id} do
         use Jido.Action,
           name: "declared_output_action",
-          output_schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+          output_schema: Zoi.object(%{value: Zoi.integer()})
 
         def run(_params, _context), do: {:ok, %{value: 1}}
       end
@@ -249,7 +249,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
       String.replace(
         source,
         "action _params do",
-        "action _params, output_schema: Jido.Joi.object(%{state: Jido.Joi.object(%{}), reply: Jido.Joi.object(%{})}) do"
+        "action _params, output_schema: Zoi.object(%{state: Zoi.object(%{}), reply: Zoi.object(%{})}) do"
       )
 
     File.write!(file, corrected)

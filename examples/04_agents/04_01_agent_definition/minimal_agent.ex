@@ -6,14 +6,12 @@ defmodule Jido.Examples.MinimalAgent do
   Start with `state: %{count: value}`. Server calls return `{:ok, agent, []}`.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_minimal_agent",
     description: "Counts increment Signals"
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -21,7 +19,7 @@ defmodule Jido.Examples.MinimalAgent do
 
     route "basic.minimal.increment", as: :increment, defaults: %{amount: 1} do
       action %{amount: amount},
-        schema: Joi.object(%{amount: Joi.integer()}),
+        schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | count: context.agent_state.count + amount}}
       end

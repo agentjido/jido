@@ -21,11 +21,9 @@ defmodule Jido.Examples.Execution.StepsAndReferences.Label do
 end
 
 defmodule Jido.Examples.Execution.StepsAndReferences do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_exec_steps_and_references",
-    schema: Joi.object(%{value: Joi.integer()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   alias Jido.Examples.Execution.StepsAndReferences.{AddOne, Double, Label}
 

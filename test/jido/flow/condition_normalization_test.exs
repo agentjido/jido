@@ -292,7 +292,7 @@ defmodule Jido.Flow.ConditionNormalizationTest do
       Jido.Test.Flow.Component.iterate!(
         name: "loop",
         action: EchoParamsAction,
-        state: [schema: Jido.Joi.map(), initial: %{done: false}, update: %{done: true}],
+        state: [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{done: false}, update: %{done: true}],
         completion: completion,
         max_iterations: 1
       )

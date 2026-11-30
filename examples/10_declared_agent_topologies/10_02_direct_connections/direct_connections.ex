@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Topology.DirectConnections do
   @moduledoc "Explicit outputs connect a root, a worker, and a receipt Agent."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "topology_direct_connections"
 
   state do
-    schema Joi.object(%{completed: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{completed: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -18,7 +16,7 @@ defmodule Jido.Examples.Topology.DirectConnections do
 
     route "examples.topology.pipeline.receipt", as: :receipt do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | completed: context.agent_state.completed + value}}
       end

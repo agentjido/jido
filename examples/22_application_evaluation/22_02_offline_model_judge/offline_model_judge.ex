@@ -31,16 +31,17 @@ defmodule Jido.Examples.Evaluation.OfflineJudge.Judge do
 end
 
 defmodule Jido.Examples.Evaluation.OfflineJudge do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_evaluation_offline_judge_flow",
     schema:
-      Joi.object(%{
-        case_id: Joi.string() |> Joi.min(1),
-        state: Joi.map(),
-        questions: Joi.map()
-      })
+      Zoi.object(
+        %{
+          case_id: Zoi.string() |> Zoi.min(1),
+          state: Zoi.map(unrecognized_keys: :preserve),
+          questions: Zoi.map(unrecognized_keys: :preserve)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "judge",

@@ -13,7 +13,7 @@ defmodule Jido.Plugin.FSMDurableTest do
   defmodule Approval do
     use Jido.Flow,
       name: "fsm_durable_approval",
-      schema: Jido.Joi.object(%{request_id: Jido.Joi.string()})
+      schema: Zoi.object(%{request_id: Zoi.string()}, unrecognized_keys: :preserve)
 
     flow do
       selection "decision" do
@@ -37,9 +37,12 @@ defmodule Jido.Plugin.FSMDurableTest do
 
     state do
       schema(
-        Jido.Joi.object(%{
-          status: Jido.Joi.enum([:idle, :approved, :expired]) |> Jido.Joi.default(:idle)
-        })
+        Zoi.object(
+          %{
+            status: Zoi.enum([:idle, :approved, :expired]) |> Zoi.default(:idle)
+          },
+          unrecognized_keys: :preserve
+        )
       )
     end
 

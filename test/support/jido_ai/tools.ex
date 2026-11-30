@@ -3,8 +3,8 @@ defmodule Jido.Test.AI.Tools.Add do
     id: "jido.ai/examples/tools/add",
     name: "add",
     description: "Add two numbers.",
-    schema: Jido.Joi.object(%{left: Jido.Joi.number(), right: Jido.Joi.number()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.number()})
+    schema: Zoi.object(%{left: Zoi.number(), right: Zoi.number()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.number()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{left: left, right: right}, _context), do: {:ok, %{value: left + right}}
@@ -16,8 +16,8 @@ defmodule Jido.Test.AI.Tools.AddFlow do
     vsn: 1,
     name: "add_flow",
     description: "Add two numbers through a Flow.",
-    schema: Jido.Joi.object(%{left: Jido.Joi.number(), right: Jido.Joi.number()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.number()})
+    schema: Zoi.object(%{left: Zoi.number(), right: Zoi.number()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.number()}, unrecognized_keys: :preserve)
 
   flow do
     step "add", action: Jido.Test.AI.Tools.Add, params: input([])
@@ -30,8 +30,8 @@ defmodule Jido.Test.AI.Tools.Multiply do
     id: "jido.ai/examples/tools/multiply",
     name: "multiply",
     description: "Multiply two numbers.",
-    schema: Jido.Joi.object(%{left: Jido.Joi.number(), right: Jido.Joi.number()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.number()})
+    schema: Zoi.object(%{left: Zoi.number(), right: Zoi.number()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.number()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{left: left, right: right}, _context), do: {:ok, %{value: left * right}}
@@ -42,8 +42,8 @@ defmodule Jido.Test.AI.Tools.LargeOutput do
     id: "jido.ai/examples/tools/large-output",
     name: "large_output",
     description: "Return a large local value.",
-    schema: Jido.Joi.object(%{}),
-    output_schema: Jido.Joi.map()
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(_params, _context), do: {:ok, %{content: String.duplicate("local-only-", 1_000)}}
@@ -54,7 +54,7 @@ defmodule Jido.Test.AI.Tools.ImageResult do
     id: "jido.ai/examples/tools/image-result",
     name: "image_result",
     description: "Return an image as model content.",
-    schema: Jido.Joi.object(%{}),
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve),
     output_schema: ReqLLM.ToolResult.schema()
 
   @impl Jido.Action

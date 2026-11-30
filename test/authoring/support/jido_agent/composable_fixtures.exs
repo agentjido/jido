@@ -1,7 +1,7 @@
 defmodule Jido.Test.Agent.Authoring.Action do
   use Jido.Action,
     name: "agent_authoring_action",
-    schema: Jido.Joi.object(%{value: Jido.Joi.string()})
+    schema: Zoi.object(%{value: Zoi.string()}, unrecognized_keys: :preserve)
 
   def run(_, _), do: raise("authoring must not run Actions")
 end
@@ -9,7 +9,7 @@ end
 defmodule Jido.Test.Agent.Authoring.Flow do
   use Jido.Flow,
     name: "agent_authoring_flow",
-    schema: Jido.Joi.object(%{value: Jido.Joi.string()})
+    schema: Zoi.object(%{value: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "work", action: Jido.Test.Agent.Authoring.Action, params: %{value: input(:value)}
@@ -21,7 +21,7 @@ defmodule Jido.Test.Agent.Authoring.Worker do
   use Jido.Agent, name: "worker"
 
   state do
-    schema Jido.Joi.object(%{value: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{value: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do

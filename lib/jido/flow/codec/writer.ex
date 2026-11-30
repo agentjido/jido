@@ -57,7 +57,7 @@ defmodule Jido.Flow.Codec.Writer do
   end
 
   defp encode_schema(schema, registry) do
-    if schema == Jido.Joi.map(),
+    if schema == Zoi.map(unrecognized_keys: :preserve),
       do: {:ok, nil},
       else: reference(registry, schema)
   end

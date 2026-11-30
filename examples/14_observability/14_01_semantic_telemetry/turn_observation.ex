@@ -6,15 +6,16 @@ defmodule Jido.Examples.TurnObservation do
   public SDK events and filters them by Agent ID.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_turn_observation"
 
   state do
-    schema Joi.object(%{
-             value: Joi.integer() |> Joi.default(0),
-             secret: Joi.string() |> Joi.default("private-agent-state")
-           })
+    schema Zoi.object(
+             %{
+               value: Zoi.integer() |> Zoi.default(0),
+               secret: Zoi.string() |> Zoi.default("private-agent-state")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -22,7 +23,7 @@ defmodule Jido.Examples.TurnObservation do
 
     route "examples.runtime.observation.record", as: :record do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | value: value}}
       end
@@ -30,7 +31,7 @@ defmodule Jido.Examples.TurnObservation do
 
     route "examples.runtime.observation.missing_child", as: :send_to_missing_child do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: _context do
         {:error, Jido.Error.validation_error("delivery target is not available", %{value: value})}
       end

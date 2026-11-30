@@ -83,7 +83,7 @@ A component name can come from a module attribute or another compile-time expres
 defmodule FlowSteps.Receipt do
   use Jido.Flow,
     name: "flow_steps_receipt",
-    output_schema: Jido.Joi.object(%{email: Jido.Joi.string(), source: Jido.Joi.atom()})
+    output_schema: Zoi.object(%{email: Zoi.string(), source: Zoi.atom()}, unrecognized_keys: :preserve)
 
   flow do
     step "normalize", action: FlowSteps.Normalize, params: %{email: input(:email)}

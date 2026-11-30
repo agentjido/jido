@@ -20,7 +20,7 @@ defmodule Jido.Flow.ValidationTest do
   defp registry do
     Catalog.from_targets!(__MODULE__, :jido, %{
       {"action", 1} => ProbeAction,
-      {"schema", 1} => Jido.Joi.map(),
+      {"schema", 1} => Zoi.map(unrecognized_keys: :preserve),
       {"flow", 1} => NestedFlow
     })
   end
@@ -249,7 +249,7 @@ end
         action: ProbeAction,
         params: [Ref.state(), ref.("dep_iterate_params")],
         state: [
-          schema: Jido.Joi.map(),
+          schema: Zoi.map(unrecognized_keys: :preserve),
           initial: ref.("dep_initial"),
           update: [Ref.body_result(), ref.("dep_update")]
         ],
@@ -548,7 +548,7 @@ end
     registry =
       Catalog.from_targets!(__MODULE__, :jido, %{
         {"unloaded", 1} => NotLoadedAction,
-        {"schema", 1} => Jido.Joi.map()
+        {"schema", 1} => Zoi.map(unrecognized_keys: :preserve)
       })
 
     assert {:ok, document} = Codec.encode(flow, registry)

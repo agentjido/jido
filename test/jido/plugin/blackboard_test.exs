@@ -44,7 +44,6 @@ defmodule Jido.Plugin.BlackboardTest do
   end
 
   defmodule Probe do
-    alias Jido.Joi
     alias Jido.Plugin.Blackboard.Client.Patch
 
     use Jido.Agent,
@@ -52,18 +51,26 @@ defmodule Jido.Plugin.BlackboardTest do
       plugins: [{Client, %{name: "inventory", read_on: ["probe.read"], timeout: 200}}]
 
     state do
-      schema Joi.object(%{
-               snapshot: Joi.map() |> Joi.default(%{}),
-               result: Joi.map() |> Joi.default(%{}),
-               request_id: Joi.string() |> Joi.nullable() |> Joi.default(nil)
-             })
+      schema Zoi.object(
+               %{
+                 snapshot: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                 result: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                 request_id: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil)
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do
       signal_source "/blackboard/probe"
 
       route "probe.read", as: :read do
-        action params, schema: Joi.object(%{snapshot: Joi.map() |> Joi.default(%{})}), context: context do
+        action params,
+          schema:
+            Zoi.object(%{snapshot: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+              unrecognized_keys: :preserve
+            ),
+          context: context do
           snapshot =
             case context.plugin_inputs[Client] do
               %{runtime: snapshot} when not is_nil(snapshot) -> snapshot
@@ -77,12 +84,15 @@ defmodule Jido.Plugin.BlackboardTest do
       route "probe.patch", as: :patch do
         action %{revision: revision, request_id: request_id, put: put, delete: delete},
           schema:
-            Joi.object(%{
-              revision: Joi.string(),
-              request_id: Joi.string(),
-              put: Joi.map(),
-              delete: Joi.list(Joi.string())
-            }),
+            Zoi.object(
+              %{
+                revision: Zoi.string(),
+                request_id: Zoi.string(),
+                put: Zoi.map(unrecognized_keys: :preserve),
+                delete: Zoi.list(Zoi.string())
+              },
+              unrecognized_keys: :preserve
+            ),
           context: context do
           {:ok, %{context.agent_state | request_id: request_id},
            [%Patch{request_id: request_id, revision: revision, put: put, delete: delete}]}
@@ -90,7 +100,7 @@ defmodule Jido.Plugin.BlackboardTest do
       end
 
       route "jido.blackboard.patch.result" do
-        action _params, schema: Joi.map(), context: context do
+        action _params, schema: Zoi.map(unrecognized_keys: :preserve), context: context do
           {:ok, %{context.agent_state | result: context.signal.data}}
         end
       end

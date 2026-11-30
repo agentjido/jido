@@ -3,12 +3,11 @@ defmodule Jido.Plugin do
   Defines one reusable Plugin through optional callbacks.
 
       defmodule MyApp.Counter do
-        alias Jido.Joi
 
         use Jido.Plugin
 
         @impl true
-        def state_spec(_opts), do: {:turns, Joi.integer() |> Joi.default(0)}
+        def state_spec(_opts), do: {:turns, Zoi.integer() |> Zoi.default(0)}
 
         @impl true
         def reduce(reduction, _opts), do: {:ok, reduction.plugin_state + 1}
@@ -44,21 +43,21 @@ defmodule Jido.Plugin do
 
   """
 
-  alias Jido.{Error, Joi}
+  alias Jido.Error
   alias Jido.Plugin.Init
 
   @type declaration :: module() | {module(), map()}
-  @type state_spec :: :none | {atom(), Joi.schema()}
+  @type state_spec :: :none | {atom(), Zoi.schema()}
 
   @callback prepare(Jido.Agent.Plugin.Preparation.t(), keyword()) ::
               {:ok, term()} | {:error, term()}
   @callback select_route(Jido.Agent.Plugin.RouteSelection.t(), keyword()) ::
               :default | {:ok, atom()} | {:error, term()}
   @doc """
-  Declares one owned state field and its Joi schema, or returns `:none`.
+  Declares one owned state field and its Zoi schema, or returns `:none`.
 
   Return `{:error, reason}` to reject the declaration. When the second element
-  is a Joi schema, the tuple declares a field with the key `:error`.
+  is a Zoi schema, the tuple declares a field with the key `:error`.
   """
   @callback state_spec(keyword()) :: state_spec() | {:error, term()}
   @callback directives(keyword()) :: [module()] | {:error, term()}

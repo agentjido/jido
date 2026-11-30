@@ -60,7 +60,7 @@ not restore or claim the retired standalone `jido.topology` component.
 ### jido.agent.I3 — Declaration guards
 
 - **scope:** `Jido.Agent.define/1`, `Jido.Agent.__using__/1`
-- **must:** Definition construction rejects unknown fields or use options, invalid stable authoring IDs, non-positive versions, invalid schemas, and repeated core sections or fields. An Ecto state declaration takes one schema module and excludes the Joi schema and initial state. A Signal source can be nil. An explicit source must satisfy the Signal URI-reference rule.
+- **must:** Definition construction rejects unknown fields or use options, invalid stable authoring IDs, non-positive versions, invalid schemas, and repeated core sections or fields. An Ecto state declaration takes one schema module and excludes the Zoi schema and initial state. A Signal source can be nil. An explicit source must satisfy the Signal URI-reference rule.
 - **kind:** functional
 - **status:** active
 
@@ -95,7 +95,7 @@ not restore or claim the retired standalone `jido.topology` component.
 ### jido.agent.I8 — Initialization defaults
 
 - **scope:** `Jido.Agent.instantiate/2`
-- **must:** For a new instance, initialization merges explicit state over declared initial state and passes that candidate to the Agent module's optional `initialize/2` callback with Jido-owned identity and topology context. The callback returns the complete candidate as `{:ok, state}` or stops creation with `{:error, reason}`. Joi then adds defaults and validates the result. Invalid results and callback failures stop creation. Validation and restore do not run the callback. Initialization preserves valid false, zero, and empty values.
+- **must:** For a new instance, initialization merges explicit state over declared initial state and passes that candidate to the Agent module's optional `initialize/2` callback with Jido-owned identity and topology context. The callback returns the complete candidate as `{:ok, state}` or stops creation with `{:error, reason}`. Zoi then adds defaults and validates the result. Invalid results and callback failures stop creation. Validation and restore do not run the callback. Initialization preserves valid false, zero, and empty values.
 - **kind:** functional
 - **status:** active
 

@@ -8,19 +8,20 @@ defmodule Jido.Examples.TypedCommandAgent do
   entire nested map before the Action validates its input.
   """
 
-  alias Jido.Joi
-
   defmodule Contract do
     def schema do
-      Joi.object(%{
-        count: Joi.integer() |> Joi.default(0),
-        minimum: Joi.integer() |> Joi.default(0),
-        maximum: Joi.integer() |> Joi.default(5),
-        profile:
-          Joi.object(%{name: Joi.string(), email: Joi.boolean(), push: Joi.boolean()})
-          |> Joi.default(%{name: "Initial", email: true, push: false})
-      })
-      |> Joi.refine({__MODULE__, :within_bounds, []})
+      Zoi.object(
+        %{
+          count: Zoi.integer() |> Zoi.default(0),
+          minimum: Zoi.integer() |> Zoi.default(0),
+          maximum: Zoi.integer() |> Zoi.default(5),
+          profile:
+            Zoi.object(%{name: Zoi.string(), email: Zoi.boolean(), push: Zoi.boolean()}, unrecognized_keys: :preserve)
+            |> Zoi.default(%{name: "Initial", email: true, push: false})
+        },
+        unrecognized_keys: :preserve
+      )
+      |> Zoi.refine({__MODULE__, :within_bounds, []})
     end
 
     def within_bounds(%{count: count, minimum: minimum, maximum: maximum}, _opts) do
@@ -44,13 +45,16 @@ defmodule Jido.Examples.TypedCommandAgent do
       defaults: %{patch: %{name: "Route default", push: true}} do
       action %{patch: patch},
         schema:
-          Joi.object(%{
-            patch:
-              Joi.object(
-                %{name: Joi.string() |> Joi.optional(), push: Joi.boolean() |> Joi.optional()},
-                unrecognized_keys: :error
-              )
-          }),
+          Zoi.object(
+            %{
+              patch:
+                Zoi.object(
+                  %{name: Zoi.string() |> Zoi.optional(), push: Zoi.boolean() |> Zoi.optional()},
+                  unrecognized_keys: :error
+                )
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         profile = Map.merge(context.agent_state.profile, patch)
         profile = %{profile | name: String.trim(profile.name)}
@@ -60,7 +64,7 @@ defmodule Jido.Examples.TypedCommandAgent do
 
     route "basic.typed_command.set_count", as: :set_count do
       action %{count: count},
-        schema: Joi.object(%{count: Joi.integer()}),
+        schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         # Complete Agent validation owns this bound check.
         {:ok, %{context.agent_state | count: count}}

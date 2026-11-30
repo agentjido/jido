@@ -3,8 +3,6 @@ Code.require_file("bus_delivery.ex", __DIR__)
 defmodule Jido.Test.Examples.Runtime.BusDeliveryFixture do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "test_bus_delivery",
     plugins: [
@@ -20,10 +18,13 @@ defmodule Jido.Test.Examples.Runtime.BusDeliveryFixture do
     ]
 
   state do
-    schema Joi.object(%{
-             seen: Joi.list(Joi.string()) |> Joi.default([]),
-             values: Joi.list(Joi.integer()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               seen: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               values: Zoi.list(Zoi.integer()) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -31,7 +32,7 @@ defmodule Jido.Test.Examples.Runtime.BusDeliveryFixture do
 
     route "examples.runtime.bus_delivery.record", as: :record do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         context.plugin_inputs[Jido.Test.Agent.FeatureObserver].runtime.on_delivery.(%{
           value: value

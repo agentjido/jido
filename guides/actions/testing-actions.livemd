@@ -24,21 +24,20 @@ defmodule TestingActions.Gateway do
 end
 
 defmodule TestingActions.ChargeInvoice do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "charge_invoice",
     schema:
-      Joi.object(%{
-        customer_id: Joi.string() |> Joi.min(1),
-        amount_cents: Joi.integer() |> Joi.min(1),
-        currency: Joi.string() |> Joi.default("USD")
-      }),
+      Zoi.object(%{
+        customer_id: Zoi.string() |> Zoi.min(1),
+        amount_cents: Zoi.integer() |> Zoi.min(1),
+        currency: Zoi.string() |> Zoi.default("USD")
+      }, unrecognized_keys: :preserve),
     output_schema:
-      Joi.object(%{
-        receipt_id: Joi.string(),
-        amount_cents: Joi.integer()
-      })
+      Zoi.object(%{
+        receipt_id: Zoi.string(),
+        amount_cents: Zoi.integer()
+      }, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, context) do

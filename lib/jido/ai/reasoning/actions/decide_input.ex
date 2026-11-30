@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.DecideInput do
-  alias Jido.Joi
   @moduledoc "Starts a guarded reasoning graph or returns a blocked terminal outcome."
 
   alias Jido.AI.Reasoning.Result
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.Actions.DecideInput do
     vsn: 1,
     name: "jido_ai_decide_input",
     description: "Route a guarded request into its reasoning graph",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn, guard: %{allowed: true}, target: target} = params, _context)

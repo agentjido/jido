@@ -18,7 +18,7 @@ A durable Agent needs no special code. This one records payments against an invo
 defmodule MakeDurableGuide.RecordPayment do
   use Jido.Action,
     name: "make_durable_record_payment",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{cents: cents}, %{agent_state: state}) do
@@ -30,7 +30,7 @@ defmodule MakeDurableGuide.Invoice do
   use Jido.Agent, name: "make_durable_invoice"
 
   state do
-    schema Jido.Joi.object(%{paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{paid_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

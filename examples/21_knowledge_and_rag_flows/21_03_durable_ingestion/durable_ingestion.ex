@@ -69,15 +69,16 @@ defmodule Jido.Examples.RAG.DurableIngestion.Finalize do
 end
 
 defmodule Jido.Examples.RAG.DurableIngestion do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_durable_rag_ingestion",
     schema:
-      Joi.object(%{
-        document: Joi.map(),
-        previous_chunk_ids: Joi.list(Joi.string())
-      })
+      Zoi.object(
+        %{
+          document: Zoi.map(unrecognized_keys: :preserve),
+          previous_chunk_ids: Zoi.list(Zoi.string())
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.RAG.DurableIngestion.{EmbedAndPlan, Finalize, LoadAndChunk}
 

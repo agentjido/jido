@@ -58,8 +58,8 @@ end
 defmodule DurableTurnsGuide.Step do
   use Jido.Action,
     name: "durable_turns_step",
-    schema: Jido.Joi.object(%{step: Jido.Joi.integer(), lines: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{lines: Jido.Joi.integer()})
+    schema: Zoi.object(%{step: Zoi.integer(), lines: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{lines: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{step: step, lines: lines}, _context) do
@@ -71,7 +71,7 @@ end
 defmodule DurableTurnsGuide.BuildReport do
   use Jido.Flow,
     name: "durable_turns_build_report",
-    schema: Jido.Joi.object(%{lines: Jido.Joi.integer()})
+    schema: Zoi.object(%{lines: Zoi.integer()}, unrecognized_keys: :preserve)
 
   alias DurableTurnsGuide.Step
 
@@ -92,7 +92,7 @@ end
 defmodule DurableTurnsGuide.ApproveReport do
   use Jido.Flow,
     name: "durable_turns_approve_report",
-    schema: Jido.Joi.object(%{report_id: Jido.Joi.string()})
+    schema: Zoi.object(%{report_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "request", request <- input() do
@@ -117,10 +117,10 @@ defmodule DurableTurnsGuide.Report do
   use Jido.Agent, name: "durable_turns_report"
 
   state do
-    schema Jido.Joi.object(%{
-             lines: Jido.Joi.integer() |> Jido.Joi.default(0),
-             status: Jido.Joi.string() |> Jido.Joi.default("empty")
-           })
+    schema Zoi.object(%{
+             lines: Zoi.integer() |> Zoi.default(0),
+             status: Zoi.string() |> Zoi.default("empty")
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Observability.ActivationMeasurements.Agent do
   @moduledoc "A small durable Agent used for bounded fleet measurements."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "examples_observability_activation_measurements_agent"
 
   state do
-    schema Joi.object(%{pings: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{pings: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

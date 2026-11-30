@@ -5,11 +5,11 @@ defmodule Jido.Agent.StatelessDirectiveTest do
   alias Jido.Signal
 
   defmodule Effect do
-    @schema Jido.Joi.struct(__MODULE__, %{kind: Jido.Joi.enum([:reply, :block, :last])}, coerce: true)
-    @enforce_keys Jido.Joi.enforce_keys(@schema)
-    defstruct Jido.Joi.struct_fields(@schema)
+    @schema Zoi.struct(__MODULE__, %{kind: Zoi.enum([:reply, :block, :last])}, coerce: true, unrecognized_keys: :error)
+    @enforce_keys Zoi.Struct.enforce_keys(@schema)
+    defstruct Zoi.Struct.struct_fields(@schema)
     def schema, do: @schema
-    def validate(%__MODULE__{} = effect), do: Jido.Joi.parse(@schema, Map.from_struct(effect))
+    def validate(%__MODULE__{} = effect), do: Zoi.parse(@schema, Map.from_struct(effect))
   end
 
   defmodule Effects do
@@ -59,7 +59,7 @@ defmodule Jido.Agent.StatelessDirectiveTest do
   defmodule Submit do
     use Jido.Action,
       name: "stateless_directive_submit",
-      schema: Jido.Joi.object(%{kind: Jido.Joi.enum([:reply, :block])})
+      schema: Zoi.object(%{kind: Zoi.enum([:reply, :block])}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{kind: kind}, %{agent_state: state}),
@@ -69,7 +69,7 @@ defmodule Jido.Agent.StatelessDirectiveTest do
   defmodule Result do
     use Jido.Action,
       name: "stateless_directive_result",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{value: value}, %{agent_state: state}), do: {:ok, %{state | value: value}}
@@ -79,7 +79,7 @@ defmodule Jido.Agent.StatelessDirectiveTest do
     use Jido.Agent, name: "stateless_directive_agent", plugins: [Effects]
 
     state do
-      schema Jido.Joi.object(%{value: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

@@ -61,7 +61,7 @@ defmodule Jido.Test.Flow.Authoring.Components.IterateRepeat do
 
   flow do
     iterate "counter" do
-      state Jido.Joi.object(%{count: Jido.Joi.integer()}), initial: %{count: 0}
+      state Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve), initial: %{count: 0}
       action Jido.Test.Flow.Authoring.Components.Advance
       params %{count: state(:count), index: iteration_index(), previous: body_result()}
       update %{count: body_result(:count)}
@@ -75,8 +75,8 @@ end
 defmodule Jido.Test.Flow.Authoring.Components.Child do
   use Jido.Flow,
     name: "authoring_component_child",
-    schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-    output_schema: Jido.Joi.object(%{value: Jido.Joi.integer(), label: Jido.Joi.string()})
+    schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer(), label: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "echo",
@@ -92,7 +92,7 @@ defmodule Jido.Test.Flow.Authoring.Components.IterateChild do
 
   flow do
     iterate "counter" do
-      state Jido.Joi.map(), initial: %{value: 0}
+      state Zoi.map(unrecognized_keys: :preserve), initial: %{value: 0}
       flow Jido.Test.Flow.Authoring.Components.Child
       params state()
       repeat 1

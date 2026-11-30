@@ -27,11 +27,9 @@ defmodule Jido.Examples.Evaluation.DeterministicCase.Score do
 end
 
 defmodule Jido.Examples.Evaluation.DeterministicCase do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_evaluation_deterministic_case",
-    schema: Joi.object(%{case: Joi.map()})
+    schema: Zoi.object(%{case: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   flow do
     step "score",

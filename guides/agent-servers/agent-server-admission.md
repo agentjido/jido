@@ -8,7 +8,7 @@ The examples use a shipping Agent whose `:ship` Turn stays open until the test s
 defmodule AdmissionGuide.Ship do
   use Jido.Action,
     name: "admission_guide_ship",
-    schema: Jido.Joi.object(%{parcel: Jido.Joi.string()})
+    schema: Zoi.object(%{parcel: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{parcel: parcel}, %{agent_state: state} = context) do
@@ -19,7 +19,7 @@ defmodule AdmissionGuide.Ship do
 end
 
 defmodule AdmissionGuide.Reenter do
-  use Jido.Action, name: "admission_guide_reenter", schema: Jido.Joi.object(%{})
+  use Jido.Action, name: "admission_guide_reenter", schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(_input, %{agent_state: state, server: server, notify: notify}) do
@@ -33,7 +33,7 @@ defmodule AdmissionGuide.Dock do
   use Jido.Agent, name: "shipping_dock"
 
   state do
-    schema Jido.Joi.object(%{shipped: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{shipped: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

@@ -2,7 +2,6 @@ defmodule Jido.Examples.Durable.TopologyHandoff do
   @moduledoc "Commits a ticket assignment to a declared responder."
 
   alias Jido.Agent.Directive
-  alias Jido.Joi
   alias Jido.Signal
 
   use Jido.Agent, name: "example_topology_handoff"
@@ -11,7 +10,7 @@ defmodule Jido.Examples.Durable.TopologyHandoff do
     use Jido.Agent, name: "example_handoff_responder"
 
     state do
-      schema Joi.object(%{assigned: Joi.integer() |> Joi.default(0)})
+      schema Zoi.object(%{assigned: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -31,7 +30,7 @@ defmodule Jido.Examples.Durable.TopologyHandoff do
     signal_source "/examples/topology-handoff"
 
     route "ticket.assign", as: :assign do
-      action _input, schema: Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         signal = Signal.new!("ticket.assigned", %{}, source: "/examples/topology-handoff")
         {:ok, context.agent_state, [Directive.emit(signal, {:durable, {:agent, :responder, 1}})]}
       end

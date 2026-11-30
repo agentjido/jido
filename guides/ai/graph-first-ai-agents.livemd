@@ -19,7 +19,7 @@ defmodule GraphFirstGuide.LookupInvoice do
   use Jido.Action,
     name: "lookup_invoice",
     description: "Look up the status of one invoice",
-    schema: Jido.Joi.object(%{invoice_id: Jido.Joi.string()})
+    schema: Zoi.object(%{invoice_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{invoice_id: invoice_id}, _context) do

@@ -7,14 +7,12 @@ defmodule Jido.Examples.PluginStateAgent do
   paths preserve the prior Agent state.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "basic_sdk_plugin_state",
     plugins: [Jido.Examples.PluginStateAgent.CountTurns]
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -22,14 +20,14 @@ defmodule Jido.Examples.PluginStateAgent do
 
     route "basic.plugin_state.increment", as: :increment do
       action %{amount: amount},
-        schema: Joi.object(%{amount: Joi.integer()}),
+        schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | count: context.agent_state.count + amount}}
       end
     end
 
     route "basic.plugin_state.overwrite", as: :overwrite_plugin_state do
-      action _input, schema: Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | turns: context.agent_state.turns + 1}}
       end
     end

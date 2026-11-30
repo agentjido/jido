@@ -26,7 +26,7 @@ An order Agent counts its items and emits one Signal for each. A second route ho
 defmodule SystemTests.AddItem do
   use Jido.Action,
     name: "system_tests_add_item",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{sku: sku}, %{agent_state: state}) do
@@ -36,7 +36,7 @@ defmodule SystemTests.AddItem do
 end
 
 defmodule SystemTests.Hold do
-  use Jido.Action, name: "system_tests_hold", schema: Jido.Joi.object(%{})
+  use Jido.Action, name: "system_tests_hold", schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(_input, %{agent_state: state, test_pid: test_pid}) do
@@ -52,9 +52,9 @@ defmodule SystemTests.Order do
   use Jido.Agent, name: "system_tests_order"
 
   state do
-    schema Jido.Joi.object(%{
-             items: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(%{
+             items: Zoi.list(Zoi.string()) |> Zoi.default([])
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

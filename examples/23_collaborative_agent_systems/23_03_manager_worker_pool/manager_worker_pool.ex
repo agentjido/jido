@@ -1,10 +1,8 @@
 defmodule Jido.Examples.Collaboration.ManagerPool.Worker do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_manager_pool_worker"
 
   state do
-    schema Joi.object(%{completed: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{completed: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -13,16 +11,22 @@ defmodule Jido.Examples.Collaboration.ManagerPool.Worker do
     route "examples.collaboration.pool.execute", as: :execute do
       action input,
         schema:
-          Joi.object(%{
-            task_id: Joi.string(),
-            value: Joi.integer(),
-            fail: Joi.boolean()
-          }),
+          Zoi.object(
+            %{
+              task_id: Zoi.string(),
+              value: Zoi.integer(),
+              fail: Zoi.boolean()
+            },
+            unrecognized_keys: :preserve
+          ),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            reply: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              reply: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         if input.fail do
           {:error, Jido.Error.execution_error("injected worker failure")}
@@ -42,16 +46,17 @@ defmodule Jido.Examples.Collaboration.ManagerPool.Worker do
 end
 
 defmodule Jido.Examples.Collaboration.ManagerPool.Manager do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_manager_pool_manager"
 
   state do
-    schema Joi.object(%{
-             mission_id: Joi.string() |> Joi.default(""),
-             expected: Joi.list(Joi.string()) |> Joi.default([]),
-             results: Joi.list(Joi.map()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               mission_id: Zoi.string() |> Zoi.default(""),
+               expected: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               results: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -60,10 +65,13 @@ defmodule Jido.Examples.Collaboration.ManagerPool.Manager do
     route "examples.collaboration.pool.started", as: :start do
       action input,
         schema:
-          Joi.object(%{
-            mission_id: Joi.string(),
-            task_ids: Joi.list(Joi.string())
-          }),
+          Zoi.object(
+            %{
+              mission_id: Zoi.string(),
+              task_ids: Zoi.list(Zoi.string())
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         {:ok, %{context.agent_state | mission_id: input.mission_id, expected: input.task_ids, results: []}}
       end
@@ -72,12 +80,15 @@ defmodule Jido.Examples.Collaboration.ManagerPool.Manager do
     route "examples.collaboration.pool.result", as: :collect do
       action input,
         schema:
-          Joi.object(%{
-            mission_id: Joi.string(),
-            task_id: Joi.string(),
-            status: Joi.enum([:completed, :failed]),
-            value: Joi.integer() |> Joi.nullable()
-          }),
+          Zoi.object(
+            %{
+              mission_id: Zoi.string(),
+              task_id: Zoi.string(),
+              status: Zoi.enum([:completed, :failed]),
+              value: Zoi.integer() |> Zoi.nullable()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
         duplicate? = Enum.any?(state.results, &(&1.task_id == input.task_id))

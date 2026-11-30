@@ -10,11 +10,11 @@ defmodule Jido.Signal.Dispatch.AdapterTest do
 
     @impl true
     def options_schema do
-      Jido.Joi.keyword(
+      Zoi.keyword(
         [
-          target: Jido.Joi.pid() |> Jido.Joi.required(),
-          label: Jido.Joi.string() |> Jido.Joi.default("default"),
-          fail: Jido.Joi.boolean() |> Jido.Joi.default(false)
+          target: Zoi.pid() |> Zoi.required(),
+          label: Zoi.string() |> Zoi.default("default"),
+          fail: Zoi.boolean() |> Zoi.default(false)
         ],
         unrecognized_keys: :error
       )
@@ -99,7 +99,7 @@ defmodule Jido.Signal.Dispatch.AdapterTest do
     refute {:validate_opts, 1} in callbacks
   end
 
-  test "parses custom adapter options with Joi" do
+  test "parses custom adapter options with Zoi" do
     assert {:ok, {CustomAdapter, opts}} =
              Dispatch.validate_opts({CustomAdapter, target: self()})
 

@@ -1,6 +1,6 @@
 # Schemas and Validation
 
-This guide shows how to declare the input and output of an Action, what each schema changes, and how to read validation errors. For the wider Joi data lifecycle, see [Jido.Joi Validation](../data/joi-validation.md).
+This guide shows how to declare the input and output of an Action, what each schema changes, and how to read validation errors. For the wider Zoi data lifecycle, see [Zoi Validation](../data/schema-validation.md).
 
 ## Validation order
 
@@ -15,27 +15,26 @@ A failure at any step stops the later steps. Input failures never reach `run/2`.
 
 ## Declare input fields
 
-`Jido.Joi.object/2` builds a map schema with atom keys. Each field is required unless you make it optional or give it a default.
+`Zoi.object/2` builds a map schema with atom keys. Each field is required unless you make it optional or give it a default.
 
 ```elixir
 defmodule Orders.CreateOrder do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "create_order",
     schema:
-      Joi.object(%{
-        customer_id: Joi.string() |> Joi.min(1),
-        channel: Joi.enum([:web, :phone]) |> Joi.default(:web),
-        coupon: Joi.string() |> Joi.optional(),
+      Zoi.object(%{
+        customer_id: Zoi.string() |> Zoi.min(1),
+        channel: Zoi.enum([:web, :phone]) |> Zoi.default(:web),
+        coupon: Zoi.string() |> Zoi.optional(),
         lines:
-          Joi.list(
-            Joi.object(%{
-              sku: Joi.string(),
-              quantity: Joi.integer() |> Joi.min(1)
-            })
+          Zoi.list(
+            Zoi.object(%{
+              sku: Zoi.string(),
+              quantity: Zoi.integer() |> Zoi.min(1)
+            }, unrecognized_keys: :preserve)
           )
-      })
+      }, unrecognized_keys: :error)
 
   @impl true
   def run(params, _context), do: {:ok, params}
@@ -48,13 +47,13 @@ end
   })
 ```
 
-The default of `Joi.default/2` appears in the validated map. An omitted optional field stays absent.
+The default of `Zoi.default/2` appears in the validated map. An omitted optional field stays absent.
 
-Without `:schema`, the Action uses `Jido.Joi.map()`. That schema accepts any map and rejects every other value.
+Without `:schema`, the Action uses `Zoi.map()`. That schema accepts any map and rejects every other value.
 
 ## Match atom keys
 
-Field names in `Jido.Joi.object/2` above are atoms. A map with string keys does not satisfy them, even with the same names.
+Field names in `Zoi.object/2` above are atoms. A map with string keys does not satisfy them, even with the same names.
 
 ```elixir
 {:error, %Jido.Error.ValidationError{message: message}} =
@@ -63,19 +62,18 @@ Field names in `Jido.Joi.object/2` above are atoms. A map with string keys does 
 true = message =~ "is required, at customer_id"
 ```
 
-Set `coerce: true` on each `Jido.Joi.object/2` level to read string keys as the declared atom keys. Otherwise convert external JSON before it reaches the Action, or prepare it in `on_before_validate_params/1`. Do not create atoms from untrusted input.
+Set `coerce: true` on each `Zoi.object/2` level to read string keys as the declared atom keys. Otherwise convert external JSON before it reaches the Action, or prepare it in `on_before_validate_params/1`. Do not create atoms from untrusted input.
 
 ## Coerce values
 
-Joi does not convert values by default. Set `coerce: true` on a field to accept a convertible value.
+Zoi does not convert values by default. Set `coerce: true` on a field to accept a convertible value.
 
 ```elixir
 defmodule Orders.SetQuantity do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "set_quantity",
-    schema: Joi.object(%{quantity: Joi.integer(coerce: true)})
+    schema: Zoi.object(%{quantity: Zoi.integer(coerce: true)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, _context), do: {:ok, params}
@@ -86,15 +84,14 @@ end
 
 ## Choose an unknown-key policy
 
-Schemas from `Jido.Joi.object/2` and `Jido.Joi.map/0` are open. They validate declared fields and pass other fields through without checks. Set `unrecognized_keys: :error` to reject unknown fields.
+Use `unrecognized_keys: :error` on typed commands so callers see misspelled fields. Use `:preserve` to pass through extra fields intentionally. Zoi uses `:strip` by default on field-based schemas. A plain `Zoi.map()` accepts a map with arbitrary fields.
 
 ```elixir
 defmodule Orders.CancelOrder do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "cancel_order",
-    schema: Joi.object(%{order_id: Joi.string()}, unrecognized_keys: :error)
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :error)
 
   @impl true
   def run(params, _context), do: {:ok, params}
@@ -109,7 +106,7 @@ end
 
 ## Use a struct schema
 
-`Jido.Joi.struct/3` builds a closed schema. Set `coerce: true` so it accepts a plain map. The Action receives a plain map, not the struct, because Jido converts parsed struct results at the Action boundary.
+`Zoi.struct/3` builds a closed schema. Set `coerce: true` so it accepts a plain map. The Action receives a plain map, not the struct, because Jido converts parsed struct results at the Action boundary.
 
 ```elixir
 defmodule Orders.Address do
@@ -117,15 +114,14 @@ defmodule Orders.Address do
 end
 
 defmodule Orders.SetAddress do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "set_address",
     schema:
-      Joi.struct(
+      Zoi.struct(
         Orders.Address,
-        %{city: Joi.string(), postal_code: Joi.string()},
-        coerce: true
+        %{city: Zoi.string(), postal_code: Zoi.string()},
+        coerce: true, unrecognized_keys: :error
       )
 
   @impl true
@@ -142,23 +138,22 @@ Without `coerce: true`, a plain map fails with `invalid type: expected struct`.
 
 ## Add custom rules with named functions
 
-Schemas are static module data. Refinements and transforms must use `{Module, :function, args}` tuples. An anonymous function or a `Jido.Joi.lazy/1` schema stops compilation.
+Schemas are static module data. Refinements and transforms must use `{Module, :function, args}` tuples. An anonymous function or a `Zoi.lazy/1` schema stops compilation.
 
 A refinement function receives the value, then the listed `args`, then an options list. It returns `:ok` or `{:error, message}`. A transform receives the value and options and returns the new value.
 
 ```elixir
 defmodule Orders.ReserveStock do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "reserve_stock",
     schema:
-      Joi.object(%{
+      Zoi.object(%{
         sku:
-          Joi.string()
-          |> Joi.refine({__MODULE__, :has_prefix, ["SKU-"]})
-          |> Joi.transform({__MODULE__, :normalize, []})
-      })
+          Zoi.string()
+          |> Zoi.refine({__MODULE__, :has_prefix, ["SKU-"]})
+          |> Zoi.transform({__MODULE__, :normalize, []})
+      }, unrecognized_keys: :preserve)
 
   def has_prefix(value, prefix, _opts) do
     if String.starts_with?(value, prefix),
@@ -182,15 +177,14 @@ The schema expression can call functions. It is evaluated once, during compilati
 
 ## Prepare raw input
 
-Implement `on_before_validate_params/1` when a rule must run before Joi sees the value. Prefer coercion, defaults, enums, and refinements when they can express the rule. The callback returns `{:ok, params}` or `{:error, reason}`. Keep it deterministic.
+Implement `on_before_validate_params/1` when a rule must run before Zoi sees the value. Prefer coercion, defaults, enums, and refinements when they can express the rule. The callback returns `{:ok, params}` or `{:error, reason}`. Keep it deterministic.
 
 ```elixir
 defmodule Orders.FindCustomer do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "find_customer",
-    schema: Joi.object(%{email: Joi.string()})
+    schema: Zoi.object(%{email: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def on_before_validate_params(%{"email" => email}) when is_binary(email) do
@@ -213,15 +207,14 @@ end
 
 ```elixir
 defmodule Orders.ShipOrder do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "ship_order",
     output_schema:
-      Joi.object(%{
-        tracking_id: Joi.string(),
-        carrier: Joi.string() |> Joi.default("standard")
-      })
+      Zoi.object(%{
+        tracking_id: Zoi.string(),
+        carrier: Zoi.string() |> Zoi.default("standard")
+      }, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{tracking_id: tracking_id}, _context), do: {:ok, %{tracking_id: tracking_id, weight_kg: 2}}
@@ -268,16 +261,16 @@ Use `code` and `path` in program logic. Validation errors are not retryable by d
 | Missing `:name` | `is required, at name` |
 | Blank, non-UTF-8, or over 256 byte name | The specific rule, at `name` |
 | Unknown option | `unrecognized key` |
-| A schema that does not accept map data, such as `Jido.Joi.string()` | `must accept map-shaped data` |
-| A value that is not a Joi schema | `must be a Joi schema` |
+| A schema that does not accept map data, such as `Zoi.string()` | `must accept map-shaped data` |
+| A value that is not a Zoi schema | `must be a Zoi schema` |
 | An anonymous function in a schema | `must be static module data` |
 | A pid, port, or reference in a schema | `must be static module data` |
 
 ## JSON Schema projection
 
-`authoring_contract/0` projects both schemas with `Jido.Joi.to_json_schema/1`. The projection has limits to check before you give it to another system:
+`authoring_contract/0` projects both schemas with `Jido.Schema.JSON.to_json_schema/1`. The projection has limits to check before you give it to another system:
 
-- A field with `Jido.Joi.default/2` is not in `required`, because validation accepts input that omits it.
+- A field with `Zoi.default/2` is not in `required`, because validation accepts input that omits it.
 - Refinements and transforms do not appear in the projection.
 - A schema with no JSON Schema form makes `authoring_contract/0` raise `ArgumentError`.
 
@@ -285,4 +278,4 @@ Use `code` and `path` in program logic. Validation errors are not retryable by d
 
 - [Actions](actions.md)
 - [Outputs and Effects](action-effects.livemd)
-- [Jido.Joi Validation](../data/joi-validation.md)
+- [Zoi Validation](../data/schema-validation.md)

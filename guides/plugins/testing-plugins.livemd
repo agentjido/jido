@@ -24,9 +24,9 @@ This Plugin counts refunds in an owned field, rejects Signals with no currency, 
 defmodule PluginTestGuide.Note do
   use Jido.Agent.Directive
 
-  @schema Jido.Joi.struct(__MODULE__, %{text: Jido.Joi.string() |> Jido.Joi.min(1)}, coerce: true)
-  @enforce_keys Jido.Joi.enforce_keys(@schema)
-  defstruct Jido.Joi.struct_fields(@schema)
+  @schema Zoi.struct(__MODULE__, %{text: Zoi.string() |> Zoi.min(1)}, coerce: true, unrecognized_keys: :error)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
@@ -51,7 +51,7 @@ defmodule PluginTestGuide.Refunds do
   alias PluginTestGuide.{Ledger, Note}
 
   @impl true
-  def state_spec(_opts), do: {:refund_count, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:refund_count, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def directives(_opts), do: [Note]
@@ -91,7 +91,7 @@ defmodule PluginTestGuide.Desk do
   use Jido.Agent, name: "refund_desk", plugins: [PluginTestGuide.Refunds]
 
   state do
-    schema Jido.Joi.object(%{currency: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{currency: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -99,7 +99,7 @@ defmodule PluginTestGuide.Desk do
 
     route "refund.issue", as: :issue do
       action %{note: note},
-        schema: Jido.Joi.object(%{currency: Jido.Joi.string(), note: Jido.Joi.string()}),
+        schema: Zoi.object(%{currency: Zoi.string(), note: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         currency = context.plugin_inputs[PluginTestGuide.Refunds].prepared.currency
         {:ok, %{context.agent_state | currency: currency}, [%PluginTestGuide.Note{text: note}]}
@@ -157,7 +157,7 @@ defmodule PluginTestGuide.ContractTest do
     use Jido.Plugin
 
     @impl true
-    def state_spec(_opts), do: {:audit, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_opts), do: {:audit, Zoi.integer() |> Zoi.default(0)}
 
     @impl true
     def dump(value, _context, _opts), do: {:ok, value}

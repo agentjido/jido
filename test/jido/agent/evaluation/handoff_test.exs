@@ -44,7 +44,7 @@ defmodule Jido.Agent.Evaluation.HandoffTest do
     use Jido.Agent, name: "agent_raw_handoff"
 
     state do
-      schema Jido.Joi.object(%{value: Jido.Joi.string() |> Jido.Joi.default("initial")})
+      schema Zoi.object(%{value: Zoi.string() |> Zoi.default("initial")}, unrecognized_keys: :preserve)
     end
 
     routes do

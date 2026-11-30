@@ -1,16 +1,17 @@
 defmodule Jido.Examples.AI.CapabilityPreflight.Check do
   @moduledoc "Validates requirements against application-owned model metadata."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_ai_capability_preflight_check",
     schema:
-      Joi.object(%{
-        model: Joi.string() |> Joi.min(1),
-        profile: Joi.map(),
-        required: Joi.list(Joi.atom())
-      })
+      Zoi.object(
+        %{
+          model: Zoi.string() |> Zoi.min(1),
+          profile: Zoi.map(unrecognized_keys: :preserve),
+          required: Zoi.list(Zoi.atom())
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, _context) do
@@ -34,16 +35,17 @@ end
 defmodule Jido.Examples.AI.CapabilityPreflight.Generate do
   @moduledoc "Calls the selected inference client after preflight succeeds."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "examples_ai_capability_preflight_generate",
     schema:
-      Joi.object(%{
-        checked: Joi.list(Joi.atom()),
-        model: Joi.string(),
-        prompt: Joi.string()
-      })
+      Zoi.object(
+        %{
+          checked: Zoi.list(Zoi.atom()),
+          model: Zoi.string(),
+          prompt: Zoi.string()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do

@@ -40,26 +40,26 @@ defmodule Jido.Agent.ValidationDataContractTest do
   test "static authoring checks include Map keys" do
     assert_error(Schema.static(%{self() => :ok}), :live_value)
 
-    field = Jido.Joi.integer()
+    field = Zoi.integer()
     metadata = %{field.meta | metadata: %{self() => :ok}}
-    schema = Jido.Joi.object(%{value: %{field | meta: metadata}})
+    schema = Zoi.object(%{value: %{field | meta: metadata}}, unrecognized_keys: :preserve)
 
     assert_error(Schema.schema(schema), :live_value)
   end
 
   @tag obligation: ["jido.agent.I9", "jido.agent.I22"]
   test "state schemas reject malformed fields and every conversion type" do
-    malformed = Map.put(Jido.Joi.map(), :fields, %{})
+    malformed = Map.put(Zoi.map(unrecognized_keys: :preserve), :fields, %{})
     assert_error(Schema.schema(malformed), :invalid_schema)
 
     codec =
-      Jido.Joi.codec(Jido.Joi.string(), Jido.Joi.integer(),
+      Zoi.codec(Zoi.string(), Zoi.integer(),
         decode: fn value -> {:ok, String.to_integer(value)} end,
         encode: fn value -> {:ok, Integer.to_string(value)} end
       )
 
     assert {:error, %Error{code: :invalid_schema, message: message}} =
-             Schema.schema(Jido.Joi.object(%{value: codec}))
+             Schema.schema(Zoi.object(%{value: codec}, unrecognized_keys: :preserve))
 
     assert message != ""
   end
@@ -67,23 +67,25 @@ defmodule Jido.Agent.ValidationDataContractTest do
   @tag obligation: ["jido.agent.I8", "jido.agent.I22"]
   test "initialization preserves open Map keys but cannot convert list values" do
     assert {:ok, %{unknown: 1}} =
-             Schema.parse_value(Jido.Joi.object(%{}), %{unknown: 1})
+             Schema.parse_value(Zoi.object(%{}, unrecognized_keys: :preserve), %{unknown: 1})
 
     assert_error(
-      Schema.parse_value(Jido.Joi.list(Jido.Joi.integer(coerce: true)), ["1", 2]),
+      Schema.parse_value(Zoi.list(Zoi.integer(coerce: true)), ["1", 2]),
       :state_conversion
     )
 
     assert_error(
       Schema.parse_value(
-        Jido.Joi.object(%{nested: Jido.Joi.object(%{value: Jido.Joi.integer(coerce: true)})}),
+        Zoi.object(%{nested: Zoi.object(%{value: Zoi.integer(coerce: true)}, unrecognized_keys: :preserve)},
+          unrecognized_keys: :preserve
+        ),
         %{nested: %{value: "1"}}
       ),
       :state_conversion
     )
 
     assert {:error, %Error{code: :invalid_state, message: message, details: %{issues: issues}}} =
-             Schema.parse_value(Jido.Joi.integer(), "bad")
+             Schema.parse_value(Zoi.integer(), "bad")
 
     assert message != ""
     assert [%{} | _] = issues
@@ -92,7 +94,7 @@ defmodule Jido.Agent.ValidationDataContractTest do
   @tag obligation: ["jido.agent.I9", "jido.agent.I22"]
   test "stored-state failures distinguish conversion from missing data" do
     assert_error(
-      Schema.complete(Jido.Joi.object(%{value: Jido.Joi.integer(coerce: true)}), %{value: "1"}),
+      Schema.complete(Zoi.object(%{value: Zoi.integer(coerce: true)}, unrecognized_keys: :preserve), %{value: "1"}),
       :state_conversion
     )
 
@@ -101,7 +103,7 @@ defmodule Jido.Agent.ValidationDataContractTest do
               code: :incomplete_state,
               message: message,
               details: %{issues: issues}
-            }} = Schema.complete(Jido.Joi.object(%{value: Jido.Joi.integer()}), %{})
+            }} = Schema.complete(Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve), %{})
 
     assert message != ""
     assert [%{code: :required, path: [:value]} | _] = issues

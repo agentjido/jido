@@ -634,7 +634,7 @@ flowchart TD
   Persistence --> Codec
 
   CatalogDiscovery --> Catalog
-  Flow --> Foundation[Id · Joi · Expr]
+  Flow --> Foundation[Id · Zoi · Expr]
   Action --> Foundation
   Session --> Foundation
   Catalog --> Foundation

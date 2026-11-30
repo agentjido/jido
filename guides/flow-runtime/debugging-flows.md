@@ -15,7 +15,7 @@ end
 defmodule DebugFlowsGuide.AssignTicket do
   use Jido.Action,
     name: "debug_flows_guide_assign_ticket",
-    schema: Jido.Joi.object(%{ticket_id: Jido.Joi.string(), owner: Jido.Joi.string()})
+    schema: Zoi.object(%{ticket_id: Zoi.string(), owner: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{ticket_id: ticket_id, owner: owner}, _context), do: {:ok, %{ticket_id: ticket_id, owner: owner}}

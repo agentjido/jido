@@ -108,9 +108,12 @@ defmodule Jido.Agent.FlowEffectsTest do
     use Jido.Agent, name: "flow_effect_booking_agent", plugins: [Plugin]
 
     state do
-      schema Jido.Joi.object(%{
-               status: Jido.Joi.enum([:awaiting_approval, :submitting]) |> Jido.Joi.default(:awaiting_approval)
-             })
+      schema Zoi.object(
+               %{
+                 status: Zoi.enum([:awaiting_approval, :submitting]) |> Zoi.default(:awaiting_approval)
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do

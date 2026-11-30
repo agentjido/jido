@@ -2,25 +2,26 @@ defmodule Jido.Agent.Schema do
   @moduledoc false
 
   alias Jido.Error
-  alias Jido.Joi
 
   @agent_module Module.concat(["Jido", "Agent"])
-  @agent_schema Joi.struct(@agent_module, %{
-                  id: Joi.string() |> Joi.nullable() |> Joi.default(nil),
-                  state: Joi.map() |> Joi.nullable() |> Joi.default(nil),
-                  module: Joi.atom() |> Joi.nullable() |> Joi.default(nil),
-                  name: Joi.string() |> Joi.min(1),
-                  description: Joi.string() |> Joi.nullable() |> Joi.default(nil),
-                  vsn: Joi.integer() |> Joi.min(1) |> Joi.default(1),
-                  schema: Joi.any() |> Joi.default(Joi.object(%{})),
-                  initial_state: Joi.map() |> Joi.default(%{}),
-                  metadata: Joi.map() |> Joi.default(%{}),
-                  signal_source: Joi.string() |> Joi.min(1) |> Joi.nullable() |> Joi.default(nil),
-                  routes: Joi.list(Joi.any()) |> Joi.default([]),
-                  topology: Joi.map() |> Joi.default(%{}),
-                  plugins: Joi.list(Joi.any()) |> Joi.default([])
-                })
-  @defaults Map.new(Joi.struct_fields(@agent_schema), fn
+  @agent_schema Zoi.struct(
+                  @agent_module,
+                  %{
+                    id: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+                    state: Zoi.map(unrecognized_keys: :preserve) |> Zoi.nullable() |> Zoi.default(nil),
+                    module: Zoi.atom() |> Zoi.nullable() |> Zoi.default(nil),
+                    name: Zoi.string() |> Zoi.min(1),
+                    description: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+                    vsn: Zoi.integer() |> Zoi.min(1) |> Zoi.default(1),
+                    schema: Zoi.any() |> Zoi.default(Zoi.object(%{}, unrecognized_keys: :preserve)),
+                    initial_state: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                    metadata: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                    signal_source: Zoi.string() |> Zoi.min(1) |> Zoi.nullable() |> Zoi.default(nil),
+                    routes: Zoi.list(Zoi.any()) |> Zoi.default([]),
+                    topology: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+                    plugins: Zoi.list(Zoi.any()) |> Zoi.default([])
+                  }, unrecognized_keys: :error)
+  @defaults Map.new(Zoi.Struct.struct_fields(@agent_schema), fn
               {key, value} -> {key, value}
               key -> {key, nil}
             end)
@@ -122,7 +123,7 @@ defmodule Jido.Agent.Schema do
   end
 
   def static(value) do
-    case Joi.validate_static(value) do
+    case Jido.Schema.validate_static(value) do
       :ok ->
         :ok
 
@@ -132,30 +133,30 @@ defmodule Jido.Agent.Schema do
   end
 
   def schema(schema) do
-    case {Joi.Schema.kind(schema), Joi.Schema.fields(schema)} do
+    case {Jido.Schema.kind(schema), Jido.Schema.fields(schema)} do
       {:map, {:ok, fields}} when is_list(fields) ->
-        case Joi.Schema.validate_stored(schema) do
+        case schema |> Jido.Schema.close() |> Jido.Schema.validate_stored() do
           :ok -> static(schema)
           {:error, _reason} -> Error.validation_result(:invalid_schema, [], "Invalid stored-state schema")
         end
 
       _ ->
-        Error.validation_result(:invalid_schema, [], "Expected a static Joi object schema")
+        Error.validation_result(:invalid_schema, [], "Expected a static Zoi object schema")
     end
   end
 
   def initialize(schema, state) do
     with :ok <- plain_map(state),
-         do: parse_value(Joi.Schema.close(schema), state)
+         do: parse_value(Jido.Schema.close(schema), state)
   end
 
   def parse_value(schema, input) do
-    case Joi.initialize(schema, input) do
+    case Jido.Schema.initialize(schema, input) do
       {:ok, initialized} ->
         {:ok, initialized}
 
       {:error, issues} ->
-        if Enum.any?(issues, &(Joi.changed_value?(&1) or invalid_stored_schema?(&1))) do
+        if Enum.any?(issues, &(Jido.Schema.changed_value?(&1) or invalid_stored_schema?(&1))) do
           Error.validation_result(
             :state_conversion,
             [],
@@ -169,16 +170,16 @@ defmodule Jido.Agent.Schema do
 
   def complete(schema, state) do
     with :ok <- plain_map(state) do
-      case Joi.validate(Joi.Schema.close(schema), state) do
+      case Jido.Schema.validate(Jido.Schema.close(schema), state) do
         :ok ->
           :ok
 
         {:error, issues} ->
           cond do
-            Enum.any?(issues, &(Joi.changed_value?(&1) or invalid_stored_schema?(&1))) ->
+            Enum.any?(issues, &(Jido.Schema.changed_value?(&1) or invalid_stored_schema?(&1))) ->
               Error.validation_result(:state_conversion, [], "Validation cannot change stored state")
 
-            Enum.any?(issues, &(Joi.error_code(&1) == :required)) ->
+            Enum.any?(issues, &(Jido.Schema.error_code(&1) == :required)) ->
               Error.validation_result(:incomplete_state, [], "State does not match its schema", %{
                 issues: issues
               })
@@ -191,7 +192,7 @@ defmodule Jido.Agent.Schema do
   end
 
   defp invalid_stored_schema?(issue),
-    do: Joi.error_code(issue) == :joi_invalid_stored_schema
+    do: Jido.Schema.error_code(issue) == :joi_invalid_stored_schema
 
   def path(value) when is_binary(value) do
     case Jido.Signal.Router.Route.validate_path(value, []) do

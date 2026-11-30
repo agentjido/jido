@@ -23,7 +23,7 @@ end
 defmodule FlowErrorsGuide.Checkout do
   use Jido.Flow,
     name: "flow_errors_guide_checkout",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   flow do
     step "charge", action: FlowErrorsGuide.ChargeCard, params: %{cents: input(:cents)}

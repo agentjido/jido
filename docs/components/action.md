@@ -26,7 +26,7 @@ it does not own Flow structure, execution policy, Agent state commit, or effect
 dispatch. It needs no process or supervisor of its own.
 
 Instruction owns invocation values and the shared Compiler and Config.
-Joi owns schema parsing. Exec owns callback containment, retry, timeout,
+Zoi owns schema parsing. Exec owns callback containment, retry, timeout,
 continuation, handoff, and cleanup. Agent owns the meaning and dispatch of its
 effect requests. Catalog owns registration. The review traces those seams;
 it does not complete reviews of those components.
@@ -35,10 +35,10 @@ it does not complete reviews of those components.
 
 | Surface | Supported contract |
 | --- | --- |
-| Module authoring | `use Jido.Action` requires `name:` and `run/2`. It accepts `id:`, `vsn:`, `description:`, `schema:`, and `output_schema:`. Schemas are static Joi data. Invalid configuration and a missing `run/2` stop compilation. |
+| Module authoring | `use Jido.Action` requires `name:` and `run/2`. It accepts `id:`, `vsn:`, `description:`, `schema:`, and `output_schema:`. Schemas are static Zoi data. Invalid configuration and a missing `run/2` stop compilation. |
 | Generated API | `name/0`, `description/0`, `schema/0`, `output_schema/0`, `authoring_contract/0`, `validate_params/1`, and `validate_output/1`. The authoring contract can raise if a schema has no JSON Schema form; validation can still work. |
 | Custom Action | The executable boundary requires `run/2`, `validate_params/1`, and `validate_output/1`. A minimal custom Action need not use generated metadata. Exec checks its callback results. |
-| Input | Optional `on_before_validate_params/1` runs before schema parsing. Joi applies defaults, coercion, transforms, refinements, and the declared unknown-key policy. Normal parsed root structs become maps. |
+| Input | Optional `on_before_validate_params/1` runs before schema parsing. Zoi applies defaults, coercion, transforms, refinements, and the declared unknown-key policy. Normal parsed root structs become maps. |
 | Result | `{:ok, map_or_output}`, optionally with a proper effect list; `{:error, reason}`, optionally with discarded effects. `:continue` and `:handoff` have specific Invoke and Handoff roles. They are not general Action success forms. |
 | Output | `Output.raw/1,2`, `stream/1,2`, `batch/1,2`, `opaque/1,2`, and `preserve/1,2` carry `kind`, `value`, and map `meta`. Stream checks do not consume the enumerable. Batch requires a proper list. Preserve applies the output schema and keeps root shape; the other kinds bypass that schema. |
 | Inline host API | `use Jido.Action.Inline`, `setup!/1`, `parse_bound!/3`, `parse_callback!/3`, `compile!/3,4`, and `target!/2`. Parsed AST is a compile-time host value. Lookup returns an ordinary Action target after the owner compiles. |
@@ -64,7 +64,7 @@ traced; there is no blocked source area.
 | Inline compiler and owner | `inline/compiler.ex`, `inline/owner.ex`; Flow/Agent hosts; `inline_host_build_test.exs`; `test/consumers/inline_consumer` | Owner scope and private helpers survive. Typed identity, duplicate rejection, reservations, late hooks, and loaded target replacement are traced. Consumer compilation, recompilation, and release builds passed. |
 
 The review also read the Action guides, inline-host guide, supported single
-Action example, relevant Instruction/Joi/Codec records, and Action, Inline,
+Action example, relevant Instruction/Zoi/Codec records, and Action, Inline,
 Validation, and Output obligations. Current callers use Validation from Exec
 and Flow. Flow and Agent use the Inline host API. AI Actions use the normal
 Action module contract. These consumers justify keeping a small generic Action

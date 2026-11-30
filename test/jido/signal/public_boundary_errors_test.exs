@@ -137,7 +137,7 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
 
   describe "Trace error boundaries" do
     test "exposes its schema and rejects invalid values" do
-      assert Jido.Joi.Schema.kind(Trace.schema()) == :struct
+      assert Jido.Schema.kind(Trace.schema()) == :struct
       refute Trace.valid?(:invalid)
       assert Context.get_trace(:invalid) == nil
       assert {:error, :invalid_traceparent} = Trace.from_traceparent(:invalid)

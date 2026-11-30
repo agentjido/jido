@@ -189,7 +189,7 @@ Once the byte contract holds, the rest of persistence works without further code
 defmodule CustomAdapterGuide.ApplyRefund do
   use Jido.Action,
     name: "custom_adapter_guide_apply_refund",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{cents: cents}, %{agent_state: state}),
@@ -200,7 +200,7 @@ defmodule CustomAdapterGuide.Order do
   use Jido.Agent, name: "custom_adapter_guide_order"
 
   state do
-    schema Jido.Joi.object(%{refunded_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{refunded_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

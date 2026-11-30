@@ -77,8 +77,8 @@ defmodule Jido.Plugin.SensorManager.ContractTest do
            }
 
     assert stop == %Stop{tag: {:source, 1}}
-    assert {:ok, Start} = Jido.Joi.Schema.struct_module(Start.schema())
-    assert {:ok, Stop} = Jido.Joi.Schema.struct_module(Stop.schema())
+    assert {:ok, Start} = Jido.Schema.struct_module(Start.schema())
+    assert {:ok, Stop} = Jido.Schema.struct_module(Stop.schema())
     assert {:ok, ^start} = Directive.validate(start)
     assert {:ok, ^stop} = Directive.validate(stop)
   end
@@ -116,7 +116,7 @@ defmodule Jido.Plugin.SensorManager.ContractTest do
   @tag obligation: "jido.plugin.sensor_manager.I2"
   test "the Plugin reduces Start and Stop Directives in their given order" do
     assert {:sensors, schema} = SensorManager.state_spec([])
-    assert {:ok, %{desired: %{}}} = Jido.Joi.initialize(schema, %{})
+    assert {:ok, %{desired: %{}}} = Jido.Schema.initialize(schema, %{})
     assert SensorManager.directives([]) == [Start, Stop]
 
     first = SensorManager.start(:source, F.ControlledSensor, %{value: 1})
@@ -217,8 +217,8 @@ defmodule Jido.Plugin.SensorManager.ContractTest do
       partition: {:tenant, 1}
     }
 
-    assert {:ok, SensorInit} = Jido.Joi.Schema.struct_module(SensorInit.schema())
-    assert {:ok, ^sensor_init} = Jido.Joi.parse(SensorInit.schema(), Map.from_struct(sensor_init))
+    assert {:ok, SensorInit} = Jido.Schema.struct_module(SensorInit.schema())
+    assert {:ok, ^sensor_init} = Zoi.parse(SensorInit.schema(), Map.from_struct(sensor_init))
   end
 
   @tag obligation: "jido.plugin.sensor_manager.I4"

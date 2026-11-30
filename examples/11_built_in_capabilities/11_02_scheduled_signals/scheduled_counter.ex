@@ -9,19 +9,20 @@ defmodule Jido.Examples.ScheduledCounter do
   state commit.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_scheduled_counter",
     description: "Changes Timer runtime state with Action Directives",
     plugins: [Jido.Plugin.Timer]
 
   state do
-    schema Joi.object(%{
-             count: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-             schedule_requests: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-             cron_enabled: Joi.boolean() |> Joi.default(false)
-           })
+    schema Zoi.object(
+             %{
+               count: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+               schedule_requests: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+               cron_enabled: Zoi.boolean() |> Zoi.default(false)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -29,7 +30,7 @@ defmodule Jido.Examples.ScheduledCounter do
 
     route "examples.runtime.scheduled_counter.schedule_once", as: :schedule_once do
       action %{delay_ms: delay_ms},
-        schema: Joi.object(%{delay_ms: Joi.integer() |> Joi.min(0)}),
+        schema: Zoi.object(%{delay_ms: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve),
         context: context do
         tick =
           Jido.Signal.new!("examples.runtime.scheduled_counter.tick", %{source: :once},
@@ -46,7 +47,7 @@ defmodule Jido.Examples.ScheduledCounter do
       as: :enable_cron,
       defaults: %{expression: "* * * * * * *"} do
       action %{job_id: job_id, expression: expression},
-        schema: Joi.object(%{job_id: Joi.any(), expression: Joi.string()}),
+        schema: Zoi.object(%{job_id: Zoi.any(), expression: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         tick =
           Jido.Signal.new!("examples.runtime.scheduled_counter.tick", %{source: job_id},
@@ -60,7 +61,7 @@ defmodule Jido.Examples.ScheduledCounter do
 
     route "examples.runtime.scheduled_counter.disable_cron", as: :disable_cron do
       action %{job_id: job_id},
-        schema: Joi.object(%{job_id: Joi.any()}),
+        schema: Zoi.object(%{job_id: Zoi.any()}, unrecognized_keys: :preserve),
         context: context do
         directive = Jido.Plugin.Timer.cancel(job_id)
         {:ok, %{context.agent_state | cron_enabled: false}, [directive]}
@@ -69,7 +70,7 @@ defmodule Jido.Examples.ScheduledCounter do
 
     route "examples.runtime.scheduled_counter.tick" do
       action _input,
-        schema: Joi.object(%{source: Joi.any()}),
+        schema: Zoi.object(%{source: Zoi.any()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | count: context.agent_state.count + 1}}
       end

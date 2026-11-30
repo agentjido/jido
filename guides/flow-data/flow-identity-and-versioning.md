@@ -138,7 +138,7 @@ Identity describes the graph. It does not identify deployed code.
 - **Subflow contents.** A `:subflow` component contributes its target module name. A change inside that Flow module does not change the parent's identity.
 - **Display text.** `description` and `meta` can change without a new identity, so do not use the digest to detect those edits.
 
-The digest hashes Erlang terms, including module atoms and Joi schema values. Store it to compare definitions in one system. Do not treat it as a format that other languages can recompute.
+The digest hashes Erlang terms, including module atoms and Zoi schema values. Store it to compare definitions in one system. Do not treat it as a format that other languages can recompute.
 
 ## Detect a changed definition
 

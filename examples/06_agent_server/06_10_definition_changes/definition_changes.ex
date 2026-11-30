@@ -22,11 +22,9 @@ defmodule Jido.Examples.DefinitionChanges do
   defmodule Migrate do
     @moduledoc false
 
-    alias Jido.Joi
-
     use Jido.Action,
       name: "runtime_definition_migrate",
-      schema: Joi.object(%{state: Joi.map()})
+      schema: Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{state: %{count: count}}, _context), do: {:ok, %{total: count + 10}}
@@ -45,12 +43,10 @@ defmodule Jido.Examples.DefinitionChanges do
   defmodule V1 do
     @moduledoc "The active version before the upgrade."
 
-    alias Jido.Joi
-
     use Jido.Agent, name: "runtime_definition_v1", vsn: 1
 
     state do
-      schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -61,12 +57,10 @@ defmodule Jido.Examples.DefinitionChanges do
   defmodule V2 do
     @moduledoc "The complete replacement definition."
 
-    alias Jido.Joi
-
     use Jido.Agent, name: "runtime_definition_v2", vsn: 2
 
     state do
-      schema Joi.object(%{total: Joi.integer()})
+      schema Zoi.object(%{total: Zoi.integer()}, unrecognized_keys: :preserve)
     end
 
     routes do

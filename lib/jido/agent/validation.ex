@@ -195,7 +195,7 @@ defmodule Jido.Agent.Validation do
   def normalize_input(_value), do: {:error, :invalid_input}
 
   def normalize_signal(%Signal{type: type} = signal) when is_binary(type) do
-    with {:ok, signal} <- Jido.Joi.parse(Signal.schema(), signal),
+    with {:ok, signal} <- Zoi.parse(Signal.schema(), signal),
          {:ok, extensions} <- SignalContext.normalize(signal.extensions) do
       {:ok, %{signal | extensions: extensions}}
     else

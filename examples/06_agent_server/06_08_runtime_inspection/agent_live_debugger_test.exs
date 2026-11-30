@@ -3,16 +3,17 @@ Code.require_file("agent_live_debugger.ex", __DIR__)
 defmodule Jido.Test.Examples.Runtime.InspectionFixture do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "test_runtime_inspection", plugins: [Jido.Plugin.Timer]
 
   state do
-    schema Joi.object(%{
-             status: Joi.string() |> Joi.default("idle"),
-             secret_token: Joi.string() |> Joi.default("hidden"),
-             result: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               status: Zoi.string() |> Zoi.default("idle"),
+               secret_token: Zoi.string() |> Zoi.default("hidden"),
+               result: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -20,7 +21,7 @@ defmodule Jido.Test.Examples.Runtime.InspectionFixture do
 
     route "test.runtime.inspect", as: :record_result do
       action %{result: result},
-        schema: Joi.object(%{result: Joi.string()}),
+        schema: Zoi.object(%{result: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         Jido.Test.AgentServer.RuntimeBarrier.wait()
         {:ok, %{context.agent_state | status: "complete", result: result}}

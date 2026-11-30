@@ -15,7 +15,7 @@ defmodule EffectsGuide.Notices do
   use Jido.Plugin
 
   @impl true
-  def state_spec(_opts), do: {:notices, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:notices, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def directives(_opts), do: [EffectsGuide.Notice]
@@ -40,7 +40,7 @@ defmodule EffectsGuide.Orders do
   use Jido.Agent, name: "effect_orders", plugins: [EffectsGuide.Notices]
 
   state do
-    schema Jido.Joi.object(%{placed: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{placed: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

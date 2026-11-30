@@ -92,7 +92,7 @@ defmodule TraceGuide.OrderDesk do
   use Jido.Agent, name: "trace_guide_order_desk"
 
   state do
-    schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -100,7 +100,7 @@ defmodule TraceGuide.OrderDesk do
 
     route "order.confirm", as: :confirm do
       action %{order_id: order_id},
-        schema: Jido.Joi.object(%{order_id: Jido.Joi.string()}),
+        schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         send(context.observer, {:turn_trace, context.trace_context, Logger.metadata()})
 

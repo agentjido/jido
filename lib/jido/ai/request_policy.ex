@@ -17,7 +17,6 @@ defmodule Jido.AI.RequestPolicy do
 
   alias Jido.AI.Agent.Plugin
   alias Jido.AI.Toolset
-  alias Jido.Joi
 
   @policy_fields [:instructions, :review_tools, :tool_policy, :limits]
   @neutral_tool_policy %{visible: [], hidden: [], review: [], requirement: :optional, reason: nil}
@@ -47,7 +46,7 @@ defmodule Jido.AI.RequestPolicy do
 
   defp apply_policy(schema, params, policy, request) do
     fields =
-      case Joi.Schema.fields(schema) do
+      case Jido.Schema.fields(schema) do
         {:ok, fields} when is_list(fields) -> fields
         _other -> []
       end
@@ -58,7 +57,7 @@ defmodule Jido.AI.RequestPolicy do
 
     with %{tool_policy: _agent_policy} <- policy,
          {:ok, schema} <- Keyword.fetch(fields, :tool_policy),
-         {:ok, policy_fields} when is_list(policy_fields) <- Joi.Schema.fields(schema) do
+         {:ok, policy_fields} when is_list(policy_fields) <- Jido.Schema.fields(schema) do
       # A custom Flow can omit standard fields when they have no policy effect.
       Map.update!(effective, :tool_policy, fn tool_policy ->
         Map.reject(tool_policy, fn {key, value} ->
@@ -73,7 +72,7 @@ defmodule Jido.AI.RequestPolicy do
   defp invalid_policy_field?(fields, request, key) do
     with {:ok, schema} <- Keyword.fetch(fields, key),
          {:ok, value} <- Map.fetch(request, key) do
-      not match?({:ok, _value}, Joi.parse(schema, value))
+      not match?({:ok, _value}, Zoi.parse(schema, value))
     else
       _other -> false
     end

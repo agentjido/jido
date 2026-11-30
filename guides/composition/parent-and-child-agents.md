@@ -25,9 +25,9 @@ defmodule TriageGuide.Triage do
   use Jido.Agent, name: "ticket_triage"
 
   state do
-    schema Jido.Joi.object(%{
-             summary_words: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             summary_words: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -39,7 +39,7 @@ defmodule TriageGuide.Triage do
 
     route "ticket.summarized" do
       action %{words: words},
-        schema: Jido.Joi.object(%{words: Jido.Joi.integer()}),
+        schema: Zoi.object(%{words: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | summary_words: words}}
       end

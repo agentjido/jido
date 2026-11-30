@@ -13,7 +13,6 @@ defmodule Jido.Signal.Codec do
   """
 
   alias Jido.Signal.Boundary
-  alias Jido.Joi
   alias Jido.Signal
 
   @default_max_payload_bytes 10_000_000
@@ -51,7 +50,7 @@ defmodule Jido.Signal.Codec do
         Map.merge(core_map(validated), validated.extensions)
 
       {:error, errors} when is_list(errors) ->
-        raise ArgumentError, "invalid Signal envelope: #{Joi.prettify_errors(errors)}"
+        raise ArgumentError, "invalid Signal envelope: #{Zoi.prettify_errors(errors)}"
 
       {:error, reason} ->
         raise ArgumentError, "invalid Signal envelope: #{reason}"

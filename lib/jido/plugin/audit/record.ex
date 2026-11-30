@@ -1,26 +1,27 @@
 defmodule Jido.Plugin.Audit.Record do
-  alias Jido.Joi
   @moduledoc "One portable domain audit record."
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              id: Joi.string(description: "Stable audit record identifier"),
-              at: Joi.integer(description: "Record time in Unix milliseconds") |> Joi.min(0),
-              event: Joi.any(description: "Domain event"),
-              outcome: Joi.atom(description: "Domain outcome"),
-              metadata: Joi.map(description: "Portable record metadata") |> Joi.default(%{})
+              id: Zoi.string(description: "Stable audit record identifier"),
+              at: Zoi.integer(description: "Record time in Unix milliseconds") |> Zoi.min(0),
+              event: Zoi.any(description: "Domain event"),
+              outcome: Zoi.atom(description: "Domain outcome"),
+              metadata:
+                Zoi.map(description: "Portable record metadata", unrecognized_keys: :preserve) |> Zoi.default(%{})
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
   @typedoc "A validated portable domain audit record."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Validates one portable audit record."

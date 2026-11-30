@@ -3,7 +3,7 @@ defmodule Jido.Codec.CompilerTest do
 
   alias Jido.Test.Codec.Fixtures.{Address, NamedMap, Person}
 
-  test "compiles nested struct decoding from one Joi schema" do
+  test "compiles nested struct decoding from one Zoi schema" do
     input = %{
       "name" => " Ada ",
       "address" => %{"street" => "Main", "postalCode" => "60601"},
@@ -59,7 +59,7 @@ defmodule Jido.Codec.CompilerTest do
            }
   end
 
-  test "uses the Joi unknown-field and validation errors" do
+  test "uses the Zoi unknown-field and validation errors" do
     assert {:error, [%Zoi.Error{code: :unrecognized_key, path: ["extra"]}]} =
              NamedMap.from_map(%{"state" => "ready", "count" => 2, "extra" => true})
 
@@ -68,14 +68,15 @@ defmodule Jido.Codec.CompilerTest do
   end
 
   defmodule OpenNames do
-    alias Jido.Joi
-
     use Jido.Codec,
       schema:
-        Joi.object(%{
-          name: Joi.string(),
-          typed: Joi.map(Joi.union([Joi.atom(), Joi.string()]), Joi.integer())
-        })
+        Zoi.object(
+          %{
+            name: Zoi.string(),
+            typed: Zoi.map(Zoi.union([Zoi.atom(), Zoi.string()]), Zoi.integer(), unrecognized_keys: :preserve)
+          },
+          unrecognized_keys: :preserve
+        )
 
     codec(:name, as: "label")
   end
@@ -93,7 +94,7 @@ defmodule Jido.Codec.CompilerTest do
              %{"label" => "declared", "typed" => %{"name" => 1}}
   end
 
-  test "compiles the JSON Schema from Joi" do
+  test "compiles the JSON Schema from Zoi" do
     assert get_in(Person.json_schema(), [:properties, :state, :enum]) == [:active, :disabled]
   end
 
@@ -113,15 +114,16 @@ defmodule Jido.Codec.CompilerTest do
   end
 
   defmodule WireNames do
-    alias Jido.Joi
-
-    @schema Joi.object(%{
-              first_name: Joi.string(),
-              leaves: Joi.array(Address.schema()),
-              maybe: Joi.nullable(Address.schema()),
-              rows: Joi.array(Joi.object(%{cell: Joi.string()})),
-              region: Joi.string() |> Joi.default("us")
-            })
+    @schema Zoi.object(
+              %{
+                first_name: Zoi.string(),
+                leaves: Zoi.array(Address.schema()),
+                maybe: Zoi.nullable(Address.schema()),
+                rows: Zoi.array(Zoi.object(%{cell: Zoi.string()}, unrecognized_keys: :preserve)),
+                region: Zoi.string() |> Zoi.default("us")
+              },
+              unrecognized_keys: :preserve
+            )
     use Jido.Codec, schema: @schema
     codec(:first_name, as: "firstName")
   end

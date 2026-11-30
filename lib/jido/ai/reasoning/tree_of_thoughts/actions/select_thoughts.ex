@@ -1,13 +1,12 @@
 defmodule Jido.AI.Reasoning.TreeOfThoughts.Actions.SelectThoughts do
-  alias Jido.Joi
   @moduledoc "Selects the two highest-scoring thoughts and routes the next phase."
 
   use Jido.Action,
     id: "jido.ai/reasoning/tree-of-thoughts/actions/select-thoughts",
     vsn: 1,
     name: "jido_ai_tree_of_thoughts_select_thoughts",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{decision: %{terminal: output}}, _context),

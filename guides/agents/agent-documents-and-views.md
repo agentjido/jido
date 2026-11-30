@@ -12,7 +12,7 @@ A Catalog lists the trusted values a document can refer to. Encoding fails for a
 defmodule DocumentGuide.AssignTicket do
   use Jido.Action,
     name: "document_guide_assign_ticket",
-    schema: Jido.Joi.object(%{queue: Jido.Joi.string()})
+    schema: Zoi.object(%{queue: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{queue: queue}, %{agent_state: state}), do: {:ok, %{state | queue: queue}}
@@ -25,7 +25,7 @@ defmodule DocumentGuide.TicketAgent do
     vsn: 2
 
   state do
-    schema Jido.Joi.object(%{queue: Jido.Joi.string() |> Jido.Joi.default("inbox")})
+    schema Zoi.object(%{queue: Zoi.string() |> Zoi.default("inbox")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -103,7 +103,7 @@ Decoding resolves only entries in the Catalog you pass, so the Catalog decides w
 | Definition part | Registered value |
 | --- | --- |
 | `module`, when set | Agent module |
-| The state schema | Joi schema |
+| The state schema | Zoi schema |
 | An Action or Flow route target | Action or Flow module |
 | A transform target | `{module, function, 1}` tuple |
 | A Plugin provider | Plugin module |

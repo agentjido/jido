@@ -37,20 +37,20 @@ defmodule LifecycleGuide.Counter do
   use Jido.Agent, name: "shelf_counter"
 
   state do
-    schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/shelves"
 
     route "shelf.add", as: :add do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | count: context.agent_state.count + 1}}
       end
     end
 
     route "shelf.refuse", as: :refuse do
-      action _input, schema: Jido.Joi.object(%{}), context: _context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: _context do
         {:error, Jido.Error.execution_error("shelf is locked")}
       end
     end

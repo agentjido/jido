@@ -243,7 +243,7 @@ This example runs one Agent per ticket queue, each in its own process, and crash
 defmodule BeamGuide.CountTicket do
   use Jido.Action,
     name: "beam_guide_count_ticket",
-    schema: Jido.Joi.object(%{})
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_input, %{agent_state: state}), do: {:ok, %{state | handled: state.handled + 1}}
@@ -253,7 +253,7 @@ defmodule BeamGuide.TicketQueue do
   use Jido.Agent, name: "beam_guide_ticket_queue"
 
   state do
-    schema Jido.Joi.object(%{handled: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{handled: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

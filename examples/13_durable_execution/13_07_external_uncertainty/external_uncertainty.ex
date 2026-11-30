@@ -1,16 +1,17 @@
 defmodule Jido.Examples.Durable.ExternalUncertainty do
   @moduledoc "Reuses an operation ID when a provider call runs again after recovery."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "durable_external_uncertainty"
 
   state do
-    schema Joi.object(%{
-             operation_id: Joi.string() |> Joi.default(""),
-             report: Joi.string() |> Joi.default(""),
-             status: Joi.enum([:idle, :published, :needs_attention]) |> Joi.default(:idle)
-           })
+    schema Zoi.object(
+             %{
+               operation_id: Zoi.string() |> Zoi.default(""),
+               report: Zoi.string() |> Zoi.default(""),
+               status: Zoi.enum([:idle, :published, :needs_attention]) |> Zoi.default(:idle)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -26,16 +27,17 @@ end
 defmodule Jido.Examples.Durable.ExternalUncertainty.Publish do
   @moduledoc "Saves intent at a step boundary before it calls an idempotent provider."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "durable_publish_report",
     schema:
-      Joi.object(%{
-        operation_id: Joi.string() |> Joi.min(1),
-        report: Joi.string() |> Joi.min(1),
-        policy: Joi.enum([:idempotent, :manual])
-      })
+      Zoi.object(
+        %{
+          operation_id: Zoi.string() |> Zoi.min(1),
+          report: Zoi.string() |> Zoi.min(1),
+          policy: Zoi.enum([:idempotent, :manual])
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     # AgentServer confirms this result before it starts the provider call.

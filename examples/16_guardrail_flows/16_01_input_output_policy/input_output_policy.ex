@@ -1,13 +1,14 @@
 defmodule Jido.Examples.Guardrails.InputOutputPolicy.CheckInput do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_guardrail_check_input",
     schema:
-      Joi.object(%{
-        input: Joi.string() |> Joi.min(1),
-        failure_mode: Joi.enum([:fail_open, :fail_closed])
-      })
+      Zoi.object(
+        %{
+          input: Zoi.string() |> Zoi.min(1),
+          failure_mode: Zoi.enum([:fail_open, :fail_closed])
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{input: input, failure_mode: failure_mode}, _context) do
@@ -115,15 +116,16 @@ defmodule Jido.Examples.Guardrails.InputOutputPolicy.RecordAudit do
 end
 
 defmodule Jido.Examples.Guardrails.InputOutputPolicy do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_guardrail_input_output_policy",
     schema:
-      Joi.object(%{
-        input: Joi.string() |> Joi.min(1),
-        failure_mode: Joi.enum([:fail_open, :fail_closed])
-      })
+      Zoi.object(
+        %{
+          input: Zoi.string() |> Zoi.min(1),
+          failure_mode: Zoi.enum([:fail_open, :fail_closed])
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.Guardrails.InputOutputPolicy.{
     CallModel,

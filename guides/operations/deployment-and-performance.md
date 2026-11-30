@@ -20,7 +20,7 @@ defmodule SizingGuide.Account do
   use Jido.Agent, name: "sizing_guide_account"
 
   state do
-    schema Jido.Joi.object(%{ledger: Jido.Joi.list(Jido.Joi.integer()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{ledger: Zoi.list(Zoi.integer()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 end
 

@@ -10,7 +10,7 @@ This guide shows what a saved Agent contains, why restore refuses changed code, 
 defmodule UpgradesGuide.AddLine do
   use Jido.Action,
     name: "upgrades_add_line",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{cents: cents}, %{agent_state: state}) do
@@ -22,7 +22,7 @@ defmodule UpgradesGuide.Invoice do
   use Jido.Agent, name: "upgrades_invoice", vsn: 1
 
   state do
-    schema Jido.Joi.object(%{total_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{total_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -97,7 +97,7 @@ Code.compiler_options(ignore_module_conflict: true)
 defmodule UpgradesGuide.AddLine do
   use Jido.Action,
     name: "upgrades_add_line",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{cents: cents}, %{agent_state: state}) do
@@ -109,10 +109,10 @@ defmodule UpgradesGuide.Invoice do
   use Jido.Agent, name: "upgrades_invoice", vsn: 2
 
   state do
-    schema Jido.Joi.object(%{
-             total_cents: Jido.Joi.integer() |> Jido.Joi.default(0),
-             currency: Jido.Joi.string() |> Jido.Joi.default("USD")
-           })
+    schema Zoi.object(%{
+             total_cents: Zoi.integer() |> Zoi.default(0),
+             currency: Zoi.string() |> Zoi.default("USD")
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -264,9 +264,9 @@ defmodule UpgradesGuide.Ledger do
   use Jido.Agent, name: "upgrades_ledger"
 
   state do
-    schema Jido.Joi.object(%{
-             entries: Jido.Joi.list(Jido.Joi.integer()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(%{
+             entries: Zoi.list(Zoi.integer()) |> Zoi.default([])
+           }, unrecognized_keys: :preserve)
   end
 
   @impl Jido.Agent

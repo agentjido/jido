@@ -1,33 +1,33 @@
 defmodule Jido.Plugin.Timer.Cron do
-  alias Jido.Joi
   @moduledoc "Creates or replaces one recurring Signal schedule."
 
   alias Jido.Plugin.Timer.CronRules
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              job_id: Joi.any(description: "Agent-local job id"),
-              cron: Joi.string(description: "Cron expression"),
-              signal: Joi.struct(Jido.Signal, description: "Signal to send"),
+              job_id: Zoi.any(description: "Agent-local job id"),
+              cron: Zoi.string(description: "Cron expression"),
+              signal: Zoi.struct(Jido.Signal, description: "Signal to send", unrecognized_keys: :error),
               generation:
-                Joi.integer(description: "Optional explicit generation for occurrence metadata")
-                |> Joi.min(0)
-                |> Joi.max(2_147_483_647)
-                |> Joi.nullable()
-                |> Joi.optional(),
+                Zoi.integer(description: "Optional explicit generation for occurrence metadata")
+                |> Zoi.min(0)
+                |> Zoi.max(2_147_483_647)
+                |> Zoi.nullable()
+                |> Zoi.optional(),
               timezone:
-                Joi.string(description: "Optional timezone")
-                |> Joi.nullable()
-                |> Joi.optional()
+                Zoi.string(description: "Optional timezone")
+                |> Zoi.nullable()
+                |> Zoi.optional()
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
   @typedoc "A recurring Signal Directive."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema

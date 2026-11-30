@@ -14,6 +14,6 @@ state. The application owns its Repo, row, and changeset.
 ### jido.plugin.ecto_state.I1 — Exclusive use of the Ecto schema
 
 - **scope:** `Jido.Plugin.EctoState` authoring
-- **must:** Lower an Ecto schema declaration to one Plugin provider with that schema. Reject an additional Joi domain schema through other definition paths. List the Plugin when the optional Ecto integration is present.
+- **must:** Lower an Ecto schema declaration to one Plugin provider with that schema. Reject an additional Zoi domain schema through other definition paths. List the Plugin when the optional Ecto integration is present.
 - **kind:** functional
 - **status:** active

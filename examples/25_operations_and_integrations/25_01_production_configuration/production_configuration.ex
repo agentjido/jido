@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Operations.RuntimeAgent do
   @moduledoc "A small Agent used to prove supervised startup and shutdown."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "operations_runtime_agent"
 
   state do
-    schema Joi.object(%{checks: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{checks: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

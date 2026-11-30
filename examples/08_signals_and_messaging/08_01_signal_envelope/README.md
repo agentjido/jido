@@ -31,7 +31,7 @@ Serialization does not deliver the Signal or authorize its source.
 ## Core Fit and Gaps
 
 The custom Signal and codec compose when the data schema returns JSON values.
-An atom-keyed Joi object returns an Elixir map that the JSON codec rejects.
+An atom-keyed Zoi object returns an Elixir map that the JSON codec rejects.
 The [Signal data schema guide](../../../guides/signals/signal-data-schemas.md#use-string-keys-for-json-data)
 shows the failing atom-key form beside the correct string-key form. Action
 schemas commonly use atom keys, but a Signal that crosses a JSON boundary must

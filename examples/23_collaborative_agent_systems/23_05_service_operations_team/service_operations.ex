@@ -40,16 +40,17 @@ defmodule Jido.Examples.Collaboration.ServiceOperations.Finalize do
 end
 
 defmodule Jido.Examples.Collaboration.ServiceOperations do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_service_operations_team",
     schema:
-      Joi.object(%{
-        request_id: Joi.string(),
-        description: Joi.string() |> Joi.min(1),
-        priority: Joi.enum([:normal, :high])
-      })
+      Zoi.object(
+        %{
+          request_id: Zoi.string(),
+          description: Zoi.string() |> Zoi.min(1),
+          priority: Zoi.enum([:normal, :high])
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.Collaboration.ServiceOperations.{Assign, Finalize, Intake, QualityReview}
 

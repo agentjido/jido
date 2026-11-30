@@ -17,7 +17,7 @@ defmodule PluginPersistenceGuide.RecentOrders do
   alias Jido.Plugin.Context.Persistence, as: PersistenceContext
 
   @impl true
-  def state_spec(_opts), do: {:recent_orders, Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])}
+  def state_spec(_opts), do: {:recent_orders, Zoi.list(Zoi.string()) |> Zoi.default([])}
 
   @impl true
   def reduce(reduction, _opts) do
@@ -42,7 +42,7 @@ defmodule PluginPersistenceGuide.Customer do
   use Jido.Agent, name: "customer", plugins: [PluginPersistenceGuide.RecentOrders]
 
   state do
-    schema Jido.Joi.object(%{orders: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{orders: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -50,7 +50,7 @@ defmodule PluginPersistenceGuide.Customer do
 
     route "order.record", as: :record do
       action %{id: _id},
-        schema: Jido.Joi.object(%{id: Jido.Joi.string()}),
+        schema: Zoi.object(%{id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | orders: context.agent_state.orders + 1}}
       end

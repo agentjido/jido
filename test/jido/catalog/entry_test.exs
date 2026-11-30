@@ -6,7 +6,7 @@ defmodule Jido.Catalog.EntryTest do
     base = %{provider: __MODULE__, application: :jido}
     module = Entry.new!(Map.put(base, :target, String))
     atom = Entry.new!(Map.put(base, :target, :ready))
-    schema = Entry.new!(Map.merge(base, %{name: :input, target: Jido.Joi.string()}))
+    schema = Entry.new!(Map.merge(base, %{name: :input, target: Zoi.string()}))
     assert module.id == "Elixir.String"
     assert atom.id == "#{__MODULE__}/ready"
     assert schema.id == "#{__MODULE__}/input"

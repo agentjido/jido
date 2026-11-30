@@ -1,6 +1,4 @@
 defmodule Jido.Session do
-  alias Jido.Joi
-
   @moduledoc """
   A portable Agent Session that owns one `Jido.Thread`.
 
@@ -14,32 +12,32 @@ defmodule Jido.Session do
 
   @version 1
   @fields %{
-    version: Joi.integer() |> Joi.default(@version),
-    id: Joi.string() |> Joi.min(1),
-    rev: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-    thread: Joi.struct(Thread),
-    status: Joi.enum([:open, :closed]) |> Joi.default(:open),
-    created_at: Joi.integer(),
-    updated_at: Joi.integer(),
-    metadata: Joi.map() |> Joi.default(%{})
+    version: Zoi.integer() |> Zoi.default(@version),
+    id: Zoi.string() |> Zoi.min(1),
+    rev: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+    thread: Zoi.struct(Thread, unrecognized_keys: :error),
+    status: Zoi.enum([:open, :closed]) |> Zoi.default(:open),
+    created_at: Zoi.integer(),
+    updated_at: Zoi.integer(),
+    metadata: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})
   }
-  @schema Joi.struct(__MODULE__, %{@fields | thread: Thread.schema()})
-  @value_schema Joi.struct(__MODULE__, @fields)
-  @state_schema Joi.refine(@value_schema, {__MODULE__, :validate_state, []})
+  @schema Zoi.struct(__MODULE__, %{@fields | thread: Thread.schema()}, unrecognized_keys: :error)
+  @value_schema Zoi.struct(__MODULE__, @fields, unrecognized_keys: :error)
+  @state_schema Zoi.refine(@value_schema, {__MODULE__, :validate_state, []})
 
   @document_fields ~w(type version id rev thread status created_at updated_at metadata)a
   @string_fields Map.new(@document_fields, &{Atom.to_string(&1), &1})
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the schema for the shape of a portable Session."
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Returns the schema that validates a portable Session in Agent state."
-  @spec state_schema() :: Joi.schema()
+  @spec state_schema() :: Zoi.schema()
   def state_schema, do: @state_schema
 
   @doc "Creates an open Session with an empty Thread or a supplied Thread."
@@ -210,7 +208,7 @@ defmodule Jido.Session do
   end
 
   defp validate_checked(session, checked) do
-    if Joi.validate(@value_schema, session) == :ok and valid_invariants?(session, checked) do
+    if Jido.Schema.validate(@value_schema, session) == :ok and valid_invariants?(session, checked) do
       {:ok, session}
     else
       {:error, :invalid_session}

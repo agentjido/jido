@@ -250,7 +250,7 @@ defmodule Jido.MixProject do
        ]},
       {:"Data and Contracts",
        [
-         {"Jido.Joi Validation", "guides/data/joi-validation.md"},
+         {"Zoi Validation", "guides/data/schema-validation.md"},
          {"Jido.Codec Documents", "guides/data/versioned-documents.md"},
          {"Portable Values", "guides/data/portable-values-and-references.md"},
          {"Catalog and Discovery", "guides/data/catalog.md"},
@@ -309,7 +309,7 @@ defmodule Jido.MixProject do
       {:telemetry, "~> 1.3"},
       {:telemetry_metrics, "~> 1.2"},
       {:yaml_elixir, "~> 2.12"},
-      {:zoi, "~> 0.19.0"},
+      {:zoi, "~> 0.19.0 or ~> 0.20.0"},
 
       # Optional integrations
       {:ecto_sql, "~> 3.14", optional: true},

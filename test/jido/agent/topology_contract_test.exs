@@ -18,10 +18,13 @@ defmodule Jido.Agent.TopologyContractTest do
     use Jido.Agent, name: "topology_contract_child"
 
     state do
-      schema Jido.Joi.object(%{
-               value: Jido.Joi.string() |> Jido.Joi.default("default"),
-               items: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-             })
+      schema Zoi.object(
+               %{
+                 value: Zoi.string() |> Zoi.default("default"),
+                 items: Zoi.list(Zoi.string()) |> Zoi.default([])
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do
@@ -47,11 +50,14 @@ defmodule Jido.Agent.TopologyContractTest do
     use Jido.Agent, name: "topology_contract_structured_child"
 
     state do
-      schema Jido.Joi.object(%{
-               settings: Jido.Joi.object(%{label: Jido.Joi.string(), enabled: Jido.Joi.boolean()}),
-               metadata: Jido.Joi.map(),
-               labels: Jido.Joi.list(Jido.Joi.string())
-             })
+      schema Zoi.object(
+               %{
+                 settings: Zoi.object(%{label: Zoi.string(), enabled: Zoi.boolean()}, unrecognized_keys: :preserve),
+                 metadata: Zoi.map(unrecognized_keys: :preserve),
+                 labels: Zoi.list(Zoi.string())
+               },
+               unrecognized_keys: :preserve
+             )
     end
   end
 
@@ -426,10 +432,13 @@ defmodule Jido.Agent.TopologyContractTest do
       Agent.define!(%{
         name: "topology_contract_initialized_child",
         schema:
-          Jido.Joi.object(%{
-            count: Jido.Joi.integer() |> Jido.Joi.default(0),
-            label: Jido.Joi.string() |> Jido.Joi.default("schema")
-          }),
+          Zoi.object(
+            %{
+              count: Zoi.integer() |> Zoi.default(0),
+              label: Zoi.string() |> Zoi.default("schema")
+            },
+            unrecognized_keys: :preserve
+          ),
         initial_state: %{count: 4, label: "definition"}
       })
 

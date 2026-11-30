@@ -1,37 +1,44 @@
 defmodule Jido.Examples.AI.Reasoning.TaskList do
   @moduledoc "Defines the permitted tasks, their stored values, and the progress reply."
 
-  alias Jido.Joi
-
   @titles %{
     "changes" => "List the release changes",
     "checks" => "Report the verification results",
     "release_notes" => "Check for release notes"
   }
-  @task_id Joi.enum(Map.keys(@titles))
-  @tasks Joi.list(
-           Joi.object(%{
-             id: @task_id,
-             title: Joi.string(),
-             status: Joi.enum([:pending, :in_progress, :completed]),
-             result: Joi.string() |> Joi.nullable()
-           })
+  @task_id Zoi.enum(Map.keys(@titles))
+  @tasks Zoi.list(
+           Zoi.object(
+             %{
+               id: @task_id,
+               title: Zoi.string(),
+               status: Zoi.enum([:pending, :in_progress, :completed]),
+               result: Zoi.string() |> Zoi.nullable()
+             },
+             unrecognized_keys: :preserve
+           )
          )
-         |> Joi.max(3)
+         |> Zoi.max(3)
 
   def tasks_schema, do: @tasks
 
   def plan_schema do
-    Joi.object(%{"tasks" => Joi.list(@task_id) |> Joi.min(1) |> Joi.max(3)}, unrecognized_keys: :error)
+    Zoi.object(%{"tasks" => Zoi.list(@task_id) |> Zoi.min(1) |> Zoi.max(3)}, unrecognized_keys: :error)
   end
 
   def task_titles, do: @titles
 
   def turn_output_schema do
-    Joi.object(%{
-      state: Joi.map(),
-      response: Joi.object(%{tasks: @tasks, completed: Joi.integer(gte: 0), total: Joi.integer(gte: 0)})
-    })
+    Zoi.object(
+      %{
+        state: Zoi.map(unrecognized_keys: :preserve),
+        response:
+          Zoi.object(%{tasks: @tasks, completed: Zoi.integer(gte: 0), total: Zoi.integer(gte: 0)},
+            unrecognized_keys: :preserve
+          )
+      },
+      unrecognized_keys: :preserve
+    )
   end
 
   def turn_output(state) do

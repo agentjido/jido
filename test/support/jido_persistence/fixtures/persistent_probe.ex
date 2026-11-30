@@ -4,7 +4,7 @@ defmodule Jido.Test.Persistence.PersistentProbe do
   use Jido.Agent, name: "persistence_contract_probe"
 
   state do
-    schema Jido.Joi.object(%{value: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -12,7 +12,7 @@ defmodule Jido.Test.Persistence.PersistentProbe do
 
     route "test.persistence.probe.set", as: :set do
       action %{value: value},
-        schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: _context do
         {:ok, %{value: value}}
       end
@@ -26,7 +26,7 @@ defmodule Jido.Test.Persistence.PersistentProbe do
 
     route "test.persistence.probe.set_and_emit", as: :set_and_emit do
       action %{value: value},
-        schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         signal =
           Jido.Signal.new!(

@@ -1,16 +1,17 @@
 defmodule Jido.Examples.Durable.SavedAgent do
   @moduledoc "A report request remains committed after the entire BEAM stops."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "durable_saved_agent"
 
   state do
-    schema Joi.object(%{
-             report_id: Joi.string() |> Joi.default(""),
-             topic: Joi.string() |> Joi.default(""),
-             status: Joi.enum([:idle, :requested]) |> Joi.default(:idle)
-           })
+    schema Zoi.object(
+             %{
+               report_id: Zoi.string() |> Zoi.default(""),
+               topic: Zoi.string() |> Zoi.default(""),
+               status: Zoi.enum([:idle, :requested]) |> Zoi.default(:idle)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do

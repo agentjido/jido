@@ -44,8 +44,8 @@ defmodule CustomFlowGuide.Complete do
 
   use Jido.Action,
     name: "ticket_triage_complete",
-    schema: Jido.Joi.map(),
-    output_schema: Jido.Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl true
   def run(%{turn: %{model_outcome: %{status: :error, reason: reason}} = turn}, _context),
@@ -80,8 +80,8 @@ defmodule CustomFlowGuide.ModelRound do
 
   use Jido.Flow,
     name: "ticket_triage_model_round",
-    schema: Jido.Joi.object(%{turn: Jido.Joi.any(), plan: Jido.Joi.string()}),
-    output_schema: Jido.Joi.map()
+    schema: Zoi.object(%{turn: Zoi.any(), plan: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   flow do
     step "project", action: ProjectConversation, params: %{turn: input(:turn)}
@@ -128,28 +128,27 @@ The root Flow starts the request and guards the input. Then `invoke` runs the ro
 ```elixir
 defmodule CustomFlowGuide.Reasoning do
   alias Jido.AI.Reasoning.Actions.{DecideInput, ExpandDecision, FinalizeTurn, GuardInput, StartRequest}
-  alias Jido.Joi
 
   use Jido.Flow,
     id: "support/reasoning/ticket-triage",
     vsn: 1,
     name: "ticket_triage_reasoning",
     schema:
-      Joi.object(
+      Zoi.object(
         %{
-          input: Joi.string(),
-          plan: Joi.string() |> Joi.default("free"),
-          instructions: Joi.string() |> Joi.default("Classify the ticket priority."),
-          model: Joi.string() |> Joi.default("openai:gpt-4o-mini"),
-          options: Joi.map() |> Joi.default(%{temperature: 0.0}),
+          input: Zoi.string(),
+          plan: Zoi.string() |> Zoi.default("free"),
+          instructions: Zoi.string() |> Zoi.default("Classify the ticket priority."),
+          model: Zoi.string() |> Zoi.default("openai:gpt-4o-mini"),
+          options: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{temperature: 0.0}),
           context:
-            Joi.object(%{max_messages: Joi.integer() |> Joi.default(8), max_bytes: Joi.integer() |> Joi.default(20_000)})
-            |> Joi.default(%{max_messages: 8, max_bytes: 20_000}),
-          max_total_tokens: Joi.integer() |> Joi.nullable() |> Joi.default(nil)
+            Zoi.object(%{max_messages: Zoi.integer() |> Zoi.default(8), max_bytes: Zoi.integer() |> Zoi.default(20_000)}, unrecognized_keys: :preserve)
+            |> Zoi.default(%{max_messages: 8, max_bytes: 20_000}),
+          max_total_tokens: Zoi.integer() |> Zoi.nullable() |> Zoi.default(nil)
         },
         unrecognized_keys: :error
       ),
-    output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+    output_schema: Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   flow do
     step "start_request",

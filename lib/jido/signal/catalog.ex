@@ -1,11 +1,9 @@
 defmodule Jido.Signal.Catalog do
-  alias Jido.Joi
-
   @moduledoc """
   Selects and validates explicitly registered Signal definitions.
 
   A catalog is an immutable value. `new/1` captures the type, `dataschema`,
-  and Joi data schema from each supplied `use Jido.Signal` module. It matches
+  and Zoi data schema from each supplied `use Jido.Signal` module. It matches
   exact `{type, dataschema}` pairs. A definition without `dataschema` matches
   only Signals without `dataschema`. Duplicate pairs are errors, even when
   the same module appears twice. Different schema versions can share a type.
@@ -18,11 +16,11 @@ defmodule Jido.Signal.Catalog do
   `validate/2` checks an existing Signal envelope, its flat context, and its
   selected data schema. Neither function calls a constructor or generates an
   ID. The supplied ID, time, source, subject, and valid context are preserved.
-  Joi can apply data defaults and transforms declared by the definition.
+  Zoi can apply data defaults and transforms declared by the definition.
   When data changes, the existing codec keeps its presence and Base64 flags
   consistent with the returned value.
 
-  Data keys follow the definition's Joi schema. The catalog does not enable
+  Data keys follow the definition's Zoi schema. The catalog does not enable
   coercion, convert arbitrary keys to atoms, or select modules from input.
   Use string-key schemas for JSON data. See the [catalog guide](catalog.md).
 
@@ -45,10 +43,10 @@ defmodule Jido.Signal.Catalog do
   * `:invalid_envelope` — an existing Signal or its context is invalid.
   * `:unknown_type` — the type has no registered definition.
   * `:unknown_dataschema` — the type is known but the schema identity is not.
-  * `:invalid_data` — the selected Joi schema rejected the data.
-  * `:validation_failed` — a trusted Joi callback raised, threw, or exited.
+  * `:invalid_data` — the selected Zoi schema rejected the data.
+  * `:validation_failed` — a trusted Zoi callback raised, threw, or exited.
 
-  `details.reason` retains codec/serialization errors or Joi errors where
+  `details.reason` retains codec/serialization errors or Zoi errors where
   applicable. Lookup and data errors include `type` and `dataschema`.
   Data errors also include the selected `definition` module. Duplicate errors
   include both modules in registration order under `definitions`.
@@ -64,27 +62,35 @@ defmodule Jido.Signal.Catalog do
   alias Jido.Error.ValidationError
   alias Jido.Signal.Codec, as: SignalCodec
 
-  @definitions_schema Joi.list(Joi.atom() |> Joi.refine({__MODULE__, :validate_definition, []}))
+  @definitions_schema Zoi.list(Zoi.atom() |> Zoi.refine({__MODULE__, :validate_definition, []}))
   @type_schema Keyword.fetch!(Signal.schema().fields, :type)
   @dataschema_schema Signal.__definition_dataschema_schema__()
-  @data_schema Joi.any() |> Joi.refine({Signal, :validate_definition_schema, []})
-  @definition_schema Joi.object(%{
-                       type: @type_schema,
-                       dataschema: @dataschema_schema,
-                       schema: @data_schema
-                     })
-  @catalog_schema Joi.struct(__MODULE__, %{
-                    definitions:
-                      Joi.map(
-                        @type_schema,
-                        Joi.map(@dataschema_schema, Joi.tuple({Joi.atom(), @data_schema}))
-                      )
-                  })
+  @data_schema Zoi.any() |> Zoi.refine({Signal, :validate_definition_schema, []})
+  @definition_schema Zoi.object(
+                       %{
+                         type: @type_schema,
+                         dataschema: @dataschema_schema,
+                         schema: @data_schema
+                       },
+                       unrecognized_keys: :preserve
+                     )
+  @catalog_schema Zoi.struct(
+                    __MODULE__,
+                    %{
+                      definitions:
+                        Zoi.map(
+                          @type_schema,
+                          Zoi.map(@dataschema_schema, Zoi.tuple({Zoi.atom(), @data_schema}),
+                            unrecognized_keys: :preserve
+                          ),
+                          unrecognized_keys: :preserve
+                        )
+                    }, unrecognized_keys: :error)
 
   @typedoc "An immutable index of exact Signal type and schema identities."
-  @opaque t :: unquote(Joi.type_spec(@catalog_schema))
-  @enforce_keys Joi.enforce_keys(@catalog_schema)
-  defstruct Joi.struct_fields(@catalog_schema)
+  @opaque t :: unquote(Zoi.type_spec(@catalog_schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@catalog_schema)
+  defstruct Zoi.Struct.struct_fields(@catalog_schema)
 
   @error_messages %{
     invalid_definitions: "Expected a list of Signal definition modules",
@@ -107,14 +113,14 @@ defmodule Jido.Signal.Catalog do
   """
   @spec new([module()]) :: {:ok, t()} | {:error, %ValidationError{}}
   def new(modules) when is_list(modules) and is_integer(length(modules)) do
-    case Joi.parse(@definitions_schema, modules) do
+    case Zoi.parse(@definitions_schema, modules) do
       {:ok, modules} -> build(modules)
       {:error, errors} -> error(:invalid_definitions, %{reason: errors})
     end
   end
 
   def new(_modules),
-    do: error(:invalid_definitions, %{reason: [Joi.invalid_type_issue(:list)]})
+    do: error(:invalid_definitions, %{reason: [Zoi.Error.invalid_type(:list)]})
 
   @doc "Builds a catalog, or raises `Jido.Error.ValidationError`."
   @spec new!([module()]) :: t() | no_return()
@@ -151,7 +157,7 @@ defmodule Jido.Signal.Catalog do
   Revalidates an existing Signal without replacing its identity or metadata.
 
   The envelope and flat context are checked before exact definition lookup.
-  The selected Joi schema validates data using the same rules as construction.
+  The selected Zoi schema validates data using the same rules as construction.
   Data defaults and transforms can change the returned data value.
   """
   @spec validate(t(), Signal.t()) :: {:ok, Signal.t()} | {:error, %ValidationError{}}
@@ -189,7 +195,7 @@ defmodule Jido.Signal.Catalog do
   end
 
   defp read_definition(module) do
-    case Joi.parse(@definition_schema, module.__signal_definition__()) do
+    case Zoi.parse(@definition_schema, module.__signal_definition__()) do
       {:ok, definition} -> {:ok, definition}
       {:error, reason} -> registration_error(module, reason)
     end
@@ -283,7 +289,7 @@ defmodule Jido.Signal.Catalog do
   end
 
   defp validate_data(schema, signal, module) do
-    case Joi.parse(schema, signal.data) do
+    case Zoi.parse(schema, signal.data) do
       {:ok, data} -> {:ok, data}
       {:error, reason} -> data_error(:invalid_data, signal, module, reason)
     end

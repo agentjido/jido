@@ -22,11 +22,14 @@ defmodule Jido.Agent.CandidateCompletenessTest do
     use Jido.Agent, name: "candidate_completeness_counter"
 
     state do
-      schema Jido.Joi.object(%{
-               count: Jido.Joi.integer() |> Jido.Joi.default(0),
-               history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([]),
-               note: Jido.Joi.string() |> Jido.Joi.optional()
-             })
+      schema Zoi.object(
+               %{
+                 count: Zoi.integer() |> Zoi.default(0),
+                 history: Zoi.list(Zoi.string()) |> Zoi.default([]),
+                 note: Zoi.string() |> Zoi.optional()
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do

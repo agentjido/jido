@@ -1,15 +1,16 @@
 defmodule Jido.Examples.SequentialFlow do
   @moduledoc "A typed Flow produces one complete candidate; the Server commits it once."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_sequential_agent"
 
   state do
-    schema Joi.object(%{
-             value: Joi.integer() |> Joi.min(0) |> Joi.max(100) |> Joi.default(0),
-             label: Joi.string() |> Joi.default("kept")
-           })
+    schema Zoi.object(
+             %{
+               value: Zoi.integer() |> Zoi.min(0) |> Zoi.max(100) |> Zoi.default(0),
+               label: Zoi.string() |> Zoi.default("kept")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -22,15 +23,16 @@ end
 defmodule Jido.Examples.SequentialFlow.Finish do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_finish",
     schema:
-      Joi.object(%{
-        value: Joi.integer(),
-        failure: Joi.enum([:none, :middle, :output, :candidate])
-      })
+      Zoi.object(
+        %{
+          value: Zoi.integer(),
+          failure: Zoi.enum([:none, :middle, :output, :candidate])
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do
@@ -48,16 +50,17 @@ end
 defmodule Jido.Examples.SequentialFlow.Pipeline do
   @moduledoc "Input, result dependencies, a control dependency, and output validation."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_sequential",
     schema:
-      Joi.object(%{
-        value: Joi.integer() |> Joi.min(0),
-        failure: Joi.enum([:none, :middle, :output, :candidate]) |> Joi.default(:none)
-      }),
-    output_schema: Joi.object(%{value: Joi.integer() |> Joi.min(0), label: Joi.string()})
+      Zoi.object(
+        %{
+          value: Zoi.integer() |> Zoi.min(0),
+          failure: Zoi.enum([:none, :middle, :output, :candidate]) |> Zoi.default(:none)
+        },
+        unrecognized_keys: :preserve
+      ),
+    output_schema: Zoi.object(%{value: Zoi.integer() |> Zoi.min(0), label: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "double", value <- input(:value) do

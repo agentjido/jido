@@ -33,21 +33,20 @@ The cell returns `{:ok, %{subtotal_cents: 1500}}`.
 
 ## Add a schema
 
-This Action has no contract yet, so bad input reaches `run/2`. Add an input schema and an output schema with `Jido.Joi`. Exec checks both, and a default in the input schema fills in a missing value.
+This Action has no contract yet, so bad input reaches `run/2`. Add an input schema and an output schema with `Zoi`. Exec checks both, and a default in the input schema fills in a missing value.
 
 ```elixir
 defmodule FirstAction.TotalInvoice do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "first_action_total_invoice",
     description: "Adds tax to the invoice lines",
     schema:
-      Joi.object(%{
-        lines: Joi.list(Joi.integer() |> Joi.min(0)),
-        tax_percent: Joi.integer() |> Joi.default(10)
-      }),
-    output_schema: Joi.object(%{total_cents: Joi.integer()})
+      Zoi.object(%{
+        lines: Zoi.list(Zoi.integer() |> Zoi.min(0)),
+        tax_percent: Zoi.integer() |> Zoi.default(10)
+      }, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{total_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{lines: lines, tax_percent: tax_percent}, _context) do
@@ -86,11 +85,10 @@ Return `{:error, reason}` when the work cannot finish. Exec wraps the reason in 
 
 ```elixir
 defmodule FirstAction.ChargeInvoice do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "first_action_charge_invoice",
-    schema: Joi.object(%{total_cents: Joi.integer()})
+    schema: Zoi.object(%{total_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{total_cents: total}, %{credit_limit_cents: limit}) when total > limit do
@@ -125,7 +123,7 @@ An Action can perform I/O itself. It can also return a third element that lists 
 defmodule FirstAction.SendInvoice do
   use Jido.Action,
     name: "first_action_send_invoice",
-    schema: Jido.Joi.object(%{invoice_id: Jido.Joi.string()})
+    schema: Zoi.object(%{invoice_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{invoice_id: invoice_id}, _context) do

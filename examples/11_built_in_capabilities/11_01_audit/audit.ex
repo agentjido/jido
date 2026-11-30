@@ -1,14 +1,12 @@
 defmodule Jido.Examples.Applications.Audit.Agent do
   @moduledoc "Commits domain and built-in Audit Plugin state in one Turn."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "application_audit_agent",
     plugins: [{Jido.Plugin.Audit, %{max_entries: 2}}]
 
   state do
-    schema Joi.object(%{successes: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{successes: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -19,16 +17,21 @@ end
 defmodule Jido.Examples.Applications.Audit.Flow do
   @moduledoc "Validates an event before one domain and Audit state commit."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "application_audit_flow",
-    schema: Joi.object(%{event: Joi.map(), fail?: Joi.boolean()}),
+    schema:
+      Zoi.object(%{event: Zoi.map(unrecognized_keys: :preserve), fail?: Zoi.boolean()}, unrecognized_keys: :preserve),
     output_schema:
-      Joi.object(%{
-        successes: Joi.integer(),
-        audit: Joi.object(%{records: Joi.list(Joi.struct(Jido.Plugin.Audit.Record))})
-      })
+      Zoi.object(
+        %{
+          successes: Zoi.integer(),
+          audit:
+            Zoi.object(%{records: Zoi.list(Zoi.struct(Jido.Plugin.Audit.Record, unrecognized_keys: :error))},
+              unrecognized_keys: :preserve
+            )
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "guard", input <- input() do

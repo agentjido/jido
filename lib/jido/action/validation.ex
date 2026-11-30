@@ -1,5 +1,4 @@
 defmodule Jido.Action.Validation do
-  alias Jido.Joi
   @moduledoc false
 
   alias Jido.Action.Output
@@ -61,9 +60,9 @@ defmodule Jido.Action.Validation do
     do: parse(schema, data, details, &{:ok, &1})
 
   defp parse(schema, data, details, on_success) do
-    if Joi.Schema.schema?(schema) do
+    if Jido.Schema.schema?(schema) do
       safely_validate(details, fn ->
-        case Joi.parse(schema, data) do
+        case Zoi.parse(schema, data) do
           {:ok, validated} -> on_success.(validated)
           {:error, errors} -> validation_error(errors, details)
         end
@@ -102,7 +101,7 @@ defmodule Jido.Action.Validation do
   defp validation_error(errors, details) do
     {:error,
      Error.validation_error(
-       Joi.prettify_errors(errors),
+       Zoi.prettify_errors(errors),
        Map.put(details, :errors, Enum.map(errors, &format_schema_error/1))
      )}
   end

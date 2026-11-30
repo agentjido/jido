@@ -94,7 +94,7 @@ try {
 defmodule AsyncGuide.ChargeCard do
   use Jido.Action,
     name: "async_guide_charge_card",
-    schema: Jido.Joi.object(%{card: Jido.Joi.string()})
+    schema: Zoi.object(%{card: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{card: "expired"}, _context), do: {:error, :card_expired}
@@ -286,7 +286,7 @@ A caller timeout is like `Promise.race` against a timer: the caller stops waitin
 defmodule AsyncGuide.BuildReport do
   use Jido.Action,
     name: "async_guide_build_report",
-    schema: Jido.Joi.object(%{name: Jido.Joi.string()})
+    schema: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{name: name}, %{agent_state: state, notify: notify}) do
@@ -302,7 +302,7 @@ defmodule AsyncGuide.Reports do
   use Jido.Agent, name: "async_guide_reports"
 
   state do
-    schema Jido.Joi.object(%{reports: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{reports: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

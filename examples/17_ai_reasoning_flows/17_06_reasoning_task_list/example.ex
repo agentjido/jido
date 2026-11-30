@@ -1,7 +1,6 @@
 defmodule Jido.Examples.AI.Reasoning.TaskList.Agent do
   @moduledoc "Stores a model-selected release review plan and the results of its tasks."
 
-  alias Jido.Joi
   alias Jido.Examples.AI.Reasoning.TaskList
   alias TaskList.{Plan, Work}
 
@@ -14,16 +13,22 @@ defmodule Jido.Examples.AI.Reasoning.TaskList.Agent do
   import Jido.AI.Agent.Plugin, only: [ai: 1, reasoning: 1]
 
   state do
-    schema Joi.object(%{
-             tasks: TaskList.tasks_schema() |> Joi.default([]),
-             release:
-               Joi.object(%{
-                 changes: Joi.list(Joi.string()),
-                 checks_passed: Joi.integer(gte: 0),
-                 checks_failed: Joi.integer(gte: 0),
-                 release_notes_present: Joi.boolean()
-               })
-           })
+    schema Zoi.object(
+             %{
+               tasks: TaskList.tasks_schema() |> Zoi.default([]),
+               release:
+                 Zoi.object(
+                   %{
+                     changes: Zoi.list(Zoi.string()),
+                     checks_passed: Zoi.integer(gte: 0),
+                     checks_failed: Zoi.integer(gte: 0),
+                     release_notes_present: Zoi.boolean()
+                   },
+                   unrecognized_keys: :preserve
+                 )
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   ai do

@@ -13,10 +13,10 @@ recovery after an otherwise unchanged clean build.
 
 ## Decision
 
-Joi sorts object and struct schema fields by key when it constructs or extends
-a schema. It applies this rule recursively to nested schemas. Keyword fields,
+Jido's definition compilers sort object and struct schema fields by key before
+they embed a Zoi schema. They apply this rule recursively to nested schemas. Keyword fields,
 union branches, effects, and ordinary data lists retain their authored order.
-`Jido.Joi.canonicalize/1` applies the same rule to schemas inside enclosing data.
+`Jido.Schema.canonicalize/1` applies the same rule to schemas inside enclosing data.
 
 Keep the existing snapshot code-reference check. A genuine code change must
 still reject an old checkpoint. Do not infer compatibility from a legacy MD5,

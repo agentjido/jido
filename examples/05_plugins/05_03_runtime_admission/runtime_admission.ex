@@ -96,17 +96,18 @@ end
 defmodule Jido.Examples.Plugins.RuntimeAdmission.Agent do
   @moduledoc "Requires live Plugin admission before it accepts a command."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_runtime_admission_agent",
     plugins: [{Jido.Examples.Plugins.RuntimeAdmission.Plugin, %{tokens: [{"allow", "operator"}]}}]
 
   state do
-    schema Joi.object(%{
-             accepted: Joi.integer() |> Joi.default(0),
-             principal: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               accepted: Zoi.integer() |> Zoi.default(0),
+               principal: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -114,7 +115,7 @@ defmodule Jido.Examples.Plugins.RuntimeAdmission.Agent do
 
     route "examples.plugins.runtime_admission.accept" do
       action %{token: _token},
-        schema: Joi.object(%{token: Joi.string()}),
+        schema: Zoi.object(%{token: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         case context.plugin_inputs[Jido.Examples.Plugins.RuntimeAdmission.Plugin] do
           %{

@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Observability.Metrics.Agent do
   @moduledoc "Produces one successful Turn for a local metrics reporter."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "examples_observability_metrics_agent"
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

@@ -6,8 +6,6 @@ defmodule Jido.Examples.BusDelivery do
   The Agent owns the Bus Manager before it starts the durable Client.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "example_bus_delivery",
     plugins: [
@@ -23,10 +21,13 @@ defmodule Jido.Examples.BusDelivery do
     ]
 
   state do
-    schema Joi.object(%{
-             seen: Joi.list(Joi.string()) |> Joi.default([]),
-             values: Joi.list(Joi.integer()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               seen: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               values: Zoi.list(Zoi.integer()) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -34,7 +35,7 @@ defmodule Jido.Examples.BusDelivery do
 
     route "examples.runtime.bus_delivery.record", as: :record do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
         signal_id = context.signal.id

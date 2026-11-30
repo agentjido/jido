@@ -9,7 +9,7 @@ defmodule HibernateGuide.Cart do
   use Jido.Agent, name: "cart"
 
   state do
-    schema Jido.Joi.object(%{items: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{items: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -17,7 +17,7 @@ defmodule HibernateGuide.Cart do
 
     route "cart.add", as: :add do
       action %{sku: sku},
-        schema: Jido.Joi.object(%{sku: Jido.Joi.string()}),
+        schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | items: context.agent_state.items ++ [sku]}}
       end

@@ -1,6 +1,4 @@
 defmodule Jido.Agent.Directive do
-  alias Jido.Joi
-
   @moduledoc """
   Runtime work returned by an Agent executable turn.
 
@@ -106,15 +104,19 @@ defmodule Jido.Agent.Directive do
   end
 
   @doc false
-  @spec parse(Joi.schema(), term()) :: {:ok, term()} | {:error, Exception.t()}
+  @spec parse(Zoi.schema(), term()) :: {:ok, term()} | {:error, Exception.t()}
   def parse(schema, value) do
-    with {:error, issues} <- Joi.parse(schema, value), do: invalid_schema(issues)
+    with {:error, issues} <- Zoi.parse(schema, value), do: invalid_schema(issues)
   end
 
   defp invalid_schema(issues) do
     issues =
       Enum.map(issues, fn issue ->
-        %{code: Joi.error_code(issue), path: Joi.error_path(issue), message: Joi.error_message(issue)}
+        %{
+          code: Jido.Schema.error_code(issue),
+          path: Jido.Schema.error_path(issue),
+          message: Jido.Schema.error_message(issue)
+        }
       end)
 
     Error.validation_result(:invalid_directive, [], "Agent Directive does not match its schema", %{
@@ -236,7 +238,7 @@ defmodule Jido.Agent.Directive do
     do: Error.validation_result(:invalid_directive, [], "Expected a registered emission directive")
 
   defp emission_signal(signal) do
-    case Jido.Joi.validate(Signal.schema(), signal) do
+    case Jido.Schema.validate(Signal.schema(), signal) do
       :ok ->
         Schema.static(signal)
 

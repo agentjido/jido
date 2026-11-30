@@ -1,6 +1,5 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.Initialize do
   alias Jido.AI.Reasoning.Result
-  alias Jido.Joi
 
   @moduledoc "Creates the bounded state for the fixed ReAct loop."
 
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.Initialize do
     vsn: 1,
     name: "jido_ai_react_initialize",
     description: "Initialize the fixed ReAct loop",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{turn: turn, guard: %{allowed: true}}, _context) do

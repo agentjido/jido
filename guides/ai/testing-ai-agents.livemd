@@ -21,7 +21,7 @@ defmodule TestingAIGuide.LookupTicket do
   use Jido.Action,
     name: "lookup_ticket",
     description: "Look up one ticket",
-    schema: Jido.Joi.object(%{ticket_id: Jido.Joi.string()})
+    schema: Zoi.object(%{ticket_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{ticket_id: "T-404"}, _context), do: {:error, Jido.Error.execution_error("ticket not found")}

@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.ChainOfDraft.ModelRound do
-  alias Jido.Joi
   @moduledoc "Runs one structured Chain of Draft model response."
 
   alias Jido.AI.Reasoning.Actions.{CallModel, GuardOutput, ProjectConversation, RecordModelAttempt}
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.ChainOfDraft.ModelRound do
     id: "jido.ai/reasoning/chain-of-draft/model-round",
     vsn: 1,
     name: "jido_ai_chain_of_draft_model_round",
-    schema: Joi.object(%{turn: Joi.any()}),
-    output_schema: Joi.map()
+    schema: Zoi.object(%{turn: Zoi.any()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   flow do
     step "project", action: ProjectConversation, params: %{turn: input(:turn)}

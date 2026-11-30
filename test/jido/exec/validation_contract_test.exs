@@ -13,7 +13,7 @@ defmodule Jido.Exec.ValidationContractTest do
   defmodule TypedInputAction do
     use Jido.Action,
       name: "validation_typed_input_action",
-      schema: Jido.Joi.object(%{count: Jido.Joi.integer()})
+      schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(params, _context), do: {:ok, params}
   end
@@ -21,7 +21,7 @@ defmodule Jido.Exec.ValidationContractTest do
   defmodule TypedInputFlow do
     use Jido.Flow,
       name: "validation_typed_input_flow",
-      schema: Jido.Joi.object(%{count: Jido.Joi.integer()})
+      schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "a", action: TypedInputAction, params: %{count: input(:count)}
@@ -78,11 +78,11 @@ defmodule Jido.Exec.ValidationContractTest do
     use Jido.Action,
       name: "prepared_validation_contract",
       schema:
-        Jido.Joi.object(%{value: Jido.Joi.integer()}, unrecognized_keys: :preserve)
-        |> Jido.Joi.transform({Jido.Exec.ValidationContractTest, :transform, [:input]}),
+        Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
+        |> Zoi.transform({Jido.Exec.ValidationContractTest, :transform, [:input]}),
       output_schema:
-        Jido.Joi.object(%{value: Jido.Joi.integer()}, unrecognized_keys: :preserve)
-        |> Jido.Joi.transform({Jido.Exec.ValidationContractTest, :transform, [:output]})
+        Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
+        |> Zoi.transform({Jido.Exec.ValidationContractTest, :transform, [:output]})
 
     def on_before_validate_params(%{test_pid: pid} = value) do
       send(pid, :prepared)
@@ -355,7 +355,7 @@ defmodule Jido.Exec.ValidationContractTest do
     refute_received {:transformed, _phase}
   end
 
-  defp scalar_schema, do: Jido.Joi.any() |> Jido.Joi.transform({__MODULE__, :scalar, []})
+  defp scalar_schema, do: Zoi.any() |> Zoi.transform({__MODULE__, :scalar, []})
 
   def data_flow(attrs) do
     Map.merge(
@@ -370,8 +370,8 @@ defmodule Jido.Exec.ValidationContractTest do
 
   defp transform_schema(phase),
     do:
-      Jido.Joi.object(%{value: Jido.Joi.integer()}, unrecognized_keys: :preserve)
-      |> Jido.Joi.transform({__MODULE__, :transform, [phase]})
+      Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
+      |> Zoi.transform({__MODULE__, :transform, [phase]})
 
   defp boundaries(ActionValidator, phase) do
     [{ActionValidator, phase, nil}, {ParentAction, phase, ["child"]}]

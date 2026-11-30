@@ -6,8 +6,6 @@ end
 defmodule Jido.Examples.Plugins.DSL.Thresholds do
   @moduledoc "Adds Agent syntax and reduces a field from its validated configuration."
 
-  alias Jido.Joi
-
   alias Spark.Dsl.Extension, as: DSL
 
   @threshold %Spark.Dsl.Entity{
@@ -43,15 +41,15 @@ defmodule Jido.Examples.Plugins.DSL.Thresholds do
     end
   end
 
-  @config_schema Joi.object(
+  @config_schema Zoi.object(
                    %{
-                     on: Joi.string() |> Joi.min(1),
+                     on: Zoi.string() |> Zoi.min(1),
                      thresholds:
-                       Joi.list(
-                         Joi.object(
+                       Zoi.list(
+                         Zoi.object(
                            %{
-                             name: Joi.atom(),
-                             at: Joi.integer() |> Joi.min(1)
+                             name: Zoi.atom(),
+                             at: Zoi.integer() |> Zoi.min(1)
                            },
                            unrecognized_keys: :error
                          )
@@ -62,7 +60,7 @@ defmodule Jido.Examples.Plugins.DSL.Thresholds do
 
   @impl true
   def normalize(data) do
-    with {:ok, data} <- Joi.parse(@config_schema, data) do
+    with {:ok, data} <- Zoi.parse(@config_schema, data) do
       names = Enum.map(data.thresholds, & &1.name)
       if names == Enum.uniq(names), do: {:ok, data}, else: {:error, :duplicate_threshold_names}
     end
@@ -76,7 +74,7 @@ defmodule Jido.Examples.Plugins.DSL.Thresholds do
   end
 
   @impl Jido.Plugin
-  def state_spec(_opts), do: {:reached, Joi.list(Joi.atom()) |> Joi.default([])}
+  def state_spec(_opts), do: {:reached, Zoi.list(Zoi.atom()) |> Zoi.default([])}
 
   @impl Jido.Plugin
   def reduce(reduction, opts) do

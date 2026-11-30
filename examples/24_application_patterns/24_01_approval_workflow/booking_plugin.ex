@@ -1,25 +1,24 @@
 defmodule Jido.Examples.ApprovalWorkflow.SubmitBooking do
   @moduledoc "A portable post-commit request owned by the application booking Plugin."
 
-  alias Jido.Joi
-
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              request: Joi.map(),
-              idempotency_key: Joi.string() |> Joi.min(1)
+              request: Zoi.map(unrecognized_keys: :preserve),
+              idempotency_key: Zoi.string() |> Zoi.min(1)
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
   def schema, do: @schema
 
-  def validate(%__MODULE__{} = directive), do: Joi.parse(@schema, Map.from_struct(directive))
+  def validate(%__MODULE__{} = directive), do: Zoi.parse(@schema, Map.from_struct(directive))
 end
 
 defmodule Jido.Examples.ApprovalWorkflow.BookingPlugin do

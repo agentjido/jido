@@ -333,7 +333,7 @@ defmodule Jido.Flow.RefPathAuthoringTest do
             name: "node",
             action: EchoParamsAction,
             params: %{value: ref},
-            state: [schema: Jido.Joi.map(), initial: %{}, update: %{}],
+            state: [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}],
             completion: true,
             max_iterations: 1
           )
@@ -361,7 +361,7 @@ defmodule Jido.Flow.RefPathAuthoringTest do
       Jido.Test.Flow.Component.iterate!(
         name: "node",
         action: EchoParamsAction,
-        state: [schema: Jido.Joi.map(), initial: %{}, update: %{value: Ref.body_result()}],
+        state: [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{value: Ref.body_result()}],
         completion: true,
         max_iterations: 1
       )

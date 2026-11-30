@@ -19,19 +19,20 @@ end
 defmodule Jido.Examples.Signals.SignalJourney.Coordinator do
   @moduledoc "Plans child work and owns canonical request completion state."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "signal_journey_coordinator",
     plugins: [Jido.Examples.Signals.SignalJourney.Correlation]
 
   state do
     schema(
-      Joi.object(%{
-        request_id: Joi.string() |> Joi.default(""),
-        status: Joi.enum([:idle, :waiting, :completed]) |> Joi.default(:idle),
-        result: Joi.integer() |> Joi.nullable() |> Joi.default(nil)
-      })
+      Zoi.object(
+        %{
+          request_id: Zoi.string() |> Zoi.default(""),
+          status: Zoi.enum([:idle, :waiting, :completed]) |> Zoi.default(:idle),
+          result: Zoi.integer() |> Zoi.nullable() |> Zoi.default(nil)
+        },
+        unrecognized_keys: :preserve
+      )
     )
   end
 
@@ -41,16 +42,22 @@ defmodule Jido.Examples.Signals.SignalJourney.Coordinator do
     route "examples.signals.journey.request", as: :request do
       action %{request_id: request_id, value: value, reply_to: reply_to},
         schema:
-          Joi.object(%{
-            request_id: Joi.string() |> Joi.min(1),
-            value: Joi.integer(),
-            reply_to: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              request_id: Zoi.string() |> Zoi.min(1),
+              value: Zoi.integer(),
+              reply_to: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            child: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              child: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = %{context.agent_state | request_id: request_id, status: :waiting, result: nil}
         {:ok, %{state: state, child: %{request_id: request_id, value: value, reply_to: reply_to}}}
@@ -63,17 +70,23 @@ defmodule Jido.Examples.Signals.SignalJourney.Coordinator do
     route "examples.signals.journey.child.completed", as: :complete do
       action %{request_id: request_id, result: result},
         schema:
-          Joi.object(%{
-            request_id: Joi.string() |> Joi.min(1),
-            result: Joi.integer(),
-            reply_to: Joi.map(),
-            duplicate: Joi.boolean()
-          }),
+          Zoi.object(
+            %{
+              request_id: Zoi.string() |> Zoi.min(1),
+              result: Zoi.integer(),
+              reply_to: Zoi.map(unrecognized_keys: :preserve),
+              duplicate: Zoi.boolean()
+            },
+            unrecognized_keys: :preserve
+          ),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            reply: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              reply: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = %{context.agent_state | request_id: request_id, status: :completed, result: result}
         {:ok, %{state: state, reply: %{request_id: request_id, result: result}}}
@@ -88,14 +101,14 @@ end
 defmodule Jido.Examples.Signals.SignalJourney.Worker do
   @moduledoc "Runs idempotent child work under one stable logical identity."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "signal_journey_worker",
     plugins: [Jido.Examples.Signals.SignalJourney.Correlation]
 
   state do
-    schema Joi.object(%{results: Joi.map() |> Joi.default(%{})})
+    schema Zoi.object(%{results: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -104,16 +117,22 @@ defmodule Jido.Examples.Signals.SignalJourney.Worker do
     route "examples.signals.journey.child.request", as: :calculate do
       action %{request_id: request_id, value: value, reply_to: reply_to},
         schema:
-          Joi.object(%{
-            request_id: Joi.string() |> Joi.min(1),
-            value: Joi.integer(),
-            reply_to: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              request_id: Zoi.string() |> Zoi.min(1),
+              value: Zoi.integer(),
+              reply_to: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            reply: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              reply: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         case Map.fetch(context.agent_state.results, request_id) do
           {:ok, result} ->

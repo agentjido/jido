@@ -2,13 +2,12 @@ defmodule Jido.Examples.AI.Reasoning.TaskList.Work do
   @moduledoc "Finishes the active task and starts the next one in the same Turn."
 
   alias Jido.Examples.AI.Reasoning.TaskList
-  alias Jido.Joi
 
   use Jido.Flow,
     id: "jido.ai/examples/reasoning/task-list-work",
     vsn: 1,
     name: "examples_ai_task_list_work",
-    schema: Joi.object(%{}, unrecognized_keys: :error),
+    schema: Zoi.object(%{}, unrecognized_keys: :error),
     output_schema: TaskList.turn_output_schema()
 
   flow do

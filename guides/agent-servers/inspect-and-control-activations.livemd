@@ -18,7 +18,7 @@ Mix.install([
 defmodule ControlGuide.Count do
   use Jido.Action,
     name: "control_guide_count",
-    schema: Jido.Joi.object(%{aisle: Jido.Joi.string()})
+    schema: Zoi.object(%{aisle: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{aisle: aisle}, %{agent_state: state, notify: notify}) do
@@ -34,7 +34,7 @@ defmodule ControlGuide.Warehouse do
   use Jido.Agent, name: "warehouse"
 
   state do
-    schema Jido.Joi.object(%{counted: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{counted: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -43,7 +43,7 @@ defmodule ControlGuide.Warehouse do
 
     route "aisle.note", as: :note do
       action %{aisle: aisle},
-        schema: Jido.Joi.object(%{aisle: Jido.Joi.string()}),
+        schema: Zoi.object(%{aisle: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | counted: context.agent_state.counted ++ [aisle]}}
       end

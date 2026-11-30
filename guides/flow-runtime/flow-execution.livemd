@@ -18,7 +18,7 @@ Each Action does one job. `TotalOrder` needs a tax rate, which arrives through i
 defmodule FlowExecutionTour.PriceLine do
   use Jido.Action,
     name: "flow_execution_tour_price_line",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string(), cents: Jido.Joi.integer(), quantity: Jido.Joi.integer()})
+    schema: Zoi.object(%{sku: Zoi.string(), cents: Zoi.integer(), quantity: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{sku: sku, cents: cents, quantity: quantity}, _context) do
@@ -57,10 +57,10 @@ defmodule FlowExecutionTour.PlaceOrder do
   use Jido.Flow,
     name: "flow_execution_tour_place_order",
     schema:
-      Jido.Joi.object(%{
-        order_id: Jido.Joi.string(),
-        lines: Jido.Joi.list(Jido.Joi.map())
-      })
+      Zoi.object(%{
+        order_id: Zoi.string(),
+        lines: Zoi.list(Zoi.map(unrecognized_keys: :preserve))
+      }, unrecognized_keys: :preserve)
 
   flow do
     map "lines",

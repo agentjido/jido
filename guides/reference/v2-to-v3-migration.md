@@ -15,7 +15,7 @@ For the standalone Behavior Tree package, see [Behavior Tree migration](behavior
 | `jido_signal` | `2.3.2` |
 | `jido_ai` | `2.4.0` |
 
-The V3 side is this package. For the move from the split V3 betas, see [Package Consolidation](consolidated-package-migration.md). Its dependency, application, and configuration sections also apply to you, because V3 merges all four packages. Replace `Zoi.` with `Jido.Joi.` in V3 code, as that guide explains.
+The V3 side is this package. For the move from the split V3 betas, see [Package Consolidation](consolidated-package-migration.md). Its dependency, application, and configuration sections also apply to you, because V3 merges all four packages. Use `Zoi` directly for V3 schemas, as that guide explains.
 
 Port one small Agent end to end before you change the rest, and run your tests after each section.
 
@@ -24,7 +24,7 @@ Port one small Agent end to end before you change the rest, and run your tests a
 | V2 | V3 |
 | --- | --- |
 | `MyAgent.new(opts)` returns an Agent | `MyAgent.instantiate(opts)` returns `{:ok, agent}`. `instantiate!/1` raises. |
-| `schema: [count: [type: :integer]]` in `use Jido.Agent` | `schema Jido.Joi.object(...)` in a `state do` block |
+| `schema: [count: [type: :integer]]` in `use Jido.Agent` | `schema Zoi.object(...)` in a `state do` block |
 | `signal_routes: [{"type", Action}]` | `route "type", Action` in a `routes do` block |
 | `cmd(agent, Action)` or `cmd(agent, {Action, params})` | `cmd(agent, signal)`. Only a `Jido.Signal` is accepted. |
 | `{agent, directives} = cmd(...)` | `{:ok, candidate, directives}`, `{:handoff, candidate, instruction, directives}`, or `{:error, reason}` |
@@ -35,7 +35,7 @@ Port one small Agent end to end before you change the rest, and run your tests a
 | `use Jido.Plugin, name: ..., state_key: ..., schema: ...` | `use Jido.Plugin` plus callbacks such as `c:Jido.Plugin.state_spec/1` and `c:Jido.Plugin.reduce/2` |
 | `use Jido, otp_app: ..., storage: ...` | `use Jido, otp_app: ..., namespace: ..., persistence: ...` |
 | `MyApp.Jido.start_agent(agent)` | `Jido.start_agent(MyApp.Jido, agent)` |
-| `use Jido.Action, category: ..., tags: ..., vsn: ...`, NimbleOptions schemas | `name`, `description`, `schema`, and `output_schema`. Schemas use `Jido.Joi`. |
+| `use Jido.Action, category: ..., tags: ..., vsn: ...`, NimbleOptions schemas | `name`, `description`, `schema`, and `output_schema`. Schemas use `Zoi`. |
 | `max_retries: n` on `Jido.Exec.run/4` | `max_attempts: n + 1` |
 | `Jido.Instruction.new!(action: Mod)` | `Jido.Instruction.new!(target: Mod)` |
 
@@ -47,7 +47,7 @@ V2 put the schema and routes in `use Jido.Agent` options. V3 puts them in blocks
 defmodule MigrationGuide.Increment do
   use Jido.Action,
     name: "increment",
-    schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+    schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount: amount}, %{agent_state: state}) do
@@ -58,7 +58,7 @@ end
 defmodule MigrationGuide.PartialIncrement do
   use Jido.Action,
     name: "partial_increment",
-    schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+    schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount: amount}, _context), do: {:ok, %{count: amount}}
@@ -68,10 +68,10 @@ defmodule MigrationGuide.Counter do
   use Jido.Agent, name: "migration_counter"
 
   state do
-    schema Jido.Joi.object(%{
-             count: Jido.Joi.integer() |> Jido.Joi.default(0),
-             status: Jido.Joi.atom() |> Jido.Joi.default(:idle)
-           })
+    schema Zoi.object(%{
+             count: Zoi.integer() |> Zoi.default(0),
+             status: Zoi.atom() |> Zoi.default(:idle)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -223,7 +223,7 @@ defmodule MigrationGuide.TurnCounter do
   use Jido.Plugin
 
   @impl true
-  def state_spec(_opts), do: {:turns, Jido.Joi.integer() |> Jido.Joi.default(0)}
+  def state_spec(_opts), do: {:turns, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def reduce(reduction, _opts), do: {:ok, reduction.plugin_state + 1}
@@ -236,7 +236,7 @@ defmodule MigrationGuide.Tracked do
     signal_source "/my_app/tracked"
 
     route "tracked.touch", as: :touch do
-      action %{}, schema: Jido.Joi.object(%{}), context: context do
+      action %{}, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state}
       end
     end
@@ -346,8 +346,8 @@ defmodule MigrationGuide.CreateOrder do
   use Jido.Action,
     name: "create_order",
     description: "Creates an order",
-    schema: Jido.Joi.object(%{customer_id: Jido.Joi.string()}),
-    output_schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{customer_id: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{customer_id: customer_id}, _context), do: {:ok, %{order_id: "order-#{customer_id}"}}
@@ -434,7 +434,7 @@ defmodule MigrationGuide.AddNumbers do
   use Jido.Action,
     name: "add_numbers",
     description: "Add two numbers.",
-    schema: Jido.Joi.object(%{a: Jido.Joi.integer(), b: Jido.Joi.integer()})
+    schema: Zoi.object(%{a: Zoi.integer(), b: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{a: a, b: b}, _context), do: {:ok, %{sum: a + b}}

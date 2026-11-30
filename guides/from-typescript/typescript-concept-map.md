@@ -107,7 +107,7 @@ Elixir has a standard module named `Agent` for holding state in a process. It is
 | --- | --- | --- | --- |
 | A function with a Zod schema on its input and output | Action | `Jido.Action` | Run through `Jido.Exec.run/4` for timeouts and retries |
 | A workflow function with several `await` steps | Flow | `Jido.Flow` | A graph declared as data, so it can be inspected and stored |
-| A Zod schema | Joi schema | `Jido.Joi` | See [Types and Validation](types-and-validation.md) |
+| A Zod schema | Zoi schema | `Zoi` | See [Types and Validation](types-and-validation.md) |
 | A CloudEvents object, a queue message | Signal | `Jido.Signal` | Has a `type`, a `source`, and `data` |
 | A state type plus a reducer's `switch` | Agent | `Jido.Agent` | Routes map a Signal type to an Action or Flow |
 | One call to `reducer(state, event)` | Turn | `Jido.Agent.cmd/3` | Returns next state and Directives |
@@ -137,7 +137,7 @@ const next = reduce({ paidCents: 0 }, { type: "invoice.payment.apply", amountCen
 defmodule ConceptMap.ApplyPayment do
   use Jido.Action,
     name: "concept_map_apply_payment",
-    schema: Jido.Joi.object(%{amount_cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{amount_cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{amount_cents: amount}, %{agent_state: state}) do
@@ -149,7 +149,7 @@ defmodule ConceptMap.Invoice do
   use Jido.Agent, name: "concept_map_invoice"
 
   state do
-    schema Jido.Joi.object(%{paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{paid_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

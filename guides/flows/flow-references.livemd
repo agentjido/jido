@@ -117,7 +117,7 @@ The `reason` can also be `:missing_index` for a list index past the end, or `:no
 defmodule FlowRefs.Defaulted do
   use Jido.Flow,
     name: "flow_refs_defaulted",
-    schema: Jido.Joi.object(%{currency: Jido.Joi.string() |> Jido.Joi.default("EUR")})
+    schema: Zoi.object(%{currency: Zoi.string() |> Zoi.default("EUR")}, unrecognized_keys: :preserve)
 
   flow do
     step "load", action: FlowRefs.Echo, params: %{currency: input(:currency)}

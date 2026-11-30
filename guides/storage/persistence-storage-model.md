@@ -76,7 +76,7 @@ The examples below use this Agent and the in-memory ETS adapter:
 defmodule StorageModelGuide.ApplyPayment do
   use Jido.Action,
     name: "storage_model_guide_apply_payment",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{cents: cents}, %{agent_state: state}),
@@ -87,10 +87,10 @@ defmodule StorageModelGuide.Invoice do
   use Jido.Agent, name: "storage_model_guide_invoice"
 
   state do
-    schema Jido.Joi.object(%{
-             paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0),
-             note: Jido.Joi.any() |> Jido.Joi.default(nil)
-           })
+    schema Zoi.object(%{
+             paid_cents: Zoi.integer() |> Zoi.default(0),
+             note: Zoi.any() |> Zoi.default(nil)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

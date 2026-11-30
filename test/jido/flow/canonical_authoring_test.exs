@@ -87,7 +87,7 @@ defmodule Jido.Flow.CanonicalAuthoringTest.SparkMixedFlow do
     )
 
     iterate("loop") do
-      state(Jido.Joi.map(), initial: %{count: 0})
+      state(Zoi.map(unrecognized_keys: :preserve), initial: %{count: 0})
       action(Jido.Test.Action.Fixtures.Actions.Add)
       params(%{value: state(:count), amount: 1})
       update(%{count: body_result(:value)})
@@ -517,7 +517,7 @@ defmodule Jido.Flow.CanonicalAuthoringTest do
                    name: "iterate",
                    action: Add,
                    params: %{},
-                   state: %{schema: Jido.Joi.map(), initial: %{}, update: %{}},
+                   state: %{schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}},
                    needs: ["root"],
                    completion: true,
                    max_iterations: 1
@@ -552,7 +552,7 @@ defmodule Jido.Flow.CanonicalAuthoringTest do
   test "map authoring rejects after for every component kind" do
     option = %{name: "yes", condition: true, action: Add, params: %{}}
     fallback = %{action: Add, params: %{}}
-    state = [schema: Jido.Joi.map(), initial: %{}, update: %{}]
+    state = [schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}]
 
     definitions = [
       %{

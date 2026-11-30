@@ -1,6 +1,4 @@
 defmodule Jido.Signal.Dispatch.Bus do
-  alias Jido.Joi
-
   @moduledoc """
   An adapter for dispatching signals through the Jido signal bus system.
 
@@ -45,13 +43,13 @@ defmodule Jido.Signal.Dispatch.Bus do
   alias Jido.Signal.Bus
   alias Jido.Telemetry.Signal, as: Telemetry
 
-  @options_schema Joi.keyword(
+  @options_schema Zoi.keyword(
                     [
                       target:
-                        Joi.atom()
-                        |> Joi.refine({__MODULE__, :not_nil?, []})
-                        |> Joi.required(),
-                      jido: Joi.atom() |> Joi.nullable() |> Joi.optional()
+                        Zoi.atom()
+                        |> Zoi.refine({__MODULE__, :not_nil?, []})
+                        |> Zoi.required(),
+                      jido: Zoi.atom() |> Zoi.nullable() |> Zoi.optional()
                     ],
                     unrecognized_keys: :error
                   )

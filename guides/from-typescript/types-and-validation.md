@@ -1,6 +1,6 @@
 # Types and Validation
 
-This guide shows how to move TypeScript types and Zod schemas to Elixir and `Jido.Joi`. You learn which tool checks what, how to validate JSON at a boundary, and how to publish a contract to TypeScript clients.
+This guide shows how to move TypeScript types and Zod schemas to Elixir and `Zoi`. You learn which tool checks what, how to validate JSON at a boundary, and how to publish a contract to TypeScript clients.
 
 ## What checks what, and when
 
@@ -11,7 +11,7 @@ TypeScript checks your program before it runs, then erases the types. Zod or a s
 | Program structure | `tsc` | The compiler reports some type errors as warnings, without annotations | Build |
 | Declared signatures | Type annotations, enforced by `tsc` | `@spec`, read by Dialyzer and documentation tools. The compiler does not enforce it | Build, when you run Dialyzer |
 | Data shape in code | Type narrowing | Pattern matching and guards | Runtime |
-| Untrusted data | Zod | `Jido.Joi` | Runtime |
+| Untrusted data | Zod | `Zoi` | Runtime |
 
 Elixir is dynamically typed, so a `@spec` does not reject a bad call at runtime. Many shape checks that TypeScript does at build time happen at runtime in Elixir, through patterns close to the value and schemas at each boundary.
 
@@ -90,9 +90,9 @@ end
 
 `tsc` can tell you at build time that a `switch` misses a case. In Elixir a missing clause usually shows up as `FunctionClauseError` at runtime, so tests cover each variant.
 
-## Move a Zod schema to Joi
+## Move a Zod schema to Zoi
 
-`Jido.Joi` is the schema module Jido uses everywhere. It is a facade over the Zoi Elixir library, and it is separate from the npm package named `joi`. Its builder style will look familiar if you know Zod.
+Jido uses the Elixir library `Zoi` to build schemas. Its builder style is similar to Zod.
 
 ```typescript
 import { z } from "zod";
@@ -108,32 +108,30 @@ const line = OrderLine.parse({ sku: "A-1", quantity: 2 });
 ```
 
 ```elixir
-alias Jido.Joi
 
 order_line =
-  Joi.object(%{
-    sku: Joi.string() |> Joi.min(1),
-    quantity: Joi.integer() |> Joi.min(1),
-    note: Joi.string() |> Joi.optional(),
-    channel: Joi.enum(["web", "phone"]) |> Joi.default("web")
-  })
+  Zoi.object(%{
+    sku: Zoi.string() |> Zoi.min(1),
+    quantity: Zoi.integer() |> Zoi.min(1),
+    note: Zoi.string() |> Zoi.optional(),
+    channel: Zoi.enum(["web", "phone"]) |> Zoi.default("web")
+  }, unrecognized_keys: :preserve)
 
 {:ok, %{sku: "A-1", quantity: 2, channel: "web"}} =
-  Joi.parse(order_line, %{sku: "A-1", quantity: 2})
+  Zoi.parse(order_line, %{sku: "A-1", quantity: 2})
 ```
 
-`Jido.Joi.parse/3` returns a result tuple, which plays the part of Zod's `safeParse`. `Jido.Joi.parse!/3` raises `Jido.Joi.ParseError`, like Zod's `parse`.
+`Zoi.parse/3` returns a result tuple, which plays the part of Zod's `safeParse`. `Zoi.parse!/3` raises `Zoi.ParseError`, like Zod's `parse`.
 
 ```elixir
-alias Jido.Joi
 
-{:error, issues} = Joi.parse(order_line, %{sku: "", quantity: 2})
+{:error, issues} = Zoi.parse(order_line, %{sku: "", quantity: 2})
 
 [%{code: :greater_than_or_equal_to, path: [:sku]}] = issues
-"too small: must have at least 1 character(s), at sku" = Joi.prettify_errors(issues)
+"too small: must have at least 1 character(s), at sku" = Zoi.prettify_errors(issues)
 ```
 
-| Zod | `Jido.Joi` | Differences |
+| Zod | `Zoi` | Differences |
 | --- | --- | --- |
 | `z.object({...})` | `object/2` | Keeps unknown keys by default. See below |
 | `z.string()`, `z.boolean()` | `string/0`, `boolean/0` | |
@@ -157,30 +155,28 @@ alias Jido.Joi
 A discriminated union reads the same way:
 
 ```elixir
-alias Jido.Joi
 
 payment =
-  Joi.discriminated_union(:kind, [
-    Joi.object(%{kind: Joi.literal("card"), last4: Joi.string()}),
-    Joi.object(%{kind: Joi.literal("wire"), iban: Joi.string()})
+  Zoi.discriminated_union(:kind, [
+    Zoi.object(%{kind: Zoi.literal("card"), last4: Zoi.string()}, unrecognized_keys: :preserve),
+    Zoi.object(%{kind: Zoi.literal("wire"), iban: Zoi.string()}, unrecognized_keys: :preserve)
   ])
 
-{:ok, %{kind: "card", last4: "4242"}} = Joi.parse(payment, %{kind: "card", last4: "4242"})
-{:error, [%{message: "unknown discriminator 'cash' for field 'kind'"}]} = Joi.parse(payment, %{kind: "cash"})
+{:ok, %{kind: "card", last4: "4242"}} = Zoi.parse(payment, %{kind: "card", last4: "4242"})
+{:error, [%{message: "unknown discriminator 'cash' for field 'kind'"}]} = Zoi.parse(payment, %{kind: "cash"})
 ```
 
 ### Unknown keys stay by default
 
-`z.object` removes unknown keys from its result. `Jido.Joi.object/2` keeps them unchecked, and it never removes a key. Set `unrecognized_keys: :error` to get the behavior of `.strict()`.
+`z.object` removes unknown keys from its result. `Zoi.object/2` keeps them unchecked, and it never removes a key. Set `unrecognized_keys: :error` to get the behavior of `.strict()`.
 
 ```elixir
-alias Jido.Joi
 
-open = Joi.object(%{order_id: Joi.string()})
-closed = Joi.object(%{order_id: Joi.string()}, unrecognized_keys: :error)
+open = Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
+closed = Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :error)
 
-{:ok, %{order_id: "o-1", extra: true}} = Joi.parse(open, %{order_id: "o-1", extra: true})
-{:error, [%{code: :unrecognized_key}]} = Joi.parse(closed, %{order_id: "o-1", extra: true})
+{:ok, %{order_id: "o-1", extra: true}} = Zoi.parse(open, %{order_id: "o-1", extra: true})
+{:error, [%{code: :unrecognized_key}]} = Zoi.parse(closed, %{order_id: "o-1", extra: true})
 ```
 
 ## Validate JSON at a boundary
@@ -188,30 +184,28 @@ closed = Joi.object(%{order_id: Joi.string()}, unrecognized_keys: :error)
 JSON decodes to string keys, and a field declared as `sku:` is an atom key. Without help, the field reads as missing.
 
 ```elixir
-alias Jido.Joi
 
 body = JSON.decode!(~s({"sku": "A-1", "quantity": "2", "address": {"city": "Oslo"}, "note": "gift"}))
 
-{:error, [%{code: :required, path: [_field]} | _rest]} = Joi.parse(order_line, body)
+{:error, [%{code: :required, path: [_field]} | _rest]} = Zoi.parse(order_line, body)
 ```
 
 Set `coerce: true` on each `object/2` level to read string keys as the declared atom keys, and on a field to convert its value. A nested object without `coerce: true` reports its fields as missing.
 
 ```elixir
-alias Jido.Joi
 
 checkout =
-  Joi.object(
+  Zoi.object(
     %{
-      sku: Joi.string(),
-      quantity: Joi.integer(coerce: true),
-      address: Joi.object(%{city: Joi.string()}, coerce: true)
+      sku: Zoi.string(),
+      quantity: Zoi.integer(coerce: true),
+      address: Zoi.object(%{city: Zoi.string()}, coerce: true, unrecognized_keys: :preserve)
     },
-    coerce: true
+    coerce: true, unrecognized_keys: :preserve
   )
 
 {:ok, %{:sku => "A-1", :quantity => 2, :address => %{city: "Oslo"}, "note" => "gift"}} =
-  Joi.parse(checkout, body)
+  Zoi.parse(checkout, body)
 ```
 
 The undeclared `"note"` stays a string key, so input creates no new atoms.
@@ -234,8 +228,8 @@ function quoteOrder(raw: unknown) {
 defmodule TypesGuide.QuoteOrder do
   use Jido.Action,
     name: "types_guide_quote_order",
-    schema: Jido.Joi.object(%{quantity: Jido.Joi.integer() |> Jido.Joi.min(1)}, coerce: true),
-    output_schema: Jido.Joi.object(%{total_cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{quantity: Zoi.integer() |> Zoi.min(1)}, coerce: true, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{total_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{quantity: quantity}, _context), do: {:ok, %{total_cents: quantity * 250}}
@@ -258,14 +252,14 @@ defmodule TypesGuide.Counter do
   use Jido.Agent, name: "types_guide_counter"
 
   state do
-    schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/inventory/counter"
 
     route "counter.stray", as: :stray do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, Map.put(context.agent_state, :stray, true)}
       end
     end
@@ -282,23 +276,23 @@ See [Agent State and Schemas](../agents/agent-state-and-schemas.md).
 
 ## Derive a typespec
 
-`z.infer` derives a static type from a schema. `Jido.Joi.type_spec/1` returns the same schema as a typespec, which you can place in a `@type` for Dialyzer and generated documentation.
+`z.infer` derives a static type from a schema. `Zoi.type_spec/1` returns the same schema as a typespec, which you can place in a `@type` for Dialyzer and generated documentation.
 
 ```elixir
 defmodule TypesGuide.Shipment do
-  @schema Jido.Joi.object(%{tracking_id: Jido.Joi.string(), weight_kg: Jido.Joi.integer()})
-  @type t :: unquote(Jido.Joi.type_spec(@schema))
+  @schema Zoi.object(%{tracking_id: Zoi.string(), weight_kg: Zoi.integer()}, unrecognized_keys: :preserve)
+  @type t :: unquote(Zoi.type_spec(@schema))
 
   def schema, do: @schema
 end
 
 "%{required(:tracking_id) => binary(), required(:weight_kg) => integer()}" =
-  TypesGuide.Shipment.schema() |> Jido.Joi.type_spec() |> Macro.to_string()
+  TypesGuide.Shipment.schema() |> Zoi.type_spec() |> Macro.to_string()
 ```
 
 ## Publish a contract to TypeScript
 
-A TypeScript client cannot read an Elixir schema, but both sides can read JSON Schema. `Jido.Joi.to_json_schema/1` projects a schema, and every Action's `authoring_contract/0` holds JSON Schema for its input and output. A JSON Schema to TypeScript generator can then produce client types from that data.
+A TypeScript client cannot read an Elixir schema, but both sides can read JSON Schema. `Jido.Schema.JSON.to_json_schema/1` projects a schema, and every Action's `authoring_contract/0` holds JSON Schema for its input and output. A JSON Schema to TypeScript generator can then produce client types from that data.
 
 ```elixir
 %{"input_schema" => %{"properties" => %{"quantity" => %{"type" => "integer", "minimum" => 1}}}} =
@@ -310,5 +304,5 @@ The projection has limits. Refinements and transforms do not appear in it, and a
 ## Next steps
 
 - [Schemas and Validation](../actions/schemas-validation.md) covers Action schemas in full.
-- [Jido.Joi Validation](../data/joi-validation.md) covers parsing, initialization, and stored values.
+- [Zoi Validation](../data/schema-validation.md) covers parsing, initialization, and stored values.
 - Errors and Async shows how to handle the errors that validation returns.

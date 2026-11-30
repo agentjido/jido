@@ -1,12 +1,10 @@
 defmodule Jido.Examples.PublicAgentView.UpdateTitle do
   @moduledoc "A named operation that can appear in a public Agent view."
 
-  alias Jido.Joi
-
   use Jido.Action,
     id: "examples/agent-view/update-title",
     name: "agent_view_update_title",
-    schema: Joi.object(%{title: Joi.string()})
+    schema: Zoi.object(%{title: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{title: title}, %{agent_state: state}), do: {:ok, %{state | title: title}}
@@ -15,8 +13,6 @@ end
 defmodule Jido.Examples.PublicAgentView.Agent do
   @moduledoc "An Agent with private state, metadata, and route defaults."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     id: "examples/agent-view/agent",
     name: "public_agent_view",
@@ -24,7 +20,7 @@ defmodule Jido.Examples.PublicAgentView.Agent do
     metadata: %{internal_owner: "operations"}
 
   state do
-    schema Joi.object(%{title: Joi.string() |> Joi.default("private")})
+    schema Zoi.object(%{title: Zoi.string() |> Zoi.default("private")}, unrecognized_keys: :preserve)
   end
 
   routes do

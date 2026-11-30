@@ -9,8 +9,8 @@ defmodule Jido.AgentServer.Composition.TopologyRemovalTest do
   defmodule Work do
     use Jido.Action,
       name: "topology_removal_work",
-      schema: Jido.Joi.object(%{block: Jido.Joi.boolean()}),
-      output_schema: Jido.Joi.object(%{completed: Jido.Joi.integer()})
+      schema: Zoi.object(%{block: Zoi.boolean()}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{completed: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{block: block}, context) do
@@ -30,8 +30,8 @@ defmodule Jido.AgentServer.Composition.TopologyRemovalTest do
   defmodule Ping do
     use Jido.Action,
       name: "topology_removal_ping",
-      schema: Jido.Joi.object(%{}),
-      output_schema: Jido.Joi.object(%{pings: Jido.Joi.integer()})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{pings: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(_input, context), do: {:ok, %{pings: context.agent_state.pings + 1}}
@@ -41,7 +41,7 @@ defmodule Jido.AgentServer.Composition.TopologyRemovalTest do
     use Jido.Agent, name: "topology_removal_worker"
 
     state do
-      schema Jido.Joi.object(%{completed: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{completed: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -74,7 +74,7 @@ defmodule Jido.AgentServer.Composition.TopologyRemovalTest do
     use Jido.Agent, name: "topology_removal_company"
 
     state do
-      schema Jido.Joi.object(%{pings: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{pings: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

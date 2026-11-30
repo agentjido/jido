@@ -1,14 +1,15 @@
 defmodule Jido.Examples.Actions.TestingActions.ApplyDiscount do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_action_apply_discount",
     schema:
-      Joi.object(%{
-        subtotal_cents: Joi.integer() |> Joi.min(0),
-        discount_percent: Joi.integer() |> Joi.min(0) |> Joi.max(100)
-      }),
-    output_schema: Joi.object(%{total_cents: Joi.integer() |> Joi.min(0)})
+      Zoi.object(
+        %{
+          subtotal_cents: Zoi.integer() |> Zoi.min(0),
+          discount_percent: Zoi.integer() |> Zoi.min(0) |> Zoi.max(100)
+        },
+        unrecognized_keys: :preserve
+      ),
+    output_schema: Zoi.object(%{total_cents: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{subtotal_cents: subtotal, discount_percent: percent}, _context) do

@@ -63,20 +63,21 @@ defmodule Jido.Examples.ContextMemory.WorkingMemoryRecall.Combine do
 end
 
 defmodule Jido.Examples.ContextMemory.WorkingMemoryRecall do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_working_memory_and_recall",
     schema:
-      Joi.object(%{
-        plan: Joi.string(),
-        facts: Joi.list(Joi.string()),
-        preferences: Joi.map(),
-        query: Joi.string() |> Joi.min(1),
-        scope: Joi.map(),
-        memories: Joi.list(Joi.map()),
-        limit: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          plan: Zoi.string(),
+          facts: Zoi.list(Zoi.string()),
+          preferences: Zoi.map(unrecognized_keys: :preserve),
+          query: Zoi.string() |> Zoi.min(1),
+          scope: Zoi.map(unrecognized_keys: :preserve),
+          memories: Zoi.list(Zoi.map(unrecognized_keys: :preserve)),
+          limit: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.ContextMemory.WorkingMemoryRecall.{
     Combine,

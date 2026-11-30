@@ -111,7 +111,7 @@ defmodule Jido.Flow.BoundaryValidationTest do
   end
 
   test "Iterate state rejects incomplete and unknown authoring data" do
-    schema = Jido.Joi.map()
+    schema = Zoi.map(unrecognized_keys: :preserve)
 
     valid = %{
       kind: :iterate,
@@ -128,10 +128,10 @@ defmodule Jido.Flow.BoundaryValidationTest do
     for state <- [
           :bad,
           [:not_keyword],
-          %{schema: Jido.Joi.map(), initial: %{}, update: %{}, extra: true},
+          %{schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}, extra: true},
           %{schema: fn -> :bad end, initial: %{}, update: %{}},
-          %{schema: Jido.Joi.map(), update: %{}},
-          %{schema: Jido.Joi.map(), initial: %{}}
+          %{schema: Zoi.map(unrecognized_keys: :preserve), update: %{}},
+          %{schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}}
         ] do
       assert {:error, %ValidationError{}} =
                valid
@@ -227,8 +227,8 @@ defmodule Jido.Flow.BoundaryValidationTest do
                output: Ref.result("step")
              })
 
-    assert Jido.Joi.Schema.kind(flow.schema) == :map
-    assert Jido.Joi.Schema.kind(flow.output_schema) == :map
+    assert Jido.Schema.kind(flow.schema) == :map
+    assert Jido.Schema.kind(flow.output_schema) == :map
 
     assert {:error, _error} =
              Flow.new(%{name: "bad_component", components: [:bad], output: %{}})

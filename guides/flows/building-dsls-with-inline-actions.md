@@ -90,8 +90,8 @@ defmodule AcmeInvoiceRules do
        %{percent: percent},
        name: "acme_discount",
        description: "Converts a discount percentage to a rate.",
-       schema: Jido.Joi.object(%{percent: Jido.Joi.integer()}),
-       output_schema: Jido.Joi.object(%{rate: Jido.Joi.float()}) do
+       schema: Zoi.object(%{percent: Zoi.integer()}, unrecognized_keys: :preserve),
+       output_schema: Zoi.object(%{rate: Zoi.float()}, unrecognized_keys: :preserve) do
     {:ok, %{rate: percent / 100}}
   end
 
@@ -117,7 +117,7 @@ The options come from `Jido.Action.Inline.parse_callback!/3`:
 | `do:` | The required body. |
 | `name:` | Overrides the default public Action name. The path stays the identity. |
 | `description:` | Public metadata. Defaults to `nil`. |
-| `schema:`, `output_schema:` | Static Action schemas. Both default to `Jido.Joi.map()`. Patterns do not infer schemas. |
+| `schema:`, `output_schema:` | Static Action schemas. Both default to `Zoi.map()`. Patterns do not infer schemas. |
 | `context:` | A named variable bound to the callback context, without adding a parameter. It cannot reuse a pattern variable. |
 
 The header takes a named variable or a map pattern. To let authors write several function heads, pass `nil` as the pattern and give a body of only `->` clauses. Clause heads can use `when`.

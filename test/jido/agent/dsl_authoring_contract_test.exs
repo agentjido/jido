@@ -7,7 +7,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
     use Jido.Agent, name: "contract_leaf"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -21,7 +21,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
     use Jido.Agent, name: "contract_typed_leaf"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -63,7 +63,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
       plugins: [{Jido.Test.Agent.Contract.First, %{initial: 3}}]
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
       initial_state %{count: 2}
     end
 
@@ -88,7 +88,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
     use Jido.Agent, name: "contract_route_forms"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -113,7 +113,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
       end
 
       route "route.inline_flow" do
-        flow schema: Jido.Joi.object(%{amount: Jido.Joi.integer()}) do
+        flow schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve) do
           step "add",
             action: Jido.Test.Agent.Contract.Add,
             params: %{amount: input(:amount)}
@@ -149,7 +149,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
       Agent.define!(%{
         name: "contract_leaf",
         module: Leaf,
-        schema: Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)}),
+        schema: Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve),
         signal_source: "/contract",
         routes: [
           %{
@@ -161,15 +161,15 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
       })
 
     assert from_map === Leaf.definition()
-    assert {:ok, ^from_map} = Jido.Joi.parse(Jido.Agent.Schema.agent_schema(), from_map)
+    assert {:ok, ^from_map} = Zoi.parse(Jido.Agent.Schema.agent_schema(), from_map)
 
     assert {:error, _issues} =
-             Jido.Joi.parse(Jido.Agent.Schema.agent_schema(), %{from_map | name: "", vsn: 0})
+             Zoi.parse(Jido.Agent.Schema.agent_schema(), %{from_map | name: "", vsn: 0})
 
     defaults = Jido.Agent.Schema.defaults()
     assert defaults.name == nil
     assert defaults.vsn == 1
-    assert defaults.schema == Jido.Joi.object(%{})
+    assert defaults.schema == Zoi.object(%{}, unrecognized_keys: :preserve)
     assert defaults.topology == %{}
 
     complete =
@@ -178,7 +178,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
         name: "contract_complete_dsl",
         description: "Complete core DSL shape",
         vsn: 2,
-        schema: Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)}),
+        schema: Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve),
         initial_state: %{count: 2},
         metadata: %{domain: "contracts"},
         signal_source: "/contract/complete",
@@ -260,11 +260,14 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
       Agent.define!(%{
         name: "map_initial_state",
         schema:
-          Jido.Joi.object(%{
-            count: Jido.Joi.integer() |> Jido.Joi.default(1),
-            label: Jido.Joi.string() |> Jido.Joi.default("schema"),
-            settings: Jido.Joi.map() |> Jido.Joi.default(%{source: :schema})
-          }),
+          Zoi.object(
+            %{
+              count: Zoi.integer() |> Zoi.default(1),
+              label: Zoi.string() |> Zoi.default("schema"),
+              settings: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{source: :schema})
+            },
+            unrecognized_keys: :preserve
+          ),
         initial_state: %{count: 2, settings: %{source: :definition}}
       })
 
@@ -299,7 +302,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
           "plugins do end\nplugins do end",
           "routes do end\nroutes do end",
           "topology do end\ntopology do end",
-          "state do schema Jido.Joi.object(%{}); schema Jido.Joi.object(%{}) end",
+          "state do schema Zoi.object(%{}); schema Zoi.object(%{}) end",
           "state do initial_state %{}; initial_state %{} end"
         ] do
       assert_raise CompileError, fn -> F.with_agent(body, fn _module -> :ok end) end
@@ -324,9 +327,9 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
   @tag obligation: "jido.agent.I3"
   test "ecto state accepts one schema module and rejects another state declaration" do
     for declaration <- [
-          "ecto CounterState; schema Jido.Joi.object(%{})",
-          "schema Jido.Joi.object(%{}); ecto CounterState",
-          "if true do schema Jido.Joi.object(%{}) end; ecto CounterState",
+          "ecto CounterState; schema Zoi.object(%{})",
+          "schema Zoi.object(%{}); ecto CounterState",
+          "if true do schema Zoi.object(%{}) end; ecto CounterState",
           "ecto CounterState; initial_state %{}"
         ] do
       assert_raise Spark.Error.DslError, ~r/cannot combine ecto/, fn ->
@@ -348,17 +351,20 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
   end
 
   @tag obligation: "jido.agent.I8"
-  test "initialization uses Joi defaults and preserves supplied values" do
+  test "initialization uses Zoi defaults and preserves supplied values" do
     definition =
       Agent.define!(%{
         name: "defaults",
         schema:
-          Jido.Joi.object(%{
-            count: Jido.Joi.integer() |> Jido.Joi.default(1),
-            enabled: Jido.Joi.boolean() |> Jido.Joi.default(true),
-            note: Jido.Joi.string() |> Jido.Joi.nullable() |> Jido.Joi.default("default"),
-            settings: Jido.Joi.map() |> Jido.Joi.default(%{a: 1})
-          })
+          Zoi.object(
+            %{
+              count: Zoi.integer() |> Zoi.default(1),
+              enabled: Zoi.boolean() |> Zoi.default(true),
+              note: Zoi.string() |> Zoi.nullable() |> Zoi.default("default"),
+              settings: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{a: 1})
+            },
+            unrecognized_keys: :preserve
+          )
       })
 
     assert {:ok, instance} =
@@ -376,7 +382,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
     definition = F.definition(plugins: [F.contribution(F.First)])
     agent = Agent.instantiate!(definition, id: "plugin")
     assert agent.state.first == 0
-    assert {:ok, state} = Jido.Joi.parse(Agent.schema(agent), agent.state)
+    assert {:ok, state} = Zoi.parse(Agent.schema(agent), agent.state)
     assert state === agent.state
     assert {:error, _} = Agent.set(agent, first: 2)
     assert {:ok, next} = Agent.set(agent, settings: %{})
@@ -386,7 +392,7 @@ defmodule Jido.Agent.DSLAuthoringContractTest do
     assert {:error, _} =
              Agent.define(%{
                name: "collision",
-               schema: Jido.Joi.object(%{first: Jido.Joi.integer()}),
+               schema: Zoi.object(%{first: Zoi.integer()}, unrecognized_keys: :preserve),
                plugins: [F.contribution(F.First)]
              })
 

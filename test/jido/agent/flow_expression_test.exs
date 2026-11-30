@@ -7,7 +7,7 @@ defmodule Jido.Agent.FlowExpressionTest do
   defmodule Amount do
     use Jido.Action,
       name: "expression_amount",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(input, _context), do: {:ok, input}
   end
@@ -15,7 +15,7 @@ defmodule Jido.Agent.FlowExpressionTest do
   defmodule Add do
     use Jido.Flow,
       name: "expression_add",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "amount", action: Amount, params: %{amount: min(input(:amount), 5)}
@@ -27,7 +27,7 @@ defmodule Jido.Agent.FlowExpressionTest do
     use Jido.Agent, name: "expression_counter"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

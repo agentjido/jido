@@ -7,15 +7,21 @@ defmodule Jido.AI.Tools.ToolSchemaDefaultsTest do
     use Jido.Action,
       name: "tool_schema_defaults_lookup",
       schema:
-        Jido.Joi.object(%{
-          order_id: Jido.Joi.string(),
-          note: Jido.Joi.string() |> Jido.Joi.default("none"),
-          filter:
-            Jido.Joi.object(%{
-              status: Jido.Joi.string(),
-              limit: Jido.Joi.integer() |> Jido.Joi.default(10)
-            })
-        })
+        Zoi.object(
+          %{
+            order_id: Zoi.string(),
+            note: Zoi.string() |> Zoi.default("none"),
+            filter:
+              Zoi.object(
+                %{
+                  status: Zoi.string(),
+                  limit: Zoi.integer() |> Zoi.default(10)
+                },
+                unrecognized_keys: :preserve
+              )
+          },
+          unrecognized_keys: :preserve
+        )
 
     @impl true
     def run(params, _context), do: {:ok, params}

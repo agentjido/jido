@@ -1,22 +1,22 @@
 defmodule Jido.Plugin.SensorManager.Stop do
-  alias Jido.Joi
   @moduledoc "Removes one desired sensor process."
 
   alias Jido.Plugin.SensorManager.Start
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
-            %{tag: Joi.any(description: "Stable sensor tag")},
-            coerce: true
+            %{tag: Zoi.any(description: "Stable sensor tag")},
+            coerce: true,
+            unrecognized_keys: :error
           )
 
   @typedoc "A Directive that removes one managed sensor."
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc false
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Validates one desired sensor removal."

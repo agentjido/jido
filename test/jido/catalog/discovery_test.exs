@@ -79,7 +79,7 @@ defmodule Jido.Catalog.DiscoveryTest do
         %{
           id: "tests/schemas/name",
           vsn: 1,
-          target: Jido.Joi.object(%{name: Jido.Joi.string()}),
+          target: Zoi.object(%{name: Zoi.string()}, unrecognized_keys: :preserve),
           name: "name input"
         }
       ]

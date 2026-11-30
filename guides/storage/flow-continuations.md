@@ -63,7 +63,7 @@ end
 defmodule ContinuationGuide.ApprovalFlow do
   use Jido.Flow,
     name: "continuation_guide_approval",
-    schema: Jido.Joi.object(%{refund_id: Jido.Joi.string()})
+    schema: Zoi.object(%{refund_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "prepare", refund_id <- input(:refund_id) do
@@ -84,7 +84,7 @@ defmodule ContinuationGuide.Refund do
   use Jido.Agent, name: "continuation_guide_refund"
 
   state do
-    schema Jido.Joi.object(%{approved_by: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{approved_by: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do

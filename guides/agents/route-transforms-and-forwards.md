@@ -14,7 +14,7 @@ defmodule ForwardGuide.BillingDesk do
 
   routes do
     route "ticket.billing", as: :handle do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state}
       end
     end

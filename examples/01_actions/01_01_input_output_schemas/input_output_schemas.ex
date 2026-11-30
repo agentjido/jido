@@ -1,18 +1,22 @@
 defmodule Jido.Examples.Actions.InputOutputSchemas.NormalizeProfile do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_action_normalize_profile",
     schema:
-      Joi.object(%{
-        name: Joi.string() |> Joi.min(1),
-        age: Joi.integer() |> Joi.min(0)
-      }),
+      Zoi.object(
+        %{
+          name: Zoi.string() |> Zoi.min(1),
+          age: Zoi.integer() |> Zoi.min(0)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        display_name: Joi.string() |> Joi.min(1),
-        adult?: Joi.boolean()
-      })
+      Zoi.object(
+        %{
+          display_name: Zoi.string() |> Zoi.min(1),
+          adult?: Zoi.boolean()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(%{name: name, age: age}, _context) do

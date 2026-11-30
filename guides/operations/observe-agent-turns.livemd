@@ -18,7 +18,7 @@ The `:pay` route commits a new balance and returns one `Jido.Agent.Directive.Emi
 defmodule ObserveTurns.Pay do
   use Jido.Action,
     name: "observe_turns_pay",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{cents: cents}, _context) when cents <= 0 do
@@ -35,7 +35,7 @@ defmodule ObserveTurns.Invoice do
   use Jido.Agent, name: "observe_turns_invoice"
 
   state do
-    schema Jido.Joi.object(%{paid_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{paid_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

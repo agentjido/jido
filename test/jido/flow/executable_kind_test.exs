@@ -28,7 +28,8 @@ defmodule Jido.Flow.ExecutableKindTest do
       Jido.Test.Flow.Component.iterate!(
         name: "iterate",
         action: NestedFlow,
-        state: Jido.Test.Flow.Component.state!(schema: Jido.Joi.map(), initial: %{}, update: %{}),
+        state:
+          Jido.Test.Flow.Component.state!(schema: Zoi.map(unrecognized_keys: :preserve), initial: %{}, update: %{}),
         completion: Jido.Expr.new!(:==, [Ref.iteration_index(), 0]),
         max_iterations: 1
       )

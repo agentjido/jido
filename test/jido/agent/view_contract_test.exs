@@ -13,7 +13,7 @@ defmodule Jido.Agent.ViewContractTest do
       {"agents/counter", 1} => CounterAgent,
       {"agents/core", 1} => Agent,
       {"schemas/counter", 1} => CounterAgent.definition().schema,
-      {"schemas/empty", 1} => Jido.Joi.object(%{}),
+      {"schemas/empty", 1} => Zoi.object(%{}, unrecognized_keys: :preserve),
       {"actions/add", 1} => Add,
       {"flows/contract", 1} => F.Flow,
       {"transforms/view", 1} => {__MODULE__, :transform, 1},

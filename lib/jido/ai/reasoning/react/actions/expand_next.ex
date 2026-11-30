@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.ExpandNext do
-  alias Jido.Joi
   @moduledoc "Expands each trusted AI routing decision into its next executable."
 
   alias Jido.AI.Reasoning.Actions.FinalizeTurn
@@ -10,8 +9,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExpandNext do
     vsn: 1,
     name: "jido_ai_react_expand_next",
     description: "Expand a trusted AI graph routing decision",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{kind: :complete, output: output}, _context),

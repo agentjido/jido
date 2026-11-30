@@ -1,5 +1,4 @@
 defmodule Jido.Agent.Route do
-  alias Jido.Joi
   @moduledoc "Pure route normalization and selection. Selection does not run a handler."
   alias Jido.Agent.Schema
   alias Jido.Error
@@ -263,7 +262,7 @@ defmodule Jido.Agent.Route do
   end
 
   defp output_schema_value(schema) do
-    if Joi.Schema.schema?(schema),
+    if Jido.Schema.schema?(schema),
       do: {:ok, schema},
       else: Error.validation_result(:invalid_output_schema, [], "Executable output schema is invalid")
   end
@@ -290,8 +289,8 @@ defmodule Jido.Agent.Route do
   end
 
   defp output_field(schema, key, index) do
-    with kind when kind in [:map, :struct] <- Joi.Schema.kind(schema),
-         {:ok, fields} when is_list(fields) <- Joi.Schema.fields(schema) do
+    with kind when kind in [:map, :struct] <- Jido.Schema.kind(schema),
+         {:ok, fields} when is_list(fields) <- Jido.Schema.fields(schema) do
       matches =
         for {declared_key, child_schema} <- fields,
             is_atom(declared_key) or is_binary(declared_key),

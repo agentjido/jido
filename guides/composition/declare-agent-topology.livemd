@@ -21,11 +21,11 @@ defmodule TopologyGuide.Packer do
   use Jido.Agent, name: "order_packer"
 
   state do
-    schema Jido.Joi.object(%{
-             station: Jido.Joi.string() |> Jido.Joi.default("unassigned"),
-             packed: Jido.Joi.integer() |> Jido.Joi.default(0),
-             slot: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             station: Zoi.string() |> Zoi.default("unassigned"),
+             packed: Zoi.integer() |> Zoi.default(0),
+             slot: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   def initialize(state, %{slot: slot}) when is_integer(slot),
@@ -38,7 +38,7 @@ defmodule TopologyGuide.Packer do
 
     route "order.pack", as: :pack do
       action %{items: items},
-        schema: Jido.Joi.object(%{items: Jido.Joi.integer()}),
+        schema: Zoi.object(%{items: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | packed: context.agent_state.packed + items}}
       end
@@ -155,7 +155,7 @@ defmodule TopologyGuide.Lane do
   use Jido.Agent, name: "order_lane"
 
   state do
-    schema Jido.Joi.object(%{lane: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{lane: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   def initialize(state, %{slot: nil}), do: {:ok, state}

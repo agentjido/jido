@@ -1,12 +1,12 @@
 defmodule Jido.Examples.NestedFlow do
   @moduledoc "Nested Flow contracts run within one Agent Turn and one commit."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_nested_agent"
 
   state do
-    schema Joi.object(%{result: Joi.map() |> Joi.default(%{})})
+    schema Zoi.object(%{result: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -19,16 +19,17 @@ end
 defmodule Jido.Examples.NestedFlow.Child do
   @moduledoc "A reusable child Flow with its own input and output contract."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_nested_child",
     schema:
-      Joi.object(%{
-        text: Joi.string() |> Joi.min(1),
-        role: Joi.enum([:writer, :editor])
-      }),
-    output_schema: Joi.object(%{text: Joi.string() |> Joi.min(1), request: Joi.string()})
+      Zoi.object(
+        %{
+          text: Zoi.string() |> Zoi.min(1),
+          role: Zoi.enum([:writer, :editor])
+        },
+        unrecognized_keys: :preserve
+      ),
+    output_schema: Zoi.object(%{text: Zoi.string() |> Zoi.min(1), request: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "write", [text <- input(:text), role <- input(:role)], inline: [context: context] do
@@ -46,15 +47,16 @@ end
 defmodule Jido.Examples.NestedFlow.Pipeline do
   @moduledoc "Two instances of the same child Flow have separate result scopes."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_nested_parent",
-    schema: Joi.object(%{text: Joi.string()}),
+    schema: Zoi.object(%{text: Zoi.string()}, unrecognized_keys: :preserve),
     output_schema:
-      Joi.object(%{
-        result: Joi.object(%{text: Joi.string() |> Joi.min(1), request: Joi.string()})
-      })
+      Zoi.object(
+        %{
+          result: Zoi.object(%{text: Zoi.string() |> Zoi.min(1), request: Zoi.string()}, unrecognized_keys: :preserve)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "draft",

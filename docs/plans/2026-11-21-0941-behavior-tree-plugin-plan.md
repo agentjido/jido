@@ -116,7 +116,7 @@ Directives to the Turn.
 - KTD3. Merge plain Action result maps into candidate Agent state and retain
   the latest Action result on the blackboard. Core validates the complete
   state and Directive batch before commit.
-- KTD4. Use Joi schemas for the Skill wrapper. Its output is the final
+- KTD4. Use Zoi schemas for the Skill wrapper. Its output is the final
   blackboard. Tool execution rejects Directive requests.
 
 ### System Boundaries and Change Surface
@@ -126,12 +126,12 @@ Directives to the Turn.
 | Engine and custom nodes | Keep the two-value and context-aware tick forms | Compile the existing node API against v3 |
 | Agent | Use Plugin config and Signal routes | Replace Strategy options and commands |
 | Effects | Return v3 candidate data and Directives | Replace v2 StateOps |
-| Tool | Accept Joi schemas and emit tool schema | Convert old keyword schemas |
+| Tool | Accept Zoi schemas and emit tool schema | Convert old keyword schemas |
 
 ### Implementation Units
 
 - U1 (R1, R4). Port the engine, standalone executor, and Skill. Run the
-  reused tests with v3 Actions and Joi schemas.
+  reused tests with v3 Actions and Zoi schemas.
 - U2 (R2, R3). Add Plugin routes, owned state, and a reducer. Test direct and
   live Turns, invalid input, reset, continuation, and failed tick atomicity.
   Requires U1.

@@ -4,7 +4,6 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
   alias Jido.AI.Reasoning.ReAct.Actions.{ExecuteTool, ExpandNext, RecordToolResults}
   alias Jido.AI.Toolset
   alias Jido.Flow.Ref
-  alias Jido.Joi
   alias Jido.Telemetry.AI, as: Telemetry
 
   @doc false
@@ -58,19 +57,19 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     {schema, components, output} =
       if continuation do
         {
-          Joi.object(%{turn: Joi.any(), routes: Joi.map()}),
+          Zoi.object(%{turn: Zoi.any(), routes: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve),
           components ++ [continuation(continuation, handoff_continuation?)],
           Ref.result("model")
         }
       else
-        {Joi.object(%{turn: Joi.any()}), components, Ref.result("record")}
+        {Zoi.object(%{turn: Zoi.any()}, unrecognized_keys: :preserve), components, Ref.result("record")}
       end
 
     Jido.Flow.new(%{
       name: "jido_ai_tool_round",
       description: "Execute one validated ReAct tool round",
       schema: schema,
-      output_schema: Joi.map(),
+      output_schema: Zoi.map(unrecognized_keys: :preserve),
       components: components,
       output: output
     })

@@ -1,8 +1,6 @@
 defmodule Jido.Examples.Applications.Inbox.Agent do
   @moduledoc "Accepts unique events from a managed, tagged input sensor."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "application_inbox_agent",
     plugins: [{Jido.Plugin.SensorManager, %{retry_delay_ms: 10}}]
@@ -11,10 +9,13 @@ defmodule Jido.Examples.Applications.Inbox.Agent do
   alias Jido.Plugin.SensorManager
 
   state do
-    schema Joi.object(%{
-             accepted: Joi.integer() |> Joi.default(0),
-             seen: Joi.list(Joi.string()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               accepted: Zoi.integer() |> Zoi.default(0),
+               seen: Zoi.list(Zoi.string()) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -23,7 +24,7 @@ defmodule Jido.Examples.Applications.Inbox.Agent do
 
     route "examples.applications.inbox.event", as: :event do
       action %{event_id: event_id},
-        schema: Joi.object(%{event_id: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{event_id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         if event_id in context.agent_state.seen do
           {:ok, context.agent_state}
@@ -44,10 +45,13 @@ defmodule Jido.Examples.Applications.Inbox.Agent do
     use Jido.Action,
       name: "application_inbox_manage_sensor",
       schema:
-        Joi.object(%{
-          operation: Joi.enum([:start, :stop]),
-          tag: Joi.string() |> Joi.min(1)
-        })
+        Zoi.object(
+          %{
+            operation: Zoi.enum([:start, :stop]),
+            tag: Zoi.string() |> Zoi.min(1)
+          },
+          unrecognized_keys: :preserve
+        )
 
     def run(%{operation: :start, tag: tag}, context) do
       directive =

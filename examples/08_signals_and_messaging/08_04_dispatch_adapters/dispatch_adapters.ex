@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Signals.DispatchAdapters.Capture do
-  alias Jido.Joi
-
   @behaviour Jido.Signal.Dispatch.Adapter
 
   @impl true
   def options_schema do
-    Joi.keyword(
-      [target: Joi.any() |> Joi.required()],
+    Zoi.keyword(
+      [target: Zoi.any() |> Zoi.required()],
       unrecognized_keys: :error
     )
   end

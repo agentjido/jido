@@ -13,14 +13,14 @@ defmodule TopologyGuide.Agent do
   use Jido.Agent, name: "topology_guide_agent"
 
   state do
-    schema Jido.Joi.object(%{handled: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{handled: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/guides/durable_topology"
 
     route "ticket.handle" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{handled: context.agent_state.handled + 1}}
       end
     end

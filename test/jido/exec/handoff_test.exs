@@ -56,12 +56,15 @@ defmodule Jido.Exec.HandoffTest do
   end
 
   defmodule Target do
-    use Jido.Action, name: "handoff_target", schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    use Jido.Action, name: "handoff_target", schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
     def run(_params, _context), do: raise("successor must run in a new Turn")
   end
 
   defmodule Increment do
-    use Jido.Action, name: "handoff_increment", schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+    use Jido.Action,
+      name: "handoff_increment",
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
+
     def on_before_validate_params(%{value: value}) when is_integer(value), do: {:ok, %{value: value + 1}}
     def on_before_validate_params(params), do: {:ok, params}
     def run(params, _context), do: {:ok, params}
@@ -80,7 +83,7 @@ defmodule Jido.Exec.HandoffTest do
   defmodule PortableTarget do
     use Jido.Action,
       name: "handoff_portable_target",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer(), resource: Jido.Joi.any()})
+      schema: Zoi.object(%{value: Zoi.integer(), resource: Zoi.any()}, unrecognized_keys: :preserve)
 
     def run(_params, _context), do: raise("successor must run in a new Turn")
   end
@@ -328,7 +331,7 @@ defmodule Jido.Exec.HandoffTest do
 
     registry =
       Catalog.from_targets!(__MODULE__, :jido, %{
-        {"map", 1} => Jido.Joi.map(),
+        {"map", 1} => Zoi.map(unrecognized_keys: :preserve),
         {"decide", 1} => Decide,
         {"expand", 1} => Expand,
         {"value", 1} => :value

@@ -15,13 +15,12 @@ defmodule Reservations.Agent do
   use Jido.Agent, name: "reservation_agent"
   use Jido.BehaviorTree.DSL
 
-  alias Jido.Joi
 
   state do
-    schema Joi.object(%{
-             available_stock: Joi.integer() |> Joi.min(0) |> Joi.default(5),
-             reserved: Joi.integer() |> Joi.default(0)
-           })
+    schema Zoi.object(%{
+             available_stock: Zoi.integer() |> Zoi.min(0) |> Zoi.default(5),
+             reserved: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   behavior_tree :reservation, blackboard: %{requested_quantity: 3} do
@@ -31,7 +30,7 @@ defmodule Reservations.Agent do
 
       action :reserve,
              [quantity <- blackboard(:requested_quantity), available <- state(:available_stock)],
-             inline: [schema: Joi.object(%{quantity: Joi.integer() |> Joi.min(1), available: Joi.integer()})] do
+             inline: [schema: Zoi.object(%{quantity: Zoi.integer() |> Zoi.min(1), available: Zoi.integer()}, unrecognized_keys: :preserve)] do
         {:ok, %{reserved: quantity, available_stock: available - quantity}}
       end
     end

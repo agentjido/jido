@@ -26,7 +26,7 @@ Flow owns a canonical control program and its authoring forms. It owns no
 processes, live waits, tasks, recovery loop, Agent commit, or effect dispatch.
 
 Instruction owns invocation values and shared configuration/compiler support.
-Joi and Expr own their schema and operation engines. Catalog owns passive
+Zoi and Expr own their schema and operation engines. Catalog owns passive
 registration. Codec owns document routing and general limits. Flow owns the
 meaning of its stored fields after lookup. Exec owns target callbacks, Runic
 compilation, execution, effects, and process cleanup. Agent owns state commit.
@@ -172,7 +172,7 @@ changes address these findings without changing component ownership.
   schema structs are returned unchanged. The only production entry callers
   are Definition mapping and Flow `to_map/1`/`explain/1`. Source inspection
   establishes the identity transformation. A temporary probe confirmed exact
-  equality for scalar, nested Ref, operation, and Joi schema values.
+  equality for scalar, nested Ref, operation, and Zoi schema values.
 - **Consumer impact:** Inspection keeps an unnecessary traversal and implies
   that values need conversion. No measured speed claim is made.
 - **Smallest recommendation:** Pass canonical values directly. Remove the
@@ -225,7 +225,7 @@ caller. No new shared abstraction is recommended.
   report the child line.
 - **F5:** Inspection uses canonical values directly. The internal
   `Value.to_map/1` traversal is removed. Public `Flow.to_map/1`, component
-  ordering, reference tags, operations, and Joi schemas are preserved.
+  ordering, reference tags, operations, and Zoi schemas are preserved.
 
 Flow obligations I7 and I8 now state the literal and Selection rules. I12
 records the partial-default error boundary. Defaults is listed under its

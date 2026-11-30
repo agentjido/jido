@@ -3,7 +3,7 @@ defmodule Jido.Test.Persistence.CheckpointIdentityProbe do
   use Jido.Agent, name: "test_checkpoint_identity"
 
   state do
-    schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   def store_mismatched_checkpoint(store, requested_id, checkpoint_id) do
@@ -23,7 +23,9 @@ defmodule Jido.Test.Persistence.CheckpointPortabilityProbe do
   use Jido.Agent, name: "test_checkpoint_portability"
 
   state do
-    schema Jido.Joi.object(%{payload: Jido.Joi.map() |> Jido.Joi.default(%{})})
+    schema Zoi.object(%{payload: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})},
+             unrecognized_keys: :preserve
+           )
   end
 
   def store_payload(store, id, payload) do
@@ -44,7 +46,7 @@ defmodule Jido.Test.Persistence.IndeterminateWriteProbe do
   use Jido.Agent, name: "test_indeterminate_write"
 
   state do
-    schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -52,7 +54,8 @@ defmodule Jido.Test.Persistence.IndeterminateWriteProbe do
 
     route "test.persistence.indeterminate_write.increment", as: :increment do
       action input,
-        schema: Jido.Joi.object(%{request_id: Jido.Joi.string() |> Jido.Joi.min(1), amount: Jido.Joi.integer()}),
+        schema:
+          Zoi.object(%{request_id: Zoi.string() |> Zoi.min(1), amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         next = %{context.agent_state | count: context.agent_state.count + input.amount}
 

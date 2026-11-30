@@ -8,11 +8,10 @@ This guide shows what the second argument of `run/2` contains and how to supply 
 
 ```elixir
 defmodule Support.AssignTicket do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "assign_ticket",
-    schema: Joi.object(%{ticket_id: Joi.string()})
+    schema: Zoi.object(%{ticket_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{ticket_id: ticket_id}, %{tenant_id: tenant_id}) do
@@ -147,10 +146,10 @@ defmodule Support.QueueAgent do
   use Jido.Agent, name: "support_queue"
 
   state do
-    schema Jido.Joi.object(%{
-             handled: Jido.Joi.integer() |> Jido.Joi.default(0),
-             last_shift: Jido.Joi.string() |> Jido.Joi.optional()
-           })
+    schema Zoi.object(%{
+             handled: Zoi.integer() |> Zoi.default(0),
+             last_shift: Zoi.string() |> Zoi.optional()
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

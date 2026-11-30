@@ -65,11 +65,11 @@ that makes the problem clear.
 
 - Example: [08_01 Signal Envelope](08_signals_and_messaging/08_01_signal_envelope/README.md).
 - Classification: Resolved documentation and boundary friction.
-- Attempted contract: Serialize a custom Signal created from a Joi object with
+- Attempted contract: Serialize a custom Signal created from a Zoi object with
   atom keys.
 - Result: `Jido.Signal.Codec.serialize/2` returned
   `{:json_encode_failed, "Signal data must contain JSON values or binary data"}`.
-- Public solution: Use a string-key Joi schema for JSON-bound Signal data.
+- Public solution: Use a string-key Zoi schema for JSON-bound Signal data.
 - Core change: None proposed. Atom-key Signal data remains valid inside one
   BEAM application.
 - Resolution: The Signal data schema guide now puts the failing atom-key form

@@ -8,17 +8,16 @@ Use `Jido.Action` in a module, declare its schemas, and implement `run/2`.
 
 ```elixir
 defmodule Billing.CalculateInvoiceTotal do
-  alias Jido.Joi
 
   use Jido.Action,
     name: "calculate_invoice_total",
     description: "Adds tax to an invoice subtotal",
     schema:
-      Joi.object(%{
-        subtotal_cents: Joi.integer() |> Joi.min(0),
-        tax_rate: Joi.float() |> Joi.default(0.1)
-      }),
-    output_schema: Joi.object(%{total_cents: Joi.integer()})
+      Zoi.object(%{
+        subtotal_cents: Zoi.integer() |> Zoi.min(0),
+        tax_rate: Zoi.float() |> Zoi.default(0.1)
+      }, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{total_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, _context) do
@@ -35,8 +34,8 @@ end
 |---|---|---|---|
 | `:name` | yes | none | Non-blank UTF-8 string of at most 256 bytes |
 | `:description` | no | `nil` | String that describes the Action |
-| `:schema` | no | `Jido.Joi.map()` | Input schema |
-| `:output_schema` | no | `Jido.Joi.map()` | Output schema |
+| `:schema` | no | `Zoi.map()` | Input schema |
+| `:output_schema` | no | `Zoi.map()` | Output schema |
 | `:id` | no | The module name as a string | Stable identifier for authoring discovery |
 | `:vsn` | no | `1` | Positive integer authoring version |
 
@@ -164,7 +163,7 @@ A Flow calls an Action from a step:
 defmodule Billing.InvoiceFlow do
   use Jido.Flow,
     name: "invoice_flow",
-    schema: Jido.Joi.object(%{subtotal_cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{subtotal_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   flow do
     step "total",

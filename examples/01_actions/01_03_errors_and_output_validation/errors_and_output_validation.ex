@@ -1,10 +1,8 @@
 defmodule Jido.Examples.Actions.ErrorsAndOutputValidation.CheckShipment do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_action_check_shipment",
-    schema: Joi.object(%{weight_kg: Joi.integer() |> Joi.min(1)}),
-    output_schema: Joi.object(%{status: Joi.enum([:accepted])})
+    schema: Zoi.object(%{weight_kg: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{status: Zoi.enum([:accepted])}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, %{mode: :reject}) do

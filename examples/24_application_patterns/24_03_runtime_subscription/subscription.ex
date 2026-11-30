@@ -1,17 +1,18 @@
 defmodule Jido.Examples.Applications.Subscription.Agent do
   @moduledoc "Stores desired subscriptions in Plugin state and rebuilds runtime state after restart."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "application_subscription_agent",
     plugins: [Jido.Examples.Applications.Subscription.Plugin]
 
   state do
-    schema Joi.object(%{
-             changes: Joi.integer() |> Joi.default(0),
-             events: Joi.list(Joi.map()) |> Joi.default([])
-           })
+    schema Zoi.object(
+             %{
+               changes: Zoi.integer() |> Zoi.default(0),
+               events: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([])
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -20,11 +21,14 @@ defmodule Jido.Examples.Applications.Subscription.Agent do
     route "examples.applications.subscription.change", as: :change do
       action input,
         schema:
-          Joi.object(%{
-            operation: Joi.enum([:subscribe, :unsubscribe]),
-            topic: Joi.string() |> Joi.min(1),
-            config: Joi.map() |> Joi.default(%{})
-          }),
+          Zoi.object(
+            %{
+              operation: Zoi.enum([:subscribe, :unsubscribe]),
+              topic: Zoi.string() |> Zoi.min(1),
+              config: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         plugin = Jido.Examples.Applications.Subscription.Plugin
         next_state = %{context.agent_state | changes: context.agent_state.changes + 1}
@@ -41,7 +45,7 @@ defmodule Jido.Examples.Applications.Subscription.Agent do
 
     route "examples.applications.subscription.input" do
       action %{topic: topic, text: text},
-        schema: Joi.object(%{topic: Joi.string(), text: Joi.string()}),
+        schema: Zoi.object(%{topic: Zoi.string(), text: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         if Map.has_key?(context.agent_state.subscriptions.desired, topic) do
           event = %{topic: topic, text: text}

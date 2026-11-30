@@ -2,43 +2,45 @@ defmodule Jido.BehaviorTree.Skill do
   @moduledoc """
   Runs a standalone tree as a tool and returns its final blackboard.
 
-  Supply Joi schemas for the tool parameters and result. The tree gets the
+  Supply Zoi schemas for the tool parameters and result. The tree gets the
   parsed parameters on its blackboard. The wrapper rejects Directives because
   tool execution has no AgentServer to own post-commit work.
   """
 
   alias Jido.BehaviorTree.{Blackboard, Error, Tick, Tree}
-  alias Jido.Joi
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              name: Joi.string(description: "The name of the skill"),
-              description: Joi.string(description: "Description of what the skill does") |> Joi.default(""),
-              tree: Joi.any(description: "The behavior tree to execute"),
+              name: Zoi.string(description: "The name of the skill"),
+              description: Zoi.string(description: "Description of what the skill does") |> Zoi.default(""),
+              tree: Zoi.any(description: "The behavior tree to execute"),
               schema:
-                Joi.any(description: "Joi input parameter schema")
-                |> Joi.default(Joi.object(%{})),
-              output_schema: Joi.any(description: "Output validation schema") |> Joi.default(Joi.object(%{})),
+                Zoi.any(description: "Zoi input parameter schema")
+                |> Zoi.default(Zoi.object(%{}, unrecognized_keys: :preserve)),
+              output_schema:
+                Zoi.any(description: "Output validation schema")
+                |> Zoi.default(Zoi.object(%{}, unrecognized_keys: :preserve)),
               timeout:
-                Joi.integer(description: "Execution timeout in milliseconds")
-                |> Joi.min(0)
-                |> Joi.default(30_000),
-              auto_mode: Joi.boolean(description: "Whether to run in automatic mode") |> Joi.default(false),
+                Zoi.integer(description: "Execution timeout in milliseconds")
+                |> Zoi.min(0)
+                |> Zoi.default(30_000),
+              auto_mode: Zoi.boolean(description: "Whether to run in automatic mode") |> Zoi.default(false),
               interval:
-                Joi.integer(description: "Tick interval for auto mode")
-                |> Joi.min(0)
-                |> Joi.default(1000)
+                Zoi.integer(description: "Tick interval for auto mode")
+                |> Zoi.min(0)
+                |> Zoi.default(1000)
             },
-            coerce: true
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
+  @type t :: unquote(Zoi.type_spec(@schema))
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
-  @doc "Returns the Joi schema for this module"
+  @doc "Returns the Zoi schema for this module"
   def schema, do: @schema
 
   @doc """
@@ -58,7 +60,7 @@ defmodule Jido.BehaviorTree.Skill do
     %{
       "name" => skill.name,
       "description" => skill.description,
-      "parameters" => skill.schema |> Joi.to_json_schema() |> JSON.encode!() |> JSON.decode!()
+      "parameters" => skill.schema |> Jido.Schema.JSON.to_json_schema() |> JSON.encode!() |> JSON.decode!()
     }
   end
 

@@ -46,7 +46,7 @@ defmodule SecurityGuide.TicketOpened do
   use Jido.Signal,
     type: "ticket.opened",
     default_source: "/support",
-    schema: Jido.Joi.object(%{"subject" => Jido.Joi.string()}, unrecognized_keys: :error)
+    schema: Zoi.object(%{"subject" => Zoi.string()}, unrecognized_keys: :error)
 end
 
 catalog = Jido.Signal.Catalog.new!([SecurityGuide.TicketOpened])

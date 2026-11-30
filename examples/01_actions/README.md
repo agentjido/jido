@@ -4,7 +4,7 @@ These offline lessons teach one validated unit of work before Flow
 composition.
 
 1. [Input and Output Schemas](01_01_input_output_schemas/README.md) validates
-   both Action boundaries with `Jido.Joi`.
+   both Action boundaries with `Zoi`.
 2. [Action Context](01_02_action_context/README.md) keeps runtime services and
    execution data outside portable input.
 3. [Errors and Output Validation](01_03_errors_and_output_validation/README.md)

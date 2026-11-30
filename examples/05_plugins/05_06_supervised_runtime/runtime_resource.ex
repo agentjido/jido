@@ -1,18 +1,17 @@
 defmodule Jido.Examples.Plugins.RuntimeResource.Inspect do
   @moduledoc "Requests one post-commit report from the Plugin runtime."
 
-  alias Jido.Joi
-
   use Jido.Agent.Directive
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
-            %{label: Joi.string() |> Joi.min(1)},
-            coerce: true
+            %{label: Zoi.string() |> Zoi.min(1)},
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
   def schema, do: @schema
 end
 
@@ -84,8 +83,6 @@ end
 defmodule Jido.Examples.Plugins.RuntimeResource.Agent do
   @moduledoc "Uses a Directive to contact its Plugin-owned runtime after commit."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_runtime_resource",
     plugins: [Jido.Examples.Plugins.RuntimeResource.Plugin]
@@ -93,7 +90,7 @@ defmodule Jido.Examples.Plugins.RuntimeResource.Agent do
   alias Jido.Examples.Plugins.RuntimeResource.Inspect
 
   state do
-    schema Joi.object(%{requests: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{requests: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -101,7 +98,7 @@ defmodule Jido.Examples.Plugins.RuntimeResource.Agent do
 
     route "examples.plugins.runtime_resource.inspect", as: :inspect_runtime do
       action %{label: label},
-        schema: Joi.object(%{label: Joi.string() |> Joi.min(1)}),
+        schema: Zoi.object(%{label: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | requests: context.agent_state.requests + 1}, [%Inspect{label: label}]}
       end

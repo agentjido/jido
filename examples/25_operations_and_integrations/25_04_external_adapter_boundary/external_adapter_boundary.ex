@@ -18,15 +18,13 @@ end
 defmodule Jido.Examples.Operations.Deliver do
   @moduledoc "Calls the application-owned adapter from temporary execution context."
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "operations_external_deliver",
     schema:
-      Joi.object(
+      Zoi.object(
         %{
-          idempotency_key: Joi.string(),
-          payload: Joi.map()
+          idempotency_key: Zoi.string(),
+          payload: Zoi.map(unrecognized_keys: :preserve)
         },
         unrecognized_keys: :error
       )
@@ -39,15 +37,13 @@ end
 defmodule Jido.Examples.Operations.ExternalDeliveryFlow do
   @moduledoc "Keeps the external adapter behind one normal application Flow."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "operations_external_delivery_flow",
     schema:
-      Joi.object(
+      Zoi.object(
         %{
-          idempotency_key: Joi.string(),
-          payload: Joi.map()
+          idempotency_key: Zoi.string(),
+          payload: Zoi.map(unrecognized_keys: :preserve)
         },
         unrecognized_keys: :error
       )

@@ -10,8 +10,6 @@ defmodule Jido.Trace do
   process-local and OpenTelemetry context.
   """
 
-  alias Jido.Joi
-
   @trace_id_bytes 16
   @span_id_bytes 8
   @traceparent_pattern ~r/\A00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})\z/
@@ -21,41 +19,42 @@ defmodule Jido.Trace do
   @zero_span_id String.duplicate("0", 16)
   @tracestate_whitespace ~r/\A[ \t]+|[ \t]+\z/
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
               trace_id:
-                Joi.string()
-                |> Joi.refine({__MODULE__, :validate_trace_id, []}),
+                Zoi.string()
+                |> Zoi.refine({__MODULE__, :validate_trace_id, []}),
               span_id:
-                Joi.string()
-                |> Joi.refine({__MODULE__, :validate_span_id, []}),
+                Zoi.string()
+                |> Zoi.refine({__MODULE__, :validate_span_id, []}),
               trace_flags:
-                Joi.string()
-                |> Joi.refine({__MODULE__, :validate_trace_flags, []}),
+                Zoi.string()
+                |> Zoi.refine({__MODULE__, :validate_trace_flags, []}),
               tracestate:
-                Joi.string()
-                |> Joi.refine({__MODULE__, :validate_tracestate, []})
-                |> Joi.nullable()
-                |> Joi.optional(),
+                Zoi.string()
+                |> Zoi.refine({__MODULE__, :validate_tracestate, []})
+                |> Zoi.nullable()
+                |> Zoi.optional(),
               parent_span_id:
-                Joi.string()
-                |> Joi.refine({__MODULE__, :validate_span_id, []})
-                |> Joi.nullable()
-                |> Joi.optional(),
+                Zoi.string()
+                |> Zoi.refine({__MODULE__, :validate_span_id, []})
+                |> Zoi.nullable()
+                |> Zoi.optional(),
               causation_id:
-                Joi.string()
-                |> Joi.nullable()
-                |> Joi.optional()
-            }
+                Zoi.string()
+                |> Zoi.nullable()
+                |> Zoi.optional()
+            },
+            unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
-  @doc "Returns the Joi schema for a Trace value."
-  @spec schema() :: Joi.schema()
+  @doc "Returns the Zoi schema for a Trace value."
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Creates a new root Trace."
@@ -181,12 +180,12 @@ defmodule Jido.Trace do
     end
   end
 
-  defp parse(trace), do: Joi.parse(@schema, trace)
+  defp parse(trace), do: Zoi.parse(@schema, trace)
 
   defp build!(trace) do
     case parse(trace) do
       {:ok, trace} -> trace
-      {:error, errors} -> raise ArgumentError, Joi.prettify_errors(errors)
+      {:error, errors} -> raise ArgumentError, Zoi.prettify_errors(errors)
     end
   end
 

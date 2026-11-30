@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Operations.MeasuredFleetAgent do
   @moduledoc "A small durable Agent for a bounded passive-fleet measurement."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "operations_measured_fleet_agent"
 
   state do
-    schema Joi.object(%{activations: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{activations: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

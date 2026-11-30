@@ -4,6 +4,6 @@ defmodule Jido.Test.Persistence.StaticAtomAgent do
   use Jido.Agent, name: "persistence_static_atom_probe"
 
   state do
-    schema Jido.Joi.object(%{jido_static_persistence_probe: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{jido_static_persistence_probe: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 end

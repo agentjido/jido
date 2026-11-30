@@ -1,8 +1,6 @@
 defmodule Jido.Examples.Plugins.Composition.Agent do
   @moduledoc "Combines one pure input Plugin with one live input Plugin."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_composition_agent",
     plugins: [
@@ -11,10 +9,13 @@ defmodule Jido.Examples.Plugins.Composition.Agent do
     ]
 
   state do
-    schema Joi.object(%{
-             accepted: Joi.integer() |> Joi.default(0),
-             owner: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               accepted: Zoi.integer() |> Zoi.default(0),
+               owner: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -22,7 +23,7 @@ defmodule Jido.Examples.Plugins.Composition.Agent do
 
     route "examples.plugins.composition.accept" do
       action %{token: _token},
-        schema: Joi.object(%{token: Joi.string()}),
+        schema: Zoi.object(%{token: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         tenant = context.plugin_inputs[Jido.Examples.Plugins.Composition.Tenant].prepared
 

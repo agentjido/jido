@@ -1,22 +1,22 @@
 defmodule Jido.Flow.IterateInspectionTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Joi
-
   defmodule Count do
-    use Jido.Action, name: "iterate_inspection_count", schema: Joi.object(%{n: Joi.integer()})
+    use Jido.Action,
+      name: "iterate_inspection_count",
+      schema: Zoi.object(%{n: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(%{n: n}, _context), do: {:ok, %{n: n + 1}}
   end
 
-  @state_schema Joi.object(%{n: Joi.integer()})
+  @state_schema Zoi.object(%{n: Zoi.integer()}, unrecognized_keys: :preserve)
 
   defmodule CountFlow do
     use Jido.Flow, name: "iterate_inspection_flow"
 
     flow do
       iterate "loop" do
-        state Joi.object(%{n: Joi.integer()}), initial: %{n: 0}
+        state Zoi.object(%{n: Zoi.integer()}, unrecognized_keys: :preserve), initial: %{n: 0}
         action Count
         params %{n: state(:n)}
         update %{n: body_result(:n)}
@@ -28,7 +28,7 @@ defmodule Jido.Flow.IterateInspectionTest do
     end
   end
 
-  test "to_map keeps an Iterate state schema as its Joi value" do
+  test "to_map keeps an Iterate state schema as its Zoi value" do
     map = Jido.Flow.to_map(CountFlow.flow())
 
     assert [%{name: "loop", state: %{schema: @state_schema, initial: %{n: 0}}}] = map.components

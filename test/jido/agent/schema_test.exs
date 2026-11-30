@@ -9,11 +9,14 @@ defmodule Jido.Agent.SchemaTest do
     @moduledoc false
 
     def schema do
-      Jido.Joi.object(%{
-        count: Jido.Joi.integer() |> Jido.Joi.default(0),
-        history: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-      })
-      |> Jido.Joi.refine({__MODULE__, :within_bound, []})
+      Zoi.object(
+        %{
+          count: Zoi.integer() |> Zoi.default(0),
+          history: Zoi.list(Zoi.string()) |> Zoi.default([])
+        },
+        unrecognized_keys: :preserve
+      )
+      |> Zoi.refine({__MODULE__, :within_bound, []})
     end
 
     def within_bound(%{count: count}, _opts) when count <= 1, do: :ok
@@ -32,7 +35,7 @@ defmodule Jido.Agent.SchemaTest do
     @behaviour Jido.Plugin
 
     @impl true
-    def state_spec(_opts), do: {:owned, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_opts), do: {:owned, Zoi.integer() |> Zoi.default(0)}
   end
 
   defmodule RequiredState do
@@ -47,7 +50,7 @@ defmodule Jido.Agent.SchemaTest do
     @behaviour Jido.Plugin
 
     @impl true
-    def state_spec(_opts), do: {:owned, Jido.Joi.integer()}
+    def state_spec(_opts), do: {:owned, Zoi.integer()}
   end
 
   defmodule ConfiguredState do
@@ -62,7 +65,7 @@ defmodule Jido.Agent.SchemaTest do
     @behaviour Jido.Plugin
 
     @impl true
-    def state_spec(opts), do: {:owned, Jido.Joi.integer() |> Jido.Joi.min(Keyword.fetch!(opts, :minimum))}
+    def state_spec(opts), do: {:owned, Zoi.integer() |> Zoi.min(Keyword.fetch!(opts, :minimum))}
   end
 
   defmodule PlainAgent do
@@ -138,7 +141,7 @@ defmodule Jido.Agent.SchemaTest do
 
     changed = %{
       changed
-      | schema: Jido.Joi.object(%{count: Jido.Joi.string(), history: Jido.Joi.list(Jido.Joi.string())})
+      | schema: Zoi.object(%{count: Zoi.string(), history: Zoi.list(Zoi.string())}, unrecognized_keys: :preserve)
     }
 
     assert {:error, %{__exception__: true}} = Jido.Agent.validate(changed)
@@ -151,10 +154,10 @@ defmodule Jido.Agent.SchemaTest do
     @tag agent_module: agent_module
     test "construction enforces the root refinement #{label}", %{agent_module: agent_module} do
       assert {:ok, %{count: 0, history: []}} =
-               Jido.Joi.parse(agent_module.definition().schema, %{count: 0, history: []})
+               Zoi.parse(agent_module.definition().schema, %{count: 0, history: []})
 
       assert {:error, [_ | _]} =
-               Jido.Joi.parse(agent_module.definition().schema, %{count: 2, history: []})
+               Zoi.parse(agent_module.definition().schema, %{count: 2, history: []})
 
       assert {:error, %{__exception__: true}} =
                agent_module.instantiate(id: "invalid", state: %{count: 2})

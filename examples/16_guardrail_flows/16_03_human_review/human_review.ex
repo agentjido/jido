@@ -1,13 +1,14 @@
 defmodule Jido.Examples.Guardrails.HumanReview.Prepare do
-  alias Jido.Joi
-
   use Jido.Action,
     name: "example_guardrail_prepare_review",
     schema:
-      Joi.object(%{
-        request_id: Joi.string() |> Joi.min(1),
-        content_digest: Joi.string() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          request_id: Zoi.string() |> Zoi.min(1),
+          content_digest: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(params, _context), do: {:ok, Map.put(params, :status, :awaiting_review)}
@@ -29,15 +30,16 @@ defmodule Jido.Examples.Guardrails.HumanReview.Finalize do
 end
 
 defmodule Jido.Examples.Guardrails.HumanReview do
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "example_guardrail_human_review",
     schema:
-      Joi.object(%{
-        request_id: Joi.string() |> Joi.min(1),
-        content_digest: Joi.string() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          request_id: Zoi.string() |> Zoi.min(1),
+          content_digest: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   alias Jido.Examples.Guardrails.HumanReview.{Finalize, Prepare}
 

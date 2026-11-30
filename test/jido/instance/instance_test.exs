@@ -20,7 +20,7 @@ defmodule Jido.Instance.ContractTest do
     use Jido.Agent, name: "redis_test_agent"
 
     state do
-      schema Jido.Joi.object(%{counter: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{counter: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
   end
 

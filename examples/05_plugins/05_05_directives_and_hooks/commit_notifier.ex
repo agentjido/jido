@@ -1,32 +1,29 @@
 defmodule Jido.Examples.Plugins.CommitNotifier.Notify do
   @moduledoc "Requests one notification after a successful state commit."
 
-  alias Jido.Joi
-
   use Jido.Agent.Directive
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
-            %{message: Joi.string() |> Joi.min(1)},
-            coerce: true
+            %{message: Zoi.string() |> Zoi.min(1)},
+            coerce: true,
+            unrecognized_keys: :error
           )
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
   def schema, do: @schema
 end
 
 defmodule Jido.Examples.Plugins.CommitNotifier.Plugin do
   @moduledoc "Owns a commit counter, a post-commit hook, and Notify dispatch."
 
-  alias Jido.Joi
-
   use Jido.Plugin, option_keys: [agent_server: [:observer]]
 
   alias Jido.Examples.Plugins.CommitNotifier.Notify
 
   @impl true
-  def state_spec(_opts), do: {:notifications, Joi.integer() |> Joi.default(0)}
+  def state_spec(_opts), do: {:notifications, Zoi.integer() |> Zoi.default(0)}
 
   @impl true
   def directives(_opts), do: [Notify]
@@ -66,8 +63,6 @@ end
 defmodule Jido.Examples.Plugins.CommitNotifier.Agent do
   @moduledoc "Commits a message before the Plugin notification runs."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "plugin_commit_notifier",
     plugins: [Jido.Examples.Plugins.CommitNotifier.Plugin]
@@ -75,7 +70,7 @@ defmodule Jido.Examples.Plugins.CommitNotifier.Agent do
   alias Jido.Examples.Plugins.CommitNotifier.Notify
 
   state do
-    schema Joi.object(%{last_message: Joi.string() |> Joi.default("")})
+    schema Zoi.object(%{last_message: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -83,7 +78,7 @@ defmodule Jido.Examples.Plugins.CommitNotifier.Agent do
 
     route "examples.plugins.commit_notifier.send", as: :send_notification do
       action %{message: message},
-        schema: Joi.object(%{message: Joi.string()}),
+        schema: Zoi.object(%{message: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | last_message: message}, [%Notify{message: message}]}
       end

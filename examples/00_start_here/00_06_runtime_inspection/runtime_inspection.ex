@@ -1,21 +1,22 @@
 defmodule Jido.Examples.StartHere.ObservedExpense do
   @moduledoc "Waits for an expense decision and emits one post-commit notification."
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "start_here_observed_expense",
     description: "Exposes one complete AgentServer lifecycle",
     plugins: [Jido.Examples.StartHere.ExpenseNotifications]
 
   state do
-    schema Joi.object(%{
-             report_id: Joi.string() |> Joi.default(""),
-             amount_cents: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-             status:
-               Joi.enum([:draft, :approved, :rejected, :expired])
-               |> Joi.default(:draft)
-           })
+    schema Zoi.object(
+             %{
+               report_id: Zoi.string() |> Zoi.default(""),
+               amount_cents: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+               status:
+                 Zoi.enum([:draft, :approved, :rejected, :expired])
+                 |> Zoi.default(:draft)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -39,17 +40,18 @@ end
 defmodule Jido.Examples.StartHere.ObservedExpense.Approval do
   @moduledoc false
 
-  alias Jido.Joi
-
   alias Jido.Examples.StartHere.ExpenseNotification
 
   use Jido.Flow,
     name: "start_here_observed_expense_approval",
     schema:
-      Joi.object(%{
-        report_id: Joi.string() |> Joi.min(1),
-        amount_cents: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          report_id: Zoi.string() |> Zoi.min(1),
+          amount_cents: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "request", request <- input() do

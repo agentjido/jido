@@ -28,7 +28,7 @@ The harness has an Agent under test and a telemetry recorder. The recorder only 
 defmodule LoadGuide.Reserve do
   use Jido.Action,
     name: "load_guide_reserve",
-    schema: Jido.Joi.object(%{units: Jido.Joi.integer()})
+    schema: Zoi.object(%{units: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{units: units}, %{agent_state: state}) do
@@ -41,7 +41,7 @@ defmodule LoadGuide.Inventory do
   use Jido.Agent, name: "load_guide_inventory"
 
   state do
-    schema Jido.Joi.object(%{reserved: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{reserved: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

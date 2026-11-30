@@ -58,7 +58,7 @@ from the traversal.
 ## Tool wrapper
 
 Use `Jido.BehaviorTree.Skill.new/4` and `Skill.to_tool/1` for a tool
-definition. Replace old keyword schemas with `Jido.Joi.object/1` schemas.
+definition. Replace old keyword schemas with `Zoi.object/1` schemas.
 `Skill.run/3` validates input, seeds the blackboard, and returns the final
 blackboard through the output schema. Use trees that produce data only.
 The wrapper rejects Directives. Its timeout is checked between ticks, so

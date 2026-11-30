@@ -6,7 +6,7 @@ defmodule Jido.Flow.DSL.ConditionExamplesTest do
   defmodule BooleanRoute do
     use Jido.Flow,
       name: "required_boolean_route",
-      schema: Jido.Joi.object(%{enabled: Jido.Joi.boolean()})
+      schema: Zoi.object(%{enabled: Zoi.boolean()}, unrecognized_keys: :preserve)
 
     alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
 

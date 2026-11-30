@@ -1,5 +1,4 @@
 defmodule Jido.Persistence.Snapshot do
-  alias Jido.Joi
   @moduledoc false
   alias Jido.Agent
   alias Jido.Agent.Schema
@@ -222,8 +221,8 @@ defmodule Jido.Persistence.Snapshot do
   end
 
   defp schema_modules(value) when is_map(value) do
-    if Joi.Schema.kind(value) == :meta do
-      for {:refine, {module, _, _}} <- Joi.Schema.effects(value), do: module
+    if Jido.Schema.kind(value) == :meta do
+      for {:refine, {module, _, _}} <- Jido.Schema.effects(value), do: module
     else
       value |> Map.to_list() |> Enum.flat_map(fn {_, item} -> schema_modules(item) end)
     end

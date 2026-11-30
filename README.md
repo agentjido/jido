@@ -24,7 +24,7 @@ The main work is:
 - keep one `Jido.Application` composition root;
 - use `Jido.Flow` as the Agent behavior boundary;
 - compile Actions and Flows to Runic workflows; and
-- keep Joi schemas as the Jido data boundary.
+- keep Zoi schemas as the Jido data boundary.
 
 The repository keeps its architecture and consolidation decisions in
 [`docs/architecture/module-dependency-map.md`](docs/architecture/module-dependency-map.md).

@@ -7,8 +7,6 @@ defmodule Jido.Examples.RecoverableDelivery do
   Ordinary Directives have no automatic replay guarantee.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "example_recoverable_delivery",
     plugins: [
@@ -18,7 +16,7 @@ defmodule Jido.Examples.RecoverableDelivery do
   alias Jido.Examples.RecoverableDelivery.{Confirm, Deliver}
 
   state do
-    schema Joi.object(%{value: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{value: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -26,7 +24,8 @@ defmodule Jido.Examples.RecoverableDelivery do
 
     route "examples.persistence.delivery.record", as: :record_and_deliver do
       action %{effect_id: effect_id, value: value},
-        schema: Joi.object(%{effect_id: Joi.string() |> Joi.min(1), value: Joi.integer()}),
+        schema:
+          Zoi.object(%{effect_id: Zoi.string() |> Zoi.min(1), value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         directive = struct!(Deliver, effect_id: effect_id, value: value)
         {:ok, %{context.agent_state | value: value}, [directive]}
@@ -35,7 +34,8 @@ defmodule Jido.Examples.RecoverableDelivery do
 
     route "examples.persistence.delivery.confirm", as: :confirm_delivery do
       action %{effect_id: effect_id, value: value},
-        schema: Joi.object(%{effect_id: Joi.string() |> Joi.min(1), value: Joi.integer()}),
+        schema:
+          Zoi.object(%{effect_id: Zoi.string() |> Zoi.min(1), value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         confirmation = struct!(Confirm, effect_id: effect_id, value: value)
         {:ok, context.agent_state, [confirmation]}

@@ -20,8 +20,8 @@ defmodule Jido.AI.Observability.OpenTelemetryTest do
       id: "jido.ai/test/traced-tool",
       name: "traced_tool",
       description: "Runs one traced tool operation.",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
-      output_schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl Jido.Action
     def run(%{value: value}, _context) do

@@ -4,14 +4,14 @@ defmodule Jido.Plugin.BehaviorTree.StateUpdate do
   use Jido.Agent.Directive
 
   alias Jido.BehaviorTree.{Blackboard, Tree}
-  alias Jido.{Codec, Error, Joi}
+  alias Jido.{Codec, Error}
 
-  @state_schema Joi.object(
+  @state_schema Zoi.object(
                   %{
-                    tree: Joi.struct(Tree),
-                    blackboard: Joi.struct(Blackboard),
-                    status: Joi.enum([:idle, :running, :success, :failure]),
-                    tick_count: Joi.integer() |> Joi.min(0)
+                    tree: Zoi.struct(Tree, unrecognized_keys: :error),
+                    blackboard: Zoi.struct(Blackboard, unrecognized_keys: :error),
+                    status: Zoi.enum([:idle, :running, :success, :failure]),
+                    tick_count: Zoi.integer() |> Zoi.min(0)
                   },
                   unrecognized_keys: :error
                 )

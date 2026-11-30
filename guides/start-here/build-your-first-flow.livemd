@@ -18,7 +18,7 @@ Each Action does one job. These two come from the same invoice domain as [Build 
 defmodule FirstFlow.SumLines do
   use Jido.Action,
     name: "first_flow_sum_lines",
-    schema: Jido.Joi.object(%{lines: Jido.Joi.list(Jido.Joi.integer())})
+    schema: Zoi.object(%{lines: Zoi.list(Zoi.integer())}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{lines: lines}, _context), do: {:ok, %{subtotal_cents: Enum.sum(lines)}}
@@ -28,10 +28,10 @@ defmodule FirstFlow.AddTax do
   use Jido.Action,
     name: "first_flow_add_tax",
     schema:
-      Jido.Joi.object(%{
-        subtotal_cents: Jido.Joi.integer(),
-        tax_percent: Jido.Joi.integer()
-      })
+      Zoi.object(%{
+        subtotal_cents: Zoi.integer(),
+        tax_percent: Zoi.integer()
+      }, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{subtotal_cents: subtotal, tax_percent: tax_percent}, _context) do
@@ -48,7 +48,7 @@ end
 defmodule FirstFlow.PriceInvoice do
   use Jido.Flow,
     name: "first_flow_price_invoice",
-    schema: Jido.Joi.object(%{lines: Jido.Joi.list(Jido.Joi.integer())})
+    schema: Zoi.object(%{lines: Zoi.list(Zoi.integer())}, unrecognized_keys: :preserve)
 
   flow do
     step "tax",
@@ -98,10 +98,10 @@ defmodule FirstFlow.RouteInvoice do
   use Jido.Flow,
     name: "first_flow_route_invoice",
     schema:
-      Jido.Joi.object(%{
-        invoice_id: Jido.Joi.string(),
-        lines: Jido.Joi.list(Jido.Joi.integer())
-      })
+      Zoi.object(%{
+        invoice_id: Zoi.string(),
+        lines: Zoi.list(Zoi.integer())
+      }, unrecognized_keys: :preserve)
 
   flow do
     step "sum", action: FirstFlow.SumLines, params: %{lines: input(:lines)}

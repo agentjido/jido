@@ -6,15 +6,13 @@ defmodule Jido.Examples.StableAddress do
   keeps the Address and does not keep a process identifier.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "runtime_stable_address"
 
   alias Jido.Agent.Address
   alias Jido.Signal
 
   state do
-    schema Joi.object(%{messages: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{messages: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -22,7 +20,7 @@ defmodule Jido.Examples.StableAddress do
 
     route "examples.runtime.stable_address.append", as: :append do
       action %{text: text},
-        schema: Joi.object(%{text: Joi.string()}),
+        schema: Zoi.object(%{text: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         {:ok, %{context.agent_state | messages: context.agent_state.messages ++ [text]}}
       end

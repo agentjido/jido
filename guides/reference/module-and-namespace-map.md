@@ -18,7 +18,7 @@ The package is one Mix project and one OTP application, `:jido`. It compiles 521
 | Add reusable Agent behavior | `Jido.Plugin` | [Plugin Design](../plugins/plugin-design.md) |
 | Save and restore Agents | `Jido.Persistence` | [Storage Model](../storage/persistence-storage-model.md) |
 | Add model reasoning | `Jido.AI` | [Graph-First AI Agents](../ai/graph-first-ai-agents.livemd) |
-| Validate data | `Jido.Joi` | [Jido.Joi Validation](../data/joi-validation.md) |
+| Validate data | `Zoi` | [Zoi Validation](../data/schema-validation.md) |
 | Store versioned JSON | `Jido.Codec` | [Jido.Codec Documents](../data/versioned-documents.md) |
 | List trusted definitions | `Jido.Catalog` | [Catalog and Discovery](../data/catalog.md) |
 | Observe a running system | `Jido.Telemetry` | [Telemetry Events](telemetry-event-reference.md) |
@@ -29,7 +29,7 @@ Each namespace belongs to one layer, and a module can depend only on lower layer
 
 | Layer, lowest first | Namespaces |
 | --- | --- |
-| Primitives | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and the Codec term, document, encoder, error, and issue modules |
+| Primitives | `Jido.Id`, `Zoi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and the Codec term, document, encoder, error, and issue modules |
 | Value model | `Jido.Signal`, `Jido.Signal.Codec`, `Jido.Signal.Context`, `Jido.Session`, `Jido.Thread`, `Jido.Catalog` and its value modules, and `Jido.Codec` with its contract, reference, and value modules |
 | Definitions | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Config`, `Jido.Signal.Catalog`, `Jido.Signal.Router` |
 | Execution | `Jido.Exec`, `Jido.Telemetry.Exec` |
@@ -198,7 +198,7 @@ Each row is generated from the module's own document. `Jido.Persistence.Ecto.Rec
 
 | Module | Purpose |
 | --- | --- |
-| `Jido.Codec` | Compiles Joi-backed JSON codecs and routes trusted versioned documents. |
+| `Jido.Codec` | Compiles Zoi-backed JSON codecs and routes trusted versioned documents. |
 | `Jido.Codec.Contract` | Defines the contract for one versioned document codec. |
 | `Jido.Codec.Document` | Parses JSON and enforces resource limits on one complete codec document. |
 | `Jido.Codec.Document.Error` | A codec document that exceeds a resource or shape limit. |
@@ -261,12 +261,12 @@ Each row is generated from the module's own document. `Jido.Persistence.Ecto.Rec
 | --- | --- |
 | `Jido.Instruction` | Defines the invocation value for one Action or Flow target. |
 
-### Jido.Joi
+### Zoi
 
 | Module | Purpose |
 | --- | --- |
-| `Jido.Joi` | The Jido data-schema facade. |
-| `Jido.Joi.ParseError` | Raised when `Jido.Joi.parse!/3` cannot parse input. |
+| `Zoi` | Schema construction and input validation. |
+| `Zoi.ParseError` | Raised when `Zoi.parse!/3` cannot parse input. |
 
 ### Jido.Persistence
 

@@ -4,7 +4,7 @@ One Action accepts a validated profile and returns one validated public result.
 
 ## What you will learn
 
-- How `Jido.Joi` protects Action input and output.
+- How `Zoi` protects Action input and output.
 - How `Jido.Exec` stops invalid input before Action work starts.
 
 ## Read the code

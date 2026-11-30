@@ -10,7 +10,7 @@ Both paths select a route, run the handler, and build a candidate with the same 
 defmodule PureLiveGuide.AddLine do
   use Jido.Action,
     name: "pure_live_guide_add_line",
-    schema: Jido.Joi.object(%{cents: Jido.Joi.integer() |> Jido.Joi.min(1)})
+    schema: Zoi.object(%{cents: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{cents: cents}, %{agent_state: state}) do
@@ -23,7 +23,7 @@ defmodule PureLiveGuide.Invoice do
   use Jido.Agent, name: "invoice"
 
   state do
-    schema Jido.Joi.object(%{total_cents: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{total_cents: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -32,13 +32,13 @@ defmodule PureLiveGuide.Invoice do
     route "invoice.add_line", PureLiveGuide.AddLine, as: :add_line
 
     route "invoice.line_added" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, context.agent_state}
       end
     end
 
     route "invoice.report_up", as: :report_up do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         report = Jido.Signal.new!("invoice.reported", %{}, source: "/billing/invoice")
         {:ok, context.agent_state, [Jido.Agent.Directive.parent_send(report)]}
       end

@@ -2,7 +2,6 @@ defmodule Jido.BehaviorTree.Nodes.ActionTest do
   use ExUnit.Case, async: true
 
   alias Jido.BehaviorTree.Nodes.Action
-  alias Jido.Joi
   alias Jido.BehaviorTree.{Tick, Blackboard}
 
   # Define a simple test action
@@ -10,7 +9,7 @@ defmodule Jido.BehaviorTree.Nodes.ActionTest do
     use Jido.Action,
       name: "success_action",
       description: "An action that always succeeds",
-      schema: Joi.object(%{input: Joi.optional(Joi.string())})
+      schema: Zoi.object(%{input: Zoi.optional(Zoi.string())}, unrecognized_keys: :preserve)
 
     @impl true
     def run(params, _context) do
@@ -56,7 +55,7 @@ defmodule Jido.BehaviorTree.Nodes.ActionTest do
     use Jido.Agent, name: "bt_action_context_agent"
 
     state do
-      schema Joi.object(%{status: Joi.atom() |> Joi.default(:idle)})
+      schema Zoi.object(%{status: Zoi.atom() |> Zoi.default(:idle)}, unrecognized_keys: :preserve)
     end
   end
 

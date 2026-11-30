@@ -1,10 +1,8 @@
 defmodule Jido.Examples.Collaboration.SpecialistPipeline.Classifier do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_pipeline_classifier"
 
   state do
-    schema Joi.object(%{handled: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{handled: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -13,15 +11,21 @@ defmodule Jido.Examples.Collaboration.SpecialistPipeline.Classifier do
     route "examples.collaboration.pipeline.classify", as: :classify do
       action %{mission_id: mission_id, report: report},
         schema:
-          Joi.object(%{
-            mission_id: Joi.string(),
-            report: Joi.string()
-          }),
+          Zoi.object(
+            %{
+              mission_id: Zoi.string(),
+              report: Zoi.string()
+            },
+            unrecognized_keys: :preserve
+          ),
         output_schema:
-          Joi.object(%{
-            state: Joi.map(),
-            reply: Joi.map()
-          }),
+          Zoi.object(
+            %{
+              state: Zoi.map(unrecognized_keys: :preserve),
+              reply: Zoi.map(unrecognized_keys: :preserve)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         category = if String.contains?(String.downcase(report), "database"), do: "database", else: "general"
 
@@ -39,8 +43,6 @@ defmodule Jido.Examples.Collaboration.SpecialistPipeline.Classifier do
 end
 
 defmodule Jido.Examples.Collaboration.SpecialistPipeline.Diagnostician do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_pipeline_diagnostician"
 
   routes do
@@ -49,12 +51,18 @@ defmodule Jido.Examples.Collaboration.SpecialistPipeline.Diagnostician do
     route "examples.collaboration.pipeline.diagnose", as: :diagnose do
       action input,
         schema:
-          Joi.object(%{
-            mission_id: Joi.string(),
-            category: Joi.string(),
-            fail: Joi.boolean()
-          }),
-        output_schema: Joi.object(%{state: Joi.map(), reply: Joi.map()}),
+          Zoi.object(
+            %{
+              mission_id: Zoi.string(),
+              category: Zoi.string(),
+              fail: Zoi.boolean()
+            },
+            unrecognized_keys: :preserve
+          ),
+        output_schema:
+          Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), reply: Zoi.map(unrecognized_keys: :preserve)},
+            unrecognized_keys: :preserve
+          ),
         context: context do
         if input.fail do
           {:error, Jido.Error.execution_error("injected diagnostician failure")}
@@ -78,8 +86,6 @@ defmodule Jido.Examples.Collaboration.SpecialistPipeline.Diagnostician do
 end
 
 defmodule Jido.Examples.Collaboration.SpecialistPipeline.Responder do
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_pipeline_responder"
 
   routes do
@@ -88,11 +94,17 @@ defmodule Jido.Examples.Collaboration.SpecialistPipeline.Responder do
     route "examples.collaboration.pipeline.respond", as: :respond do
       action input,
         schema:
-          Joi.object(%{
-            mission_id: Joi.string(),
-            cause: Joi.string()
-          }),
-        output_schema: Joi.object(%{state: Joi.map(), reply: Joi.map()}),
+          Zoi.object(
+            %{
+              mission_id: Zoi.string(),
+              cause: Zoi.string()
+            },
+            unrecognized_keys: :preserve
+          ),
+        output_schema:
+          Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), reply: Zoi.map(unrecognized_keys: :preserve)},
+            unrecognized_keys: :preserve
+          ),
         context: context do
         {:ok,
          %{

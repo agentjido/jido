@@ -17,7 +17,7 @@ This guide shows how to name what Exec runs. A target is an Action or a Flow. A 
 defmodule Tickets.CloseTicket do
   use Jido.Action,
     name: "close_ticket",
-    schema: Jido.Joi.object(%{ticket_id: Jido.Joi.string()})
+    schema: Zoi.object(%{ticket_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(params, context), do: {:ok, Map.put(params, :closed_by, context[:user_id])}
@@ -26,7 +26,7 @@ end
 defmodule Tickets.TriageFlow do
   use Jido.Flow,
     name: "triage_flow",
-    schema: Jido.Joi.object(%{ticket_id: Jido.Joi.string()})
+    schema: Zoi.object(%{ticket_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "close", action: Tickets.CloseTicket, params: %{ticket_id: input(:ticket_id)}

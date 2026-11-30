@@ -1,14 +1,12 @@
 defmodule Jido.Examples.FlowDirectives do
   @moduledoc "Collects ordered Directives from a complete multi-step Flow."
 
-  alias Jido.Joi
-
   alias Jido.Examples.FlowDirectives.Effects
 
   use Jido.Agent, name: "workflow_flow_directives_agent", plugins: [Effects]
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -23,7 +21,7 @@ defmodule Jido.Examples.FlowDirectives do
     @moduledoc false
     use Jido.Action,
       name: "workflow_flow_directives_record_step",
-      schema: Joi.object(%{label: Joi.string() |> Joi.min(1), count: Joi.integer()})
+      schema: Zoi.object(%{label: Zoi.string() |> Zoi.min(1), count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(input, context) do
       {:ok, %{context.agent_state | count: input.count}, [%Effects.Record{label: input.label}]}
@@ -34,7 +32,7 @@ defmodule Jido.Examples.FlowDirectives do
     @moduledoc false
     use Jido.Action,
       name: "workflow_flow_directives_reject",
-      schema: Joi.object(%{})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
     def run(_input, _context), do: {:error, :flow_rejected}
   end
@@ -43,8 +41,8 @@ defmodule Jido.Examples.FlowDirectives do
     @moduledoc "Three ordered components whose last result is the Agent candidate."
     use Jido.Flow,
       name: "workflow_flow_directives_success",
-      schema: Joi.object(%{}),
-      output_schema: Joi.object(%{count: Joi.integer()})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "first", action: RecordStep, params: %{label: "first", count: 1}
@@ -58,8 +56,8 @@ defmodule Jido.Examples.FlowDirectives do
     @moduledoc "A later failure discards Directives from earlier successful components."
     use Jido.Flow,
       name: "workflow_flow_directives_failure",
-      schema: Joi.object(%{}),
-      output_schema: Joi.object(%{count: Joi.integer()})
+      schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "first", action: RecordStep, params: %{label: "first", count: 1}

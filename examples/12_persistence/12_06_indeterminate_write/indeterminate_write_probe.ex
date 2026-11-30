@@ -6,12 +6,10 @@ defmodule Jido.Examples.Persistence.IndeterminateWrite do
   post-commit dispatch. AgentServer supplies its temporary destination.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "examples_indeterminate_write"
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -19,7 +17,8 @@ defmodule Jido.Examples.Persistence.IndeterminateWrite do
 
     route "examples.persistence.indeterminate_write.increment", as: :increment do
       action input,
-        schema: Joi.object(%{request_id: Joi.string() |> Joi.min(1), amount: Joi.integer()}),
+        schema:
+          Zoi.object(%{request_id: Zoi.string() |> Zoi.min(1), amount: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         next = %{context.agent_state | count: context.agent_state.count + input.amount}
 

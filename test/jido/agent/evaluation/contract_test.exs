@@ -13,7 +13,7 @@ defmodule Jido.Agent.EvaluationContractTest do
   defmodule HandoffTarget do
     use Jido.Action,
       name: "evaluation_handoff_target",
-      schema: Jido.Joi.object(%{count: Jido.Joi.integer()})
+      schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(_input, _context), do: raise("Agent.cmd/3 must not run a Handoff successor")
   end
@@ -696,7 +696,7 @@ defmodule Jido.Agent.EvaluationContractTest do
 
     source = """
     defmodule #{inspect(action)} do
-      use Jido.Action, name: "reload_action", schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      use Jido.Action, name: "reload_action", schema: Zoi.object(%{value: Zoi.integer()})
       def run(_, context), do: {:ok, context.agent_state}
     end
     defmodule #{inspect(host)} do
@@ -717,7 +717,7 @@ defmodule Jido.Agent.EvaluationContractTest do
 
         Code.compile_string("""
         defmodule #{inspect(action)} do
-          use Jido.Action, name: "reload_action", schema: Jido.Joi.object(%{value: Jido.Joi.string()})
+          use Jido.Action, name: "reload_action", schema: Zoi.object(%{value: Zoi.string()})
           def run(_, context), do: {:ok, context.agent_state}
         end
         """)

@@ -1,6 +1,4 @@
 defmodule Jido.AI.Reasoning.ReAct do
-  alias Jido.Joi
-
   @moduledoc """
   The canonical graph-first ReAct reasoning recipe.
 
@@ -21,43 +19,43 @@ defmodule Jido.AI.Reasoning.ReAct do
     name: "jido_ai_reasoning_react",
     description: "A persisted conversation, model, and parallel tool graph",
     schema:
-      Joi.object(
+      Zoi.object(
         %{
-          input: Joi.union([Joi.string(), Joi.list(Joi.map())]),
-          instructions: Joi.string() |> Joi.default(@default_instructions),
-          model: Joi.string() |> Joi.default("openai:gpt-4o-mini"),
-          fallback_models: Joi.list(Joi.string()) |> Joi.default([]),
+          input: Zoi.union([Zoi.string(), Zoi.list(Zoi.map(unrecognized_keys: :preserve))]),
+          instructions: Zoi.string() |> Zoi.default(@default_instructions),
+          model: Zoi.string() |> Zoi.default("openai:gpt-4o-mini"),
+          fallback_models: Zoi.list(Zoi.string()) |> Zoi.default([]),
           options:
             Jido.AI.ModelOptions.schema()
-            |> Joi.default(%{}),
+            |> Zoi.default(%{}),
           prompt_cache:
-            Joi.object(
+            Zoi.object(
               %{
-                enabled: Joi.boolean() |> Joi.default(false),
+                enabled: Zoi.boolean() |> Zoi.default(false),
                 ttl:
-                  Joi.union([Joi.string(), Joi.integer(gte: 0)])
-                  |> Joi.optional()
+                  Zoi.union([Zoi.string(), Zoi.integer(gte: 0)])
+                  |> Zoi.optional()
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{enabled: false}),
-          stream: Joi.boolean() |> Joi.default(false),
-          output_schema: Joi.map() |> Joi.nullable() |> Joi.default(nil),
-          review_tools: Joi.boolean() |> Joi.default(false),
+            |> Zoi.default(%{enabled: false}),
+          stream: Zoi.boolean() |> Zoi.default(false),
+          output_schema: Zoi.map(unrecognized_keys: :preserve) |> Zoi.nullable() |> Zoi.default(nil),
+          review_tools: Zoi.boolean() |> Zoi.default(false),
           tool_policy:
-            Joi.object(
+            Zoi.object(
               %{
-                visible: Joi.list(Joi.string()) |> Joi.default([]),
-                hidden: Joi.list(Joi.string()) |> Joi.default([]),
-                review: Joi.list(Joi.string()) |> Joi.default([]),
+                visible: Zoi.list(Zoi.string()) |> Zoi.default([]),
+                hidden: Zoi.list(Zoi.string()) |> Zoi.default([]),
+                review: Zoi.list(Zoi.string()) |> Zoi.default([]),
                 requirement:
-                  Joi.enum([:optional, :required, :disabled])
-                  |> Joi.default(:optional),
-                reason: Joi.string() |> Joi.nullable() |> Joi.default(nil)
+                  Zoi.enum([:optional, :required, :disabled])
+                  |> Zoi.default(:optional),
+                reason: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil)
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{
+            |> Zoi.default(%{
               visible: [],
               hidden: [],
               review: [],
@@ -65,32 +63,32 @@ defmodule Jido.AI.Reasoning.ReAct do
               reason: nil
             }),
           context:
-            Joi.object(
+            Zoi.object(
               %{
-                max_messages: Joi.integer(gte: 1, lte: 512) |> Joi.default(64),
-                max_bytes: Joi.integer(gte: 1_024, lte: 2_000_000) |> Joi.default(200_000)
+                max_messages: Zoi.integer(gte: 1, lte: 512) |> Zoi.default(64),
+                max_bytes: Zoi.integer(gte: 1_024, lte: 2_000_000) |> Zoi.default(200_000)
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{max_messages: 64, max_bytes: 200_000}),
+            |> Zoi.default(%{max_messages: 64, max_bytes: 200_000}),
           limits:
-            Joi.object(
+            Zoi.object(
               %{
-                model_calls: Joi.integer(gte: 1, lte: 16) |> Joi.default(8),
-                tool_rounds: Joi.integer(gte: 0, lte: 8) |> Joi.default(4),
-                tool_calls: Joi.integer(gte: 1, lte: 16) |> Joi.default(8),
-                retries: Joi.integer(gte: 0, lte: 4) |> Joi.default(1),
-                elapsed_ms: Joi.integer(gte: 1, lte: 3_600_000) |> Joi.default(120_000),
-                input_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                output_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                total_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                total_cost: Joi.number(gte: 0) |> Joi.nullable() |> Joi.default(nil),
-                output_chars: Joi.integer(gte: 1, lte: 1_000_000) |> Joi.default(32_000),
-                tool_output_bytes: Joi.integer(gte: 256, lte: 1_000_000) |> Joi.default(16_384)
+                model_calls: Zoi.integer(gte: 1, lte: 16) |> Zoi.default(8),
+                tool_rounds: Zoi.integer(gte: 0, lte: 8) |> Zoi.default(4),
+                tool_calls: Zoi.integer(gte: 1, lte: 16) |> Zoi.default(8),
+                retries: Zoi.integer(gte: 0, lte: 4) |> Zoi.default(1),
+                elapsed_ms: Zoi.integer(gte: 1, lte: 3_600_000) |> Zoi.default(120_000),
+                input_tokens: Zoi.integer(gte: 1) |> Zoi.nullable() |> Zoi.default(nil),
+                output_tokens: Zoi.integer(gte: 1) |> Zoi.nullable() |> Zoi.default(nil),
+                total_tokens: Zoi.integer(gte: 1) |> Zoi.nullable() |> Zoi.default(nil),
+                total_cost: Zoi.number(gte: 0) |> Zoi.nullable() |> Zoi.default(nil),
+                output_chars: Zoi.integer(gte: 1, lte: 1_000_000) |> Zoi.default(32_000),
+                tool_output_bytes: Zoi.integer(gte: 256, lte: 1_000_000) |> Zoi.default(16_384)
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{
+            |> Zoi.default(%{
               model_calls: 8,
               tool_rounds: 4,
               tool_calls: 8,
@@ -106,7 +104,10 @@ defmodule Jido.AI.Reasoning.ReAct do
         },
         unrecognized_keys: :error
       ),
-    output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+    output_schema:
+      Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "start_request",
@@ -146,7 +147,7 @@ defmodule Jido.AI.Reasoning.ReAct do
       params: %{turn: result("start_request"), guard: result("input_guard")}
 
     iterate "loop" do
-      state(Joi.map(), initial: result("initialize"))
+      state(Zoi.map(unrecognized_keys: :preserve), initial: result("initialize"))
       action(Advance)
       params(%{state: state()})
       update(body_result())

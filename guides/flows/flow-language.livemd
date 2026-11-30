@@ -37,7 +37,7 @@ A Step can call an Action module. `result("price", :subtotal)` reads a field of 
 defmodule Tour.PriceLine do
   use Jido.Action,
     name: "tour_price_line",
-    schema: Jido.Joi.object(%{quantity: Jido.Joi.integer(), unit_cents: Jido.Joi.integer()})
+    schema: Zoi.object(%{quantity: Zoi.integer(), unit_cents: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{quantity: quantity, unit_cents: unit_cents}, _context) do
@@ -194,7 +194,7 @@ defmodule Tour.WaitForPayment do
 
   flow do
     iterate "payment" do
-      state Jido.Joi.map(), initial: %{attempt: 0, cleared: false}
+      state Zoi.map(unrecognized_keys: :preserve), initial: %{attempt: 0, cleared: false}
       action Tour.CheckPayment
       params %{attempt: state(:attempt)}
       while not state(:cleared)

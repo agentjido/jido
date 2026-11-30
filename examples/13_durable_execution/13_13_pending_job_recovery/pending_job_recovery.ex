@@ -7,8 +7,6 @@ defmodule Jido.Examples.PendingJobRecovery do
   still exists. A running record does not prove that a task is still alive.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "example_pending_job_recovery",
     plugins: [Jido.Examples.PendingJobRecovery.JobRuntime]
@@ -17,18 +15,21 @@ defmodule Jido.Examples.PendingJobRecovery do
   alias Jido.Examples.PendingJobRecovery.JobRuntime.{Cancel, Submit}
 
   state do
-    schema Joi.object(%{
-             job_id: Joi.string() |> Joi.default(""),
-             value: Joi.integer() |> Joi.default(0),
-             status:
-               Joi.enum([:idle, :awaiting_approval, :running, :completed, :failed, :cancelled])
-               |> Joi.default(:idle),
-             approved?: Joi.boolean() |> Joi.default(false),
-             attempt_id: Joi.string() |> Joi.default(""),
-             attempts: Joi.list(Joi.string()) |> Joi.default([]),
-             seen: Joi.list(Joi.string()) |> Joi.default([]),
-             result: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               job_id: Zoi.string() |> Zoi.default(""),
+               value: Zoi.integer() |> Zoi.default(0),
+               status:
+                 Zoi.enum([:idle, :awaiting_approval, :running, :completed, :failed, :cancelled])
+                 |> Zoi.default(:idle),
+               approved?: Zoi.boolean() |> Zoi.default(false),
+               attempt_id: Zoi.string() |> Zoi.default(""),
+               attempts: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               seen: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               result: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -36,7 +37,7 @@ defmodule Jido.Examples.PendingJobRecovery do
 
     route "examples.runtime.pending_jobs.request", as: :request_job do
       action input,
-        schema: Joi.object(%{job_id: Joi.string() |> Joi.min(1), value: Joi.integer()}),
+        schema: Zoi.object(%{job_id: Zoi.string() |> Zoi.min(1), value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
 
@@ -61,10 +62,13 @@ defmodule Jido.Examples.PendingJobRecovery do
     route "examples.runtime.pending_jobs.approve", as: :approve_job do
       action input,
         schema:
-          Joi.object(%{
-            job_id: Joi.string() |> Joi.min(1),
-            attempt_id: Joi.string() |> Joi.min(1)
-          }),
+          Zoi.object(
+            %{
+              job_id: Zoi.string() |> Zoi.min(1),
+              attempt_id: Zoi.string() |> Zoi.min(1)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 
@@ -81,10 +85,13 @@ defmodule Jido.Examples.PendingJobRecovery do
     route "examples.runtime.pending_jobs.retry", as: :retry_job do
       action input,
         schema:
-          Joi.object(%{
-            job_id: Joi.string() |> Joi.min(1),
-            attempt_id: Joi.string() |> Joi.min(1)
-          }),
+          Zoi.object(
+            %{
+              job_id: Zoi.string() |> Zoi.min(1),
+              attempt_id: Zoi.string() |> Zoi.min(1)
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 
@@ -103,7 +110,7 @@ defmodule Jido.Examples.PendingJobRecovery do
 
     route "examples.runtime.pending_jobs.cancel", as: :cancel_job do
       action %{job_id: job_id},
-        schema: Joi.object(%{job_id: Joi.string()}),
+        schema: Zoi.object(%{job_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
 
@@ -124,11 +131,14 @@ defmodule Jido.Examples.PendingJobRecovery do
     route "examples.runtime.jobs.settle", as: :settle_attempt do
       action input,
         schema:
-          Joi.object(%{
-            job_id: Joi.string(),
-            status: Joi.enum([:completed, :failed]),
-            result: Joi.string()
-          }),
+          Zoi.object(
+            %{
+              job_id: Zoi.string(),
+              status: Zoi.enum([:completed, :failed]),
+              result: Zoi.string()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 

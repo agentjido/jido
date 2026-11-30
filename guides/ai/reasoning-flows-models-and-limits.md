@@ -137,14 +137,14 @@ defmodule ReasoningSetup.GreetingFlow do
   use Jido.Flow,
     name: "greeting_reasoning",
     schema:
-      Jido.Joi.object(
+      Zoi.object(
         %{
-          input: Jido.Joi.string(),
-          greeting: Jido.Joi.string() |> Jido.Joi.default("Hello")
+          input: Zoi.string(),
+          greeting: Zoi.string() |> Zoi.default("Hello")
         },
         unrecognized_keys: :error
       ),
-    output_schema: Jido.Joi.object(%{state: Jido.Joi.map(), response: Jido.Joi.map()})
+    output_schema: Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   flow do
     step "answer", [input <- input(:input), greeting <- input(:greeting)], inline: [context: context] do

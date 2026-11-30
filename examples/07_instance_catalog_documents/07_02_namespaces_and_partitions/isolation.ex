@@ -1,12 +1,10 @@
 defmodule Jido.Examples.InstanceIsolation.Counter do
   @moduledoc "A counter used to prove namespace and partition isolation."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "instance_isolation_counter"
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

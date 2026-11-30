@@ -1,6 +1,5 @@
 defmodule Jido.AI.Reasoning.ReAct.AfterReview do
   alias Jido.AI.Reasoning.ReAct.Actions.{Advance, ExpandNext, FinishLoop, Resume}
-  alias Jido.Joi
 
   @moduledoc false
 
@@ -9,8 +8,8 @@ defmodule Jido.AI.Reasoning.ReAct.AfterReview do
     vsn: 1,
     name: "jido_ai_react_after_review",
     description: "Resume the fixed ReAct loop after an approved tool round",
-    schema: Joi.object(%{turn: Joi.any(), routes: Joi.map()}),
-    output_schema: Joi.map()
+    schema: Zoi.object(%{turn: Zoi.any(), routes: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   flow do
     step "initialize",
@@ -18,7 +17,7 @@ defmodule Jido.AI.Reasoning.ReAct.AfterReview do
       params: %{turn: input(:turn)}
 
     iterate "loop" do
-      state(Joi.map(), initial: result("initialize"))
+      state(Zoi.map(unrecognized_keys: :preserve), initial: result("initialize"))
       action(Advance)
       params(%{state: state()})
       update(body_result())

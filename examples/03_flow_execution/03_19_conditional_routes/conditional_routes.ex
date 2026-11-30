@@ -1,15 +1,16 @@
 defmodule Jido.Examples.ConditionalRoutes do
   @moduledoc "Explicit provider policy composed with ordered SDK Choice execution."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_routes_agent"
 
   state do
-    schema Joi.object(%{
-             route: Joi.atom() |> Joi.default(:none),
-             result: Joi.map() |> Joi.default(%{})
-           })
+    schema Zoi.object(
+             %{
+               route: Zoi.atom() |> Zoi.default(:none),
+               result: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{})
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -22,15 +23,16 @@ end
 defmodule Jido.Examples.ConditionalRoutes.Select do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_route_select",
     schema:
-      Joi.object(%{
-        route: Joi.enum([:primary, :second, :fallback, :reject]),
-        value: Joi.map() |> Joi.optional()
-      })
+      Zoi.object(
+        %{
+          route: Zoi.enum([:primary, :second, :fallback, :reject]),
+          value: Zoi.map(unrecognized_keys: :preserve) |> Zoi.optional()
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, context) do
@@ -58,12 +60,11 @@ end
 defmodule Jido.Examples.ConditionalRoutes.Pipeline do
   @moduledoc "The first matching Choice runs; expected failure capture is explicit."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_routes",
-    schema: Joi.object(%{}),
-    output_schema: Joi.object(%{route: Joi.atom(), result: Joi.map()})
+    schema: Zoi.object(%{}, unrecognized_keys: :preserve),
+    output_schema:
+      Zoi.object(%{route: Zoi.atom(), result: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
 
   flow do
     step "fetch", [params <- input(), ctx <- context()] do

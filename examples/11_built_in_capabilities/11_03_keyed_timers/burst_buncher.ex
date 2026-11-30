@@ -7,23 +7,24 @@ defmodule Jido.Examples.BurstBuncher do
   flush commits the empty buffer before it emits the batch Signal.
   """
 
-  alias Jido.Joi
-
   use Jido.Agent,
     name: "examples_burst_buncher",
     description: "Collects ordered items and flushes stable batches",
     plugins: [Jido.Examples.BurstBuncher.Timer]
 
   state do
-    schema Joi.object(%{
-             buffer: Joi.list(Joi.map()) |> Joi.default([]),
-             handled_item_ids: Joi.list(Joi.string()) |> Joi.default([]),
-             max_size: Joi.integer() |> Joi.min(1) |> Joi.default(3),
-             flush_delay_ms: Joi.integer() |> Joi.min(0) |> Joi.default(50),
-             timer_generation: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-             next_batch_number: Joi.integer() |> Joi.min(1) |> Joi.default(1),
-             last_flush_reason: Joi.enum([:size, :timeout]) |> Joi.nullable() |> Joi.default(nil)
-           })
+    schema Zoi.object(
+             %{
+               buffer: Zoi.list(Zoi.map(unrecognized_keys: :preserve)) |> Zoi.default([]),
+               handled_item_ids: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               max_size: Zoi.integer() |> Zoi.min(1) |> Zoi.default(3),
+               flush_delay_ms: Zoi.integer() |> Zoi.min(0) |> Zoi.default(50),
+               timer_generation: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+               next_batch_number: Zoi.integer() |> Zoi.min(1) |> Zoi.default(1),
+               last_flush_reason: Zoi.enum([:size, :timeout]) |> Zoi.nullable() |> Zoi.default(nil)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -32,10 +33,13 @@ defmodule Jido.Examples.BurstBuncher do
     route "examples.runtime.burst_buncher.add", as: :add_item do
       action input,
         schema:
-          Joi.object(%{
-            item_id: Joi.string() |> Joi.min(1),
-            item: Joi.any()
-          }),
+          Zoi.object(
+            %{
+              item_id: Zoi.string() |> Zoi.min(1),
+              item: Zoi.any()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         state = context.agent_state
 
@@ -88,7 +92,7 @@ defmodule Jido.Examples.BurstBuncher do
 
     route "examples.runtime.burst_buncher.flush", as: :flush do
       action %{generation: generation},
-        schema: Joi.object(%{generation: Joi.integer() |> Joi.min(0)}),
+        schema: Zoi.object(%{generation: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
 

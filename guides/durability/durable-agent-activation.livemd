@@ -23,7 +23,7 @@ Mix.install([
 defmodule ActivationGuide.AddItem do
   use Jido.Action,
     name: "activation_add_item",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{sku: sku}, %{agent_state: state}) do
@@ -35,9 +35,9 @@ defmodule ActivationGuide.Order do
   use Jido.Agent, name: "activation_order"
 
   state do
-    schema Jido.Joi.object(%{
-             items: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(%{
+             items: Zoi.list(Zoi.string()) |> Zoi.default([])
+           }, unrecognized_keys: :preserve)
   end
 
   routes do

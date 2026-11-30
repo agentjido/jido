@@ -101,7 +101,7 @@ At runtime, a condition must evaluate to `true` or `false`. `nil`, numbers, and 
 
 To keep conditions safe:
 
-1. Declare the field as a required `Jido.Joi.boolean/1` in the Flow's `schema`, or in the producing Action's `output_schema`.
+1. Declare the field as a required `Zoi.boolean/1` in the Flow's `schema`, or in the producing Action's `output_schema`.
 2. Compare explicitly when a field can be `nil`, such as `input(:coupon) != nil`.
 
 ## Evaluation failures

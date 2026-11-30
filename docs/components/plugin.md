@@ -29,7 +29,7 @@ data and routes without a runtime marker.
 
 | Owner | Optional callbacks and results |
 | --- | --- |
-| Agent | `prepare/2` and `reduce/2` return `{:ok, value}` or `{:error, reason}`. `select_route/2` also accepts `:default` and can select one declared matching route. `state_spec/1` declares no state or one atom field with a static Joi schema. `directives/1` declares the owned Directive modules. Both declaration callbacks can return an error. A Joi schema in `{:error, schema}` declares the field `:error`. |
+| Agent | `prepare/2` and `reduce/2` return `{:ok, value}` or `{:error, reason}`. `select_route/2` also accepts `:default` and can select one declared matching route. `state_spec/1` declares no state or one atom field with a static Zoi schema. `directives/1` declares the owned Directive modules. Both declaration callbacks can return an error. A Zoi schema in `{:error, schema}` declares the field `:error`. |
 | AgentServer | `validate_options/1`, `await_ready/2`, `before_commit/3`, `after_commit/3`, and `dispatch/4` return `:ok` or an error. `admit/3` returns transient input or an error. `prepare_outbound/4` returns a validated Signal or an error. `child_spec/1` receives an Init and returns a permanent OTP child specification. `await_ready/2` requires `child_spec/1`. |
 | Persistence | `dump/3` and `load/3` form a pair. They return `{:ok, value}` or `{:error, reason}` for the owned state field. |
 
@@ -79,7 +79,7 @@ establish that shared runtime options for an absent Plugin are ignored.
   [Runtime rules tests](../../test/jido/agent_server/plugin_runtime/rules_test.exs)
 - Persistence uses the Agent and Persistence Specs together. It converts only
   the owned state field. It checks format context, portable storage values, and
-  the Joi schema after load. The tests cover paired conversion, foreign
+  the Zoi schema after load. The tests cover paired conversion, foreign
   contexts, and rejected loaded values.
   [Checkpoint conversion](../../lib/jido/persistence/checkpoint.ex#L59-L89)
   [Persistence Plugin boundary](../../lib/jido/persistence/plugin.ex#L14-L55)
@@ -145,7 +145,7 @@ Timer, Sensor Manager, and Agent Plugin FSM remain separate reviews.
 | P2 | A Plugin with only `await_ready/2` was accepted. The server returned `:ok` without calling the hook. The same hook with a runtime root blocked readiness. Require `child_spec/1` when a Plugin defines `await_ready/2`. | [#470](https://github.com/agentjido/jido/issues/470) |
 | P2 | A reducer Plugin with `directives/1` returning `[nil]` acquired a nil owner entry. An improper list from the same callback raised from `Agent.define/1`. Reject both results with a structured Plugin error. | [#471](https://github.com/agentjido/jido/issues/471) |
 | P2 | A raising ID escaped `Agent.define/1`. A throwing or exiting authoring `normalize/1` also escaped. The direct normalizer contained the ID failure. Apply fault containment to the public authoring path. | [#472](https://github.com/agentjido/jido/issues/472) closed as a duplicate of [#483](https://github.com/agentjido/jido/issues/483) |
-| P3 | `state_spec/1` returning `{:error, :probe_rejected}` produced a generic invalid-result error. An exception reason passed through. Keep `:error` as a valid owned key when it has a Joi schema. | [#473](https://github.com/agentjido/jido/issues/473) |
+| P3 | `state_spec/1` returning `{:error, :probe_rejected}` produced a generic invalid-result error. An exception reason passed through. Keep `:error` as a valid owned key when it has a Zoi schema. | [#473](https://github.com/agentjido/jido/issues/473) |
 | P3 | The Supervised Resources startup cell raised when it received the current TurnResult. The recovery cell calls a removed function and uses an old child location. Use the current public startup, result, and recovery contract. | [#474](https://github.com/agentjido/jido/issues/474) |
 
 Each issue gives pinned source links and acceptance checks.

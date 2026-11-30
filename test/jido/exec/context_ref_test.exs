@@ -2,7 +2,7 @@ defmodule Jido.Exec.ContextRefTest do
   use ExUnit.Case, async: true
 
   defmodule Echo do
-    use Jido.Action, name: "context_ref_echo", schema: Jido.Joi.map()
+    use Jido.Action, name: "context_ref_echo", schema: Zoi.map(unrecognized_keys: :preserve)
 
     def run(params, _context), do: {:ok, params}
   end

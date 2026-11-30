@@ -9,7 +9,7 @@ defmodule Jido.AgentServer.Perf.LoadTest do
   defmodule Increment do
     use Jido.Action,
       name: "runtime_load_increment",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     @impl true
     def run(%{amount: amount}, %{agent_state: state, observer: observer, run_ref: run_ref}) do
@@ -27,7 +27,7 @@ defmodule Jido.AgentServer.Perf.LoadTest do
     use Jido.Agent, name: "runtime_load_counter"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

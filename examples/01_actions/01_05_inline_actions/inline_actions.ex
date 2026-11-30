@@ -36,13 +36,11 @@ defmodule Jido.Examples.Actions.InlineActions.Host do
 end
 
 defmodule Jido.Examples.Actions.InlineActions.Greeting do
-  alias Jido.Joi
-
   use Jido.Examples.Actions.InlineActions.Host
 
   inline_action "greet", %{name: name},
-    schema: Joi.object(%{name: Joi.string() |> Joi.min(1)}),
-    output_schema: Joi.object(%{message: Joi.string()}),
+    schema: Zoi.object(%{name: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{message: Zoi.string()}, unrecognized_keys: :preserve),
     context: context do
     {:ok, %{message: context.prefix <> name}}
   end

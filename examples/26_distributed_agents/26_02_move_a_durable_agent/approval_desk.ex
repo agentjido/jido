@@ -1,12 +1,12 @@
 defmodule Jido.Examples.DistributedAgents.ApprovalDesk do
   @moduledoc "An approval Agent that can restore its waiting Turn on another host."
 
-  alias Jido.{Joi, Signal}
+  alias Jido.Signal
 
   use Jido.Agent, name: "distributed_approval_desk"
 
   state do
-    schema Joi.object(%{approved_requests: Joi.list(Joi.string()) |> Joi.default([])})
+    schema Zoi.object(%{approved_requests: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -26,11 +26,9 @@ end
 defmodule Jido.Examples.DistributedAgents.ApprovalDesk.Approval do
   @moduledoc "Waits for approval of the requested ID before updating Agent state."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "distributed_approval",
-    schema: Joi.object(%{id: Joi.string() |> Joi.min(1)})
+    schema: Zoi.object(%{id: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve)
 
   flow do
     await "approval", event: "examples.distribution.approval.approve", match: %{id: input(:id)}

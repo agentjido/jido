@@ -12,7 +12,7 @@ defmodule Jido.Test.Signal.Fixtures.Signals do
 
     use Jido.Signal,
       type: "doc.example",
-      schema: Jido.Joi.object(%{user_id: Jido.Joi.string(), message: Jido.Joi.string()})
+      schema: Zoi.object(%{user_id: Zoi.string(), message: Zoi.string()}, unrecognized_keys: :preserve)
   end
 
   defmodule UserCreated do

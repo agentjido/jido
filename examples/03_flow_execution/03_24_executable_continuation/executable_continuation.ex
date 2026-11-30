@@ -1,15 +1,16 @@
 defmodule Jido.Examples.ExecutableContinuation do
   @moduledoc "One Turn owns Invoke selection and bounded Flow execution."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "workflow_continuation_agent"
 
   state do
-    schema Joi.object(%{
-             value: Joi.integer() |> Joi.default(0),
-             request: Joi.string() |> Joi.default("")
-           })
+    schema Zoi.object(
+             %{
+               value: Zoi.integer() |> Zoi.default(0),
+               request: Zoi.string() |> Zoi.default("")
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -23,15 +24,16 @@ end
 defmodule Jido.Examples.ExecutableContinuation.Expand do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_continuation_expand",
     schema:
-      Joi.object(%{
-        value: Joi.integer() |> Joi.min(0),
-        remaining: Joi.integer() |> Joi.min(0)
-      })
+      Zoi.object(
+        %{
+          value: Zoi.integer() |> Zoi.min(0),
+          remaining: Zoi.integer() |> Zoi.min(0)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, _context) do
@@ -47,15 +49,16 @@ end
 defmodule Jido.Examples.ExecutableContinuation.Add do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "workflow_continuation_add",
     schema:
-      Joi.object(%{
-        value: Joi.integer() |> Joi.min(0),
-        remaining: Joi.integer() |> Joi.min(1)
-      })
+      Zoi.object(
+        %{
+          value: Zoi.integer() |> Zoi.min(0),
+          remaining: Zoi.integer() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      )
 
   @impl true
   def run(input, _context) do
@@ -75,14 +78,12 @@ end
 defmodule Jido.Examples.ExecutableContinuation.Repeat do
   @moduledoc "The selected Flow permits at most three additions before one terminal result."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_continuation_repeat"
 
   flow do
     iterate "add" do
-      state Joi.object(%{value: Joi.integer(), remaining: Joi.integer() |> Joi.min(0)}),
+      state Zoi.object(%{value: Zoi.integer(), remaining: Zoi.integer() |> Zoi.min(0)}, unrecognized_keys: :preserve),
         initial: input()
 
       action Jido.Examples.ExecutableContinuation.Add
@@ -111,12 +112,14 @@ end
 defmodule Jido.Examples.ExecutableContinuation.Pipeline do
   @moduledoc "Invoke selects an Action or bounded Flow in the same Exec call."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "workflow_continuation",
-    schema: Joi.object(%{value: Joi.integer() |> Joi.min(0), remaining: Joi.integer() |> Joi.min(0)}),
-    output_schema: Joi.object(%{value: Joi.integer() |> Joi.min(0), request: Joi.string()})
+    schema:
+      Zoi.object(%{value: Zoi.integer() |> Zoi.min(0), remaining: Zoi.integer() |> Zoi.min(0)},
+        unrecognized_keys: :preserve
+      ),
+    output_schema:
+      Zoi.object(%{value: Zoi.integer() |> Zoi.min(0), request: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     invoke "next",

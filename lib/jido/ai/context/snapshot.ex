@@ -1,5 +1,4 @@
 defmodule Jido.AI.Context.Snapshot do
-  alias Jido.Joi
   @moduledoc "A portable inspection record for one Context lifecycle stage."
 
   alias Jido.AI.Context
@@ -8,33 +7,33 @@ defmodule Jido.AI.Context.Snapshot do
 
   import Jido.AI.Context.Identity, only: [portable: 1]
 
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              type: Joi.literal("jido.ai.context.snapshot") |> Joi.default("jido.ai.context.snapshot"),
-              version: Joi.integer() |> Joi.default(1),
-              context_id: Joi.string(),
-              stage: Joi.enum([:open, :prepared, :completed]),
-              digest: Joi.string() |> Joi.nullable() |> Joi.default(nil),
-              request: Joi.map() |> Joi.default(%{}),
-              response: Joi.any() |> Joi.default(nil),
-              metadata: Joi.map() |> Joi.default(%{}),
-              operations: Joi.map() |> Joi.default(%{}),
-              shape: Joi.map() |> Joi.default(%{}),
-              content: Joi.enum([:none, :redacted, :full]) |> Joi.default(:redacted),
-              captured_at_ms: Joi.integer()
+              type: Zoi.literal("jido.ai.context.snapshot") |> Zoi.default("jido.ai.context.snapshot"),
+              version: Zoi.integer() |> Zoi.default(1),
+              context_id: Zoi.string(),
+              stage: Zoi.enum([:open, :prepared, :completed]),
+              digest: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+              request: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+              response: Zoi.any() |> Zoi.default(nil),
+              metadata: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+              operations: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+              shape: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+              content: Zoi.enum([:none, :redacted, :full]) |> Zoi.default(:redacted),
+              captured_at_ms: Zoi.integer()
             },
             coerce: true,
             unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
+  @type t :: unquote(Zoi.type_spec(@schema))
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
-  @doc "Returns the Joi schema for a context snapshot."
-  @spec schema() :: Joi.schema()
+  @doc "Returns the Zoi schema for a context snapshot."
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc false

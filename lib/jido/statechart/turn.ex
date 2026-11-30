@@ -710,7 +710,7 @@ defmodule Jido.Statechart.Turn do
 
   flow do
     iterate "stabilize" do
-      state(Jido.Joi.map(), initial: input())
+      state(Zoi.map(unrecognized_keys: :preserve), initial: input())
       flow(Microstep)
       params(state())
       while(state(:pending) == true)

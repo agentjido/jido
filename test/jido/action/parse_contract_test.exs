@@ -10,7 +10,7 @@ defmodule Jido.Action.ParseContractTest do
 
   @tag obligation: "jido_action.validation.I1"
   test "parse modes retain distinct struct shapes and open map fields" do
-    schema = Jido.Joi.struct(Value, %{count: Jido.Joi.integer()}, coerce: true)
+    schema = Zoi.struct(Value, %{count: Zoi.integer()}, coerce: true, unrecognized_keys: :error)
     input = %{count: 2}
 
     assert {:ok, %{count: 2, tag: nil}} = Validation.parse(schema, input, %{})
@@ -19,28 +19,28 @@ defmodule Jido.Action.ParseContractTest do
              Validation.parse_preserving_shape(schema, input, %{})
 
     assert {:ok, %{count: 2, tag: nil}} =
-             Validation.parse(Jido.Joi.nullable(schema), input, %{})
+             Validation.parse(Zoi.nullable(schema), input, %{})
 
     for validate <- validators() do
       open_input = %{count: 2, extra: :kept}
 
-      assert validate.(Jido.Joi.object(%{count: Jido.Joi.integer()}), open_input, %{}) ==
+      assert validate.(Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve), open_input, %{}) ==
                {:ok, open_input}
 
       assert {:error, %{message: "Unsupported schema type"}} = validate.([], :unchanged, %{})
-      assert {:ok, 2} = validate.(Jido.Joi.integer(), 2, %{})
+      assert {:ok, 2} = validate.(Zoi.integer(), 2, %{})
     end
   end
 
   @tag obligation: "jido_action.validation.I3"
   test "parse modes return the same complete public parse errors" do
-    schema = Jido.Joi.object(%{count: Jido.Joi.integer()})
+    schema = Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve)
     details = %{phase: :input, errors: :replaced}
-    {:error, errors} = Jido.Joi.parse(schema, %{count: "bad"})
+    {:error, errors} = Zoi.parse(schema, %{count: "bad"})
 
     expected =
       Error.validation_error(
-        Jido.Joi.prettify_errors(errors),
+        Zoi.prettify_errors(errors),
         %{phase: :input, errors: Enum.map(errors, &Map.take(&1, [:path, :message, :code]))}
       )
       |> Error.to_map()
@@ -64,7 +64,7 @@ defmodule Jido.Action.ParseContractTest do
     ]
 
     for validate <- validators(), {failure, expected} <- cases do
-      assert {:error, error} = validate.(Jido.Joi.lazy(failure), %{}, %{phase: :input})
+      assert {:error, error} = validate.(Zoi.lazy(failure), %{}, %{phase: :input})
       assert error.message == "schema validation failed"
       assert error.details == Map.put(expected, :phase, :input)
     end

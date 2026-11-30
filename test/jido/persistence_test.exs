@@ -29,7 +29,7 @@ defmodule Jido.PersistenceTest do
     use Jido.Agent, name: "checkpoint_contract"
 
     state do
-      schema Jido.Joi.object(%{reply: Jido.Joi.any()})
+      schema Zoi.object(%{reply: Zoi.any()}, unrecognized_keys: :preserve)
     end
 
     @impl true

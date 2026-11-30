@@ -65,7 +65,7 @@ defmodule Jido.Plugin.ContractTest do
 
     @impl true
     def state_spec(_opts),
-      do: {:stop_state, Jido.Joi.any() |> Jido.Joi.nullable() |> Jido.Joi.default(nil)}
+      do: {:stop_state, Zoi.any() |> Zoi.nullable() |> Zoi.default(nil)}
 
     @impl true
     def directives(_opts), do: [StopIntent]
@@ -95,8 +95,8 @@ defmodule Jido.Plugin.ContractTest do
     @impl true
     def state_spec(_opts) do
       schema =
-        Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
-        |> Jido.Joi.default(%{count: 0})
+        Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
+        |> Zoi.default(%{count: 0})
 
       {:owned, schema}
     end
@@ -114,7 +114,7 @@ defmodule Jido.Plugin.ContractTest do
 
     @impl true
     def state_spec(_opts) do
-      {:nil_owned, Jido.Joi.any() |> Jido.Joi.nullable() |> Jido.Joi.default(nil)}
+      {:nil_owned, Zoi.any() |> Zoi.nullable() |> Zoi.default(nil)}
     end
   end
 
@@ -224,7 +224,7 @@ defmodule Jido.Plugin.ContractTest do
 
     @impl true
     def state_spec(_opts) do
-      {:reducer, Jido.Joi.object(%{seen: Jido.Joi.list(Jido.Joi.atom())}) |> Jido.Joi.default(%{seen: []})}
+      {:reducer, Zoi.object(%{seen: Zoi.list(Zoi.atom())}, unrecognized_keys: :preserve) |> Zoi.default(%{seen: []})}
     end
 
     @impl true
@@ -307,7 +307,7 @@ defmodule Jido.Plugin.ContractTest do
     @impl true
     def state_spec(_opts) do
       {:normalized,
-       Jido.Joi.object(%{value: Jido.Joi.string() |> Jido.Joi.default("")}) |> Jido.Joi.default(%{value: ""})}
+       Zoi.object(%{value: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve) |> Zoi.default(%{value: ""})}
     end
 
     @impl true
@@ -350,7 +350,7 @@ defmodule Jido.Plugin.ContractTest do
 
     @impl true
     def state_spec(_opts),
-      do: {:missing_validation, Jido.Joi.integer() |> Jido.Joi.default(0)}
+      do: {:missing_validation, Zoi.integer() |> Zoi.default(0)}
 
     @impl true
     def reduce(reduction, _opts), do: {:ok, reduction.plugin_state}
@@ -415,7 +415,7 @@ defmodule Jido.Plugin.ContractTest do
     @behaviour Jido.Plugin
 
     @impl true
-    def state_spec(_opts), do: {:invalid_owner, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_opts), do: {:invalid_owner, Zoi.integer() |> Zoi.default(0)}
 
     @impl true
     def reduce(reduction, _opts), do: {:ok, reduction.plugin_state}
@@ -428,7 +428,7 @@ defmodule Jido.Plugin.ContractTest do
     use Jido.Agent, name: "invalid_state_agent"
 
     state do
-      schema Jido.Joi.object(%{trace: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{trace: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -456,7 +456,7 @@ defmodule Jido.Plugin.ContractTest do
     use Jido.Agent, name: "owned_state_agent", plugins: [OwnedStatePlugin]
 
     state do
-      schema Jido.Joi.object(%{trace: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{trace: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -561,7 +561,7 @@ defmodule Jido.Plugin.ContractTest do
     agent =
       Jido.Agent.define!(%{
         name: "plugin_admission_contract",
-        schema: Jido.Joi.object(%{trace: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+        schema: Zoi.object(%{trace: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
       })
       |> Jido.Agent.instantiate!(id: Jido.Id.uuid7())
 
@@ -730,7 +730,7 @@ defmodule Jido.Plugin.ContractTest do
     assert {:error, %{__exception__: true}} =
              Jido.Agent.define(%{
                name: "conflicting_state_agent",
-               schema: Jido.Joi.object(%{owned: Jido.Joi.map()}),
+               schema: Zoi.object(%{owned: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve),
                plugins: [
                  %{
                    id: OwnedStatePlugin.id(),

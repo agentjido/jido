@@ -17,7 +17,7 @@ defmodule Jido.Flow.DSL.SourceMapTest do
           otherwise action: Echo, params: %{}
         end
         iterate "loop" do
-          state Jido.Joi.map(), initial: %{}
+          state Zoi.map(), initial: %{}
           action Echo
           params state()
           repeat 1
@@ -137,8 +137,8 @@ defmodule Jido.Flow.DSL.SourceMapTest do
   defmodule HookedFlow do
     use Jido.Flow,
       name: "compiled_contract_hook",
-      schema: Jido.Joi.object(%{label: Jido.Joi.string()}),
-      output_schema: Jido.Joi.object(%{"label" => Jido.Joi.string()})
+      schema: Zoi.object(%{label: Zoi.string()}, unrecognized_keys: :preserve),
+      output_schema: Zoi.object(%{"label" => Zoi.string()}, unrecognized_keys: :preserve)
 
     @impl Jido.Action
     def on_before_validate_params(%{label: label} = input) do

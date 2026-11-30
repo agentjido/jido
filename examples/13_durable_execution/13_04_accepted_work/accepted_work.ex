@@ -1,12 +1,10 @@
 defmodule Jido.Examples.Durable.AcceptedWork do
   @moduledoc "Runs one report Flow as the current durable Turn."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "durable_accepted_work"
 
   state do
-    schema Joi.object(%{report: Joi.string() |> Joi.default("")})
+    schema Zoi.object(%{report: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -20,12 +18,10 @@ end
 defmodule Jido.Examples.Durable.AcceptedWork.Report do
   @moduledoc "A report Flow whose accepted input is portable data."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "durable_accepted_report",
-    schema: Joi.object(%{topic: Joi.string()}),
-    output_schema: Joi.object(%{report: Joi.string()})
+    schema: Zoi.object(%{topic: Zoi.string()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{report: Zoi.string()}, unrecognized_keys: :preserve)
 
   flow do
     step "normalize", topic <- input(:topic) do

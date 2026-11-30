@@ -100,7 +100,6 @@ defmodule Jido.Plugin.Timer do
     ]
 
   alias Crontab.CronExpression.Parser
-  alias Jido.Joi
   alias Jido.Plugin.{Context, Init}
 
   alias Jido.Plugin.Timer.{
@@ -124,44 +123,53 @@ defmodule Jido.Plugin.Timer do
   @static_job_id :heartbeat
   @cron_option_keys [:timezone, :generation]
   @every_option_keys [:generation]
-  @cron_spec_schema Joi.object(
+  @cron_spec_schema Zoi.object(
                       %{
-                        cron_expression: Joi.string(),
-                        message: Joi.struct(Signal),
-                        timezone: Joi.string(),
+                        cron_expression: Zoi.string(),
+                        message: Zoi.struct(Signal, unrecognized_keys: :error),
+                        timezone: Zoi.string(),
                         generation:
-                          Joi.integer()
-                          |> Joi.min(0)
-                          |> Joi.max(2_147_483_647)
-                          |> Joi.optional()
+                          Zoi.integer()
+                          |> Zoi.min(0)
+                          |> Zoi.max(2_147_483_647)
+                          |> Zoi.optional()
                       },
                       unrecognized_keys: :error
                     )
-  @every_spec_schema Joi.object(
+  @every_spec_schema Zoi.object(
                        %{
-                         interval_ms: Joi.integer() |> Joi.min(1) |> Joi.max(@timer_max),
-                         message: Joi.struct(Signal),
-                         generation: Joi.integer() |> Joi.min(0) |> Joi.max(2_147_483_647),
-                         status: Joi.enum([:running, :paused])
+                         interval_ms: Zoi.integer() |> Zoi.min(1) |> Zoi.max(@timer_max),
+                         message: Zoi.struct(Signal, unrecognized_keys: :error),
+                         generation: Zoi.integer() |> Zoi.min(0) |> Zoi.max(2_147_483_647),
+                         status: Zoi.enum([:running, :paused])
                        },
                        unrecognized_keys: :error
                      )
-  @state_schema Joi.object(%{
-                  cron:
-                    Joi.map(Joi.any(), @cron_spec_schema, description: "Recurring cron definitions")
-                    |> Joi.refine({CronRules, :validate_state, []})
-                    |> Joi.default(%{}),
-                  every:
-                    Joi.map(Joi.any(), @every_spec_schema, description: "Recurring interval definitions")
-                    |> Joi.refine({Every, :validate_state, []})
-                    |> Joi.default(%{})
-                })
-                |> Joi.refine({__MODULE__, :validate_state, []})
+  @state_schema Zoi.object(
+                  %{
+                    cron:
+                      Zoi.map(Zoi.any(), @cron_spec_schema,
+                        description: "Recurring cron definitions",
+                        unrecognized_keys: :preserve
+                      )
+                      |> Zoi.refine({CronRules, :validate_state, []})
+                      |> Zoi.default(%{}),
+                    every:
+                      Zoi.map(Zoi.any(), @every_spec_schema,
+                        description: "Recurring interval definitions",
+                        unrecognized_keys: :preserve
+                      )
+                      |> Zoi.refine({Every, :validate_state, []})
+                      |> Zoi.default(%{})
+                  },
+                  unrecognized_keys: :preserve
+                )
+                |> Zoi.refine({__MODULE__, :validate_state, []})
 
   @impl true
   def state_spec(opts) do
     case initial_state(opts) do
-      {:ok, state} -> {:timer, Joi.default(@state_schema, state)}
+      {:ok, state} -> {:timer, Zoi.default(@state_schema, state)}
       {:error, reason} -> {:error, static_option_error(reason)}
     end
   end

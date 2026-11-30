@@ -1,22 +1,23 @@
 defmodule Jido.Examples.AI.SchemaOverrides.Reasoning do
   @moduledoc "A small reasoning Flow with application-defined input fields."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     id: "jido.ai/examples/reasoning/schema-overrides",
     vsn: 1,
     name: "schema_driven_overrides",
     schema:
-      Joi.object(
+      Zoi.object(
         %{
-          input: Joi.string(),
-          greeting: Joi.string() |> Joi.default("Hello"),
-          punctuation: Joi.string() |> Joi.default(".")
+          input: Zoi.string(),
+          greeting: Zoi.string() |> Zoi.default("Hello"),
+          punctuation: Zoi.string() |> Zoi.default(".")
         },
         unrecognized_keys: :error
       ),
-    output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+    output_schema:
+      Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "answer",

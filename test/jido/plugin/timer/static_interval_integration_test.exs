@@ -27,7 +27,7 @@ defmodule Jido.Plugin.Timer.StaticIntervalIntegrationTest do
       ]
 
     state do
-      schema Jido.Joi.object(%{ticks: Jido.Joi.list(Jido.Joi.any()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{ticks: Zoi.list(Zoi.any()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     routes do

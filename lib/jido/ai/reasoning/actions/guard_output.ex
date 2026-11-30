@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.Actions.GuardOutput do
-  alias Jido.Joi
   @moduledoc "Applies final-answer guards to one model outcome."
 
   alias Jido.AI.Reasoning.ReAct.Guards
@@ -14,8 +13,8 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
     vsn: 1,
     name: "jido_ai_guard_output",
     description: "Apply the Agent output guard",
-    schema: Joi.map(),
-    output_schema: Joi.map()
+    schema: Zoi.map(unrecognized_keys: :preserve),
+    output_schema: Zoi.map(unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{outcome: %{status: :error}}, _context),

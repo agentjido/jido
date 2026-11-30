@@ -10,7 +10,7 @@ defmodule Jido.Test.Plugin.Actions do
     use Action,
       name: "basic_action",
       description: "A basic action for testing",
-      schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+      schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(%{value: value}, _context) do
       {:ok, %{value: value}}

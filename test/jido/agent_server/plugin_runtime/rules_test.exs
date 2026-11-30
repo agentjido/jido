@@ -22,7 +22,7 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
     use Jido.Plugin
 
     @impl true
-    def state_spec(_opts), do: {:count, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_opts), do: {:count, Zoi.integer() |> Zoi.default(0)}
 
     @impl true
     def reduce(reduction, _opts), do: {:ok, reduction.signal.data.count}
@@ -41,7 +41,7 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
 
     routes do
       route "validation.set" do
-        flow schema: Jido.Joi.object(%{count: Jido.Joi.integer()}) do
+        flow schema: Zoi.object(%{count: Zoi.integer()}, unrecognized_keys: :preserve) do
           step "count", [count <- input(:count)] do
             {:ok, %{count: count}}
           end
@@ -56,7 +56,7 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
 
   defmodule CallbackPlugin do
     use Jido.Plugin
-    def state_spec(_), do: {:owned, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_), do: {:owned, Zoi.integer() |> Zoi.default(0)}
     def directives(_), do: [Effect]
 
     def child_spec(%Init{options: opts}) do
@@ -106,7 +106,7 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
 
   defmodule FirstOutbound do
     use Jido.Plugin
-    def state_spec(_), do: {:first, Jido.Joi.atom() |> Jido.Joi.default(:first)}
+    def state_spec(_), do: {:first, Zoi.atom() |> Zoi.default(:first)}
 
     def prepare_outbound(runtime, signal, context, opts) do
       send(self(), {:outbound, :first, runtime, context.plugin_state, opts[:marker]})
@@ -116,7 +116,7 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
 
   defmodule SecondOutbound do
     use Jido.Plugin
-    def state_spec(_), do: {:second, Jido.Joi.atom() |> Jido.Joi.default(:second)}
+    def state_spec(_), do: {:second, Zoi.atom() |> Zoi.default(:second)}
 
     def prepare_outbound(runtime, signal, context, opts) do
       send(self(), {:outbound, :second, runtime, context.plugin_state, opts[:marker]})

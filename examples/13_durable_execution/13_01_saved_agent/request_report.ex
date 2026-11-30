@@ -1,21 +1,25 @@
 defmodule Jido.Examples.Durable.SavedAgent.RequestReport do
   @moduledoc "Normalizes, validates, and accepts a report request in one Agent Turn."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "durable_request_report",
     schema:
-      Joi.object(%{
-        report_id: Joi.string() |> Joi.min(1),
-        topic: Joi.string() |> Joi.min(1)
-      }),
+      Zoi.object(
+        %{
+          report_id: Zoi.string() |> Zoi.min(1),
+          topic: Zoi.string() |> Zoi.min(1)
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
-      Joi.object(%{
-        report_id: Joi.string(),
-        topic: Joi.string(),
-        status: Joi.enum([:idle, :requested])
-      })
+      Zoi.object(
+        %{
+          report_id: Zoi.string(),
+          topic: Zoi.string(),
+          status: Zoi.enum([:idle, :requested])
+        },
+        unrecognized_keys: :preserve
+      )
 
   flow do
     step "normalize", [report_id <- input(:report_id), topic <- input(:topic)] do

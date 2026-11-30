@@ -1,12 +1,10 @@
 defmodule Jido.Examples.ChildLifecycle do
   @moduledoc "A durable worker whose logical identity is separate from its activation."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "example_child_lifecycle"
 
   state do
-    schema Joi.object(%{count: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do

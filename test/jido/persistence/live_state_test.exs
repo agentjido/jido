@@ -28,10 +28,13 @@ defmodule Jido.Persistence.LiveStateTest do
     use Jido.Agent, name: "local_state_agent"
 
     state do
-      schema Jido.Joi.object(%{
-               payload: Jido.Joi.any() |> Jido.Joi.default(<<>>),
-               count: Jido.Joi.integer() |> Jido.Joi.default(0)
-             })
+      schema Zoi.object(
+               %{
+                 payload: Zoi.any() |> Zoi.default(<<>>),
+                 count: Zoi.integer() |> Zoi.default(0)
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do
@@ -43,10 +46,13 @@ defmodule Jido.Persistence.LiveStateTest do
     use Jido.Agent, name: "local_custom_checkpoint"
 
     state do
-      schema Jido.Joi.object(%{
-               payload: Jido.Joi.any() |> Jido.Joi.default(<<>>),
-               count: Jido.Joi.integer() |> Jido.Joi.default(0)
-             })
+      schema Zoi.object(
+               %{
+                 payload: Zoi.any() |> Zoi.default(<<>>),
+                 count: Zoi.integer() |> Zoi.default(0)
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do
@@ -77,7 +83,7 @@ defmodule Jido.Persistence.LiveStateTest do
     use Jido.Plugin
 
     def state_spec(_opts),
-      do: {:owned, Jido.Joi.object(%{bits: Jido.Joi.any()}) |> Jido.Joi.default(%{bits: <<>>})}
+      do: {:owned, Zoi.object(%{bits: Zoi.any()}, unrecognized_keys: :preserve) |> Zoi.default(%{bits: <<>>})}
 
     def reduce(reduction, _opts),
       do: {:ok, Map.get(reduction.signal.data, :owned, reduction.plugin_state)}
@@ -96,10 +102,13 @@ defmodule Jido.Persistence.LiveStateTest do
     use Jido.Agent, name: "local_plugin_checkpoint", plugins: [Package]
 
     state do
-      schema Jido.Joi.object(%{
-               payload: Jido.Joi.any() |> Jido.Joi.default(<<>>),
-               count: Jido.Joi.integer() |> Jido.Joi.default(0)
-             })
+      schema Zoi.object(
+               %{
+                 payload: Zoi.any() |> Zoi.default(<<>>),
+                 count: Zoi.integer() |> Zoi.default(0)
+               },
+               unrecognized_keys: :preserve
+             )
     end
 
     routes do

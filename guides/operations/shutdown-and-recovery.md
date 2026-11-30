@@ -17,7 +17,7 @@ Build the example used in this guide, and watch a stop end a Turn.
 defmodule ShutdownGuide.Ship do
   use Jido.Action,
     name: "shutdown_guide_ship",
-    schema: Jido.Joi.object(%{parcel: Jido.Joi.string()})
+    schema: Zoi.object(%{parcel: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{parcel: parcel}, %{agent_state: state} = context) do
@@ -37,7 +37,7 @@ defmodule ShutdownGuide.Dock do
   use Jido.Agent, name: "shutdown_guide_dock"
 
   state do
-    schema Jido.Joi.object(%{shipped: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{shipped: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do

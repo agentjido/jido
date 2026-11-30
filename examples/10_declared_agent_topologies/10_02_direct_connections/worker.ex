@@ -1,18 +1,16 @@
 defmodule Jido.Examples.Topology.PipelineWorker do
   @moduledoc "Commits the work result and explicitly emits completion."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "topology_pipeline_worker"
 
   state do
-    schema Joi.object(%{total: Joi.integer() |> Joi.default(0)})
+    schema Zoi.object(%{total: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "examples.topology.pipeline.request" do
       action %{value: value},
-        schema: Joi.object(%{value: Joi.integer()}),
+        schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         output =
           Jido.Signal.new!("examples.topology.pipeline.completed", %{value: value * 2},

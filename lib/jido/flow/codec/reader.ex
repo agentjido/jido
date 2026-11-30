@@ -228,7 +228,7 @@ defmodule Jido.Flow.Codec.Reader do
   end
 
   defp validate_target(value, :schema) do
-    if Jido.Joi.Schema.schema?(value) and Jido.Joi.Schema.map_shaped?(value),
+    if Jido.Schema.schema?(value) and Jido.Schema.map_shaped?(value),
       do: :ok,
       else: {:error, Error.validation_error("stored Flow schema must accept map-shaped data")}
   end

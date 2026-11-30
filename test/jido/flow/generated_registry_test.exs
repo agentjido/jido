@@ -29,7 +29,7 @@ defmodule Jido.Flow.GeneratedRegistryTest do
     assert {:ok, generated_schema} =
              Catalog.resolve(registry, {"schemas/generated-1", 1})
 
-    assert Jido.Joi.Schema.kind(generated_schema) == :map
+    assert Jido.Schema.kind(generated_schema) == :map
 
     for {atom, index} <-
           Enum.with_index([:add, :amount, :count, :items, :kind, :owner, :value], 1) do

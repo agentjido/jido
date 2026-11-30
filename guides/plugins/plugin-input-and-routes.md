@@ -33,14 +33,14 @@ defmodule PluginRouting.Invoice do
     plugins: [{PluginRouting.Tenant, %{subject_prefix: "tenant/"}}]
 
   state do
-    schema Jido.Joi.object(%{tenant: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{tenant: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/billing/invoice"
 
     route "invoice.open", as: :open do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         %{tenant: tenant} = context.plugin_inputs[PluginRouting.Tenant].prepared
         {:ok, %{context.agent_state | tenant: tenant}}
       end
@@ -90,14 +90,14 @@ defmodule PluginRouting.Refund do
     plugins: [{PluginRouting.ApiKey, %{keys: [{"k-1", "alice"}]}}]
 
   state do
-    schema Jido.Joi.object(%{approved_by: Jido.Joi.string() |> Jido.Joi.default("")})
+    schema Zoi.object(%{approved_by: Zoi.string() |> Zoi.default("")}, unrecognized_keys: :preserve)
   end
 
   routes do
     signal_source "/billing/refund"
 
     route "refund.approve", as: :approve do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         case context.plugin_inputs[PluginRouting.ApiKey] do
           %{runtime: %{principal: principal}} ->
             {:ok, %{context.agent_state | approved_by: principal}}
@@ -170,7 +170,7 @@ end
 defmodule PluginRouting.AssignQueue do
   use Jido.Action,
     name: "assign_queue",
-    schema: Jido.Joi.object(%{queue: Jido.Joi.string()})
+    schema: Zoi.object(%{queue: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{queue: queue}, context), do: {:ok, %{context.agent_state | queue: queue}}
@@ -180,7 +180,7 @@ defmodule PluginRouting.Ticket do
   use Jido.Agent, name: "ticket", plugins: [PluginRouting.TierSelector]
 
   state do
-    schema Jido.Joi.object(%{queue: Jido.Joi.string() |> Jido.Joi.default("none")})
+    schema Zoi.object(%{queue: Zoi.string() |> Zoi.default("none")}, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -222,7 +222,7 @@ A Plugin adds routes by returning them from `derive_routes/1`, which receives th
 
 ```elixir
 defmodule PluginRouting.PingAction do
-  use Jido.Action, name: "ping", schema: Jido.Joi.object(%{})
+  use Jido.Action, name: "ping", schema: Zoi.object(%{}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, context), do: {:ok, %{context.agent_state | pings: context.agent_state.pings + 1}}
@@ -247,7 +247,7 @@ defmodule PluginRouting.Monitored do
   use Jido.Agent, name: "monitored", plugins: [{PluginRouting.Ping, %{path: "health.ping"}}]
 
   state do
-    schema Jido.Joi.object(%{pings: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    schema Zoi.object(%{pings: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
   end
 end
 

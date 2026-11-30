@@ -1,6 +1,4 @@
 defmodule Jido.Thread do
-  alias Jido.Joi
-
   @moduledoc """
   A portable append-only Agent Thread.
 
@@ -23,27 +21,27 @@ defmodule Jido.Thread do
                    :stats,
                    :__struct__
                  ])
-  @schema Joi.struct(
+  @schema Zoi.struct(
             __MODULE__,
             %{
-              version: Joi.integer() |> Joi.default(@version),
-              id: Joi.string() |> Joi.min(1),
-              rev: Joi.integer() |> Joi.min(0) |> Joi.default(0),
-              entries: Joi.list(Entry.schema()) |> Joi.default([]),
-              created_at: Joi.integer(),
-              updated_at: Joi.integer(),
-              metadata: Joi.map() |> Joi.default(%{}),
-              stats: Joi.map() |> Joi.default(%{entry_count: 0})
+              version: Zoi.integer() |> Zoi.default(@version),
+              id: Zoi.string() |> Zoi.min(1),
+              rev: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0),
+              entries: Zoi.list(Entry.schema()) |> Zoi.default([]),
+              created_at: Zoi.integer(),
+              updated_at: Zoi.integer(),
+              metadata: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
+              stats: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{entry_count: 0})
             },
             unrecognized_keys: :error
           )
 
-  @type t :: unquote(Joi.type_spec(@schema))
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @type t :: unquote(Zoi.type_spec(@schema))
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the Thread schema."
-  @spec schema() :: Joi.schema()
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Creates an empty Thread."
@@ -185,7 +183,7 @@ defmodule Jido.Thread do
 
   defp validate_header(thread, count) do
     # The entry scan already checked the list and every Entry.
-    with :ok <- Joi.validate(@schema, %{thread | entries: []}),
+    with :ok <- Jido.Schema.validate(@schema, %{thread | entries: []}),
          true <- thread.version == @version,
          true <- thread.rev == count,
          true <- thread.stats == %{entry_count: count},

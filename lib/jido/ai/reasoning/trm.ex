@@ -1,5 +1,4 @@
 defmodule Jido.AI.Reasoning.TRM do
-  alias Jido.Joi
   @moduledoc "Runs one bounded draft, critique, and revision cycle."
 
   alias Jido.AI.Reasoning.Actions.{DecideInput, ExpandDecision, FinalizeTurn, GuardInput, StartRequest}
@@ -14,43 +13,43 @@ defmodule Jido.AI.Reasoning.TRM do
     name: "jido_ai_reasoning_trm",
     description: "One bounded draft, critique, and revision loop",
     schema:
-      Joi.object(
+      Zoi.object(
         %{
-          input: Joi.union([Joi.string(), Joi.list(Joi.map())]),
-          instructions: Joi.string() |> Joi.default(@default_instructions),
-          model: Joi.string() |> Joi.default("openai:gpt-4o-mini"),
-          options: Jido.AI.ModelOptions.schema() |> Joi.default(%{max_tokens: 1536, temperature: 0.2}),
+          input: Zoi.union([Zoi.string(), Zoi.list(Zoi.map(unrecognized_keys: :preserve))]),
+          instructions: Zoi.string() |> Zoi.default(@default_instructions),
+          model: Zoi.string() |> Zoi.default("openai:gpt-4o-mini"),
+          options: Jido.AI.ModelOptions.schema() |> Zoi.default(%{max_tokens: 1536, temperature: 0.2}),
           prompt_cache:
-            Joi.object(
+            Zoi.object(
               %{
-                enabled: Joi.boolean() |> Joi.default(false),
-                ttl: Joi.union([Joi.string(), Joi.integer(gte: 0)]) |> Joi.optional()
+                enabled: Zoi.boolean() |> Zoi.default(false),
+                ttl: Zoi.union([Zoi.string(), Zoi.integer(gte: 0)]) |> Zoi.optional()
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{enabled: false}),
+            |> Zoi.default(%{enabled: false}),
           context:
-            Joi.object(
+            Zoi.object(
               %{
-                max_messages: Joi.integer(gte: 1, lte: 512) |> Joi.default(64),
-                max_bytes: Joi.integer(gte: 1_024, lte: 2_000_000) |> Joi.default(200_000)
+                max_messages: Zoi.integer(gte: 1, lte: 512) |> Zoi.default(64),
+                max_bytes: Zoi.integer(gte: 1_024, lte: 2_000_000) |> Zoi.default(200_000)
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{max_messages: 64, max_bytes: 200_000}),
+            |> Zoi.default(%{max_messages: 64, max_bytes: 200_000}),
           limits:
-            Joi.object(
+            Zoi.object(
               %{
-                elapsed_ms: Joi.integer(gte: 1, lte: 3_600_000) |> Joi.default(120_000),
-                input_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                output_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                total_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                total_cost: Joi.number(gte: 0) |> Joi.nullable() |> Joi.default(nil),
-                output_chars: Joi.integer(gte: 1, lte: 1_000_000) |> Joi.default(32_000)
+                elapsed_ms: Zoi.integer(gte: 1, lte: 3_600_000) |> Zoi.default(120_000),
+                input_tokens: Zoi.integer(gte: 1) |> Zoi.nullable() |> Zoi.default(nil),
+                output_tokens: Zoi.integer(gte: 1) |> Zoi.nullable() |> Zoi.default(nil),
+                total_tokens: Zoi.integer(gte: 1) |> Zoi.nullable() |> Zoi.default(nil),
+                total_cost: Zoi.number(gte: 0) |> Zoi.nullable() |> Zoi.default(nil),
+                output_chars: Zoi.integer(gte: 1, lte: 1_000_000) |> Zoi.default(32_000)
               },
               unrecognized_keys: :error
             )
-            |> Joi.default(%{
+            |> Zoi.default(%{
               elapsed_ms: 120_000,
               input_tokens: nil,
               output_tokens: nil,
@@ -61,7 +60,10 @@ defmodule Jido.AI.Reasoning.TRM do
         },
         unrecognized_keys: :error
       ),
-    output_schema: Joi.object(%{state: Joi.map(), response: Joi.map()})
+    output_schema:
+      Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
+        unrecognized_keys: :preserve
+      )
 
   @doc "Returns the default Tiny Recursive Model instructions."
   @spec default_instructions() :: String.t()

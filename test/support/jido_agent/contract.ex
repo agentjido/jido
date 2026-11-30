@@ -18,7 +18,7 @@ defmodule Jido.Test.Agent.Contract do
   defmodule Add do
     use Jido.Action,
       name: "contract_add",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     def run(%{amount: amount}, %{agent_state: state}),
       do: {:ok, %{state | count: state.count + amount}}
@@ -28,10 +28,13 @@ defmodule Jido.Test.Agent.Contract do
     use Jido.Action,
       name: "contract_project",
       output_schema:
-        Jido.Joi.object(%{
-          state: Jido.Joi.map(),
-          reply: Jido.Joi.object(%{value: Jido.Joi.integer()})
-        })
+        Zoi.object(
+          %{
+            state: Zoi.map(unrecognized_keys: :preserve),
+            reply: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
+          },
+          unrecognized_keys: :preserve
+        )
 
     def run(_input, context),
       do: {:ok, %{state: context.agent_state, reply: %{value: 1}}}
@@ -40,7 +43,7 @@ defmodule Jido.Test.Agent.Contract do
   defmodule Flow do
     use Jido.Flow,
       name: "contract_flow",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "add", action: Add, params: %{amount: input(:amount)}
@@ -75,7 +78,7 @@ defmodule Jido.Test.Agent.Contract do
   def state_spec(opts, key) do
     if opts[:stateless],
       do: :none,
-      else: {Keyword.get(opts, :key, key), Jido.Joi.integer() |> Jido.Joi.default(Keyword.get(opts, :initial, 0))}
+      else: {Keyword.get(opts, :key, key), Zoi.integer() |> Zoi.default(Keyword.get(opts, :initial, 0))}
   end
 
   def prepare(preparation, opts) do
@@ -108,12 +111,15 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   def schema do
-    Jido.Joi.object(%{
-      count: Jido.Joi.integer() |> Jido.Joi.default(0),
-      enabled: Jido.Joi.boolean() |> Jido.Joi.default(true),
-      note: Jido.Joi.string() |> Jido.Joi.nullable() |> Jido.Joi.default("default"),
-      settings: Jido.Joi.map() |> Jido.Joi.default(%{a: 1, b: 2})
-    })
+    Zoi.object(
+      %{
+        count: Zoi.integer() |> Zoi.default(0),
+        enabled: Zoi.boolean() |> Zoi.default(true),
+        note: Zoi.string() |> Zoi.nullable() |> Zoi.default("default"),
+        settings: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{a: 1, b: 2})
+      },
+      unrecognized_keys: :preserve
+    )
   end
 
   def definition(attrs \\ []) do
@@ -174,7 +180,7 @@ defmodule Jido.Test.Agent.Contract do
 
   defmodule Effects do
     use Jido.Plugin
-    def state_spec(_), do: {:effects, Jido.Joi.integer() |> Jido.Joi.default(0)}
+    def state_spec(_), do: {:effects, Zoi.integer() |> Zoi.default(0)}
     def directives(_), do: [Jido.Test.Agent.Contract.Effect]
 
     def reduce(reduction, _) do

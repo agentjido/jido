@@ -8,7 +8,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
     use Jido.Agent, name: "evolution_worker"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do
@@ -32,7 +32,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
 
   defmodule Counter do
     use Jido.Plugin, id: "evolution.counter"
-    def state_spec(opts), do: {Keyword.get(opts, :key, :counter), Jido.Joi.integer() |> Jido.Joi.default(3)}
+    def state_spec(opts), do: {Keyword.get(opts, :key, :counter), Zoi.integer() |> Zoi.default(3)}
     def directives(_), do: [Jido.Test.Agent.EvolutionFixtures.Owned]
     def reduce(reduction, _), do: {:ok, reduction.plugin_state}
     def dump(value, _, _), do: {:ok, %{saved: value}}
@@ -72,7 +72,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
     use Jido.Agent, name: "evolution_custom"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     def checkpoint(agent, _), do: {:ok, %{id: agent.id, saved: agent.state.count}}
@@ -120,7 +120,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
     Jido.Agent.define!(%{
       name: "evolution",
       signal_source: "/evolution",
-      schema: Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)}),
+      schema: Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve),
       routes: [
         %{
           path: "run",

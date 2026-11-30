@@ -46,13 +46,13 @@ defmodule BusGuide.OrderDesk do
     ]
 
   state do
-    schema Jido.Joi.object(%{order_ids: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{order_ids: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "order.placed" do
       action %{order_id: order_id},
-        schema: Jido.Joi.object(%{order_id: Jido.Joi.string()}),
+        schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
         {:ok, %{state | order_ids: state.order_ids ++ [order_id]}}
@@ -117,7 +117,7 @@ Delivery is at least once, so the handler must tolerate a repeat. This Agent tra
 defmodule BusGuide.RecordPayment do
   use Jido.Action,
     name: "bus_guide_record_payment",
-    schema: Jido.Joi.object(%{order_id: Jido.Joi.string()})
+    schema: Zoi.object(%{order_id: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{order_id: order_id}, context) do
@@ -154,10 +154,10 @@ defmodule BusGuide.PaymentDesk do
     ]
 
   state do
-    schema Jido.Joi.object(%{
-             seen: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([]),
-             paid: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])
-           })
+    schema Zoi.object(%{
+             seen: Zoi.list(Zoi.string()) |> Zoi.default([]),
+             paid: Zoi.list(Zoi.string()) |> Zoi.default([])
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -221,13 +221,13 @@ defmodule BusGuide.ShippingDesk do
     plugins: [{Jido.Plugin.Bus.Client, %{bus: :shipping_events, path: "shipment.**"}}]
 
   state do
-    schema Jido.Joi.object(%{tracking: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])})
+    schema Zoi.object(%{tracking: Zoi.list(Zoi.string()) |> Zoi.default([])}, unrecognized_keys: :preserve)
   end
 
   routes do
     route "shipment.sent" do
       action %{tracking: tracking},
-        schema: Jido.Joi.object(%{tracking: Jido.Joi.string()}),
+        schema: Zoi.object(%{tracking: Zoi.string()}, unrecognized_keys: :preserve),
         context: context do
         state = context.agent_state
         {:ok, %{state | tracking: state.tracking ++ [tracking]}}

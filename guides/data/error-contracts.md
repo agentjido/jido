@@ -218,7 +218,7 @@ alias Jido.Error
 
 Some modules keep their own error values, so read their guides for the details:
 
-- `Jido.Joi` returns a list of [validation issues](joi-validation.md).
+- `Zoi` returns a list of [validation issues](schema-validation.md).
 - `Jido.Codec` returns `Jido.Codec.Issue` values and `Jido.Codec.Error` exceptions. See [Jido.Codec Documents](versioned-documents.md).
 - `Jido.Catalog` returns `Jido.Catalog.Error` from lookups and tagged tuples from construction. See [Catalog and Discovery](catalog.md).
 - `Jido.Session` and `Jido.Thread` return atoms such as `:invalid_session`. See [Sessions and Threads](sessions-and-threads.md).

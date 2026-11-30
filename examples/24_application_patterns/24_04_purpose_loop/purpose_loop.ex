@@ -1,32 +1,33 @@
 defmodule Jido.Examples.Applications.PurposeLoop.Agent do
   @moduledoc "Runs bounded scheduled work and supports pause, resume, and drain controls."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "application_purpose_loop_agent", plugins: [Jido.Plugin.Timer]
 
   alias Jido.Examples.Applications.PurposeLoop.State
 
   state do
-    schema Joi.object(%{
-             purpose: Joi.string() |> Joi.default(""),
-             phase:
-               Joi.enum([:new, :running, :idle, :paused, :draining, :drained, :exhausted])
-               |> Joi.default(:new),
-             generation: Joi.integer() |> Joi.default(0),
-             next_sequence: Joi.integer() |> Joi.default(0),
-             remaining: Joi.list(Joi.string()) |> Joi.default([]),
-             completed: Joi.list(Joi.string()) |> Joi.default([]),
-             last_completed: Joi.string() |> Joi.default(""),
-             budget: Joi.integer() |> Joi.default(0),
-             budget_remaining: Joi.integer() |> Joi.default(0),
-             turns: Joi.integer() |> Joi.default(0),
-             idle_ticks: Joi.integer() |> Joi.default(0),
-             ignored_ticks: Joi.integer() |> Joi.default(0),
-             rejected_work: Joi.integer() |> Joi.default(0),
-             work_delay_ms: Joi.integer() |> Joi.default(20),
-             idle_delay_ms: Joi.integer() |> Joi.default(100)
-           })
+    schema Zoi.object(
+             %{
+               purpose: Zoi.string() |> Zoi.default(""),
+               phase:
+                 Zoi.enum([:new, :running, :idle, :paused, :draining, :drained, :exhausted])
+                 |> Zoi.default(:new),
+               generation: Zoi.integer() |> Zoi.default(0),
+               next_sequence: Zoi.integer() |> Zoi.default(0),
+               remaining: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               completed: Zoi.list(Zoi.string()) |> Zoi.default([]),
+               last_completed: Zoi.string() |> Zoi.default(""),
+               budget: Zoi.integer() |> Zoi.default(0),
+               budget_remaining: Zoi.integer() |> Zoi.default(0),
+               turns: Zoi.integer() |> Zoi.default(0),
+               idle_ticks: Zoi.integer() |> Zoi.default(0),
+               ignored_ticks: Zoi.integer() |> Zoi.default(0),
+               rejected_work: Zoi.integer() |> Zoi.default(0),
+               work_delay_ms: Zoi.integer() |> Zoi.default(20),
+               idle_delay_ms: Zoi.integer() |> Zoi.default(100)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -35,13 +36,16 @@ defmodule Jido.Examples.Applications.PurposeLoop.Agent do
     route "examples.applications.purpose_loop.start" do
       action input,
         schema:
-          Joi.object(%{
-            purpose: Joi.string() |> Joi.min(1),
-            work: Joi.list(Joi.string()),
-            work_delay_ms: Joi.integer() |> Joi.min(0) |> Joi.optional(),
-            idle_delay_ms: Joi.integer() |> Joi.min(0) |> Joi.optional(),
-            budget: Joi.integer() |> Joi.min(0) |> Joi.optional()
-          }),
+          Zoi.object(
+            %{
+              purpose: Zoi.string() |> Zoi.min(1),
+              work: Zoi.list(Zoi.string()),
+              work_delay_ms: Zoi.integer() |> Zoi.min(0) |> Zoi.optional(),
+              idle_delay_ms: Zoi.integer() |> Zoi.min(0) |> Zoi.optional(),
+              budget: Zoi.integer() |> Zoi.min(0) |> Zoi.optional()
+            },
+            unrecognized_keys: :preserve
+          ),
         context: context do
         State.start(input, context.agent_state)
       end
@@ -49,7 +53,7 @@ defmodule Jido.Examples.Applications.PurposeLoop.Agent do
 
     route "examples.applications.purpose_loop.tick" do
       action input,
-        schema: Joi.object(%{generation: Joi.integer(), sequence: Joi.integer()}),
+        schema: Zoi.object(%{generation: Zoi.integer(), sequence: Zoi.integer()}, unrecognized_keys: :preserve),
         context: context do
         State.tick(input, context.agent_state)
       end
@@ -57,7 +61,7 @@ defmodule Jido.Examples.Applications.PurposeLoop.Agent do
 
     route "examples.applications.purpose_loop.enqueue" do
       action input,
-        schema: Joi.object(%{work: Joi.list(Joi.string())}),
+        schema: Zoi.object(%{work: Zoi.list(Zoi.string())}, unrecognized_keys: :preserve),
         context: context do
         State.enqueue(input, context.agent_state)
       end

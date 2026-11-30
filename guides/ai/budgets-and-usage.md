@@ -66,7 +66,7 @@ defmodule BudgetsGuide.PriceQuote do
   use Jido.Action,
     name: "price_quote",
     description: "Return a price",
-    schema: Jido.Joi.object(%{sku: Jido.Joi.string()})
+    schema: Zoi.object(%{sku: Zoi.string()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(_params, _context), do: {:ok, %{cents: 100}}

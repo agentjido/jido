@@ -1,15 +1,16 @@
 defmodule Jido.Examples.Durable.SavedCompletion do
   @moduledoc "Saves the report and the completed Turn in one persistence write."
 
-  alias Jido.Joi
-
   use Jido.Agent, name: "durable_saved_completion"
 
   state do
-    schema Joi.object(%{
-             report: Joi.string() |> Joi.default(""),
-             completed: Joi.integer() |> Joi.default(0)
-           })
+    schema Zoi.object(
+             %{
+               report: Zoi.string() |> Zoi.default(""),
+               completed: Zoi.integer() |> Zoi.default(0)
+             },
+             unrecognized_keys: :preserve
+           )
   end
 
   routes do
@@ -25,12 +26,10 @@ end
 defmodule Jido.Examples.Durable.SavedCompletion.Report do
   @moduledoc "Builds a report; AgentServer owns the final save and recovery."
 
-  alias Jido.Joi
-
   use Jido.Flow,
     name: "durable_completion_report",
-    schema: Joi.object(%{topic: Joi.string() |> Joi.min(1)}),
-    output_schema: Joi.object(%{report: Joi.string(), completed: Joi.integer()})
+    schema: Zoi.object(%{topic: Zoi.string() |> Zoi.min(1)}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{report: Zoi.string(), completed: Zoi.integer()}, unrecognized_keys: :preserve)
 
   flow do
     step "render", topic <- input(:topic) do

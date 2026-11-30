@@ -55,12 +55,10 @@ end
 defmodule Jido.Test.Examples.Durable.ObservedStep do
   @moduledoc false
 
-  alias Jido.Joi
-
   use Jido.Action,
     name: "observed_durable_step",
-    schema: Joi.object(%{step: Joi.integer(), value: Joi.integer()}),
-    output_schema: Joi.object(%{value: Joi.integer()})
+    schema: Zoi.object(%{step: Zoi.integer(), value: Zoi.integer()}, unrecognized_keys: :preserve),
+    output_schema: Zoi.object(%{value: Zoi.integer()}, unrecognized_keys: :preserve)
 
   alias Jido.Test.Examples.Durable.StepProbe
 

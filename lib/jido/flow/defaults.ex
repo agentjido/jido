@@ -1,5 +1,4 @@
 defmodule Jido.Flow.Defaults do
-  alias Jido.Joi
   @moduledoc false
 
   alias Jido.Error
@@ -61,7 +60,7 @@ defmodule Jido.Flow.Defaults do
   end
 
   defp schema_fields(schema) do
-    case {Joi.Schema.kind(schema), Joi.Schema.fields(schema)} do
+    case {Jido.Schema.kind(schema), Jido.Schema.fields(schema)} do
       {:map, {:ok, fields}} when is_list(fields) and fields != [] -> index_fields(fields)
       {:map, {:ok, fields}} when fields in [nil, []] -> {:ok, :open}
       _ -> failure(:invalid_schema, [], "Flow defaults require an object input schema")
@@ -172,7 +171,7 @@ defmodule Jido.Flow.Defaults do
     do: failure(:ambiguous_default, Enum.reverse(path), "Flow default changes value after storage")
 
   defp restore_schema_atoms(schema, value) do
-    case Joi.Schema.kind(schema) do
+    case Jido.Schema.kind(schema) do
       :enum -> restore_enum_atom(schema, value)
       :atom -> restore_atom(value)
       :map -> restore_map_atoms(schema, value)
@@ -183,7 +182,7 @@ defmodule Jido.Flow.Defaults do
   end
 
   defp restore_enum_atom(schema, value) when is_binary(value) do
-    with {:ok, :atom, values} <- Joi.Schema.enum(schema) do
+    with {:ok, :atom, values} <- Jido.Schema.enum(schema) do
       Enum.find_value(values, value, fn {_name, atom} ->
         if Atom.to_string(atom) == value, do: atom
       end)
@@ -203,7 +202,7 @@ defmodule Jido.Flow.Defaults do
   defp restore_atom(value), do: value
 
   defp restore_map_atoms(schema, value) when is_map(value) and not is_struct(value) do
-    {:ok, fields} = Joi.Schema.fields(schema)
+    {:ok, fields} = Jido.Schema.fields(schema)
 
     if is_list(fields) do
       schemas = Map.new(fields, fn {key, schema} -> {to_string(key), schema} end)
@@ -223,7 +222,7 @@ defmodule Jido.Flow.Defaults do
     if List.improper?(value) do
       value
     else
-      {:ok, inner} = Joi.Schema.inner(schema)
+      {:ok, inner} = Jido.Schema.inner(schema)
       Enum.map(value, &restore_schema_atoms(inner, &1))
     end
   end
@@ -231,7 +230,7 @@ defmodule Jido.Flow.Defaults do
   defp restore_array_atoms(_schema, value), do: value
 
   defp restore_union_atoms(schema, value) do
-    {:ok, schemas} = Joi.Schema.branches(schema)
+    {:ok, schemas} = Jido.Schema.branches(schema)
 
     Enum.find_value(schemas, value, fn schema ->
       restored = restore_schema_atoms(schema, value)
@@ -242,7 +241,7 @@ defmodule Jido.Flow.Defaults do
   end
 
   defp parse(schema, value, path) do
-    case Joi.parse(schema, value, coerce: true) do
+    case Zoi.parse(schema, value, coerce: true) do
       {:ok, normalized} ->
         {:ok, normalized}
 

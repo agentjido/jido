@@ -13,42 +13,40 @@ Jido ships two versioned document types: `"jido.flow"` version 2 and `"jido.agen
 
 ## Map a struct to JSON
 
-Define a Joi schema first, then `use Jido.Codec` with it. Joi stays the only source of types and validation. The `codec/2` macro only changes how a field looks in JSON.
+Define a Zoi schema first, then `use Jido.Codec` with it. Zoi stays the only source of types and validation. The `codec/2` macro only changes how a field looks in JSON.
 
 ```elixir
 defmodule CodecGuide.Address do
-  alias Jido.Joi
 
-  @schema Joi.struct(__MODULE__, %{
-            street: Joi.string(),
-            postal_code: Joi.string()
-          })
+  @schema Zoi.struct(__MODULE__, %{
+            street: Zoi.string(),
+            postal_code: Zoi.string()
+          }, unrecognized_keys: :error)
 
   use Jido.Codec, schema: @schema
   codec(:postal_code, as: "postalCode")
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def schema, do: @schema
 end
 
 defmodule CodecGuide.Customer do
-  alias Jido.Joi
 
-  @schema Joi.struct(__MODULE__, %{
-            name: Joi.string(),
+  @schema Zoi.struct(__MODULE__, %{
+            name: Zoi.string(),
             address: CodecGuide.Address.schema(),
-            status: Joi.enum([:active, :disabled]),
-            note: Joi.string() |> Joi.nullable() |> Joi.default(nil)
-          })
+            status: Zoi.enum([:active, :disabled]),
+            note: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil)
+          }, unrecognized_keys: :error)
 
   use Jido.Codec, schema: @schema
   codec(:name, decode: :trim, encode: :trim)
   codec(:note, omit: nil)
 
-  @enforce_keys Joi.enforce_keys(@schema)
-  defstruct Joi.struct_fields(@schema)
+  @enforce_keys Zoi.Struct.enforce_keys(@schema)
+  defstruct Zoi.Struct.struct_fields(@schema)
 
   def trim(value), do: String.trim(value)
 end

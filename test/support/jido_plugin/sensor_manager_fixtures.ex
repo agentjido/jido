@@ -97,7 +97,7 @@ defmodule Jido.Test.Plugin.SensorManagerFixtures do
     alias Jido.Test.Plugin.SensorManagerFixtures.{ManageAction, ReadingAction}
 
     state do
-      schema Jido.Joi.object(%{readings: Jido.Joi.list(Jido.Joi.integer()) |> Jido.Joi.default([])})
+      schema Zoi.object(%{readings: Zoi.list(Zoi.integer()) |> Zoi.default([])}, unrecognized_keys: :preserve)
     end
 
     routes do

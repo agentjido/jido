@@ -79,7 +79,7 @@ marketing claims:
 Values and validation do not need a separate chapter. Teach each contract at
 the first boundary where a developer needs it:
 
-- Teach `Jido.Joi` and `Jido.Error` with Action input and output boundaries.
+- Teach `Zoi` and `Jido.Error` with Action input and output boundaries.
 - Teach `Jido.Expr` with Flow conditions.
 - Teach `Jido.Instruction` when one Action becomes a one-step Flow, and again
   with Invoke and Handoff.
@@ -116,7 +116,7 @@ Purpose: Teach one validated unit of work before workflow composition.
 
 Proposed lessons:
 
-1. Action input and output schemas with Joi.
+1. Action input and output schemas with Zoi.
 2. Action context.
 3. Structured errors, error paths, and output validation.
 4. Effects as data.
@@ -129,7 +129,7 @@ Primary coverage:
 - `Jido.Action.Inline`
 - `Jido.Action.Output`
 - `Jido.Action.Validation`
-- `Jido.Joi`
+- `Zoi`
 - `Jido.Error`
 
 ### 02 Flow Authoring

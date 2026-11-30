@@ -26,7 +26,7 @@ defmodule FlowIterate.BackoffPlan do
 
   flow do
     iterate "plan" do
-      state Jido.Joi.object(%{delay_ms: Jido.Joi.integer()}), initial: %{delay_ms: input(:base_ms)}
+      state Zoi.object(%{delay_ms: Zoi.integer()}, unrecognized_keys: :preserve), initial: %{delay_ms: input(:base_ms)}
       action FlowIterate.Backoff
       params %{delay_ms: state(:delay_ms), attempt: iteration_index()}
       update %{delay_ms: body_result(:delay_ms)}
@@ -71,7 +71,7 @@ defmodule FlowIterate.PaymentPlan do
 
   flow do
     iterate "payments" do
-      state Jido.Joi.object(%{balance: Jido.Joi.integer()}), initial: %{balance: input(:balance)}
+      state Zoi.object(%{balance: Zoi.integer()}, unrecognized_keys: :preserve), initial: %{balance: input(:balance)}
       action FlowIterate.PayDown
       params %{balance: state(:balance), payment: input(:payment)}
       while state(:balance) > 0
@@ -114,7 +114,7 @@ Any other combination raises `CompileError`. The same applies to a count outside
 
 ## State and update
 
-`state` takes a static schema and an `initial` value, in keyword or field-block form. The schema is required in the DSL, and it validates the initial State and every replacement. `Jido.Joi.map/0` accepts any map.
+`state` takes a static schema and an `initial` value, in keyword or field-block form. The schema is required in the DSL, and it validates the initial State and every replacement. `Zoi.map/0` accepts any map.
 
 - State must be a plain map. Anything else fails with "iterator initial state must resolve to a plain map".
 - A value that fails the schema returns a `Jido.Error.ValidationError` with phase `:iterate_state_initial` or `:iterate_state_update`.
@@ -157,7 +157,7 @@ defmodule FlowIterate.PaymentLoop do
 
   flow do
     iterate "payments" do
-      state Jido.Joi.object(%{balance: Jido.Joi.integer()}), initial: %{balance: input(:balance)}
+      state Zoi.object(%{balance: Zoi.integer()}, unrecognized_keys: :preserve), initial: %{balance: input(:balance)}
       flow FlowIterate.Payment
       params %{balance: state(:balance), payment: input(:payment)}
       while state(:balance) > 0
@@ -190,7 +190,7 @@ alias Jido.Flow.Ref
         flow: FlowIterate.Payment,
         params: %{balance: Ref.state(:balance), payment: Ref.input(:payment)},
         state: %{
-          schema: Jido.Joi.object(%{balance: Jido.Joi.integer()}),
+          schema: Zoi.object(%{balance: Zoi.integer()}, unrecognized_keys: :preserve),
           initial: %{balance: Ref.input(:balance)}
         },
         completion: Jido.Expr.new!(:<=, [Ref.state(:balance), 0]),

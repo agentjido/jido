@@ -80,11 +80,11 @@ defmodule FlowChoices.Eligibility do
   use Jido.Flow,
     name: "flow_choices_eligibility",
     schema:
-      Jido.Joi.object(%{
-        enabled: Jido.Joi.boolean(),
-        blocked: Jido.Joi.boolean(),
-        score: Jido.Joi.integer()
-      })
+      Zoi.object(%{
+        enabled: Zoi.boolean(),
+        blocked: Zoi.boolean(),
+        score: Zoi.integer()
+      }, unrecognized_keys: :preserve)
 
   flow do
     choice "check" do

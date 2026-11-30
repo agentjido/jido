@@ -1,5 +1,4 @@
 defmodule Jido.Instruction.Config do
-  alias Jido.Joi
   @moduledoc false
 
   alias Jido.Catalog
@@ -70,10 +69,10 @@ defmodule Jido.Instruction.Config do
   def validate_config_schema(value, _opts \\ [])
 
   def validate_config_schema(value, _opts) do
-    if Joi.Schema.schema?(value) do
+    if Jido.Schema.schema?(value) do
       :ok
     else
-      {:error, "must be a Joi schema"}
+      {:error, "must be a Zoi schema"}
     end
   end
 
@@ -81,7 +80,7 @@ defmodule Jido.Instruction.Config do
   @spec validate_map_schema(term(), keyword()) :: :ok | {:error, String.t()}
   def validate_map_schema(value, opts \\ []) do
     with :ok <- validate_config_schema(value, opts) do
-      if Joi.Schema.map_shaped?(value) do
+      if Jido.Schema.map_shaped?(value) do
         :ok
       else
         {:error, "must accept map-shaped data"}
@@ -93,7 +92,7 @@ defmodule Jido.Instruction.Config do
   @spec validate_static_data(term()) ::
           :ok | {:error, CodecError.InvalidError.t()}
   def validate_static_data(term) do
-    case Joi.validate_static(term) do
+    case Jido.Schema.validate_static(term) do
       :ok -> :ok
       {:error, message} -> {:error, CodecError.invalid(:non_static_data, message)}
     end
@@ -125,7 +124,7 @@ defmodule Jido.Instruction.Config do
       {:ok, opts} ->
         ensure_escapable_schema!(opts.schema, :schema, env)
         ensure_escapable_schema!(opts.output_schema, :output_schema, env)
-        opts
+        Jido.Schema.canonicalize(opts)
 
       {:error, errors} ->
         raise CompileError,
@@ -139,7 +138,7 @@ defmodule Jido.Instruction.Config do
   @spec validate_flow(term()) :: {:ok, map()} | {:error, Exception.t()}
   def validate_flow(attrs) do
     case validate_config(:flow, attrs) do
-      {:ok, opts} -> {:ok, opts}
+      {:ok, opts} -> {:ok, Jido.Schema.canonicalize(opts)}
       {:error, [error | _]} -> {:error, flow_error(error)}
     end
   end
@@ -209,7 +208,7 @@ defmodule Jido.Instruction.Config do
 
   defp validate_field(_kind, field, nil)
        when field in [:schema, "schema", :output_schema, "output_schema"],
-       do: {:ok, Joi.map()}
+       do: {:ok, Zoi.map(unrecognized_keys: :preserve)}
 
   defp validate_field(_kind, _field, nil), do: {:ok, []}
 
@@ -262,7 +261,7 @@ defmodule Jido.Instruction.Config do
   end
 
   defp action_error({nil, {:unknown, key}}),
-    do: key |> Joi.unrecognized_key_issue() |> Joi.error_message()
+    do: key |> Zoi.Error.unrecognized_key() |> Jido.Schema.error_message()
 
   defp action_error({nil, :map}), do: "invalid type: expected map"
   defp action_error({field, :required}), do: "is required, at #{field}"

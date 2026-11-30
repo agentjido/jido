@@ -16,7 +16,7 @@ defmodule Jido.Agent.FlowModesTest do
   defmodule Flow do
     use Jido.Flow,
       name: "flow_mode_contract",
-      schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
+      schema: Zoi.object(%{amount: Zoi.integer()}, unrecognized_keys: :preserve)
 
     flow do
       step "add", action: Add, params: input()
@@ -28,7 +28,7 @@ defmodule Jido.Agent.FlowModesTest do
     use Jido.Agent, name: "flow_mode_worker"
 
     state do
-      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+      schema Zoi.object(%{count: Zoi.integer() |> Zoi.default(0)}, unrecognized_keys: :preserve)
     end
 
     routes do

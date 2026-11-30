@@ -21,7 +21,7 @@ This guide covers immediate execution. See [Direct Runic Execution](managed-exec
 defmodule ExecutionGuide.PriceInvoice do
   use Jido.Action,
     name: "execution_guide_price_invoice",
-    schema: Jido.Joi.object(%{hours: Jido.Joi.integer(), rate: Jido.Joi.integer()})
+    schema: Zoi.object(%{hours: Zoi.integer(), rate: Zoi.integer()}, unrecognized_keys: :preserve)
 
   @impl true
   def run(%{hours: hours, rate: rate}, _context), do: {:ok, %{total: hours * rate}}

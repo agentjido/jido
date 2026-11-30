@@ -8,12 +8,12 @@ The examples use this quote Agent.
 defmodule TurnGuide.PriceQuote do
   use Jido.Action,
     name: "turn_guide_price_quote",
-    schema: Jido.Joi.object(%{quantity: Jido.Joi.integer() |> Jido.Joi.min(1)}),
+    schema: Zoi.object(%{quantity: Zoi.integer() |> Zoi.min(1)}, unrecognized_keys: :preserve),
     output_schema:
-      Jido.Joi.object(%{
-        next_state: Jido.Joi.map(),
-        quote: Jido.Joi.object(%{total_cents: Jido.Joi.integer()})
-      })
+      Zoi.object(%{
+        next_state: Zoi.map(unrecognized_keys: :preserve),
+        quote: Zoi.object(%{total_cents: Zoi.integer()}, unrecognized_keys: :preserve)
+      }, unrecognized_keys: :preserve)
 
   @impl Jido.Action
   def run(%{quantity: quantity}, %{agent_state: state}) do
@@ -29,10 +29,10 @@ defmodule TurnGuide.QuoteAgent do
   use Jido.Agent, name: "quote_desk"
 
   state do
-    schema Jido.Joi.object(%{
-             unit_cents: Jido.Joi.integer() |> Jido.Joi.default(250),
-             quoted: Jido.Joi.integer() |> Jido.Joi.default(0)
-           })
+    schema Zoi.object(%{
+             unit_cents: Zoi.integer() |> Zoi.default(250),
+             quoted: Zoi.integer() |> Zoi.default(0)
+           }, unrecognized_keys: :preserve)
   end
 
   routes do
@@ -44,14 +44,14 @@ defmodule TurnGuide.QuoteAgent do
     end
 
     route "quote.acknowledge", as: :acknowledge do
-      action %{ticket: ticket}, schema: Jido.Joi.object(%{ticket: Jido.Joi.string()}), context: context do
+      action %{ticket: ticket}, schema: Zoi.object(%{ticket: Zoi.string()}, unrecognized_keys: :preserve), context: context do
         {:ok, reply} = Jido.Agent.build_signal(context, "quote.acknowledged", %{ticket: ticket})
         {:ok, context.agent_state, [Jido.Agent.Directive.reply(reply)]}
       end
     end
 
     route "quote.bad_price" do
-      action _input, schema: Jido.Joi.object(%{}), context: context do
+      action _input, schema: Zoi.object(%{}, unrecognized_keys: :preserve), context: context do
         {:ok, %{context.agent_state | unit_cents: "free"}}
       end
     end
