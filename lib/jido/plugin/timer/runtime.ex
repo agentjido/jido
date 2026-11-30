@@ -239,9 +239,11 @@ defmodule Jido.Plugin.Timer.Runtime do
              do: reconcile_intervals(runtime, desired_every)
 
       adapter ->
+        schedulable = Map.reject(desired_cron, fn {_job_id, spec} -> CronRules.reboot?(spec.cron_expression) end)
+
         result =
           if map_size(desired_every) == 0,
-            do: adapter_call(adapter, :reconcile, [delivery_context(runtime), desired_cron]),
+            do: adapter_call(adapter, :reconcile, [delivery_context(runtime), schedulable]),
             else: {:error, {:interval_delivery_unsupported, adapter}}
 
         case result do
@@ -417,7 +419,8 @@ defmodule Jido.Plugin.Timer.Runtime do
     runtime_pid = self()
     time_scale = Keyword.get(options, :time_scale, SchedEx.IdentityTimeScale)
 
-    with :ok <- validate_scope(generation, scope),
+    with false <- CronRules.reboot?(spec.cron_expression),
+         :ok <- validate_scope(generation, scope),
          :ok <- validate_time_scale_runtime(time_scale, spec.timezone) do
       SchedEx.run_every(
         fn scheduled_at ->
@@ -428,6 +431,9 @@ defmodule Jido.Plugin.Timer.Runtime do
         spec.cron_expression,
         options
       )
+    else
+      true -> :ignore
+      {:error, _reason} = error -> error
     end
   end
 

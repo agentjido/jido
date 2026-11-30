@@ -110,11 +110,15 @@ defmodule Jido.AI.Conversation.ContractTest do
   @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I5"]
   test "projection restores rich content, reasoning, and thread source metadata" do
     session = Session.new(id: "contract-rich-context", now: 1)
+    image = ReqLLM.Message.ContentPart.image(<<0, 127, 255>>, "image/png", %{"quality" => "high"})
+    file = ReqLLM.Message.ContentPart.file(<<252, 8, 0>>, "input.pdf", "application/pdf")
 
     user =
       ReqLLM.Context.user([
         ReqLLM.Message.ContentPart.text("Inspect this image."),
-        ReqLLM.Message.ContentPart.image_url("https://example.com/image.png")
+        ReqLLM.Message.ContentPart.image_url("https://example.com/image.png"),
+        image,
+        file
       ])
 
     assistant = %ReqLLM.Message{
@@ -132,11 +136,14 @@ defmodule Jido.AI.Conversation.ContractTest do
 
     session = append_req!(session, user, 2, %{run_id: "rich"})
     session = append_req!(session, assistant, 3, %{run_id: "rich"})
+    session = session |> Session.encode() |> Session.decode!()
 
     assert {:ok, projection} = Projection.context(session)
     [restored_user, restored_assistant] = ReqLLM.Context.to_list(projection.context)
 
-    assert Enum.map(restored_user.content, &{&1.type, &1.text, &1.url}) == [
+    assert [text, url, ^image, ^file] = restored_user.content
+
+    assert Enum.map([text, url], &{&1.type, &1.text, &1.url}) == [
              {:text, "Inspect this image.", nil},
              {:image_url, nil, "https://example.com/image.png"}
            ]
@@ -344,6 +351,21 @@ defmodule Jido.AI.Conversation.ContractTest do
   @tag obligation: "jido_ai.conversation.I5"
   test "tool content parts and metadata survive context restoration" do
     session = Session.new(id: "contract-content-parts", now: 1)
+    image = ReqLLM.Message.ContentPart.image(<<255, 0, 16>>, "image/png")
+    file = ReqLLM.Message.ContentPart.file(<<0, 7, 251>>, "report.pdf", "application/pdf", %{"source" => "tool"})
+
+    result = %ReqLLM.ToolResult{
+      content: [
+        ReqLLM.Message.ContentPart.text("Chart ready"),
+        ReqLLM.Message.ContentPart.image_url("https://example.com/chart.png"),
+        image,
+        file
+      ],
+      output: %{asset_id: "asset-1"},
+      metadata: %{source: "contract"}
+    }
+
+    normalized = Jido.AI.ToolResult.normalize(%{status: :ok, value: result})
 
     session =
       append!(
@@ -363,19 +385,17 @@ defmodule Jido.AI.Conversation.ContractTest do
           role: :tool,
           tool_call_id: "image-1",
           name: "image_result",
-          content: [
-            ReqLLM.Message.ContentPart.text("Chart ready"),
-            ReqLLM.Message.ContentPart.image_url("https://example.com/chart.png")
-          ],
-          output: %{asset_id: "asset-1"},
-          metadata: %{tool_result_metadata: %{source: "contract"}}
+          content: normalized.content_parts,
+          output: normalized.model_content,
+          metadata: %{tool_result_metadata: normalized.result_metadata}
         },
         3
       )
 
+    session = session |> Session.encode() |> Session.decode!()
     assert {:ok, %{context: context}} = Projection.context(session)
     [_assistant, tool] = ReqLLM.Context.to_list(context)
-    assert Enum.map(tool.content, & &1.type) == [:text, :image_url]
+    assert [%{type: :text}, %{type: :image_url}, ^image, ^file] = tool.content
     assert tool.metadata.tool_output == %{"asset_id" => "asset-1"}
     assert tool.metadata["source"] == "contract"
   end

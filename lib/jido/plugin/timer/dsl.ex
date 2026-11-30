@@ -5,9 +5,9 @@ end
 
 defmodule Jido.Plugin.Timer.DSL do
   @moduledoc "Static schedule authoring. This provider does not start timers."
-  alias Crontab.CronExpression.Parser
   alias Jido.Agent.{Route, Schema}
   alias Jido.Error
+  alias Jido.Plugin.Timer.CronRules
   alias Spark.Dsl.Extension, as: E
 
   @schedule %Spark.Dsl.Entity{
@@ -108,21 +108,19 @@ defmodule Jido.Plugin.Timer.DSL do
            Schema.fields(value, [:kind, :expression, :timezone], %{timezone: "Etc/UTC"}),
          :ok <- Schema.nonempty(value[:expression]),
          :ok <- Schema.nonempty(value.timezone),
-         {:ok, _} <- Parser.parse(value.expression, extended_cron?(value.expression)),
+         :ok <- CronRules.validate_cron_syntax(value.expression),
          :ok <- timezone(value.timezone) do
       {:ok, value}
     else
       {:error, %Error.ValidationError{}} = error ->
         error
 
-      {:error, reason} ->
-        Error.validation_result(:invalid_cron, [], "Invalid cron expression", %{reason: reason})
+      {:error, {:invalid_cron, _reason}} = error ->
+        CronRules.to_error(error)
     end
   end
 
   defp timing(_), do: Error.validation_result(:schedule_timing, [], "Expected interval or cron timing")
-
-  defp extended_cron?(expression), do: length(String.split(expression)) > 5
 
   defp timezone(zone) do
     case DateTime.shift_zone(~U[2000-01-01 00:00:00Z], zone) do

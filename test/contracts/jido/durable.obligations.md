@@ -19,6 +19,8 @@ This contract covers the direct API. AgentServer owns admission for its Turns.
 - **must:** Admit one direct operation per reference at a time within a Jido
   instance. Return `{:error, :execution_busy}` to competing calls before changing
   the checkpoint or interrupting active work. Keep other references independent.
+  Release the operation's runtime registration when it returns or unwinds, and
+  keep the stored checkpoint available for a later operation.
   Release admission when the owner exits so another caller can recover.
 - **why:** Replacing a live operation can repeat an Action.
 - **kind:** ordering

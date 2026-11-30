@@ -4,6 +4,7 @@ defmodule Jido.Instance.WakeTest do
   import ExUnit.CaptureLog
 
   alias Jido.Persistence.ETS
+  alias Jido.Instance.{Names, Wake}
   alias Jido.Persistence.WakeStore
   alias Jido.Test.Persistence.FaultAdapter
 
@@ -96,6 +97,43 @@ defmodule Jido.Instance.WakeTest do
 
     assert {:ok, %{status: :committed, agent_revision: 1}} = Jido.turn_result(instance, address, "two-wakes")
     assert_eventually(fn -> WakeStore.list(instance) == {:ok, []} end)
+  end
+
+  @tag obligation: "jido.persistence.I17"
+  test "due wakes queue once while delivery is busy and completed Turns leave the queue" do
+    {instance, address} = start_timed_agent()
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+    wake = Names.wake(instance)
+    waits = [%{id: "wait", options: [%{deadline: System.system_time(:millisecond) - 1}]}]
+    :ok = :sys.suspend(server)
+
+    try do
+      assert :ok = Wake.register(instance, address, "first", waits)
+      assert_eventually(fn -> match?({_ref, %{turn_id: "first"}}, :sys.get_state(wake).delivery) end)
+
+      for turn <- ["second", "cancelled", "last"] do
+        assert :ok = Wake.register(instance, address, turn, waits)
+        assert_eventually(fn -> Map.has_key?(:sys.get_state(wake).queued, {address, turn}) end)
+      end
+
+      assert :ok = Wake.register(instance, address, "second", waits)
+      state = :sys.get_state(wake)
+      assert state.timers == %{}
+
+      assert Enum.map(:queue.to_list(state.queue), fn {entry, _token} -> entry.turn_id end) == [
+               "second",
+               "cancelled",
+               "last"
+             ]
+
+      :ok = Wake.complete(instance, address, "cancelled")
+      refute Map.has_key?(:sys.get_state(wake).queued, {address, "cancelled"})
+    after
+      :ok = :sys.resume(server)
+    end
+
+    assert_eventually(fn -> WakeStore.list(instance) == {:ok, []} end)
+    assert :queue.is_empty(:sys.get_state(wake).queue)
   end
 
   @tag obligation: "jido.persistence.I17"

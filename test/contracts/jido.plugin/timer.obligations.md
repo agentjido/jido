@@ -48,7 +48,7 @@ the same `every` state used by dynamic interval Directives.
 ### jido.plugin.timer.I2 — Input boundary
 
 - **scope:** `Jido.Plugin.Timer`, `Jido.Plugin.Timer.Schedule`, `Jido.Plugin.Timer.Cron`, `Jido.Plugin.Timer.Every`, `Jido.Plugin.Timer.Pause`, `Jido.Plugin.Timer.Resume`, `Jido.Plugin.Timer.Cancel`, `Jido.Plugin.Timer.DeliveryAdapter`
-- **must:** Accept only `timezone` and `generation` as unique `cron/4` options and only `generation` as the unique `every/4` option. Reject invalid delays, intervals, cron rules, timezones, generations, nonportable definitions, reserved occurrence metadata, unknown or duplicate constructor options, invalid delivery adapters, and saved definitions with retired delivery fields. Keep durable storage, admission, delivery, and acknowledgement outside the Timer API.
+- **must:** Accept only `timezone` and `generation` as unique `cron/4` options and only `generation` as the unique `every/4` option. Reject invalid delays, intervals, cron rules, timezones, generations, nonportable definitions, reserved occurrence metadata, unknown or duplicate constructor options, invalid delivery adapters, and saved definitions with retired delivery fields. Reject new `@reboot` schedules in Directives and static authoring. Keep durable storage, admission, delivery, and acknowledgement outside the Timer API.
 - **kind:** functional
 - **status:** active
 
@@ -83,7 +83,7 @@ the same `every` state used by dynamic interval Directives.
 ### jido.plugin.timer.I7 — Timer recovery and dormant schedules
 
 - **scope:** `Jido.Plugin.Timer.Runtime`, `Jido.Plugin.Timer`
-- **must:** Restore future active recurring timers from committed Agent state after Timer, Agent, or job replacement, keep paused intervals paused, start intervals with one full future delay, and do not replay missed occurrences. Keep a valid finite cron schedule with no future slot dormant without blocking other schedules.
+- **must:** Restore future active recurring timers from committed Agent state after Timer, Agent, or job replacement, keep paused intervals paused, start intervals with one full future delay, and do not replay missed occurrences. Keep a valid finite cron schedule with no future slot dormant without blocking other schedules. Read saved `@reboot` definitions and keep them dormant without blocking other schedules.
 - **kind:** functional
 - **status:** active
 

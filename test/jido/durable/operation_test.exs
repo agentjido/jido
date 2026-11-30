@@ -106,6 +106,7 @@ defmodule Jido.Durable.OperationTest do
     refute Process.alive?(second)
     assert_receive {:DOWN, ^second_monitor, :process, ^second, _reason}, 2_000
     refute Runner.lookup(c.runner, Ref.execution_id(ref))
+    assert :error = RuntimeStore.fetch(c.jido, ContinuationStore, Ref.execution_id(ref))
     assert {:ok, %Status{state: :ready}} = Durable.status(c.jido, ref)
 
     resumed = Task.async(fn -> Durable.resume(c.jido, ref) end)
@@ -189,6 +190,7 @@ defmodule Jido.Durable.OperationTest do
     assert_receive {:gate, 2, second}, 2_000
     send(second, :release)
     assert {:ok, %Status{state: :completed}} = Task.await(active)
+    assert :error = RuntimeStore.fetch(c.jido, ContinuationStore, id)
     assert {:ok, %{step: 2}} = Durable.result(c.jido, ref)
   end
 
@@ -220,6 +222,7 @@ defmodule Jido.Durable.OperationTest do
     assert {:ok, %Status{state: :waiting, ref: ref, waits: waits, next_wake_at: 60_100}} =
              Durable.start(jido, MixedFlow, input, now: 100)
 
+    assert :error = RuntimeStore.fetch(jido, ContinuationStore, Ref.execution_id(ref))
     assert %{id: wait_id} = Enum.find(waits, &(&1.path == ["permission"]))
     {ref, wait_id}
   end

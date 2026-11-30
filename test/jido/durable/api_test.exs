@@ -90,10 +90,13 @@ defmodule Jido.Durable.ApiTest do
     error = %Runic.Identity.CanonicalError{reason: {:limit, :byte_size, 17_000_000}, path: []}
     failure = %Runic.Workflow.RunnableFailed{failure_action: :halt, error: error}
     store = Jido.Persistence.ContinuationStore
+    assert {:ok, profile} = Jido.Persistence.resolve_config(:inherit, c.jido)
 
     # A halt can reach storage while an independent branch still has a wait.
+    assert :ok = store.register(c.jido, id, profile)
     assert {:ok, _batch_count} = store.append(id, [failure], c.jido)
     assert {:ok, events} = store.stream(id, c.jido)
+    assert :ok = store.release_registration(c.jido, id)
 
     assert {:ok, %Status{state: :failed, waits: [], next_wake_at: nil}} = Durable.status(c.jido, ref)
     assert {:ok, %Status{state: :failed, waits: []}} = Durable.resume(c.jido, ref, now: 1_100)
@@ -104,7 +107,10 @@ defmodule Jido.Durable.ApiTest do
     assert {:error, %{details: %{reason: :not_waiting}}} =
              Durable.signal(c.jido, ref, wait_id, approval, now: 1_200)
 
+    assert :error = Jido.Instance.RuntimeStore.fetch(c.jido, store, id)
+    assert :ok = store.register(c.jido, id, profile)
     assert store.stream(id, c.jido) == {:ok, events}
+    assert :ok = store.release_registration(c.jido, id)
   end
 
   test "a wait Signal resumes the Flow and equal retries are inert", c do

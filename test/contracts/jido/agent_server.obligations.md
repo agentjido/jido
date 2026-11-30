@@ -396,7 +396,7 @@ authoring surface.
 ### jido.agent_server.I103 — Warm residency and passivation
 
 - **scope:** Instance activation policy and `Jido.status/2`
-- **must:** Keep an active Agent resident for the configured warm period. Passivate only when it is safe. Report logical life, work state, and residency separately.
+- **must:** Keep an active Agent resident for the configured warm period. Passivate only when it is safe. Report logical life, work state, and residency separately. A cancel request during idle passivation returns `:not_running` without interrupting the save. A failed idle save returns the worker to idle. Keep admission closed after an automatic failure and allow explicit resume only when the outcome is safe.
 - **why:** Logical Agent life must not depend on continuous process residency.
 - **kind:** functional
 - **status:** active

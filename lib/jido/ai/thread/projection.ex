@@ -12,6 +12,7 @@ defmodule Jido.AI.Thread.Projection do
   """
 
   alias Jido.{Session, Thread}
+  alias ReqLLM.Message.ContentPart
 
   @roles [:system, :user, :assistant, :tool]
 
@@ -438,7 +439,7 @@ defmodule Jido.AI.Thread.Projection do
 
   defp req_llm_messages(entries) do
     Enum.reduce_while(entries, {:ok, []}, fn entry, {:ok, messages} ->
-      with {:ok, message} <- req_llm_message(entry.message) do
+      with {:ok, message} <- entry.message |> restore_content() |> req_llm_message() do
         {:cont, {:ok, [put_thread_source(message, entry) | messages]}}
       else
         _error -> {:halt, {:error, :invalid_context}}
@@ -449,6 +450,30 @@ defmodule Jido.AI.Thread.Projection do
       error -> error
     end
   end
+
+  defp restore_content(%{content: content} = message) when is_list(content),
+    do: %{message | content: Enum.map(content, &restore_content_part/1)}
+
+  defp restore_content(message), do: message
+
+  defp restore_content_part(%{"type" => type, "data" => encoded} = part)
+       when type in ["image", "file"] and is_binary(encoded) do
+    case Base.decode64(encoded) do
+      {:ok, data} ->
+        %ContentPart{
+          type: if(type == "image", do: :image, else: :file),
+          data: data,
+          media_type: part["media_type"],
+          filename: part["filename"],
+          metadata: part["metadata"] || %{}
+        }
+
+      :error ->
+        part
+    end
+  end
+
+  defp restore_content_part(part), do: part
 
   defp req_llm_message(%{role: :tool, tool_call_id: id} = message)
        when is_binary(id) and id != "" do

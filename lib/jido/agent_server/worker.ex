@@ -1520,6 +1520,9 @@ defmodule Jido.AgentServer.Worker do
     finish_effects(put_in(data.active.operation, nil), :timed_out)
   end
 
+  def handle_event({:call, from}, {:cancel, _id}, _phase, %{active: nil}),
+    do: {:keep_state_and_data, reply(from, {:error, :not_running})}
+
   def handle_event({:call, from} = type, {:cancel, id}, phase, data) do
     cond do
       id != :active and id != data.active.turn_id and id != handoff_turn_id(data.active) and
@@ -4174,18 +4177,22 @@ defmodule Jido.AgentServer.Worker do
   end
 
   defp control_timeout(data) do
-    if data.control.task do
-      Task.shutdown(data.control.task, :brutal_kill)
-      control_failed(data, :indeterminate, false)
-    else
-      result =
-        if data.control.kind == :hibernate,
-          do: Lifecycle.error(:quiesce_timeout, true),
-          else: {:error, :quiesce_timeout}
+    cond do
+      data.control.task ->
+        Task.shutdown(data.control.task, :brutal_kill)
+        control_failed(data, :indeterminate, false)
 
-      replies = reply(data.control.from, result)
+      data.control.kind == :hibernate and data.active == nil ->
+        control_failed(data, :quiesce_timeout, true)
 
-      {:keep_state, %{data | control: nil}, replies ++ [{:next_event, :internal, :control_progress}]}
+      true ->
+        result =
+          if data.control.kind == :hibernate,
+            do: Lifecycle.error(:quiesce_timeout, true),
+            else: {:error, :quiesce_timeout}
+
+        replies = reply(data.control.from, result)
+        {:keep_state, %{data | control: nil}, replies ++ [{:next_event, :internal, :control_progress}]}
     end
   end
 
@@ -4195,14 +4202,20 @@ defmodule Jido.AgentServer.Worker do
     mode = if safe?, do: if(control.prior == :open, do: :open, else: :quiesced), else: :blocked
     # A failed idle save closes admission. Do not start an automatic retry loop.
     mode = if control.from == nil and mode == :open, do: :quiesced, else: mode
-    data = data |> set_admission(mode) |> Map.put(:control, nil) |> arm_idle()
+    data = data |> set_admission(mode) |> Map.put(:control, nil)
+    replies = reply(control.from, Lifecycle.error(reason, safe?))
 
-    if data.active && data.active.waits != [] do
-      if safe? and expired?(data.active), do: send(self(), {:turn_timeout, data.active.turn_id})
+    cond do
+      data.active && data.active.waits != [] ->
+        if safe? and expired?(data.active), do: send(self(), {:turn_timeout, data.active.turn_id})
 
-      {:next_state, :waiting, data, reply(control.from, Lifecycle.error(reason, safe?))}
-    else
-      {:keep_state, data, reply(control.from, Lifecycle.error(reason, safe?))}
+        {:next_state, :waiting, arm_idle(data), replies}
+
+      control.kind == :hibernate and data.active == nil ->
+        idle_transition(data, replies)
+
+      true ->
+        {:keep_state, arm_idle(data), replies}
     end
   end
 

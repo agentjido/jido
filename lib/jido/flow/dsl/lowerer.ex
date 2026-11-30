@@ -32,7 +32,7 @@ defmodule Jido.Flow.DSL.Lowerer do
     entities = Spark.Dsl.Extension.get_entities(module, [:flow])
 
     with {:ok, entities, output_entity} <- split_output(entities),
-         {:ok, components, sources} <- lower_components(entities, file),
+         {:ok, components, sources} <- lower_components(entities, module, file),
          {:ok, output} <- lower_output(output_entity) do
       sources = SourceMap.put_entity(sources, output_entity, :output, file)
 
@@ -48,11 +48,11 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
-  defp lower_components(entities, file) do
+  defp lower_components(entities, module, file) do
     entities
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, [], %{}}, fn {entity, index}, {:ok, components, sources} ->
-      case lower_entity(entity) do
+      case lower_entity(entity, module) do
         {:ok, component} ->
           sources = SourceMap.put_entity(sources, entity, index, file)
           {:cont, {:ok, [component | components], sources}}
@@ -67,15 +67,15 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
-  defp lower_entity(%Jido.Flow.DSL.Timer{} = timer),
+  defp lower_entity(%Jido.Flow.DSL.Timer{} = timer, _module),
     do: component(timer, :timer, after_ms: timer.after_ms)
 
-  defp lower_entity(%Jido.Flow.DSL.Await{} = wait) do
+  defp lower_entity(%Jido.Flow.DSL.Await{} = wait, _module) do
     with {:ok, %{match: match}} <- ValueParser.parse_fields(wait, match: :value),
          do: component(wait, :await, event: wait.event, match: match)
   end
 
-  defp lower_entity(%Jido.Flow.DSL.Selection{} = selection) do
+  defp lower_entity(%Jido.Flow.DSL.Selection{} = selection, _module) do
     with {:ok, options} <-
            Component.sequence(selection.options, fn
              %Jido.Flow.DSL.TimerOption{} = timer ->
@@ -88,50 +88,51 @@ defmodule Jido.Flow.DSL.Lowerer do
          do: component(selection, :selection, options: options)
   end
 
-  defp lower_entity(%Step{} = step) do
+  defp lower_entity(%Step{} = step, module) do
     with {:ok, %{params: params}} <- ValueParser.parse_fields(step, params: :value) do
+      step = %{step | action: await_target(step.action, module)}
       step_component(step, params)
     end
   end
 
-  defp lower_entity(%Choice{} = choice) do
-    with {:ok, options} <- lower_choice_options(choice.options),
-         {:ok, fallback} <- lower_fallback(choice.fallback) do
+  defp lower_entity(%Choice{} = choice, module) do
+    with {:ok, options} <- lower_choice_options(choice.options, module),
+         {:ok, fallback} <- lower_fallback(choice.fallback, module) do
       component(choice, :choice, options: options, fallback: fallback)
     end
   end
 
-  defp lower_entity(%MapNode{} = map) do
+  defp lower_entity(%MapNode{} = map, module) do
     with {:ok, %{collection: collection, params: params}} <-
            ValueParser.parse_fields(map, collection: :value, params: :value) do
       component(map, :map,
         collection: collection,
-        action: await_map_action(map.action),
+        action: await_target(map.action, module),
         params: params,
         on_error: map.on_error
       )
     end
   end
 
-  defp lower_entity(%Parallel{} = parallel) do
-    with {:ok, actions} <- lower_parallel_actions(parallel.actions) do
+  defp lower_entity(%Parallel{} = parallel, module) do
+    with {:ok, actions} <- lower_parallel_actions(parallel.actions, module) do
       component(parallel, :parallel, actions: actions, on_error: parallel.on_error)
     end
   end
 
-  defp lower_entity(%Reduce{} = reduce) do
+  defp lower_entity(%Reduce{} = reduce, module) do
     with {:ok, %{collection: collection, initial: initial, params: params}} <-
            ValueParser.parse_fields(reduce, collection: :value, initial: :value, params: :value) do
       component(reduce, :reduce,
         collection: collection,
         initial: initial,
-        action: reduce.action,
+        action: await_target(reduce.action, module),
         params: params
       )
     end
   end
 
-  defp lower_entity(%Iterate{} = iterate) do
+  defp lower_entity(%Iterate{} = iterate, module) do
     with {:ok, state} <- lower_iterate_state(iterate.state),
          {:ok, %{params: params, update: update, while: condition}} <-
            ValueParser.parse_fields(iterate,
@@ -141,7 +142,10 @@ defmodule Jido.Flow.DSL.Lowerer do
            ),
          {:ok, completion, max_iterations} <-
            normalize_termination(iterate, condition) do
-      targets = Enum.reject([action: iterate.action, flow: iterate.flow], fn {_key, value} -> is_nil(value) end)
+      targets =
+        for {key, target} <- [action: iterate.action, flow: iterate.flow],
+            not is_nil(target),
+            do: {key, await_target(target, module)}
 
       component(
         iterate,
@@ -157,20 +161,20 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
-  defp lower_entity(%Invoke{} = invoke) do
+  defp lower_entity(%Invoke{} = invoke, module) do
     with {:ok, %{params: params}} <- ValueParser.parse_fields(invoke, params: :value) do
       component(invoke, :invoke,
-        decision: invoke.decision,
-        expander: invoke.expander,
+        decision: await_target(invoke.decision, module),
+        expander: await_target(invoke.expander, module),
         params: params
       )
     end
   end
 
-  defp lower_entity(%Handoff{} = handoff) do
+  defp lower_entity(%Handoff{} = handoff, module) do
     with {:ok, %{params: params}} <- ValueParser.parse_fields(handoff, params: :value) do
       component(handoff, :handoff,
-        selector: handoff.selector,
+        selector: await_target(handoff.selector, module),
         params: params
       )
     end
@@ -184,15 +188,15 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
-  defp await_map_action(action) when is_atom(action) and not is_nil(action) do
-    # The Map needs its Action before validation can classify the target.
-    Code.ensure_compiled!(action)
+  defp await_target(target, module) when is_atom(target) and not is_nil(target) and target != module do
+    # A soft wait can release a valid target during parallel compilation.
+    Code.ensure_compiled!(target)
   rescue
     # Leave missing targets to normal validation so it can report the source location.
-    ArgumentError -> action
+    ArgumentError -> target
   end
 
-  defp await_map_action(action), do: action
+  defp await_target(target, _module), do: target
 
   defp step_component(step, params) do
     with {:module, _module} <- Code.ensure_compiled(step.action),
@@ -214,11 +218,11 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
-  defp lower_choice_options([]) do
+  defp lower_choice_options([], _module) do
     {:error, Error.validation_error("choice must declare at least one option")}
   end
 
-  defp lower_choice_options(options) do
+  defp lower_choice_options(options, module) do
     options
     |> Enum.reduce_while({:ok, []}, fn %ChoiceOption{} = option, {:ok, lowered} ->
       with {:ok, %{condition: condition, params: params}} <-
@@ -226,7 +230,7 @@ defmodule Jido.Flow.DSL.Lowerer do
         value = %{
           name: option.name,
           condition: condition,
-          action: option.action,
+          action: await_target(option.action, module),
           params: params
         }
 
@@ -238,24 +242,24 @@ defmodule Jido.Flow.DSL.Lowerer do
     |> reverse_ok()
   end
 
-  defp lower_fallback(%Otherwise{} = fallback) do
+  defp lower_fallback(%Otherwise{} = fallback, module) do
     with {:ok, %{params: params}} <- ValueParser.parse_fields(fallback, params: :value) do
-      {:ok, %{action: fallback.action, params: params}}
+      {:ok, %{action: await_target(fallback.action, module), params: params}}
     end
   end
 
-  defp lower_fallback(nil), do: {:error, Error.validation_error("choice must declare otherwise")}
+  defp lower_fallback(nil, _module), do: {:error, Error.validation_error("choice must declare otherwise")}
 
-  defp lower_parallel_actions([]) do
+  defp lower_parallel_actions([], _module) do
     {:error, Error.validation_error("parallel must declare at least one Action")}
   end
 
-  defp lower_parallel_actions(actions) do
+  defp lower_parallel_actions(actions, module) do
     actions
     |> Enum.reduce_while({:ok, []}, fn %ParallelAction{} = action, {:ok, lowered} ->
       case ValueParser.parse_fields(action, params: :value) do
         {:ok, %{params: params}} ->
-          value = %{name: action.name, action: action.action, params: params}
+          value = %{name: action.name, action: await_target(action.action, module), params: params}
           {:cont, {:ok, [value | lowered]}}
 
         {:error, error} ->

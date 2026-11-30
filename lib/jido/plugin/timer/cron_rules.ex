@@ -25,7 +25,7 @@ defmodule Jido.Plugin.Timer.CronRules do
   def validate_state(cron, _opts) do
     Enum.reduce_while(cron, :ok, fn {job_id, spec}, :ok ->
       with :ok <- validate_job_id(job_id),
-           {:ok, _timezone} <- validate_spec(spec.cron_expression, spec.message, spec.timezone),
+           {:ok, _timezone} <- validate_spec(spec.cron_expression, spec.message, spec.timezone, :stored),
            :ok <- validate_occurrence(spec.message, Map.get(spec, :generation)) do
         {:cont, :ok}
       else
@@ -36,11 +36,14 @@ defmodule Jido.Plugin.Timer.CronRules do
   end
 
   @spec validate_spec(term(), term(), term()) :: {:ok, String.t()} | {:error, term()}
-  def validate_spec(cron_expression, message, timezone) do
+  def validate_spec(cron_expression, message, timezone),
+    do: validate_spec(cron_expression, message, timezone, :new)
+
+  defp validate_spec(cron_expression, message, timezone, source) do
     with :ok <- validate_cron_expression_type(cron_expression),
          {:ok, timezone} <- validate_timezone_option(timezone),
          :ok <- validate_message(message),
-         :ok <- validate_cron_syntax(cron_expression),
+         :ok <- validate_cron_syntax(cron_expression, source),
          :ok <- validate_timezone_support(timezone) do
       {:ok, timezone}
     end
@@ -78,14 +81,20 @@ defmodule Jido.Plugin.Timer.CronRules do
   defp error_message(:invalid_message), do: "Cron Signal must be portable data"
   defp error_message(:reserved_occurrence_metadata), do: "Cron Signal uses reserved occurrence metadata"
 
-  defp validate_cron_syntax(cron_expression) do
+  def validate_cron_syntax(cron_expression), do: validate_cron_syntax(cron_expression, :new)
+
+  defp validate_cron_syntax(cron_expression, source) do
     extended? = length(String.split(cron_expression)) > 5
 
     case Parser.parse(cron_expression, extended?) do
+      {:ok, %{reboot: true}} when source == :new -> {:error, {:invalid_cron, :unsupported_reboot}}
       {:ok, _expression} -> :ok
       {:error, reason} -> {:error, {:invalid_cron, reason}}
     end
   end
+
+  def reboot?("@" <> identifier), do: String.downcase(identifier) == "reboot"
+  def reboot?(_expression), do: false
 
   defp validate_timezone_support(timezone) do
     case DateTime.now(timezone) do
