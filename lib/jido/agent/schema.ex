@@ -20,7 +20,9 @@ defmodule Jido.Agent.Schema do
                     routes: Zoi.list(Zoi.any()) |> Zoi.default([]),
                     topology: Zoi.map(unrecognized_keys: :preserve) |> Zoi.default(%{}),
                     plugins: Zoi.list(Zoi.any()) |> Zoi.default([])
-                  }, unrecognized_keys: :error)
+                  },
+                  unrecognized_keys: :error
+                )
   @defaults Map.new(Zoi.Struct.struct_fields(@agent_schema), fn
               {key, value} -> {key, value}
               key -> {key, nil}

@@ -6,7 +6,9 @@ defmodule Jido.Examples.RecoverableDelivery.Deliver do
             %{
               effect_id: Zoi.string() |> Zoi.min(1),
               value: Zoi.integer()
-            }, unrecognized_keys: :error)
+            },
+            unrecognized_keys: :error
+          )
 
   @type t :: unquote(Zoi.type_spec(@schema))
   @enforce_keys Zoi.Struct.enforce_keys(@schema)
@@ -24,7 +26,9 @@ defmodule Jido.Examples.RecoverableDelivery.Confirm do
             %{
               effect_id: Zoi.string() |> Zoi.min(1),
               value: Zoi.integer()
-            }, unrecognized_keys: :error)
+            },
+            unrecognized_keys: :error
+          )
 
   @type t :: unquote(Zoi.type_spec(@schema))
   @enforce_keys Zoi.Struct.enforce_keys(@schema)

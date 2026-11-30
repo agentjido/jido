@@ -35,7 +35,9 @@ defmodule Jido.Agent.RouteTest do
           %{
             id: Zoi.integer(),
             details: Zoi.object(%{"label" => Zoi.string()}, unrecognized_keys: :preserve)
-          }, unrecognized_keys: :error)
+          },
+          unrecognized_keys: :error
+        )
 
     def run(_params, _context), do: {:ok, %OutputStruct{}}
   end

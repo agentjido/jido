@@ -16,7 +16,9 @@ defmodule Jido.AI.Reasoning.Actions.FinalizeTurn do
         %{
           outcome:
             Zoi.object(%{turn: Zoi.any(), result: Zoi.map(unrecognized_keys: :preserve)}, unrecognized_keys: :preserve)
-        }, unrecognized_keys: :preserve),
+        },
+        unrecognized_keys: :preserve
+      ),
     output_schema:
       Zoi.object(%{state: Zoi.map(unrecognized_keys: :preserve), response: Zoi.map(unrecognized_keys: :preserve)},
         unrecognized_keys: :preserve

@@ -85,7 +85,9 @@ defmodule Jido.Signal.Catalog do
                           ),
                           unrecognized_keys: :preserve
                         )
-                    }, unrecognized_keys: :error)
+                    },
+                    unrecognized_keys: :error
+                  )
 
   @typedoc "An immutable index of exact Signal type and schema identities."
   @opaque t :: unquote(Zoi.type_spec(@catalog_schema))

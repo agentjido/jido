@@ -6,7 +6,9 @@ defmodule Jido.Test.Codec.Fixtures.Address do
             %{
               street: Zoi.string(),
               postal_code: Zoi.string()
-            }, unrecognized_keys: :error)
+            },
+            unrecognized_keys: :error
+          )
 
   use Jido.Codec, schema: @schema
   codec(:postal_code, as: "postalCode")
@@ -30,7 +32,9 @@ defmodule Jido.Test.Codec.Fixtures.Person do
               state: Zoi.enum([:active, :disabled]),
               nickname: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
               tag: Zoi.string()
-            }, unrecognized_keys: :error)
+            },
+            unrecognized_keys: :error
+          )
 
   use Jido.Codec, schema: @schema
   codec(:name, decode: :normalize_name, encode: :lower_name)
