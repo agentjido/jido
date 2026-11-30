@@ -231,7 +231,7 @@ defmodule Jido.Signal do
       keeps it absent. Other envelope attributes can be supplied in options.
       """
       @spec new(term(), keyword() | map()) ::
-              {:ok, Jido.Signal.t()} | {:error, [Zoi.error()] | String.t()}
+              {:ok, Jido.Signal.t()} | {:error, [Zoi.Error.t()] | String.t()}
       def new(data \\ %{}, opts \\ []) do
         defaults =
           %{
