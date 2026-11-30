@@ -147,7 +147,7 @@ defmodule Jido.AI.Reasoning.ReAct do
       params: %{turn: result("start_request"), guard: result("input_guard")}
 
     iterate "loop" do
-      state(Zoi.map(unrecognized_keys: :preserve), initial: result("initialize"))
+      state(Zoi.map(), initial: result("initialize"))
       action(Advance)
       params(%{state: state()})
       update(body_result())
