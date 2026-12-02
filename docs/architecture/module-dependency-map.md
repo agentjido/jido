@@ -814,6 +814,7 @@ Disposition terms:
 | `Jido.AI.Agent.DSL` | Removed | Its parsing and validation policy now belongs directly to `Jido.AI.Agent.Plugin`; no forwarding DSL module remains |
 | `Jido.AI.Agent.Plugin` | Keep | Owns AI declarations, normalized authoring data, static prepared tools, the request route, and authoring codecs |
 | `Jido.AI.Budget` | Keep | Request resource limits; do not merge with measured Usage yet |
+| `Jido.AI.ContentPartCodec` | Internal | Shares the portable ReqLLM attachment format between Thread projection and tool results |
 | `Jido.AI.Context` | Keep | One model-call lifecycle value |
 | `Jido.AI.Context.Identity` | Added internal | Owns deterministic request identity, portable conversion, redaction, and digests |
 | `Jido.AI.Context.Projectable` | Added internal | Owns Runic identity projection for AI Context without a reverse Context dependency |

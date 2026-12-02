@@ -1,8 +1,32 @@
 defmodule Jido.AI.Conversation.ContractTest do
   use Covenant.Case, component: "jido_ai.conversation", async: true
 
+  alias Jido.AI.Reasoning.ReAct.Actions.{ExecuteTool, RecordToolResults}
   alias Jido.AI.Thread.Projection
   alias Jido.{Session, Thread}
+
+  defmodule AttachmentTool do
+    use Jido.Action,
+      name: "conversation_contract_attachment_tool",
+      schema: Jido.Joi.object(%{}),
+      output_schema: ReqLLM.ToolResult.schema()
+
+    def result do
+      %ReqLLM.ToolResult{
+        content: [
+          ReqLLM.Message.ContentPart.text("Chart ready"),
+          ReqLLM.Message.ContentPart.image_url("https://example.com/chart.png"),
+          ReqLLM.Message.ContentPart.image(<<255, 0, 16>>, "image/png"),
+          ReqLLM.Message.ContentPart.file(<<0, 7, 251>>, "report.pdf", "application/pdf", %{"source" => "tool"})
+        ],
+        output: %{asset_id: "asset-1"},
+        metadata: %{source: "contract"}
+      }
+    end
+
+    @impl true
+    def run(_params, _context), do: {:ok, Jido.Action.Output.preserve(result())}
+  end
 
   @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I3"]
   test "projection reports the exact reason for each message decision" do
@@ -349,23 +373,40 @@ defmodule Jido.AI.Conversation.ContractTest do
   end
 
   @tag obligation: "jido_ai.conversation.I5"
-  test "tool content parts and metadata survive context restoration" do
-    session = Session.new(id: "contract-content-parts", now: 1)
-    image = ReqLLM.Message.ContentPart.image(<<255, 0, 16>>, "image/png")
-    file = ReqLLM.Message.ContentPart.file(<<0, 7, 251>>, "report.pdf", "application/pdf", %{"source" => "tool"})
+  test "file references take precedence over inline data in saved messages" do
+    session = Session.new(id: "contract-file-reference", now: 1)
 
-    result = %ReqLLM.ToolResult{
+    message = %{
+      role: :user,
       content: [
-        ReqLLM.Message.ContentPart.text("Chart ready"),
-        ReqLLM.Message.ContentPart.image_url("https://example.com/chart.png"),
-        image,
-        file
-      ],
-      output: %{asset_id: "asset-1"},
-      metadata: %{source: "contract"}
+        %{type: :file, file_id: "file-direct", data: "dGVzdA=="},
+        %{type: :file, source: %{file_id: "file-nested"}, data: "dGVzdA=="}
+      ]
     }
 
-    normalized = Jido.AI.ToolResult.normalize(%{status: :ok, value: result})
+    session = session |> append!(message, 2) |> Session.encode() |> Session.decode!()
+    assert {:ok, %{context: context}} = Projection.context(session)
+    assert [restored] = ReqLLM.Context.to_list(context)
+
+    assert [
+             %{type: :file, file_id: "file-direct", data: nil},
+             %{type: :file, file_id: "file-nested", data: nil}
+           ] = restored.content
+  end
+
+  @tag obligation: "jido_ai.conversation.I5"
+  test "ReAct tool content parts and metadata survive execution and context restoration" do
+    session = Session.new(id: "contract-content-parts", now: 1)
+    assert %{content: [_, _, image, file]} = AttachmentTool.result()
+
+    call = %{
+      id: "image-1",
+      name: "image_result",
+      arguments: %{},
+      params: %{},
+      executor: %{kind: :action, target: AttachmentTool},
+      tool: %{kind: :action, name: "image_result"}
+    }
 
     session =
       append!(
@@ -373,26 +414,29 @@ defmodule Jido.AI.Conversation.ContractTest do
         %{
           role: :assistant,
           content: "",
-          tool_calls: [%{id: "image-1", name: "image_result", arguments: %{}}]
+          tool_calls: [Map.take(call, [:id, :name, :arguments])]
         },
         2
       )
 
-    session =
-      append!(
-        session,
-        %{
-          role: :tool,
-          tool_call_id: "image-1",
-          name: "image_result",
-          content: normalized.content_parts,
-          output: normalized.model_content,
-          metadata: %{tool_result_metadata: normalized.result_metadata}
-        },
-        3
-      )
+    turn = %{
+      session: Session.encode(session),
+      request_id: "request-1",
+      run_id: "run-1",
+      max_tool_output_bytes: 4_096,
+      model_attempt: 1,
+      tool_rounds: 0,
+      tool_call_count: 0,
+      tool_error_count: 0,
+      tool_attempts: [],
+      model_outcome: %{kind: :tool_calls}
+    }
 
-    session = session |> Session.encode() |> Session.decode!()
+    assert {:ok, %{outcome: %{status: :ok}} = execution} = ExecuteTool.run(%{call: call}, %{})
+    results = [%{id: call.id, name: call.name, outcome: %{status: :ok, value: execution}}]
+    assert {:ok, %{turn: %{tool_error_count: 0} = turn}} = RecordToolResults.run(%{turn: turn, results: results}, %{})
+
+    session = Session.decode!(turn.session)
     assert {:ok, %{context: context}} = Projection.context(session)
     [_assistant, tool] = ReqLLM.Context.to_list(context)
     assert [%{type: :text}, %{type: :image_url}, ^image, ^file] = tool.content

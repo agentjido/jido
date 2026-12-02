@@ -56,7 +56,10 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
   test "tool result normalization handles content, truncation, and invalid local values" do
     result = %ReqLLM.ToolResult{
       output: %{value: 1},
-      content: [ReqLLM.Message.ContentPart.text("one")],
+      content: [
+        ReqLLM.Message.ContentPart.text("one"),
+        ReqLLM.Message.ContentPart.image(<<0, 255, 16>>, "image/png")
+      ],
       metadata: %{source: "contract"}
     }
 
@@ -69,13 +72,14 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
     assert %{status: :ok, value: :plain} = ToolResult.portable_outcome(%{status: :ok, value: :plain})
 
     portable = ToolResult.portable_outcome(%{status: :ok, value: result}).value
+    encoded = Base.encode64(<<0, 255, 16>>)
 
-    assert %{status: :ok, content_parts: [%{"type" => "text"}]} =
+    assert %{status: :ok, content_parts: [%{"type" => "text"}, %{"type" => "image", "data" => ^encoded}]} =
              ToolResult.normalize(%{status: :ok, value: portable}, 1_024)
 
     string_portable = Map.new(portable, fn {key, value} -> {Atom.to_string(key), value} end)
 
-    assert %{status: :ok, content_parts: [%{"type" => "text"}]} =
+    assert %{status: :ok, content_parts: [%{"type" => "text"}, %{"type" => "image", "data" => ^encoded}]} =
              ToolResult.normalize(%{status: :ok, value: string_portable}, 1_024)
 
     assert %{status: :error, error: %{"type" => "contract_error"}} =

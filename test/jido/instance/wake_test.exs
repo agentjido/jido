@@ -137,6 +137,52 @@ defmodule Jido.Instance.WakeTest do
   end
 
   @tag obligation: "jido.persistence.I17"
+  test "a queued wake with a future deadline is rescheduled while due wakes still drain" do
+    {instance, address} = start_timed_agent()
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+    wake = Names.wake(instance)
+    now = System.system_time(:millisecond)
+    due = [%{id: "wait", options: [%{deadline: now - 1}]}]
+    future = [%{id: "wait", options: [%{deadline: now + 60_000}]}]
+    key = {address, "future", "wait", now + 60_000}
+    :ok = :sys.suspend(server)
+
+    try do
+      assert :ok = Wake.register(instance, address, "first", due)
+      assert_eventually(fn -> match?({_ref, %{turn_id: "first"}}, :sys.get_state(wake).delivery) end)
+      assert :ok = Wake.register(instance, address, "future", future)
+      assert :ok = Wake.register(instance, address, "last", due)
+      assert_eventually(fn -> Map.has_key?(:sys.get_state(wake).queued, {address, "last"}) end)
+
+      assert {:ok, entries} = WakeStore.list(instance)
+      entry = Enum.find(entries, &(&1.turn_id == "future"))
+
+      # Simulate a clock adjustment after this entry entered the queue.
+      :sys.replace_state(wake, fn state ->
+        {timer, timers} = Map.pop!(state.timers, key)
+        Process.cancel_timer(timer)
+        token = make_ref()
+
+        %{
+          state
+          | timers: timers,
+            queue: :queue.in_r({entry, token}, state.queue),
+            queued: Map.put(state.queued, {address, "future"}, %{key => token})
+        }
+      end)
+    after
+      :ok = :sys.resume(server)
+    end
+
+    assert_eventually(fn ->
+      %{delivery: delivery, timers: timers, queue: queue} = :sys.get_state(wake)
+      delivery == nil and :queue.is_empty(queue) and Map.has_key?(timers, key)
+    end)
+
+    assert {:ok, [%{turn_id: "future"}]} = WakeStore.list(instance)
+  end
+
+  @tag obligation: "jido.persistence.I17"
   test "a failed wake index write cannot acknowledge a durable wait" do
     {instance, address, control} = start_timed_agent_with_fault()
     index = "jido:wake:v3:" <> Base.url_encode64(address.namespace, padding: false) <> ":index"

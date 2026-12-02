@@ -12,7 +12,7 @@ defmodule Jido.AI.Thread.Projection do
   """
 
   alias Jido.{Session, Thread}
-  alias ReqLLM.Message.ContentPart
+  alias Jido.AI.ContentPartCodec
 
   @roles [:system, :user, :assistant, :tool]
 
@@ -452,28 +452,9 @@ defmodule Jido.AI.Thread.Projection do
   end
 
   defp restore_content(%{content: content} = message) when is_list(content),
-    do: %{message | content: Enum.map(content, &restore_content_part/1)}
+    do: %{message | content: Enum.map(content, &ContentPartCodec.restore/1)}
 
   defp restore_content(message), do: message
-
-  defp restore_content_part(%{"type" => type, "data" => encoded} = part)
-       when type in ["image", "file"] and is_binary(encoded) do
-    case Base.decode64(encoded) do
-      {:ok, data} ->
-        %ContentPart{
-          type: if(type == "image", do: :image, else: :file),
-          data: data,
-          media_type: part["media_type"],
-          filename: part["filename"],
-          metadata: part["metadata"] || %{}
-        }
-
-      :error ->
-        part
-    end
-  end
-
-  defp restore_content_part(part), do: part
 
   defp req_llm_message(%{role: :tool, tool_call_id: id} = message)
        when is_binary(id) and id != "" do
@@ -585,16 +566,8 @@ defmodule Jido.AI.Thread.Projection do
   defp field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
   defp json(value), do: value |> native_json_value() |> JSON.encode!() |> JSON.decode!()
 
-  defp native_json_value(%ReqLLM.Message.ContentPart{data: data} = part)
-       when is_binary(data) do
-    part
-    |> Map.from_struct()
-    |> Map.put(:data, Base.encode64(data))
-    |> native_json_value()
-  end
-
   defp native_json_value(%ReqLLM.Message.ContentPart{} = part),
-    do: part |> Map.from_struct() |> native_json_value()
+    do: part |> ContentPartCodec.encode() |> native_json_value()
 
   defp native_json_value(%ReqLLM.Message.ReasoningDetails{} = details),
     do: details |> Map.from_struct() |> native_json_value()

@@ -126,7 +126,7 @@ defmodule Jido.Instance.Wake do
 
   defp deliver_or_queue(state, entry) do
     cond do
-      entry.deadline > System.system_time(:millisecond) -> schedule(entry, state)
+      not due?(entry) -> schedule(entry, state)
       state.delivery == nil -> start_delivery(state, entry)
       true -> enqueue(state, entry)
     end
@@ -167,7 +167,11 @@ defmodule Jido.Instance.Wake do
                 do: Map.delete(state.queued, turn),
                 else: Map.put(state.queued, turn, entries)
 
-            start_delivery(%{state | queued: queued}, entry)
+            state = %{state | queued: queued}
+
+            if due?(entry),
+              do: start_delivery(state, entry),
+              else: entry |> schedule(state) |> deliver_next()
 
           _removed ->
             deliver_next(state)
@@ -326,4 +330,6 @@ defmodule Jido.Instance.Wake do
     do: {entry.agent_address, entry.turn_id, entry.wait_id, entry.deadline}
 
   defp turn_key(entry), do: {entry.agent_address, entry.turn_id}
+
+  defp due?(entry), do: entry.deadline <= System.system_time(:millisecond)
 end
