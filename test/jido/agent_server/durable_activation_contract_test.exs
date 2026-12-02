@@ -4,6 +4,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   alias Jido.Agent.Address
   alias Jido.AgentServer, as: Server
   alias Jido.AgentServer.{Snapshot, Status, TurnResult}
+  alias Jido.Test.Persistence.FaultAdapter
   alias Runic.Identity.CanonicalError
 
   defmodule Add do
@@ -507,6 +508,40 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
 
     assert {:ok, server} = Jido.resolve_agent(instance, address)
     assert %Snapshot{agent: %{state: %{count: 12}}} = Jido.AgentServer.snapshot(server)
+  end
+
+  @tag obligation: "jido.agent_server.I103"
+  test "cancel and a failed idle save leave the same activation available for resume", %{namespace: base} do
+    control = start_supervised!(FaultAdapter)
+    instance = unique_atom("hibernate_failure")
+    namespace = base <> "/hibernate_failure"
+    adapter = {FaultAdapter, delegate: {Jido.Persistence.ETS, table: unique_atom("store")}, control: control}
+
+    start_supervised!(
+      {Jido, name: instance, namespace: namespace, persistence: adapter, activation: [idle_residency_timeout: 250]},
+      id: instance
+    )
+
+    address = Address.new!(namespace: namespace, id: "counter")
+    assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+    key = Jido.Persistence.agent_key(address)
+    FaultAdapter.configure(control, {:hold_write, key, self()})
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+
+    assert {:error, %{reason: :quiesce_timeout, resumable?: true}} =
+             :gen_statem.call(server, {:control, :hibernate, :finish, 0})
+
+    assert %Status{residency: :active, admission: :open} = Server.status(server)
+    assert_receive {:held_write, ^key, writer}, 2_000
+    assert %Status{residency: :passivating} = Server.status(server)
+    assert {:error, :not_running} = Server.cancel_turn(server, "finished-turn")
+    assert Process.alive?(writer)
+    send(writer, {:reject_write, :temporary})
+
+    assert eventually(fn -> match?(%Status{residency: :active, admission: :quiesced}, Server.status(server)) end)
+    assert {:ok, ^server} = Jido.resolve_agent(instance, address)
+    assert {:ok, %Status{residency: :active, admission: :open}} = Server.resume(server)
+    assert {:ok, %TurnResult{status: :committed}} = Jido.call(instance, address, add(1))
   end
 
   @tag obligation: "jido.agent_server.I101"

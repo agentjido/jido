@@ -12,6 +12,7 @@ defmodule Jido.AI.Thread.Projection do
   """
 
   alias Jido.{Session, Thread}
+  alias Jido.AI.ContentPartCodec
 
   @roles [:system, :user, :assistant, :tool]
 
@@ -438,7 +439,7 @@ defmodule Jido.AI.Thread.Projection do
 
   defp req_llm_messages(entries) do
     Enum.reduce_while(entries, {:ok, []}, fn entry, {:ok, messages} ->
-      with {:ok, message} <- req_llm_message(entry.message) do
+      with {:ok, message} <- entry.message |> restore_content() |> req_llm_message() do
         {:cont, {:ok, [put_thread_source(message, entry) | messages]}}
       else
         _error -> {:halt, {:error, :invalid_context}}
@@ -449,6 +450,11 @@ defmodule Jido.AI.Thread.Projection do
       error -> error
     end
   end
+
+  defp restore_content(%{content: content} = message) when is_list(content),
+    do: %{message | content: Enum.map(content, &ContentPartCodec.restore/1)}
+
+  defp restore_content(message), do: message
 
   defp req_llm_message(%{role: :tool, tool_call_id: id} = message)
        when is_binary(id) and id != "" do
@@ -560,16 +566,8 @@ defmodule Jido.AI.Thread.Projection do
   defp field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
   defp json(value), do: value |> native_json_value() |> JSON.encode!() |> JSON.decode!()
 
-  defp native_json_value(%ReqLLM.Message.ContentPart{data: data} = part)
-       when is_binary(data) do
-    part
-    |> Map.from_struct()
-    |> Map.put(:data, Base.encode64(data))
-    |> native_json_value()
-  end
-
   defp native_json_value(%ReqLLM.Message.ContentPart{} = part),
-    do: part |> Map.from_struct() |> native_json_value()
+    do: part |> ContentPartCodec.encode() |> native_json_value()
 
   defp native_json_value(%ReqLLM.Message.ReasoningDetails{} = details),
     do: details |> Map.from_struct() |> native_json_value()

@@ -60,7 +60,7 @@ model-visible results. It does not own ReAct routing or approval waits.
 ### jido_ai.tools.I6 — Bounded structured and content-part results
 
 - **scope:** `Jido.AI.ToolResult`
-- **must:** Keep local result data separate from bounded model content. Preserve valid ReqLLM content parts and result metadata, and replace oversized or invalid content with a safe portable result.
+- **must:** Keep local result data separate from bounded model content. Preserve valid ReqLLM content parts, including inline images and files, and result metadata through tool result serialization. Replace oversized or invalid content with a safe portable result.
 - **kind:** security
 - **status:** active
 

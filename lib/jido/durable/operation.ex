@@ -11,15 +11,20 @@ defmodule Jido.Durable.Operation do
   def valid_timeout?(:infinity), do: true
   def valid_timeout?(ms), do: is_integer(ms) and ms in 0..@max_receive_timeout
 
-  def with_owner(ref, opts, work) do
-    deadline = deadline(Ref.execution_id(ref), Keyword.get(opts, :operation_timeout, :infinity))
+  def with_owner(jido, ref, opts, work) do
+    id = Ref.execution_id(ref)
+    deadline = deadline(id, Keyword.get(opts, :operation_timeout, :infinity))
     lock = {{__MODULE__, ref}, make_ref()}
 
     operation = fn ->
-      with :ok <- check_deadline(deadline),
-           {:ok, status} <- work.(deadline),
-           :ok <- check_deadline(deadline),
-           do: {:ok, status}
+      try do
+        with :ok <- check_deadline(deadline),
+             {:ok, status} <- work.(deadline),
+             :ok <- check_deadline(deadline),
+             do: {:ok, status}
+      after
+        ContinuationStore.release_registration(jido, id)
+      end
     end
 
     case :global.trans(lock, operation, [node()], 0) do

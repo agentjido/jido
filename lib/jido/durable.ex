@@ -53,7 +53,7 @@ defmodule Jido.Durable do
     with :ok <- validate_options(opts, @start_option_keys),
          {:ok, config} <- persistence(jido),
          {:ok, ref} <- Ref.new(jido, Keyword.get(opts, :id, signal.id)) do
-      Operation.with_owner(ref, opts, fn deadline ->
+      Operation.with_owner(jido, ref, opts, fn deadline ->
         with {:ok, params} <- signal_params(signal),
              {:ok, context} <- durable_context(signal, Keyword.get(opts, :context, %{})),
              {:ok, exec_opts} <- exec_options(Keyword.get(opts, :exec_opts, [])),
@@ -78,7 +78,7 @@ defmodule Jido.Durable do
     with :ok <- validate_options(opts, @resume_option_keys),
          :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
-      Operation.with_owner(ref, opts, fn deadline ->
+      Operation.with_owner(jido, ref, opts, fn deadline ->
         with {:ok, execution} <- load_execution(config, ref),
              do: Operation.execute(jido, execution, config, opts, deadline)
       end)
@@ -96,7 +96,7 @@ defmodule Jido.Durable do
     with :ok <- validate_options(opts, @signal_option_keys),
          :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
-      Operation.with_owner(ref, opts, fn deadline ->
+      Operation.with_owner(jido, ref, opts, fn deadline ->
         with {:ok, execution} <- load_execution(config, ref),
              {:ok, input} <- Jido.Exec.Wait.input(wait_id, signal),
              :ok <- Runtime.accept_input(jido, Ref.execution_id(ref), config, input, now_option(opts)) do

@@ -570,6 +570,7 @@ defmodule Jido.Error do
     "timeout" => :timeout
   }
   @redacted "[REDACTED]"
+  @unavailable_message "[EXCEPTION MESSAGE UNAVAILABLE]"
   @omitted "[OMITTED]"
   @depth_limit "[DEPTH_LIMIT]"
   @sensitive_key_fragments ~w[
@@ -826,15 +827,18 @@ defmodule Jido.Error do
     end
   end
 
-  defp safe_exception_message(error, _depth) do
-    error
-    |> Exception.message()
-    |> truncate_string()
+  defp safe_exception_message(%module{} = error, _depth) when is_exception(error) do
+    case module.message(error) do
+      message when is_binary(message) -> truncate_string(message)
+      _other -> @unavailable_message
+    end
   rescue
-    _error -> safe_inspect(error)
+    _error -> @unavailable_message
   catch
-    _kind, _reason -> safe_inspect(error)
+    _kind, _reason -> @unavailable_message
   end
+
+  defp safe_exception_message(value, _depth), do: value |> sanitize_transport() |> safe_inspect()
 
   defp project_group(errors, project) do
     case group_prefix(errors, @transport_max_items, []) do

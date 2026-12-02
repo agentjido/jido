@@ -45,6 +45,8 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
+  def release_registration(jido, id), do: RuntimeStore.delete_owned(jido, __MODULE__, id, self())
+
   defp register_execution(jido, id, profile, owner) do
     case RuntimeStore.fetch(jido, __MODULE__, id) do
       {:ok, {^owner, %{config: ^profile}}} ->

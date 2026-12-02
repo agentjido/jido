@@ -59,6 +59,9 @@ defmodule Jido.Test.Persistence.FaultAdapter do
         {:write_error, prefix, _reason} = mode ->
           if String.starts_with?(key, prefix), do: {mode, :pass}, else: {:pass, mode}
 
+        {:hold_write, prefix, _observer} = mode ->
+          if String.starts_with?(key, prefix), do: {mode, :pass}, else: {:pass, mode}
+
         mode ->
           {mode, :pass}
       end)
@@ -68,11 +71,23 @@ defmodule Jido.Test.Persistence.FaultAdapter do
       {:rejected, reason} -> {:error, {:rejected, reason}}
       {:lost_reply, reason} -> lose_reply(key, expected, value, reason, opts)
       {:write_error, _prefix, reason} -> {:error, reason}
+      {:hold_write, _prefix, observer} -> hold_write(observer, key, expected, value, opts)
     end
   end
 
   @impl true
   def delete(key, opts), do: Store.delete(Keyword.fetch!(opts, :delegate), key)
+
+  defp hold_write(observer, key, expected, value, opts) do
+    send(observer, {:held_write, key, self()})
+
+    receive do
+      :release_write -> write(key, expected, value, opts)
+      {:reject_write, reason} -> {:error, {:rejected, reason}}
+    after
+      5_000 -> raise "held persistence write timed out"
+    end
+  end
 
   defp lose_reply(key, expected, value, reason, opts) do
     case write(key, expected, value, opts) do

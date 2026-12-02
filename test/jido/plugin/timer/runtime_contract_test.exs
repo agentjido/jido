@@ -191,7 +191,7 @@ defmodule Jido.Plugin.Timer.RuntimeContractTest do
     runtime = runtime(delivery_adapter: DeliveryAdapter)
     desired = %{job: spec("* * * * *", 7)}
 
-    assert {:reply, :ok, reconciled} = reconcile(runtime, desired, 1)
+    assert {:reply, :ok, reconciled} = reconcile(runtime, Map.put(desired, :reboot, spec("@reboot")), 1)
     assert reconciled.cron_jobs == %{}
     assert reconciled.timers == %{}
 
@@ -496,16 +496,18 @@ defmodule Jido.Plugin.Timer.RuntimeContractTest do
   end
 
   @tag obligation: ["jido.plugin.timer.I7", "jido.plugin.timer.I9"]
-  test "initial reconciliation restores future jobs and keeps exhausted jobs dormant" do
+  test "initial reconciliation restores future jobs and keeps unschedulable jobs dormant" do
     exhausted = spec("0 0 0 1 1 * 2029")
     active = spec("0 0 0 2 1 * 2030")
+    reboot = spec("@REBOOT")
+    cron = %{exhausted: exhausted, active: active, reboot: reboot}
     test_pid = self()
 
     agent_server =
       spawn(fn ->
         receive do
           {:"$gen_call", from, {:plugin_state, Timer}} ->
-            :gen_statem.reply(from, {:ok, %{cron: %{exhausted: exhausted, active: active}}})
+            :gen_statem.reply(from, {:ok, %{cron: cron}})
         end
       end)
 
@@ -524,14 +526,15 @@ defmodule Jido.Plugin.Timer.RuntimeContractTest do
     assert :ok = Timer.await_ready(timer, timeout: 100)
     restored = :sys.get_state(timer)
     refute Map.has_key?(restored.cron_jobs, :exhausted)
-    assert restored.dormant_cron == %{exhausted: exhausted}
+    refute Map.has_key?(restored.cron_jobs, :reboot)
+    assert restored.dormant_cron == %{exhausted: exhausted, reboot: reboot}
     assert {_spec, active_job, _monitor, _token} = restored.cron_jobs.active
     assert Process.alive?(active_job)
 
     assert {:reply, :ok, retained} =
-             reconcile(restored, %{exhausted: exhausted, active: active}, 1)
+             reconcile(restored, cron, 1)
 
-    assert retained.dormant_cron == %{exhausted: exhausted}
+    assert retained.dormant_cron == %{exhausted: exhausted, reboot: reboot}
     assert retained.cron_jobs.active == restored.cron_jobs.active
 
     assert {:reply, :ok, removed} = reconcile(retained, %{active: active}, 2)

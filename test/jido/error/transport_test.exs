@@ -25,6 +25,13 @@ defmodule Jido.Error.TransportTest do
     end
   end
 
+  defmodule NonBinaryMessageError do
+    defexception [:token]
+
+    @impl true
+    def message(error), do: error.token
+  end
+
   defmodule ValidationAction do
     use Jido.Action,
       name: "error_transport_validation",
@@ -388,7 +395,7 @@ defmodule Jido.Error.TransportTest do
 
         result = Error.to_map(error)
 
-        assert is_binary(result.message)
+        assert result.message == "[EXCEPTION MESSAGE UNAVAILABLE]"
         assert String.valid?(result.message)
         assert Map.keys(result) |> Enum.sort() == [:details, :message, :retryable?, :type]
         assert Jason.encode!(result)
@@ -398,6 +405,17 @@ defmodule Jido.Error.TransportTest do
 
         assert key_projection.details.nested == %{"#Inspect.Error" => "visible"}
       end
+    end
+
+    test "uses a safe fallback for nested messages and redacts non-exception group entries" do
+      error = %NonBinaryMessageError{token: {:private, "sample-token"}}
+      outer = Error.execution_error("Failed", details: %{cause: error})
+      group = %Error.Invalid{errors: [%{token: "sample-token"}]}
+
+      assert Error.to_map(error).message == "[EXCEPTION MESSAGE UNAVAILABLE]"
+      assert Error.to_map(outer).details.cause.message == "[EXCEPTION MESSAGE UNAVAILABLE]"
+      assert Error.to_map(group).message =~ "[REDACTED]"
+      refute Error.to_map(group).message =~ "sample-token"
     end
 
     test "bounds nested public messages before rendering them" do

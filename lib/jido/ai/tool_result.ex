@@ -1,6 +1,8 @@
 defmodule Jido.AI.ToolResult do
   @moduledoc "Separates a local Action result from bounded model-visible content."
 
+  alias Jido.AI.ContentPartCodec
+
   @default_max_bytes 16_384
 
   @doc false
@@ -220,6 +222,8 @@ defmodule Jido.AI.ToolResult do
       {:error, :invalid_content_parts}
     else
       Enum.reduce_while(parts, :ok, fn part, :ok ->
+        part = ContentPartCodec.restore(part)
+
         case ReqLLM.Context.normalize(%{role: :user, content: [part]}) do
           {:ok, %ReqLLM.Context{messages: [%ReqLLM.Message{content: [_one]}]}} ->
             {:cont, :ok}
@@ -299,16 +303,8 @@ defmodule Jido.AI.ToolResult do
     kind, reason -> {:error, {kind, reason}}
   end
 
-  defp native_json_value(%ReqLLM.Message.ContentPart{data: data} = part)
-       when is_binary(data) do
-    part
-    |> Map.from_struct()
-    |> Map.put(:data, Base.encode64(data))
-    |> native_json_value()
-  end
-
   defp native_json_value(%ReqLLM.Message.ContentPart{} = part),
-    do: part |> Map.from_struct() |> native_json_value()
+    do: part |> ContentPartCodec.encode() |> native_json_value()
 
   defp native_json_value(values) when is_list(values),
     do: Enum.map(values, &native_json_value/1)

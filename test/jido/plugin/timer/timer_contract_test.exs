@@ -259,6 +259,9 @@ defmodule Jido.Plugin.Timer.ContractTest do
     assert {:error, {:invalid_cron, _reason}} =
              CronRules.validate_spec("not cron", signal, nil)
 
+    assert {:error, %Error{code: :invalid_cron, details: %{reason: :unsupported_reboot}}} =
+             Agent.Directive.validate(Timer.cron(:reboot, "@ReBoot", signal))
+
     assert {:error, {:invalid_timezone, :invalid_type}} =
              CronRules.validate_spec("* * * * *", signal, 1)
 
@@ -483,6 +486,13 @@ defmodule Jido.Plugin.Timer.ContractTest do
     end
 
     [interval | _] = data.schedules
+
+    assert {:error, %Error{code: :invalid_cron, details: %{reason: :unsupported_reboot}}} =
+             DSL.normalize(%{
+               schedules: [
+                 %{name: :reboot, timing: %{kind: :cron, expression: "@reboot"}, signal: %{type: "work.request"}}
+               ]
+             })
 
     assert {:error, %Error{code: :duplicate}} =
              DSL.normalize(%{schedules: [interval, interval]})

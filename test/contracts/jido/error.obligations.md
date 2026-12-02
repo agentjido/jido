@@ -38,7 +38,7 @@ inside a domain component or runtime retry and recovery policy.
 ### jido.error.I4 — Bounded safe transport
 
 - **scope:** public messages and details
-- **must:** Bound container depth, nested message and error-group traversal, collection size, text, and keys. Redact sensitive-key values, omit stacktrace-key values, contain improper lists and opaque terms, repair invalid UTF-8, and produce JSON-encodable values without exposing rejected private data.
+- **must:** Bound container depth, nested message and error-group traversal, collection size, text, and keys. Redact sensitive-key values, omit stacktrace-key values, contain improper lists and opaque terms, repair invalid UTF-8, and produce JSON-encodable values without exposing rejected private data. If an exception message callback fails or returns a non-binary value, use a fixed public fallback. Sanitize non-exception group entries before rendering them.
 - **kind:** security
 - **status:** active
 

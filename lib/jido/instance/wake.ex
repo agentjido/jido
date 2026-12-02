@@ -49,6 +49,8 @@ defmodule Jido.Instance.Wake do
     state = %{
       instance: Keyword.fetch!(opts, :instance),
       timers: %{},
+      queue: :queue.new(),
+      queued: %{},
       delivery: nil,
       ready?: false,
       recovery_attempt: 0,
@@ -86,62 +88,101 @@ defmodule Jido.Instance.Wake do
     complete_turn(state, address, turn_id)
   end
 
-  def handle_info({:cleanup_wake, entry}, state) do
+  def handle_info({:timeout, timer, {kind, entry}}, state) when kind in [:wake, :cleanup_wake] do
     key = entry_key(entry)
-    state = %{state | timers: Map.delete(state.timers, key)}
 
-    case WakeStore.delete(state.instance, entry) do
-      :ok ->
-        {:noreply, state}
+    if Map.get(state.timers, key) == timer do
+      state = %{state | timers: Map.delete(state.timers, key)}
 
-      {:error, reason} ->
-        log_cleanup_failure(state.instance, entry, reason)
-        timer = Process.send_after(self(), {:cleanup_wake, entry}, @retry_ms)
-        {:noreply, put_in(state.timers[key], timer)}
+      case kind do
+        :wake -> {:noreply, deliver_or_queue(state, entry)}
+        :cleanup_wake -> {:noreply, cleanup_wake(state, entry)}
+      end
+    else
+      {:noreply, state}
     end
   end
 
-  @impl true
   def handle_info(:recover, state), do: recover(state)
-
-  def handle_info({:wake, entry}, state) do
-    key = entry_key(entry)
-    state = %{state | timers: Map.delete(state.timers, key)}
-
-    cond do
-      entry.deadline > System.system_time(:millisecond) ->
-        {:noreply, schedule(entry, state)}
-
-      state.delivery != nil ->
-        {:noreply, retry_delivery(state, entry)}
-
-      true ->
-        # A resumed Flow can register its next wait while this delivery is in flight.
-        # The link stops this bounded task if Wake is shut down or crashes.
-        task = Task.async(fn -> deliver(state.instance, entry) end)
-        {:noreply, %{state | delivery: {task.ref, entry}}}
-    end
-  end
 
   def handle_info({ref, result}, %{delivery: {ref, entry}} = state) do
     Process.demonitor(ref, [:flush])
     state = %{state | delivery: nil}
 
-    case result do
-      result when result in [:ok, :stale] -> cleanup_wake(state, entry)
-      {:error, _reason} -> {:noreply, retry_delivery(state, entry)}
+    state =
+      case {entry, result} do
+        {nil, _result} -> state
+        {entry, result} when result in [:ok, :stale] -> cleanup_wake(state, entry)
+        {entry, {:error, _reason}} -> start_timer(state, :wake, entry, @retry_ms)
+      end
+
+    {:noreply, deliver_next(state)}
+  end
+
+  defp start_timer(state, kind, entry, delay) do
+    timer = :erlang.start_timer(delay, self(), {kind, entry})
+    put_in(state.timers[entry_key(entry)], timer)
+  end
+
+  defp deliver_or_queue(state, entry) do
+    cond do
+      not due?(entry) -> schedule(entry, state)
+      state.delivery == nil -> start_delivery(state, entry)
+      true -> enqueue(state, entry)
     end
   end
 
-  defp retry_delivery(state, entry) do
-    timer = Process.send_after(self(), {:wake, entry}, @retry_ms)
-    put_in(state.timers[entry_key(entry)], timer)
+  defp start_delivery(state, entry) do
+    # A resumed Flow can register its next wait while this delivery is in flight.
+    # The link stops this bounded task if Wake is shut down or crashes.
+    task = Task.async(fn -> deliver(state.instance, entry) end)
+    %{state | delivery: {task.ref, entry}}
+  end
+
+  defp enqueue(state, entry) do
+    turn = turn_key(entry)
+    key = entry_key(entry)
+    token = make_ref()
+    queued = Map.update(state.queued, turn, %{key => token}, &Map.put(&1, key, token))
+    %{state | queue: :queue.in({entry, token}, state.queue), queued: queued}
+  end
+
+  defp deliver_next(state) do
+    case :queue.out(state.queue) do
+      {:empty, _queue} ->
+        state
+
+      {{:value, {entry, token}}, queue} ->
+        turn = turn_key(entry)
+        key = entry_key(entry)
+        state = %{state | queue: queue}
+
+        # Completing a Turn invalidates its pending entries without scanning the queue.
+        case Map.get(state.queued, turn) do
+          %{^key => ^token} = entries ->
+            entries = Map.delete(entries, key)
+
+            queued =
+              if map_size(entries) == 0,
+                do: Map.delete(state.queued, turn),
+                else: Map.put(state.queued, turn, entries)
+
+            state = %{state | queued: queued}
+
+            if due?(entry),
+              do: start_delivery(state, entry),
+              else: entry |> schedule(state) |> deliver_next()
+
+          _removed ->
+            deliver_next(state)
+        end
+    end
   end
 
   defp complete_turn(state, address, turn_id) do
     case WakeStore.delete_turn(state.instance, address, turn_id) do
       :ok ->
-        {:noreply, cancel_turn_timers(state, address, turn_id)}
+        {:noreply, discard_turn_wakes(state, address, turn_id)}
 
       {:error, reason} ->
         Logger.warning("Jido wake cleanup failed; retrying",
@@ -155,7 +196,7 @@ defmodule Jido.Instance.Wake do
     end
   end
 
-  defp cancel_turn_timers(state, address, turn_id) do
+  defp discard_turn_wakes(state, address, turn_id) do
     timers =
       Enum.reduce(state.timers, state.timers, fn {key, timer}, timers ->
         case key do
@@ -168,19 +209,23 @@ defmodule Jido.Instance.Wake do
         end
       end)
 
-    %{state | timers: timers}
+    delivery =
+      case state.delivery do
+        {ref, %{agent_address: ^address, turn_id: ^turn_id}} -> {ref, nil}
+        delivery -> delivery
+      end
+
+    %{state | timers: timers, delivery: delivery, queued: Map.delete(state.queued, {address, turn_id})}
   end
 
   defp cleanup_wake(state, entry) do
     case WakeStore.delete(state.instance, entry) do
       :ok ->
-        {:noreply, state}
+        state
 
       {:error, reason} ->
         log_cleanup_failure(state.instance, entry, reason)
-        key = entry_key(entry)
-        timer = Process.send_after(self(), {:cleanup_wake, entry}, @retry_ms)
-        {:noreply, put_in(state.timers[key], timer)}
+        start_timer(state, :cleanup_wake, entry, @retry_ms)
     end
   end
 
@@ -232,12 +277,12 @@ defmodule Jido.Instance.Wake do
   defp schedule(entry, state) do
     key = entry_key(entry)
 
-    if Map.has_key?(state.timers, key) do
+    if Map.has_key?(state.timers, key) or get_in(state.queued, [turn_key(entry), key]) != nil or
+         match?({_ref, ^entry}, state.delivery) do
       state
     else
       delay = max(0, entry.deadline - System.system_time(:millisecond))
-      timer = Process.send_after(self(), {:wake, entry}, min(delay, 4_294_967_295))
-      put_in(state.timers[key], timer)
+      start_timer(state, :wake, entry, min(delay, 4_294_967_295))
     end
   end
 
@@ -283,4 +328,8 @@ defmodule Jido.Instance.Wake do
 
   defp entry_key(entry),
     do: {entry.agent_address, entry.turn_id, entry.wait_id, entry.deadline}
+
+  defp turn_key(entry), do: {entry.agent_address, entry.turn_id}
+
+  defp due?(entry), do: entry.deadline <= System.system_time(:millisecond)
 end

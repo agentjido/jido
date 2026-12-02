@@ -1,6 +1,7 @@
 ---
 modules:
   - Jido.Session
+  - Jido.AI.ContentPartCodec
   - Jido.AI.Thread.Projection
 ---
 
@@ -42,10 +43,10 @@ exchanges, and bounded context selection. It uses the ordered history from
 - **kind:** functional
 - **status:** active
 
-### jido_ai.conversation.I5 — Tool content parts survive projection
+### jido_ai.conversation.I5 — Content parts survive projection
 
-- **scope:** tool message encoding and ReqLLM restoration
-- **must:** Preserve valid text, image, and file content parts, structured tool output metadata, tool call identity, and reasoning details through Thread storage and context restoration.
+- **scope:** message encoding and ReqLLM restoration
+- **must:** Preserve valid text, image, and file content parts, structured tool output metadata, tool call identity, and reasoning details through Thread storage and context restoration. Restore inline images and files with their original bytes and media metadata. Preserve file references when a saved part also has inline data.
 - **kind:** persisted-format
 - **status:** active
 
