@@ -347,7 +347,7 @@ defmodule Jido.MixProject do
       [
         {:lumis, "~> 0.10.9", only: [:dev, :test]},
         {:lumis_wasm_elixir, "~> 0.26.10", only: [:dev, :test]},
-        {:mdex, "~> 0.14.7", only: [:dev, :test]},
+        {:mdex, "~> 0.15.0", only: [:dev, :test]},
         {:phoenix_playground, "~> 0.1.9", only: [:dev, :test]}
       ]
     else
