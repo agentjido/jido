@@ -7,7 +7,12 @@ defmodule Jido.Telemetry.AI do
   owned by ReqLLM. Use `events/0` to get the complete event inventory and
   `metrics/0` to configure a `Telemetry.Metrics` reporter.
 
-  Semantic logging consumes the same events. Configure it with:
+  ReAct reports recorded tool outcomes with `[:jido, :ai, :tool, :result]`.
+  Its status describes the normalized tool outcome. The existing tool span
+  events still describe the execution wrapper. A result event does not
+  indicate that the host has committed the Session.
+
+  Semantic logging consumes span and limit events. Configure it with:
 
       config :jido, :ai_telemetry,
         semantic_log_mode: :interesting,
@@ -68,6 +73,7 @@ defmodule Jido.Telemetry.AI do
   ]
 
   @owned_events @agent_events ++ @reasoning_events ++ @tool_events
+  @tool_result_event [:jido, :ai, :tool, :result]
 
   @model_log_events [
     [:req_llm, :request, :start],
@@ -93,6 +99,7 @@ defmodule Jido.Telemetry.AI do
   @spec events() :: [event_name()]
   def events do
     (@owned_events ++
+       [@tool_result_event] ++
        @limit_events ++
        @correlation_events ++
        @runtime_events ++
@@ -318,6 +325,22 @@ defmodule Jido.Telemetry.AI do
       _other ->
         :ok
     end
+  end
+
+  @doc false
+  @spec record_tool_result(map(), map()) :: :ok
+  def record_tool_result(correlation, attempt) do
+    identifiers =
+      correlation
+      |> Map.take([:agent_id, :turn_id, :request_id, :run_id, :session_id, :thread_id])
+      |> Map.merge(Map.take(attempt, [:tool_call_id, :tool_name]))
+      |> Map.filter(fn {_key, value} -> is_binary(value) and byte_size(value) <= 255 end)
+
+    :telemetry.execute(
+      @tool_result_event,
+      Map.take(attempt, [:duration_ms, :effects_count]),
+      Map.merge(identifiers, Map.take(attempt, [:status, :tool_round]))
+    )
   end
 
   @doc false

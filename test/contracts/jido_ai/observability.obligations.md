@@ -24,7 +24,7 @@ sampling, export, or the work that it observes.
 ### jido_ai.observability.I2 — Actual tool identity
 
 - **scope:** tool semantic events and metrics
-- **must:** Report the selected tool name, description, call ID, and implementation identity, not the common graph execution wrapper.
+- **must:** Report the selected tool name, description, call ID, and implementation identity, not the common graph execution wrapper. A recorded ReAct tool result reports the normalized outcome separately from the wrapper status.
 - **kind:** functional
 - **status:** active
 
