@@ -16,6 +16,8 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
   import Mimic
 
+  alias Jido.AI.Reasoning.Actions.{FinalizeTurn, StartRequest}
+  alias Jido.AI.Reasoning.ReAct
   alias Jido.AI.Thread.Projection
   alias Jido.Test.AI.ContentPartAgent
   alias Jido.Test.AI.FlowToolAgent
@@ -51,6 +53,52 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
   setup :set_mimic_global
   setup :verify_on_exit!
+
+  @tag obligation: "jido_ai.react.I9"
+  test "the fixed loop and public ModelRound produce the same guarded model result" do
+    expect(ReqLLM, :generate_text, 2, fn model, context, _options ->
+      assert model == "openai:gpt-4o-mini"
+
+      assert Enum.map(ReqLLM.Context.to_list(context), &{&1.role, message_text(&1)}) ==
+               [system: "Answer briefly.", user: "Say ready."]
+
+      {:ok, response(model, context, "Ready.", "equivalent-model-round")}
+    end)
+
+    assert {:ok, turn} =
+             StartRequest.run(
+               %{
+                 input: "Say ready.",
+                 instructions: "Answer briefly.",
+                 model: "openai:gpt-4o-mini",
+                 options: %{api_key: "offline"},
+                 max_model_calls: 1,
+                 context_window: %{}
+               },
+               %{}
+             )
+
+    assert {:ok, %{done: true, decision: %{kind: :complete, output: outcome}}} =
+             Jido.Exec.run(ReAct.Actions.Advance, %{state: %{done: false, turn: turn}})
+
+    assert {:ok, %{response: fixed}} = FinalizeTurn.run(%{outcome: outcome}, %{})
+
+    routes = %{model: ReAct.ModelRound, review: ReAct.ToolReview, tools: ReAct.ModelRound}
+
+    assert {:ok, %{response: authored}} =
+             Jido.Exec.run(ReAct.ModelRound, %{turn: turn, routes: routes})
+
+    assert Map.take(fixed, [:status, :model_calls, :output]) ==
+             %{status: :completed, model_calls: 1, output: "Ready."}
+
+    assert Map.take(authored, [:status, :model_calls, :output]) ==
+             Map.take(fixed, [:status, :model_calls, :output])
+
+    assert [fixed_attempt] = fixed.model_attempts
+    assert [authored_attempt] = authored.model_attempts
+    timing = [:started_at_ms, :completed_at_ms]
+    assert Map.drop(fixed_attempt.outcome, timing) == Map.drop(authored_attempt.outcome, timing)
+  end
 
   test "a Flow executes through the model tool contract" do
     {:ok, calls} = Agent.start_link(fn -> 0 end)

@@ -8,6 +8,8 @@ defmodule Jido.AI.Reasoning.ReAct.ToolReview do
     ResolveToolReview
   }
 
+  @review_window_ms RequestToolReview.window_ms()
+
   use Jido.Flow,
     id: "jido.ai/reasoning/react/tool-review",
     vsn: 1,
@@ -39,7 +41,7 @@ defmodule Jido.AI.Reasoning.ReAct.ToolReview do
           run_id: result("request", [:turn, :run_id])
         }
 
-      timer "expired", after_ms: 300_000
+      timer "expired", after_ms: @review_window_ms
     end
 
     invoke "next",

@@ -106,9 +106,9 @@ Use atom keys for `options` in Elixir. JSON requests can use known ReqLLM option
 
 | Limit | Default | Allowed range |
 | --- | --- | --- |
-| `model_calls` | 8 | 1 to 16 |
-| `tool_rounds` | 4 | 0 to 8 |
-| `tool_calls` | 8 | 1 to 16 |
+| `model_calls` | 8 | 1 to 64 |
+| `tool_rounds` | 4 | 0 to 32 |
+| `tool_calls` | 8 | 1 to 64 |
 | `retries` | 1 | 0 to 4 |
 | `elapsed_ms` | 120,000 | 1 to 3,600,000 |
 | `input_tokens` | `nil` (no limit) | 1 or more |

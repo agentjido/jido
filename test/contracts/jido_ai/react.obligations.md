@@ -41,7 +41,7 @@ model-execution, conversation, and tools components.
 ### jido_ai.react.I3 — Approval precedes reviewed execution
 
 - **scope:** `Jido.AI.Reasoning.ReAct.ToolReview`, review Actions
-- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval.
+- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer.
 - **kind:** ordering
 - **status:** active
 
@@ -69,7 +69,7 @@ model-execution, conversation, and tools components.
 ### jido_ai.react.I7 — Tool limits stop new work
 
 - **scope:** `Jido.AI.Reasoning.ReAct.Actions.DecideNext`
-- **must:** Enforce configured tool-round and total tool-call limits before a new tool batch starts and return a stable blocked result when a limit is reached.
+- **must:** Enforce configured tool-round and total tool-call limits before a new tool batch starts and return a stable blocked result when a limit is reached. Accept limits up to 64 model calls, 32 tool rounds, and 64 tool calls.
 - **kind:** functional
 - **status:** active
 
@@ -83,7 +83,7 @@ model-execution, conversation, and tools components.
 ### jido_ai.react.I9 — Terminal loop state carries one Turn
 
 - **scope:** ReAct loop initialization, completion, and review
-- **must:** Keep the Turn in the terminal decision and omit the redundant top-level Turn. Preserve the Session, outcome, and effects used by the continuation.
+- **must:** Keep the Turn in the terminal decision and omit the redundant top-level Turn. Preserve the Session, outcome, and effects used by the continuation. The fixed loop and public ModelRound produce the same result for one guarded model call.
 - **kind:** functional
 - **status:** active
 

@@ -90,9 +90,9 @@ Set limits per request or in the `reasoning` block. See [Model Budgets and Usage
 | `input_tokens`, `output_tokens`, `total_tokens` | `nil` (no limit) | `nil` (no limit) | 1 or more |
 | `total_cost` | `nil` (no limit) | `nil` (no limit) | 0 or more |
 | `output_chars` | `32_000` | `32_000` | 1 to 1,000,000 |
-| `model_calls` | `8` | Rejected | 1 to 16 |
-| `tool_rounds` | `4` | Rejected | 0 to 8 |
-| `tool_calls` | `8` | Rejected | 1 to 16 |
+| `model_calls` | `8` | Rejected | 1 to 64 |
+| `tool_rounds` | `4` | Rejected | 0 to 32 |
+| `tool_calls` | `8` | Rejected | 1 to 64 |
 | `retries` | `1` | Rejected | 0 to 4 |
 | `tool_output_bytes` | `16_384` | Rejected | 256 to 1,000,000 |
 
