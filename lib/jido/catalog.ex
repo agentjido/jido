@@ -133,9 +133,18 @@ defmodule Jido.Catalog do
 
   defp flatten(values) do
     Enum.reduce_while(values, {:ok, []}, fn
-      %Manifest{entries: entries}, {:ok, acc} -> {:cont, {:ok, entries ++ acc}}
-      %Entry{} = entry, {:ok, acc} -> {:cont, {:ok, [entry | acc]}}
-      value, _ -> {:halt, {:error, {:invalid_catalog_value, value}}}
+      %Manifest{entries: entries}, {:ok, acc} when is_list(entries) and is_integer(length(entries)) ->
+        {:cont, {:ok, entries ++ acc}}
+
+      %Manifest{provider: provider, entries: entries}, _acc ->
+        reason = if is_list(entries), do: :improper_list, else: :entries
+        {:halt, {:error, {:invalid_catalog_manifest, provider, reason}}}
+
+      %Entry{} = entry, {:ok, acc} ->
+        {:cont, {:ok, [entry | acc]}}
+
+      value, _acc ->
+        {:halt, {:error, {:invalid_catalog_value, value}}}
     end)
   end
 
@@ -143,23 +152,36 @@ defmodule Jido.Catalog do
     do: {:error, {:catalog_limit, length(entries), @maximum_entries}}
 
   defp build(entries) do
+    with {:ok, entries} <- validate_entries(entries), do: index(entries)
+  end
+
+  defp validate_entries(entries) do
+    Enum.reduce_while(entries, {:ok, []}, fn
+      %Entry{} = entry, {:ok, valid} ->
+        case Entry.new(entry) do
+          {:ok, entry} -> {:cont, {:ok, [entry | valid]}}
+          {:error, _reason} = error -> {:halt, error}
+        end
+
+      value, _acc ->
+        {:halt, {:error, {:invalid_catalog_value, value}}}
+    end)
+  end
+
+  defp index(entries) do
     entries
     |> Enum.sort_by(&Entry.sort_key/1)
     |> Enum.reduce_while({:ok, %{}, %{}}, fn entry, {:ok, by_ref, by_target} ->
-      with {:ok, entry} <- Entry.new(entry) do
-        ref = Entry.reference(entry)
+      ref = Entry.reference(entry)
 
-        case Map.fetch(by_ref, ref) do
-          {:ok, previous} ->
-            {:halt,
-             {:error,
-              {:catalog_conflict, ref, [{previous.provider, previous.application}, {entry.provider, entry.application}]}}}
+      case Map.fetch(by_ref, ref) do
+        {:ok, previous} ->
+          {:halt,
+           {:error,
+            {:catalog_conflict, ref, [{previous.provider, previous.application}, {entry.provider, entry.application}]}}}
 
-          :error ->
-            {:cont, {:ok, Map.put(by_ref, ref, entry), Map.put_new(by_target, entry.target, entry)}}
-        end
-      else
-        {:error, _} = error -> {:halt, error}
+        :error ->
+          {:cont, {:ok, Map.put(by_ref, ref, entry), Map.put_new(by_target, entry.target, entry)}}
       end
     end)
     |> case do

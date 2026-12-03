@@ -80,6 +80,14 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
   end
 
   describe "Router error boundaries" do
+    test "rejects predicates with improper argument lists on admission" do
+      predicate = {__MODULE__, :match, [:arg | :tail]}
+      route = %Route{path: "valid.path", target: :target, match: predicate}
+
+      assert {:error, _error} = Router.new(route)
+      assert {:error, _error} = Router.new({"valid.path", predicate, :target})
+    end
+
     test "rejects improper route and path collections before traversal" do
       router = Router.new!({"valid.path", :target})
       route = %Route{path: "valid.path", target: :target}

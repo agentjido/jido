@@ -27,7 +27,7 @@ defmodule Jido.Codec.Term do
   """
   @spec validate(term(), atom() | path()) :: :ok | {:error, path()}
   def validate(term, root) when is_atom(root), do: validate_root(term, [root])
-  def validate(term, root) when is_list(root), do: validate_root(term, root)
+  def validate(term, root) when is_list(root) and is_integer(length(root)), do: validate_root(term, root)
   def validate(_term, _root), do: {:error, []}
 
   @doc "Returns `true` when `validate/2` accepts the term."
@@ -78,20 +78,16 @@ defmodule Jido.Codec.Term do
     end)
   end
 
-  defp walk([], _path), do: :ok
-  defp walk([head | tail], path), do: walk_list(head, tail, path, 0)
+  defp walk(term, path) when is_list(term), do: walk_list(term, path, 0)
   defp walk(_term, _path), do: :ok
 
-  defp walk_list(head, tail, path, index) do
-    case walk(head, append(path, index)) do
-      :ok -> walk_list_tail(tail, path, index + 1)
-      {:error, _path} = error -> error
-    end
+  defp walk_list([], _path, _index), do: :ok
+
+  defp walk_list([head | tail], path, index) do
+    with :ok <- walk(head, append(path, index)), do: walk_list(tail, path, index + 1)
   end
 
-  defp walk_list_tail([], _path, _index), do: :ok
-  defp walk_list_tail([head | tail], path, index), do: walk_list(head, tail, path, index)
-  defp walk_list_tail(_improper_tail, path, index), do: {:error, append(path, index)}
+  defp walk_list(_improper_tail, path, index), do: {:error, append(path, index)}
 
   defp append(path, _segment) when length(path) >= @max_path_segments, do: path
   defp append(path, segment), do: path ++ [segment]

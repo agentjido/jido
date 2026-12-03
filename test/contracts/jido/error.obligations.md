@@ -16,8 +16,10 @@ inside a domain component or runtime retry and recovery policy.
 
 ### jido.error.I1 — Fixed taxonomy and constructors
 
-- **scope:** Splode classes, public error modules, constructors
+- **scope:** Splode classes, public error modules, constructors, path prefixes
 - **must:** Provide the five invalid, execution, routing, timeout, and internal classes. Keep the five documented public error modules with their fixed class and fields. Accept keyword or map options, normalize details to a map, apply documented defaults.
+  Prefix proper diagnostic paths. Use the prefix alone when the existing
+  path is missing or malformed.
 - **kind:** functional
 - **status:** active
 

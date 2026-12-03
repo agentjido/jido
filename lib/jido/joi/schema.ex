@@ -166,6 +166,8 @@ defmodule Jido.Joi.Schema do
 
   defp validate_stored_value(%_{} = value, path) do
     if schema?(value) do
+      effects = effects(value)
+
       cond do
         coerce?(value) ->
           stored_error("stored schemas cannot coerce values", path)
@@ -173,7 +175,10 @@ defmodule Jido.Joi.Schema do
         forbidden_state_type?(value) ->
           stored_error("stored schemas cannot use conversion or dynamic types", path)
 
-        Enum.any?(effects(value), &transform_effect?/1) ->
+        not is_list(effects) or List.improper?(effects) ->
+          stored_error("schema effects must be a proper list", path ++ [:meta, :effects])
+
+        Enum.any?(effects, &transform_effect?/1) ->
           stored_error("stored schemas cannot transform values", path)
 
         Map.get(value, :unrecognized_keys) == :strip ->

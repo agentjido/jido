@@ -170,10 +170,8 @@ defmodule Jido.Trace do
   @doc false
   def validate_tracestate(value, _opts) do
     with true <- is_binary(value) and String.valid?(value) and byte_size(value) <= 512,
-         members <- String.split(value, ",", trim: false),
-         {:ok, keys} <- validate_tracestate_members(members),
-         true <- Enum.count_until(keys, 33) <= 32,
-         true <- length(Enum.uniq(keys)) == length(keys) do
+         members = String.split(value, ",", trim: false),
+         {:ok, _keys} <- validate_tracestate_members(members) do
       :ok
     else
       _invalid ->
@@ -212,7 +210,7 @@ defmodule Jido.Trace do
   end
 
   defp validate_tracestate_members(members) do
-    Enum.reduce_while(members, {:ok, []}, fn member, {:ok, keys} ->
+    Enum.reduce_while(members, {:ok, MapSet.new()}, fn member, {:ok, keys} ->
       member = Regex.replace(@tracestate_whitespace, member, "")
 
       case String.split(member, "=", parts: 2) do
@@ -220,9 +218,10 @@ defmodule Jido.Trace do
           {:cont, {:ok, keys}}
 
         [key, value] ->
-          if valid_tracestate_key?(key) and valid_tracestate_value?(value),
-            do: {:cont, {:ok, [key | keys]}},
-            else: {:halt, :error}
+          if MapSet.size(keys) < 32 and not MapSet.member?(keys, key) and
+               valid_tracestate_key?(key) and valid_tracestate_value?(value),
+             do: {:cont, {:ok, MapSet.put(keys, key)}},
+             else: {:halt, :error}
 
         _invalid ->
           {:halt, :error}

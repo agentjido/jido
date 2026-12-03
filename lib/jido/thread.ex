@@ -53,7 +53,7 @@ defmodule Jido.Thread do
 
     %__MODULE__{
       version: @version,
-      id: Keyword.get(opts, :id, "thread_#{Jido.Id.uuid7()}"),
+      id: Keyword.get_lazy(opts, :id, fn -> "thread_#{Jido.Id.uuid7()}" end),
       rev: 0,
       entries: [],
       created_at: now,
@@ -70,27 +70,23 @@ defmodule Jido.Thread do
   def append(%__MODULE__{} = thread, entries) when entries in [nil, []], do: thread
 
   def append(%__MODULE__{} = thread, entries) do
+    if is_list(entries) and List.improper?(entries), do: raise(ArgumentError, "invalid thread entry")
+
+    thread = thread |> validate() |> unwrap!()
     now = max(System.system_time(:millisecond), thread.updated_at)
 
-    with {:ok, [], base_seq} <- scan_entries(thread.entries, &validate_entry/3) do
-      {appended, next_seq} =
-        entries
-        |> List.wrap()
-        |> Enum.map_reduce(base_seq, fn entry, seq -> {Entry.normalize(entry, seq, now), seq + 1} end)
+    {appended, next_seq} =
+      entries
+      |> List.wrap()
+      |> Enum.map_reduce(thread.rev, fn entry, seq -> {Entry.normalize(entry, seq, now), seq + 1} end)
 
-      added = next_seq - base_seq
-
-      updated = %{
-        thread
-        | entries: thread.entries ++ appended,
-          rev: thread.rev + added,
-          updated_at: now,
-          stats: %{entry_count: thread.stats.entry_count + added}
-      }
-
-      validate_header(updated, next_seq)
-    end
-    |> unwrap!()
+    %{
+      thread
+      | entries: thread.entries ++ appended,
+        rev: next_seq,
+        updated_at: now,
+        stats: %{entry_count: next_seq}
+    }
   end
 
   @doc "Returns the number of entries."
@@ -129,8 +125,8 @@ defmodule Jido.Thread do
 
   @doc "Returns a versioned portable map."
   @spec encode(t()) :: map()
-  def encode(%__MODULE__{entries: entries} = thread) do
-    with {:ok, encoded, count} <- scan_entries(entries, &encode_entry/3),
+  def encode(%__MODULE__{} = thread) do
+    with {:ok, encoded, count} <- scan_entries(Map.get(thread, :entries), &encode_entry/3),
          {:ok, thread} <- validate_header(thread, count) do
       {:ok,
        %{

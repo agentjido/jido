@@ -303,29 +303,29 @@ defmodule Jido.Joi do
 
   defp validate_static_list([], _path, _index), do: :ok
 
-  defp validate_static_list([value | rest], path, index) when is_list(rest) do
+  defp validate_static_list([value | rest], path, index) do
     with :ok <- validate_static_value(value, path ++ [index]),
          do: validate_static_list(rest, path, index + 1)
   end
 
-  defp validate_static_list([value | _tail], path, index) do
-    with :ok <- validate_static_value(value, path ++ [index]),
-         do: static_error("improper list tails are not supported", path ++ [index + 1])
-  end
+  defp validate_static_list(_tail, path, index),
+    do: static_error("improper list tails are not supported", path ++ [index])
 
-  defp validate_static_effects(effects, path) when is_list(effects) do
-    effects
-    |> Enum.with_index()
-    |> Enum.reduce_while(:ok, fn {effect, index}, :ok ->
-      case validate_static_effect(effect, path ++ [index]) do
-        :ok -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
-  end
+  defp validate_static_effects(effects, path) when is_list(effects),
+    do: validate_static_effects(effects, path, 0)
 
   defp validate_static_effects(_effects, path),
     do: static_error("schema effects must be a list", path)
+
+  defp validate_static_effects([], _path, _index), do: :ok
+
+  defp validate_static_effects([effect | tail], path, index) do
+    with :ok <- validate_static_effect(effect, path ++ [index]),
+         do: validate_static_effects(tail, path, index + 1)
+  end
+
+  defp validate_static_effects(_tail, path, index),
+    do: static_error("schema effects must be a proper list", path ++ [index])
 
   defp validate_static_effect({kind, {module, function, args}}, path)
        when kind in [:refine, :transform] and is_atom(module) and is_atom(function) and

@@ -376,10 +376,13 @@ defmodule Jido.Error do
   def normalize_details(details) when is_map(details), do: details
   def normalize_details(_details), do: %{}
 
-  @doc "Prefixes a structured error path."
+  @doc "Prefixes a structured error path. A missing or malformed existing path uses the prefix."
   @spec prefix_path(term(), list()) :: term()
-  def prefix_path(%{details: details} = error, path) when is_map(details) and is_list(path) do
-    %{error | details: Map.put(details, :path, path ++ Map.get(details, :path, []))}
+  def prefix_path(%{details: details} = error, path)
+      when is_map(details) and is_list(path) and is_integer(length(path)) do
+    existing = Map.get(details, :path)
+    path = if is_list(existing) and not List.improper?(existing), do: path ++ existing, else: path
+    %{error | details: Map.put(details, :path, path)}
   end
 
   def prefix_path(error, _path), do: error
@@ -763,11 +766,12 @@ defmodule Jido.Error do
     |> Enum.take(@transport_max_items)
     |> Map.new(fn {key, nested_value} ->
       sanitized_key = sanitize_key(key)
+      compact_key = compact_key(sanitized_key)
 
       nested_value =
         cond do
-          sensitive_key?(sanitized_key) -> @redacted
-          stacktrace_key?(sanitized_key) -> @omitted
+          Enum.any?(@sensitive_key_fragments, &String.contains?(compact_key, &1)) -> @redacted
+          String.contains?(compact_key, "stacktrace") -> @omitted
           true -> sanitize_transport(nested_value, depth - 1)
         end
 
@@ -791,19 +795,7 @@ defmodule Jido.Error do
   defp transport_list_kind([_head | tail], _kind), do: transport_list_kind(tail, :list)
   defp transport_list_kind(_tail, _kind), do: :improper
 
-  defp sensitive_key?(key) do
-    compact_key = key |> normalized_key() |> compact_key()
-    Enum.any?(@sensitive_key_fragments, &String.contains?(compact_key, &1))
-  end
-
-  defp stacktrace_key?(key) do
-    key |> normalized_key() |> compact_key() |> String.contains?("stacktrace")
-  end
-
-  defp normalized_key(key) when is_atom(key), do: key |> Atom.to_string() |> String.downcase()
-  defp normalized_key(key), do: String.downcase(key)
-
-  defp compact_key(key), do: String.replace(key, ~r/[^a-z0-9]+/, "")
+  defp compact_key(key), do: key |> to_string() |> String.downcase() |> String.replace(~r/[^a-z0-9]+/, "")
 
   defp transport_string(value), do: transport_string(value, @transport_max_depth)
 

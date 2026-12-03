@@ -26,6 +26,7 @@ Keep an immutable, portable history of interactions in append order.
 - **scope:** Thread and Entry validation, append, encode, and decode
 - **must:** Reject conflicting field aliases, invalid fields, process-local
   terms, and malformed history with the error form of the operation. Apply
-  defaults only to supported missing or nil fields.
+  defaults only to supported missing or nil fields. Validate the stored
+  history and header before appending entries.
 - **kind:** persisted-format
 - **status:** active

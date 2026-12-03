@@ -288,4 +288,21 @@ defmodule Jido.ThreadTest do
 
     assert_raise ArgumentError, "invalid thread entry", fn -> Entry.encode(%{entry | refs: %{caller: self()}}) end
   end
+
+  @tag obligation: "jido.thread.I2"
+  test "rejects an invalid Thread header before appending entries" do
+    thread = Thread.new(now: 10)
+
+    for invalid <- [
+          %{thread | stats: %{entry_count: 0, unexpected: true}},
+          %{thread | updated_at: 9},
+          %{thread | rev: nil},
+          Map.delete(thread, :entries)
+        ] do
+      assert_raise ArgumentError, "invalid thread", fn -> Thread.append(invalid, %{at: 11}) end
+      assert_raise ArgumentError, "invalid thread", fn -> Thread.encode(invalid) end
+    end
+
+    assert_raise ArgumentError, "invalid thread entry", fn -> Thread.append(thread, [%{} | :tail]) end
+  end
 end
