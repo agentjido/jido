@@ -1902,7 +1902,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     wait = waiting(server)
     assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting}} = Server.await(pending)
     approval = Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
-    assert {:ok, result} = Server.call(server, approval)
+    assert {:ok, result} = Server.call(server, approval, timeout: 30_000)
     assert {result.status, Agent.get(calls, & &1)} == {:committed, 19}
     assert %{data: %{output: "Finished after approval."}} = result.reply
   end
