@@ -1865,6 +1865,48 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     assert assistant.payload["content"] == "Approved result: 5"
   end
 
+  @tag obligation: "jido_ai.react.I7"
+  @tag :tmp_dir
+  test "a long turn can finish after tool approval", context do
+    {_instance, server, _persistence, _address} =
+      start_persisted_agent(context.tmp_dir, "long-review")
+
+    calls = start_supervised!({Agent, fn -> 0 end})
+
+    stub(ReqLLM, :generate_text, fn model, llm_context, _options ->
+      call_number = Agent.get_and_update(calls, fn count -> {count + 1, count + 1} end)
+
+      case call_number do
+        1 ->
+          call = ReqLLM.ToolCall.new("review-first", "add", ~s({"left":2,"right":3}))
+          {:ok, tool_response(model, llm_context, [call], "review-first")}
+
+        number when number <= 18 ->
+          arguments = Jason.encode!(%{left: number, right: 2})
+          call = ReqLLM.ToolCall.new("multiply-#{number}", "multiply", arguments)
+          {:ok, tool_response(model, llm_context, [call], "multiply-#{number}")}
+
+        19 ->
+          {:ok, response(model, llm_context, "Finished after approval.", "review-final")}
+      end
+    end)
+
+    request =
+      SimpleAgent.request_signal!(%{
+        input: "Review the addition, then finish the remaining multiplications.",
+        limits: %{model_calls: 25, tool_rounds: 24, tool_calls: 48},
+        tool_policy: %{review: ["add"], reason: "addition requires approval"}
+      })
+
+    pending = Server.submit(server, request)
+    wait = waiting(server)
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting}} = Server.await(pending)
+    approval = Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
+    assert {:ok, result} = Server.call(server, approval)
+    assert {result.status, Agent.get(calls, & &1)} == {:committed, 19}
+    assert %{data: %{output: "Finished after approval."}} = result.reply
+  end
+
   defp run(agent, params, opts \\ []) do
     run_as(SimpleAgent, agent, params, opts)
   end

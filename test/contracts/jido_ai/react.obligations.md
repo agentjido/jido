@@ -69,7 +69,7 @@ model-execution, conversation, and tools components.
 ### jido_ai.react.I7 — Tool limits stop new work
 
 - **scope:** `Jido.AI.Reasoning.ReAct.Actions.DecideNext`
-- **must:** Enforce configured tool-round and total tool-call limits before a new tool batch starts and return a stable blocked result when a limit is reached. Accept limits up to 64 model calls, 32 tool rounds, and 64 tool calls.
+- **must:** Enforce configured tool-round and total tool-call limits before a new tool batch starts and return a stable blocked result when a limit is reached. Accept limits up to 64 model calls, 32 tool rounds, and 64 tool calls. After tool approval, let the Turn use its remaining budget.
 - **kind:** functional
 - **status:** active
 
