@@ -55,3 +55,15 @@ This contract covers the direct API. AgentServer owns admission for its Turns.
   authority.
 - **kind:** functional
 - **status:** active
+
+### jido.durable.I5 — Atomic packed checkpoints
+
+- **scope:** Direct execution with the optional packed persistence layout
+- **must:** Commit each packed checkpoint and its facts together. Keep each
+  execution readable in its stored layout. Preserve results, wait retry
+  receipts, and the last confirmed checkpoint when the operation owner exits.
+  Reject oversized checkpoint records before writing them.
+- **why:** One insert per checkpoint reduces Store writes and keeps partial
+  checkpoints out of recovery reads.
+- **kind:** ordering
+- **status:** active
