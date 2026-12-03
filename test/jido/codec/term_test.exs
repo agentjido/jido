@@ -96,5 +96,7 @@ defmodule Jido.Codec.TermTest do
 
     assert {:error, [:payload, 0]} = Term.validate([self()], :payload)
     assert {:error, []} = Term.validate(self(), 1)
+    assert {:error, []} = Term.validate(self(), [:payload | :tail])
+    assert {:error, []} = Term.validate(:ok, List.duplicate(:payload, 20) ++ :tail)
   end
 end

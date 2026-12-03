@@ -397,13 +397,7 @@ defmodule Jido.Signal.Router do
 
   defp normalize_route_spec(invalid), do: invalid_route_spec(invalid)
 
-  defp match_predicate?(match) when is_function(match, 1), do: true
-
-  defp match_predicate?({module, function, args})
-       when is_atom(module) and is_atom(function) and is_list(args),
-       do: true
-
-  defp match_predicate?(_match), do: false
+  defp match_predicate?(match), do: not is_nil(match) and Route.validate_match(match, []) == :ok
 
   defp bind_route(spec, resolved, fun) do
     case resolved do

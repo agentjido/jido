@@ -114,6 +114,8 @@ defmodule Jido.Thread.Entry do
     |> validate!()
   end
 
+  def normalize(_attrs, _seq, _now), do: raise(ArgumentError, "invalid thread entry")
+
   defp validate!(entry) do
     case validate(entry) do
       {:ok, valid} -> valid

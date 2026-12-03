@@ -28,12 +28,11 @@ defmodule Jido.Expr.Parser do
   @unary [:-, :not, :abs]
   @reserved Enum.uniq(@binary ++ @unary ++ [:expr])
   @operator_names Enum.uniq(@binary ++ @unary)
+  @syntax Enum.map(@binary, &{&1, 2}) ++ Enum.map(@unary, &{&1, 1})
 
   @doc false
   @spec syntax() :: [{atom(), pos_integer()}]
-  def syntax do
-    Enum.map(@binary, &{&1, 2}) ++ Enum.map(@unary, &{&1, 1})
-  end
+  def syntax, do: @syntax
 
   @doc false
   @spec new(atom(), [term()]) :: {:ok, struct()} | {:error, Error.t()}
@@ -42,7 +41,7 @@ defmodule Jido.Expr.Parser do
       operator not in @operator_names ->
         {:error, %Error{reason: :unknown_operator, operator: safe_operator(operator)}}
 
-      {operator, operand_arity(operands)} not in syntax() ->
+      {operator, operand_arity(operands)} not in @syntax ->
         {:error, %Error{reason: :invalid_arity, operator: operator}}
 
       true ->

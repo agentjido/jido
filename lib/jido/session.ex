@@ -154,7 +154,7 @@ defmodule Jido.Session do
   end
 
   defp encode_thread!(thread) do
-    if thread_entries_valid?(thread), do: Thread.encode(thread), else: raise(ArgumentError, "invalid thread")
+    Thread.encode(thread)
   rescue
     ArgumentError -> raise ArgumentError, "invalid session"
   end
@@ -167,9 +167,7 @@ defmodule Jido.Session do
     with {:ok, fields} <- document_fields(map),
          :ok <- document_version(fields),
          true <- Map.keys(fields) -- @document_fields == [],
-         thread = Map.get(fields, :thread),
-         true <- thread_entries_valid?(thread),
-         {:ok, thread} <- Thread.decode(thread),
+         {:ok, thread} <- Thread.decode(Map.get(fields, :thread)),
          status when status in [:open, :closed] <- decode_status(Map.get(fields, :status)),
          session = %__MODULE__{
            version: @version,
@@ -219,28 +217,11 @@ defmodule Jido.Session do
 
   defp valid_invariants?(%__MODULE__{thread: %Thread{rev: thread_rev}} = session, checked) do
     session.version == @version and session.rev >= thread_rev and session.updated_at >= session.created_at and
-      (checked == :thread or valid_thread?(session.thread)) and
+      (checked == :thread or match?({:ok, _}, Thread.validate(session.thread))) and
       (checked == :metadata or Jido.Codec.Term.validate(session.metadata, :session_metadata) == :ok)
   end
 
   defp valid_invariants?(_session, _checked), do: false
-
-  defp valid_thread?(thread) do
-    thread_entries_valid?(thread) and match?({:ok, _}, Thread.validate(thread))
-  end
-
-  # Thread enumerates entries after an is_list/1 check, which also accepts improper lists.
-  defp thread_entries_valid?(%Thread{} = thread) do
-    entries = Map.get(thread, :entries)
-    is_list(entries) and not List.improper?(entries)
-  end
-
-  defp thread_entries_valid?(document) when is_map(document) do
-    entries = Map.get(document, :entries, Map.get(document, "entries"))
-    not (is_list(entries) and List.improper?(entries))
-  end
-
-  defp thread_entries_valid?(_value), do: false
 
   defp validate!(session, checked \\ nil) do
     case validate_checked(session, checked) do

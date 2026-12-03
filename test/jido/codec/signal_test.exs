@@ -97,6 +97,17 @@ defmodule Jido.Signal.CodecTest do
   end
 
   describe "Erlang term format" do
+    test "rejects improper Signal batches with the documented error tags" do
+      signal = Signal.new!(type: "test.valid", source: "/test")
+      wire = SignalCodec.to_map(signal)
+      opts = [format: :erlang_term]
+
+      assert {:error, {:invalid_signal, _message}} = SignalCodec.serialize([signal | :tail], opts)
+
+      assert {:error, {:invalid_wire_data, _message}} =
+               SignalCodec.deserialize(:erlang.term_to_binary([wire | :tail]), opts)
+    end
+
     test "round-trips through the same canonical map" do
       signal = Signal.new!("test.created", %{"count" => 2}, source: "/test")
 

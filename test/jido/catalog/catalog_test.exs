@@ -3,6 +3,22 @@ defmodule Jido.CatalogTest do
   alias Jido.Catalog
   alias Jido.Catalog.{Entry, Error, Manifest}
 
+  test "rejects malformed manifest contents before sorting registrations" do
+    manifest = Manifest.new!(__MODULE__, :jido, %{id: "one", target: :one})
+
+    assert {:error, {:invalid_catalog_manifest, __MODULE__, :entries}} =
+             Catalog.new([%{manifest | entries: :broken}])
+
+    assert {:error, {:invalid_catalog_manifest, __MODULE__, :improper_list}} =
+             Catalog.new([%{manifest | entries: manifest.entries ++ :tail}])
+
+    assert {:error, {:invalid_catalog_value, :broken}} =
+             Catalog.new([%{manifest | entries: [:broken]}])
+
+    assert {:error, {:invalid_catalog_entry, :missing_fields, [:id]}} =
+             Catalog.new([Map.delete(hd(manifest.entries), :id)])
+  end
+
   test "resolves registered values without deciding their role" do
     values = %{{"sample/atom", 1} => :ready, {"sample/module", 2} => String, {"sample/schema", 1} => Jido.Joi.string()}
     catalog = Catalog.from_targets!(__MODULE__, :jido, values)

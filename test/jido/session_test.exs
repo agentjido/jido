@@ -162,6 +162,10 @@ defmodule Jido.SessionTest do
       assert_raise ArgumentError, "invalid session: :invalid_session", fn -> Session.decode!(malformed) end
     end
 
+    assert_raise ArgumentError, "invalid session", fn ->
+      Session.encode(%{session | thread: Map.delete(session.thread, :entries)})
+    end
+
     for unsupported <- [
           Map.merge(document, %{"version" => 2, "new_field" => true}),
           put_in(document, ["thread", "version"], 2)

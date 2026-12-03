@@ -88,7 +88,7 @@ defmodule Jido.Signal.Router.Route do
   def validate_match(match, _opts) when is_function(match, 1), do: :ok
 
   def validate_match({module, function, args}, _opts)
-      when is_atom(module) and is_atom(function) and is_list(args),
+      when is_atom(module) and is_atom(function) and is_list(args) and is_integer(length(args)),
       do: :ok
 
   def validate_match(_match, _opts),
