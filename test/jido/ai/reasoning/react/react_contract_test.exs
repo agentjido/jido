@@ -9,7 +9,8 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     DecideNext,
     DetectToolCycle,
     ExpandNext,
-    RecordToolResults
+    RecordToolResults,
+    RequestToolReview
   }
 
   alias Jido.Test.AI.Tools
@@ -71,7 +72,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
                  kind: :call,
                  call: %{target: Jido.AI.Reasoning.ReAct.Actions.RequestToolReview}
                },
-               "decision" => %{kind: :wait},
+               "decision" => %{kind: :wait, options: options},
                "next" => %{
                  kind: :invoke,
                  decision: %{target: Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview},
@@ -80,11 +81,15 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
              }
            } = ReAct.ToolReview.flow()
 
+    assert %{after_ms: review_window} = Enum.find(options, &(&1.name == "expired"))
+    assert review_window == RequestToolReview.window_ms()
+
     assert %Jido.Flow{
              components: %{
                "loop" => %{
                  kind: :iterate,
-                 call: %{target: Jido.AI.Reasoning.ReAct.Actions.Advance}
+                 call: %{target: Jido.AI.Reasoning.ReAct.Actions.Advance},
+                 max_iterations: 65
                },
                "continuation" => %{kind: :invoke, expander: %{target: ExpandNext}}
              }

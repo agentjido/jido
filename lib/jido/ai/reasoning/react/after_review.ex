@@ -23,7 +23,8 @@ defmodule Jido.AI.Reasoning.ReAct.AfterReview do
       params(%{state: state()})
       update(body_result())
       while(state(:done) == false)
-      max_iterations(17)
+      # The resumed loop can use the remaining model calls before the final stop.
+      max_iterations(65)
     end
 
     invoke "continuation",

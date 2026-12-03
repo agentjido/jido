@@ -13,12 +13,17 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
     schema: Joi.map(),
     output_schema: Joi.map()
 
+  @window_ms 300_000
+
+  @doc false
+  def window_ms, do: @window_ms
+
   @impl Jido.Action
   def run(%{turn: turn}, context) do
     at = System.system_time(:millisecond)
     session = Jido.Session.decode!(turn.session)
     review_id = "review:#{turn.run_id}:#{turn.tool_rounds + 1}"
-    expires_at_ms = at + 300_000
+    expires_at_ms = at + @window_ms
 
     data = %{
       review_id: review_id,

@@ -298,6 +298,19 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       assert {:ok, %{params: %{limits: %{model_calls: 16, tool_rounds: 8}}}} =
                OpenAgent.preflight(%{input: "go", limits: %{model_calls: 16, tool_rounds: 8}})
     end
+
+    @tag obligation: "jido_ai.tools.I3"
+    test "accepts the highest request limits and rejects values above them" do
+      highest = %{model_calls: 64, tool_rounds: 32, tool_calls: 64}
+
+      assert {:ok, %{params: %{limits: %{model_calls: 64, tool_rounds: 32, tool_calls: 64}}}} =
+               OpenAgent.preflight(%{input: "go", limits: highest})
+
+      for {limit, value} <- [model_calls: 65, tool_rounds: 33, tool_calls: 65] do
+        assert {:error, _reason} =
+                 OpenAgent.preflight(%{input: "go", limits: Map.put(highest, limit, value)})
+      end
+    end
   end
 
   describe "a request against Agent instructions" do

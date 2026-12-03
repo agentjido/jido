@@ -16,6 +16,8 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
   import Mimic
 
+  alias Jido.AI.Reasoning.Actions.{FinalizeTurn, StartRequest}
+  alias Jido.AI.Reasoning.ReAct
   alias Jido.AI.Thread.Projection
   alias Jido.Test.AI.ContentPartAgent
   alias Jido.Test.AI.FlowToolAgent
@@ -51,6 +53,52 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
   setup :set_mimic_global
   setup :verify_on_exit!
+
+  @tag obligation: "jido_ai.react.I9"
+  test "the fixed loop and public ModelRound produce the same guarded model result" do
+    expect(ReqLLM, :generate_text, 2, fn model, context, _options ->
+      assert model == "openai:gpt-4o-mini"
+
+      assert Enum.map(ReqLLM.Context.to_list(context), &{&1.role, message_text(&1)}) ==
+               [system: "Answer briefly.", user: "Say ready."]
+
+      {:ok, response(model, context, "Ready.", "equivalent-model-round")}
+    end)
+
+    assert {:ok, turn} =
+             StartRequest.run(
+               %{
+                 input: "Say ready.",
+                 instructions: "Answer briefly.",
+                 model: "openai:gpt-4o-mini",
+                 options: %{api_key: "offline"},
+                 max_model_calls: 1,
+                 context_window: %{}
+               },
+               %{}
+             )
+
+    assert {:ok, %{done: true, decision: %{kind: :complete, output: outcome}}} =
+             Jido.Exec.run(ReAct.Actions.Advance, %{state: %{done: false, turn: turn}})
+
+    assert {:ok, %{response: fixed}} = FinalizeTurn.run(%{outcome: outcome}, %{})
+
+    routes = %{model: ReAct.ModelRound, review: ReAct.ToolReview, tools: ReAct.ModelRound}
+
+    assert {:ok, %{response: authored}} =
+             Jido.Exec.run(ReAct.ModelRound, %{turn: turn, routes: routes})
+
+    assert Map.take(fixed, [:status, :model_calls, :output]) ==
+             %{status: :completed, model_calls: 1, output: "Ready."}
+
+    assert Map.take(authored, [:status, :model_calls, :output]) ==
+             Map.take(fixed, [:status, :model_calls, :output])
+
+    assert [fixed_attempt] = fixed.model_attempts
+    assert [authored_attempt] = authored.model_attempts
+    timing = [:started_at_ms, :completed_at_ms]
+    assert Map.drop(fixed_attempt.outcome, timing) == Map.drop(authored_attempt.outcome, timing)
+  end
 
   test "a Flow executes through the model tool contract" do
     {:ok, calls} = Agent.start_link(fn -> 0 end)
@@ -1815,6 +1863,48 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       |> List.last()
 
     assert assistant.payload["content"] == "Approved result: 5"
+  end
+
+  @tag obligation: "jido_ai.react.I7"
+  @tag :tmp_dir
+  test "a long turn can finish after tool approval", context do
+    {_instance, server, _persistence, _address} =
+      start_persisted_agent(context.tmp_dir, "long-review")
+
+    calls = start_supervised!({Agent, fn -> 0 end})
+
+    stub(ReqLLM, :generate_text, fn model, llm_context, _options ->
+      call_number = Agent.get_and_update(calls, fn count -> {count + 1, count + 1} end)
+
+      case call_number do
+        1 ->
+          call = ReqLLM.ToolCall.new("review-first", "add", ~s({"left":2,"right":3}))
+          {:ok, tool_response(model, llm_context, [call], "review-first")}
+
+        number when number <= 18 ->
+          arguments = Jason.encode!(%{left: number, right: 2})
+          call = ReqLLM.ToolCall.new("multiply-#{number}", "multiply", arguments)
+          {:ok, tool_response(model, llm_context, [call], "multiply-#{number}")}
+
+        19 ->
+          {:ok, response(model, llm_context, "Finished after approval.", "review-final")}
+      end
+    end)
+
+    request =
+      SimpleAgent.request_signal!(%{
+        input: "Review the addition, then finish the remaining multiplications.",
+        limits: %{model_calls: 25, tool_rounds: 24, tool_calls: 48},
+        tool_policy: %{review: ["add"], reason: "addition requires approval"}
+      })
+
+    pending = Server.submit(server, request)
+    wait = waiting(server)
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting}} = Server.await(pending)
+    approval = Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
+    assert {:ok, result} = Server.call(server, approval, timeout: 30_000)
+    assert {result.status, Agent.get(calls, & &1)} == {:committed, 19}
+    assert %{data: %{output: "Finished after approval."}} = result.reply
   end
 
   defp run(agent, params, opts \\ []) do

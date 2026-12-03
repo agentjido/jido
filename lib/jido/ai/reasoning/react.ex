@@ -76,9 +76,9 @@ defmodule Jido.AI.Reasoning.ReAct do
           limits:
             Joi.object(
               %{
-                model_calls: Joi.integer(gte: 1, lte: 16) |> Joi.default(8),
-                tool_rounds: Joi.integer(gte: 0, lte: 8) |> Joi.default(4),
-                tool_calls: Joi.integer(gte: 1, lte: 16) |> Joi.default(8),
+                model_calls: Joi.integer(gte: 1, lte: 64) |> Joi.default(8),
+                tool_rounds: Joi.integer(gte: 0, lte: 32) |> Joi.default(4),
+                tool_calls: Joi.integer(gte: 1, lte: 64) |> Joi.default(8),
                 retries: Joi.integer(gte: 0, lte: 4) |> Joi.default(1),
                 elapsed_ms: Joi.integer(gte: 1, lte: 3_600_000) |> Joi.default(120_000),
                 input_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
@@ -151,7 +151,8 @@ defmodule Jido.AI.Reasoning.ReAct do
       params(%{state: state()})
       update(body_result())
       while(state(:done) == false)
-      max_iterations(17)
+      # One iteration for each model call at the highest limit, plus the stop.
+      max_iterations(65)
     end
 
     invoke "continuation",
