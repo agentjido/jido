@@ -147,7 +147,7 @@ defmodule Jido.Signal.Codec do
 
   defp to_wire_data(%Signal{} = signal), do: {:ok, to_map(signal)}
 
-  defp to_wire_data(signals) when is_list(signals) do
+  defp to_wire_data(signals) when is_list(signals) and is_integer(length(signals)) do
     signals
     |> Enum.reduce_while({:ok, []}, fn
       %Signal{} = signal, {:ok, acc} ->
@@ -273,7 +273,7 @@ defmodule Jido.Signal.Codec do
 
   defp validate_wire_shape(data) when is_map(data), do: {:ok, data}
 
-  defp validate_wire_shape(data) when is_list(data) do
+  defp validate_wire_shape(data) when is_list(data) and is_integer(length(data)) do
     case Enum.reduce_while(data, :ok, fn
            item, :ok when is_map(item) -> {:cont, :ok}
            item, :ok -> {:halt, {:error, item}}

@@ -94,6 +94,21 @@ defmodule Jido.JoiTest do
     assert message =~ "anonymous functions are not supported"
   end
 
+  test "static validation reports an improper schema effects list" do
+    schema = Joi.refine(Joi.any(), {__MODULE__, :accept, []})
+    [effect] = schema.meta.effects
+    malformed = put_in(schema.meta.effects, [effect | :tail])
+
+    assert Joi.validate_static(malformed) ==
+             {:error, "schema effects must be a proper list at [:meta, :effects, 1]"}
+
+    assert Joi.validate_stored_schema(malformed) ==
+             {:error, "schema effects must be a proper list at [:meta, :effects]"}
+
+    assert {:error, [%{code: :joi_invalid_stored_schema}]} = Joi.initialize(malformed, 1)
+    assert {:error, [%{code: :joi_invalid_stored_schema}]} = Joi.validate(malformed, 1)
+  end
+
   def accept(_value, _context), do: :ok
 
   def mutate(value, opts),

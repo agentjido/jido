@@ -29,7 +29,7 @@ defmodule Jido.Id do
 
   @doc "Returns true when the value is a valid UUIDv7 identifier."
   @spec uuid7?(term()) :: boolean()
-  def uuid7?(uuid), do: match?({:ok, _raw}, decode_uuid7(uuid))
+  def uuid7?(uuid), do: is_binary(uuid) and Regex.match?(@uuid7_regex, uuid)
 
   @doc "Returns the Unix millisecond timestamp in a valid UUIDv7 identifier."
   @spec uuid7_timestamp(uuid7()) :: timestamp()
@@ -66,18 +66,6 @@ defmodule Jido.Id do
     raise ArgumentError, "expected at least 16 bytes for a UUIDv8 identifier"
   end
 
-  defp decode_uuid7(uuid) when is_binary(uuid) do
-    with true <- Regex.match?(@uuid7_regex, uuid),
-         {:ok, <<_timestamp::48, 7::4, _rand_a::12, 2::2, _rand_b::62>> = raw} <-
-           decode_uuid(uuid) do
-      {:ok, raw}
-    else
-      _error -> :error
-    end
-  end
-
-  defp decode_uuid7(_value), do: :error
-
   defp uuid7(timestamp_ms, random_bytes)
        when is_integer(timestamp_ms) and timestamp_ms in 0..@max_unix_ts_ms and
               byte_size(random_bytes) == 10 do
@@ -89,16 +77,11 @@ defmodule Jido.Id do
   end
 
   defp decode_uuid7!(uuid) do
-    case decode_uuid7(uuid) do
-      {:ok, raw} -> raw
-      :error -> raise ArgumentError, "expected a valid UUIDv7 identifier"
+    if uuid7?(uuid) do
+      uuid |> String.replace("-", "") |> Base.decode16!(case: :mixed)
+    else
+      raise ArgumentError, "expected a valid UUIDv7 identifier"
     end
-  end
-
-  defp decode_uuid(uuid) do
-    uuid
-    |> String.replace("-", "")
-    |> Base.decode16(case: :mixed)
   end
 
   defp format_uuid(<<a::binary-size(8), b::binary-size(4), c::binary-size(4), d::binary-size(4), e::binary-size(12)>>) do

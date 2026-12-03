@@ -8,7 +8,12 @@ defmodule Jido.Catalog.Entry do
   @type t :: %__MODULE__{id: String.t(), vsn: pos_integer(), target: term(), provider: module(), application: atom()}
 
   @doc "Builds a registration. Named values default to Provider/name; modules use their full name."
-  def new(%__MODULE__{} = entry), do: validate(entry)
+  def new(%__MODULE__{} = entry) do
+    case @fields -- Map.keys(entry) do
+      [] -> validate(entry)
+      missing -> {:error, {:invalid_catalog_entry, :missing_fields, missing}}
+    end
+  end
 
   def new(attrs) when is_map(attrs) and not is_struct(attrs) do
     attrs = attrs |> Map.put_new(:vsn, 1) |> default_id()

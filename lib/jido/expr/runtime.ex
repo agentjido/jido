@@ -134,7 +134,7 @@ defmodule Jido.Expr.Runtime do
   defp visit_value(value, state, _path, _depth, :data), do: {:ok, value, state}
 
   defp visit_value(%Operation{} = expression, state, path, depth, mode) do
-    with :ok <- shape(expression, state, path) do
+    with :ok <- shape(expression, path) do
       expression(expression, state, path, depth, mode)
     end
   end
@@ -239,7 +239,7 @@ defmodule Jido.Expr.Runtime do
   defp list(_tail, _state, path, _depth, _mode, index, _result),
     do: Limits.fail(:improper_list, path ++ [index])
 
-  defp shape(%Operation{operator: operator, operands: operands}, _state, path) do
+  defp shape(%Operation{operator: operator, operands: operands}, path) do
     case Parser.new(operator, operands) do
       {:ok, _} -> :ok
       {:error, error} -> {:error, %{error | path: path}}
@@ -295,16 +295,11 @@ defmodule Jido.Expr.Runtime do
        when not is_boolean(value),
        do: type_error(:invalid_boolean_operand, operator, [value], left_path)
 
-  defp binary_boolean(:and, false, _right, state, _left_path, _path, _depth),
-    do: {:ok, false, state}
+  defp binary_boolean(operator, value, _right, state, _left_path, _path, _depth)
+       when (operator == :and and not value) or (operator == :or and value),
+       do: {:ok, value, state}
 
-  defp binary_boolean(:or, true, _right, state, _left_path, _path, _depth),
-    do: {:ok, true, state}
-
-  defp binary_boolean(:and, true, right, state, _left_path, path, depth),
-    do: visit(right, state, path ++ [:operands, 1], depth + 1, :evaluate)
-
-  defp binary_boolean(:or, false, right, state, _left_path, path, depth),
+  defp binary_boolean(_operator, _value, right, state, _left_path, path, depth),
     do: visit(right, state, path ++ [:operands, 1], depth + 1, :evaluate)
 
   defp host(value, %{resolve: callback} = state, path, depth, :evaluate) do

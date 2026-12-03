@@ -7,6 +7,16 @@ defmodule Jido.Error.ApiTest do
     defstruct [:token]
   end
 
+  @tag obligation: "jido.error.I1"
+  test "prefixes diagnostic paths when a caller supplies malformed details" do
+    for path <- [nil, :invalid, [:valid | :invalid]] do
+      error = Error.validation_error("Invalid value", details: %{path: path, field: :count})
+
+      assert %{details: %{path: [:outer], field: :count}} = Error.prefix_path(error, [:outer])
+      assert Error.prefix_path(error, [:outer | :invalid]) == error
+    end
+  end
+
   describe "validation_error/2" do
     @describetag obligation: "jido.error.I1"
     test "creates a validation error with message" do
