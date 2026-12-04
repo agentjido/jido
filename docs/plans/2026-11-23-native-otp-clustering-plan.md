@@ -133,6 +133,21 @@ Only the legacy package appeared in the workspace Mix declarations and locks. In
 
 Keep B as the **only authority and data holder**. At a fenced offline cutover, retire the fixed-mode home record and A's direct Mnesia access. Require both candidates to use one grant-bound Store profile. A stale fixed-home configuration must fail its boot check. Only B's supervised controller executes protected transactions, synchronously against its local table. Keep A outside B's Mnesia schema in this profile. User code runs outside the controller.
 
+Start with the [two-node authority test](../../test/jido/instance/takeover_authority_peer_test.exs).
+The standby owns the Mnesia table and advances the grant after it loses
+contact with the home. The test holds the saved record at the same revision
+until the old home tries to write after reconnect. This checks that the
+grant alone rejects the old write. The test also checks that the standby can
+update the saved record after the home exits.
+
+```sh
+mix test.peer test/jido/instance/takeover_authority_peer_test.exs --warnings-as-errors
+```
+
+The test covers the authority transaction in isolation. The next proof
+needs the same grant on real Jido Store writes, Worker admission, and Wake
+recovery before the standby can resume a saved Turn.
+
 1. Provision A as initial owner once. B persists the owner, its session identity and a grant number that only increases (the epoch). Bind a session to a BEAM incarnation and an instance/controller generation. Arm takeover after A first becomes ready. A monitor loss or timeout can trigger B's conditional `A → B` update. Compare the exact prior grant under a write lock. Start B only after commit or read-back of the exact new grant. A stale startup cannot change the direction.
 2. Resolve the current owner at B and dispatch the Signal at most once with that grant. Check it online at activation, worker admission (including dequeue) and wake dispatch. Admission takes effect at B's check. Cover stale PIDs, casts, postponed Turns, timer callbacks and enabled topology or Plugin admissions. Reject unsupported paths at startup. Read authoritative status and results through the current grant. An old PID can supply local diagnostics. An earlier admission can still execute after the epoch changes. Never refresh an old task's grant to finish it under a new owner.
 3. On B, compare the **captured grant and the data condition in the same synchronous transaction** as each protected mutation. Include manifest creation, Agent and result CAS, acknowledgement, tombstones, execution facts, log batches, read repair, garbage collection, wake index/shard updates and delayed cleanup. Keep the grant in managed runtime and store context. A separate grant check followed by adapter CAS permits a stale write. The adapter rejects nested transactions. Return `{:error, {:rejected, :stale_grant}}` for a verified refusal. Read back an indeterminate write from B. Reject memory-only Agents and any writer that cannot use the protected store in this profile. [Byte store](../../lib/jido/persistence/store.ex) · [Continuation writes and cleanup](../../lib/jido/persistence/continuation_store.ex)
