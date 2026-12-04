@@ -67,6 +67,21 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
+    def read_range(first, last, opts) do
+      validate_options!(opts)
+      repo = Keyword.fetch!(opts, :repo)
+      schema = Keyword.get(opts, :schema, @default_schema)
+
+      query =
+        from(record in schema,
+          where: record.key >= ^first and record.key < ^last,
+          order_by: record.key,
+          select: {record.key, record.value}
+        )
+
+      protect_operation(fn -> {:ok, repo.all(query, repo_options(opts))} end)
+    end
+
     @impl true
     def put(key, value, opts)
         when is_binary(key) and is_binary(value) and is_list(opts) do
@@ -380,6 +395,10 @@ defmodule Jido.Persistence.Ecto do
   @impl true
   def get(key, opts) when is_binary(key) and is_list(opts),
     do: call_or_unavailable!(:get, [key, opts])
+
+  @doc false
+  def read_range(first, last, opts) when is_binary(first) and is_binary(last) and is_list(opts),
+    do: call_or_unavailable!(:read_range, [first, last, opts])
 
   @impl true
   def put(key, value, opts) when is_binary(key) and is_binary(value) and is_list(opts),
