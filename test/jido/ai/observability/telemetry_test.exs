@@ -25,6 +25,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert [:jido, :ai, :agent, :start] in events
     assert [:jido, :ai, :reasoning, :stop] in events
     assert [:jido, :ai, :tool, :stop] in events
+    assert [:jido, :ai, :tool, :result] in events
     assert [:jido, :ai, :telemetry, :correlation, :cleanup] in events
     assert [:jido, :agent_server, :turn, :stop] in events
     assert [:jido, :action, :stop] in events
@@ -41,14 +42,16 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert [:jido, :ai, :telemetry, :correlation, :size] in names
   end
 
-  test "one AgentServer request correlates Agent, model, and tool telemetry" do
+  test "one AgentServer request correlates telemetry with a long tool call ID" do
     owner = self()
     handler_id = "jido-ai-test-#{System.unique_integer([:positive])}"
+    tool_call_id = String.duplicate("sum-", 70)
 
     assert :ok =
              :telemetry.attach_many(
                handler_id,
-               Telemetry.owned_events() ++ ReqLLM.Telemetry.stable_events(),
+               Telemetry.owned_events() ++
+                 [[:jido, :ai, :tool, :result] | ReqLLM.Telemetry.stable_events()],
                fn event, measurements, metadata, _config ->
                  send(owner, {:telemetry, event, measurements, metadata})
                end,
@@ -65,7 +68,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
 
       case Agent.get_and_update(calls, fn count -> {count + 1, count + 1} end) do
         1 ->
-          tool_calls = [ReqLLM.ToolCall.new("sum-1", "add", ~s({"left":2,"right":3}))]
+          tool_calls = [ReqLLM.ToolCall.new(tool_call_id, "add", ~s({"left":2,"right":3}))]
           {:ok, tool_response(model, context, tool_calls, "tool-request")}
 
         2 ->
@@ -100,7 +103,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
              find_event(events, [:jido, :ai, :tool, :stop])
 
     assert tool_stop.tool_name == "add"
-    assert tool_stop.tool_call_id == "sum-1"
+    assert tool_stop.tool_call_id == tool_call_id
     assert tool_stop.tool_description == "Add two numbers."
     assert tool_stop.run_id
     assert tool_stop.session_id == "session:telemetry-agent"
@@ -108,6 +111,24 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert tool_stop.turn_id == agent_start.turn_id
     assert tool_stop.status == :ok
     assert is_integer(tool_measurements.duration)
+
+    assert {_, %{duration_ms: duration, effects_count: 0}, outcome} =
+             find_event(events, [:jido, :ai, :tool, :result])
+
+    assert is_integer(duration)
+
+    assert outcome == %{
+             agent_id: "telemetry-agent",
+             turn_id: tool_stop.turn_id,
+             request_id: tool_stop.request_id,
+             run_id: tool_stop.run_id,
+             session_id: tool_stop.session_id,
+             thread_id: tool_stop.thread_id,
+             tool_call_id: tool_call_id,
+             tool_name: "add",
+             status: :ok,
+             tool_round: 1
+           }
 
     assert {_, agent_measurements, agent_stop} =
              find_event(events, [:jido, :ai, :agent, :stop])

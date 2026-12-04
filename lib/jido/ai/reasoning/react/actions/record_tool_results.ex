@@ -3,6 +3,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
   @moduledoc "Appends ordered Parallel tool results to the Session."
 
   alias Jido.AI.{Thread.Projection, ToolResult}
+  alias Jido.Telemetry.AI, as: Telemetry
 
   use Jido.Action,
     id: "jido.ai/reasoning/react/actions/record-tool-results",
@@ -13,7 +14,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
     output_schema: Joi.map()
 
   @impl Jido.Action
-  def run(%{turn: turn, results: results}, _context) do
+  def run(%{turn: turn, results: results}, context) do
     session_result =
       Enum.reduce_while(
         results,
@@ -47,6 +48,16 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
       )
 
     with {:ok, session, attempts} <- session_result do
+      correlation = %{
+        agent_id: context[:agent_id],
+        turn_id: context[:turn_id] || turn.request_id,
+        request_id: turn.request_id,
+        run_id: turn.run_id,
+        session_id: session.id,
+        thread_id: session.thread.id
+      }
+
+      Enum.each(attempts, &Telemetry.record_tool_result(correlation, &1))
       errors = Enum.count(attempts, &(&1.status == :error))
 
       next_turn = %{

@@ -7,7 +7,12 @@ defmodule Jido.Telemetry.AI do
   owned by ReqLLM. Use `events/0` to get the complete event inventory and
   `metrics/0` to configure a `Telemetry.Metrics` reporter.
 
-  Semantic logging consumes the same events. Configure it with:
+  ReAct reports recorded tool outcomes with `[:jido, :ai, :tool, :result]`.
+  Its status describes the normalized tool outcome. It preserves the tool call
+  ID so subscribers can match it to the execution span. A result event does
+  not indicate that the host has committed the Session.
+
+  Semantic logging consumes span and limit events. Configure it with:
 
       config :jido, :ai_telemetry,
         semantic_log_mode: :interesting,
@@ -68,6 +73,10 @@ defmodule Jido.Telemetry.AI do
   ]
 
   @owned_events @agent_events ++ @reasoning_events ++ @tool_events
+  @tool_result_event [:jido, :ai, :tool, :result]
+
+  @model_events for phase <- [:start, :context_ready, :stop, :exception],
+                    do: [:jido, :ai, :model, phase]
 
   @model_log_events [
     [:req_llm, :request, :start],
@@ -93,7 +102,9 @@ defmodule Jido.Telemetry.AI do
   @spec events() :: [event_name()]
   def events do
     (@owned_events ++
+       [@tool_result_event] ++
        @limit_events ++
+       model_events() ++
        @correlation_events ++
        @runtime_events ++
        Jido.Telemetry.Exec.event_names() ++
@@ -104,6 +115,67 @@ defmodule Jido.Telemetry.AI do
   @doc false
   @spec owned_events() :: [event_name()]
   def owned_events, do: @owned_events
+
+  @doc "Returns lifecycle events for one Core model attempt."
+  @spec model_events() :: [event_name()]
+  def model_events, do: @model_events
+
+  @doc false
+  def with_model_attempt(attempt, work) do
+    metadata = Map.put_new(attempt, :telemetry_span_context, make_ref())
+    started_at = System.monotonic_time()
+
+    :telemetry.execute(
+      [:jido, :ai, :model, :start],
+      %{monotonic_time: started_at, system_time: System.system_time()},
+      metadata
+    )
+
+    try do
+      result = work.()
+
+      status =
+        case result do
+          {:ok, %{outcome: %{status: status}}} -> status
+          {:error, _reason} -> :error
+        end
+
+      finish_model_attempt(:stop, started_at, Map.put(metadata, :status, status))
+      result
+    catch
+      kind, reason ->
+        finish_model_attempt(
+          :exception,
+          started_at,
+          Map.merge(metadata, %{
+            status: :error,
+            kind: kind,
+            error_type: exception_type(kind, reason)
+          })
+        )
+
+        :erlang.raise(kind, reason, __STACKTRACE__)
+    end
+  end
+
+  @doc false
+  def model_context_ready(attempt, duration) do
+    :telemetry.execute(
+      [:jido, :ai, :model, :context_ready],
+      %{duration: duration, system_time: System.system_time()},
+      attempt
+    )
+  end
+
+  defp finish_model_attempt(ending, started_at, metadata) do
+    stopped_at = System.monotonic_time()
+
+    :telemetry.execute(
+      [:jido, :ai, :model, ending],
+      %{duration: stopped_at - started_at, monotonic_time: stopped_at},
+      metadata
+    )
+  end
 
   @doc "Returns low-cardinality metrics for Agent, tool, and model operations."
   @spec metrics() :: [Telemetry.Metrics.t()]
@@ -236,7 +308,7 @@ defmodule Jido.Telemetry.AI do
           %{duration: duration},
           metadata
           |> Map.put(:status, :error)
-          |> Map.put(:error_type, reasoning_error_type(kind, reason))
+          |> Map.put(:error_type, exception_type(kind, reason))
         )
 
         CorrelationStore.take({:reasoning_request, operation_id})
@@ -321,6 +393,25 @@ defmodule Jido.Telemetry.AI do
   end
 
   @doc false
+  @spec record_tool_result(map(), map()) :: :ok
+  def record_tool_result(correlation, attempt) do
+    identifiers =
+      correlation
+      |> Map.take([:agent_id, :turn_id, :request_id, :run_id, :session_id, :thread_id])
+      |> Map.merge(Map.take(attempt, [:tool_call_id, :tool_name]))
+      |> Map.filter(fn
+        {:tool_name, name} -> is_binary(name) and byte_size(name) <= 255
+        {_key, id} -> is_binary(id)
+      end)
+
+    :telemetry.execute(
+      @tool_result_event,
+      Map.take(attempt, [:duration_ms, :effects_count]),
+      Map.merge(identifiers, Map.take(attempt, [:status, :tool_round]))
+    )
+  end
+
+  @doc false
   def handle_runtime_event([:jido, :agent_server, :turn, ending], measurements, metadata, _config)
       when ending in [:start, :stop, :exception] do
     if ai_turn?(metadata) do
@@ -350,9 +441,21 @@ defmodule Jido.Telemetry.AI do
   def handle_runtime_event([:req_llm, :request, :start], _measurements, metadata, _config) do
     conversation_id = req_llm_conversation_id(metadata)
 
-    if is_binary(conversation_id) and is_binary(metadata[:request_id]) do
-      CorrelationStore.put({:model_request, conversation_id}, metadata[:request_id])
+    model_request_key =
+      case metadata do
+        %{extra_metadata: %{jido_model_attempt: %{model_attempt_id: id}}}
+        when is_binary(id) and byte_size(id) > 0 ->
+          id
 
+        _other ->
+          conversation_id
+      end
+
+    if is_binary(model_request_key) and is_binary(metadata[:request_id]) do
+      CorrelationStore.put({:model_request, model_request_key}, metadata[:request_id])
+    end
+
+    if is_binary(conversation_id) and is_binary(metadata[:request_id]) do
       case CorrelationStore.get({:reasoning_conversation, conversation_id}) do
         operation_id when is_binary(operation_id) ->
           CorrelationStore.put({:reasoning_request, operation_id}, metadata[:request_id])
@@ -375,11 +478,11 @@ defmodule Jido.Telemetry.AI do
 
   @doc false
   @spec take_model_request_id(String.t()) :: String.t() | nil
-  def take_model_request_id(conversation_id) when is_binary(conversation_id) do
-    CorrelationStore.take({:model_request, conversation_id})
+  def take_model_request_id(key) when is_binary(key) do
+    CorrelationStore.take({:model_request, key})
   end
 
-  def take_model_request_id(_conversation_id), do: nil
+  def take_model_request_id(_key), do: nil
 
   @doc false
   def handle_semantic_event(event, measurements, metadata, _config) do
@@ -546,8 +649,8 @@ defmodule Jido.Telemetry.AI do
   defp reasoning_result_error_type({:error, _reason}), do: :reasoning_error
   defp reasoning_result_error_type(_result), do: nil
 
-  defp reasoning_error_type(:error, %{__struct__: module}) when is_atom(module), do: module
-  defp reasoning_error_type(kind, _reason) when kind in [:error, :exit, :throw], do: kind
+  defp exception_type(:error, %{__struct__: module}) when is_atom(module), do: module
+  defp exception_type(kind, _reason) when kind in [:error, :exit, :throw], do: kind
 
   defp agent_metadata(metadata) do
     agent_module = metadata[:agent_module]

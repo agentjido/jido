@@ -31,9 +31,9 @@
       "covered": 53
     },
     "jido_ai": {
-      "active": 49,
+      "active": 50,
       "coverage": 1.0,
-      "covered": 49
+      "covered": 50
     }
   },
   "components": {
@@ -5330,10 +5330,10 @@
       }
     },
     "jido_ai.model_execution": {
-      "active": 6,
+      "active": 7,
       "app": "jido_ai",
       "coverage": 1.0,
-      "covered": 6,
+      "covered": 7,
       "form": "light",
       "obligations": {
         "jido_ai.model_execution.I1": {
@@ -5466,6 +5466,16 @@
             "test the embedding Action returns provider errors",
             "test the output guard applies the size limit to structured objects"
           ]
+        },
+        "jido_ai.model_execution.I7": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 1,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test one attempt ID links model boundaries, ReqLLM and the normalized outcome"
+          ]
         }
       }
     },
@@ -5479,17 +5489,19 @@
         "jido_ai.observability.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 18,
+          "passing": 20,
           "status": "active",
           "testable": true,
           "tests": [
+            "test ReqLLM request correlation accepts application metadata",
             "test a request blocked by a limit or the output guard logs a warning",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",
             "test expired span correlations close the span and restore a local context",
             "test failed owned spans emit error type, status message, and restore context",
-            "test one AgentServer request correlates Agent, model, and tool telemetry",
+            "test model exception events retain correlation and exclude error content",
+            "test one AgentServer request correlates telemetry with a long tool call ID",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
@@ -5515,7 +5527,7 @@
             "test an output limit reports a warning without the model output",
             "test expired span correlations close the span and restore a local context",
             "test failed owned spans emit error type, status message, and restore context",
-            "test one AgentServer request correlates Agent, model, and tool telemetry",
+            "test one AgentServer request correlates telemetry with a long tool call ID",
             "test reasoning errors carry a low-cardinality error type",
             "test runtime bridges retain request, tool, and terminal correlation",
             "test semantic log modes follow the core Jido policy",
@@ -5553,7 +5565,7 @@
             "test cleanup failures do not affect the runtime",
             "test expired span correlations close the span and restore a local context",
             "test failed owned spans emit error type, status message, and restore context",
-            "test one AgentServer request correlates Agent, model, and tool telemetry",
+            "test one AgentServer request correlates telemetry with a long tool call ID",
             "test optional OpenTelemetry hooks are safe no-op boundaries",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
             "test put, get, and take use a keyed active record",
@@ -5568,7 +5580,7 @@
         "jido_ai.observability.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 18,
+          "passing": 19,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5579,7 +5591,8 @@
             "test correlation sweep handles throwing cleanup callbacks and reports a bounded size",
             "test expired span correlations close the span and restore a local context",
             "test failed owned spans emit error type, status message, and restore context",
-            "test one AgentServer request correlates Agent, model, and tool telemetry",
+            "test model exception events retain correlation and exclude error content",
+            "test one AgentServer request correlates telemetry with a long tool call ID",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
@@ -6357,8 +6370,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 274,
+    "active": 275,
     "coverage": 1.0,
-    "covered": 274
+    "covered": 275
   }
 }

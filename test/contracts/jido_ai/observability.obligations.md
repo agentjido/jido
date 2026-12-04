@@ -24,7 +24,7 @@ sampling, export, or the work that it observes.
 ### jido_ai.observability.I2 — Actual tool identity
 
 - **scope:** tool semantic events and metrics
-- **must:** Report the selected tool name, description, call ID, and implementation identity, not the common graph execution wrapper.
+- **must:** Report the selected tool name, description, call ID, and implementation identity, not the common graph execution wrapper. A recorded ReAct tool result reports the normalized outcome separately from the wrapper status and preserves the exact call ID for correlation.
 - **kind:** functional
 - **status:** active
 
@@ -45,6 +45,6 @@ sampling, export, or the work that it observes.
 ### jido_ai.observability.I5 — Bounded safe observation content
 
 - **scope:** semantic event normalization and logging
-- **must:** Emit fixed low-cardinality metrics and bounded scalar metadata. Exclude prompts, model output, reasoning text, tool arguments, tool results, Agent state, raw errors, and unsupported values.
+- **must:** Emit fixed low-cardinality metrics and bounded descriptive metadata. Keep exact runtime identifiers for correlation. Exclude prompts, model output, reasoning text, tool arguments, tool results, Agent state, raw errors, and unsupported values.
 - **kind:** security
 - **status:** active
