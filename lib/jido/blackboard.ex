@@ -5,6 +5,10 @@ defmodule Jido.Blackboard do
   A board has a name scoped to a local Jido instance. Read a snapshot before
   submitting a patch. Each successful patch returns a new snapshot and
   revision. Revisions from a previous board process cause a conflict.
+
+  To read or patch from a connected BEAM node, pass `{owner_node, instance}`
+  as the target. The node must be part of the application's trusted Erlang
+  distribution. The caller configures the owner node.
   """
 
   alias Jido.Agent.Address
@@ -17,31 +21,34 @@ defmodule Jido.Blackboard do
   @type snapshot :: %{values: %{optional(String.t()) => term()}, revision: String.t()}
   @type error :: :invalid_request | :conflict | :unavailable | :timeout | :indeterminate
   @type timeout_ms :: 1..4_294_967_295
+  @type target :: atom() | {node(), atom()}
 
-  @doc "Reads the board's current values and revision."
-  @spec read(atom(), String.t(), timeout_ms()) :: {:ok, snapshot()} | {:error, error()}
-  def read(instance, name, timeout \\ @default_timeout),
-    do: request(instance, name, :read, timeout)
+  @doc "Reads the board's current values and revision from the specified target."
+  @spec read(target(), String.t(), timeout_ms()) :: {:ok, snapshot()} | {:error, error()}
+  def read(target, name, timeout \\ @default_timeout),
+    do: request(target, name, :read, timeout)
 
   @doc """
   Sets and removes keys in one conditional update.
 
   A conflict leaves the board unchanged. A timeout or an indeterminate Store
   result can occur after the board applies the patch. Read the current
-  snapshot before deciding whether to submit another patch.
+  snapshot before deciding whether to submit another patch. A remote call
+  reports `:indeterminate` if the owner or the connection becomes unavailable.
+  Jido sends one request.
   """
-  @spec patch(atom(), String.t(), String.t(), map(), [String.t()], timeout_ms()) ::
+  @spec patch(target(), String.t(), String.t(), map(), [String.t()], timeout_ms()) ::
           {:ok, snapshot()} | {:error, error()}
-  def patch(instance, name, revision, put, delete \\ [], timeout \\ @default_timeout)
+  def patch(target, name, revision, put, delete \\ [], timeout \\ @default_timeout)
 
-  def patch(instance, name, revision, put, delete, timeout)
+  def patch(target, name, revision, put, delete, timeout)
       when is_binary(revision) and byte_size(revision) > 0 do
     with :ok <- validate_changes(put, delete) do
-      request(instance, name, {:patch, revision, put, delete}, timeout)
+      request(target, name, {:patch, revision, put, delete}, timeout)
     end
   end
 
-  def patch(_instance, _name, _revision, _put, _delete, _timeout), do: {:error, :invalid_request}
+  def patch(_target, _name, _revision, _put, _delete, _timeout), do: {:error, :invalid_request}
 
   @doc """
   Retires a saved board after its owner stops.
@@ -121,6 +128,22 @@ defmodule Jido.Blackboard do
     end
   end
 
+  defp request({owner_node, instance}, name, message, timeout)
+       when is_atom(owner_node) and not is_nil(owner_node) and is_atom(instance) and not is_nil(instance) and
+              is_binary(name) and byte_size(name) > 0 and timeout in 1..@max_timeout do
+    if owner_node == node() do
+      request(instance, name, message, timeout)
+    else
+      case message do
+        :read ->
+          remote_call(owner_node, :read, [instance, name, timeout], timeout, :unavailable)
+
+        {:patch, revision, put, delete} ->
+          remote_call(owner_node, :patch, [instance, name, revision, put, delete, timeout], timeout, :indeterminate)
+      end
+    end
+  end
+
   defp request(instance, name, message, timeout)
        when is_atom(instance) and not is_nil(instance) and is_binary(name) and byte_size(name) > 0 and
               timeout in 1..@max_timeout do
@@ -133,4 +156,16 @@ defmodule Jido.Blackboard do
   end
 
   defp request(_instance, _name, _message, _timeout), do: {:error, :invalid_request}
+
+  defp remote_call(owner_node, function, args, timeout, failure) do
+    case :erpc.call(owner_node, __MODULE__, function, args, timeout) do
+      # The board can stop after it applies a patch and before it replies.
+      {:error, :unavailable} -> {:error, failure}
+      reply -> reply
+    end
+  catch
+    :error, _reason -> {:error, failure}
+    :exit, _reason -> {:error, failure}
+    :throw, _reason -> {:error, failure}
+  end
 end
