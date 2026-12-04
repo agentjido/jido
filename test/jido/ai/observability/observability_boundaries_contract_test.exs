@@ -157,6 +157,69 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     assert measurements.input_tokens == 5
   end
 
+  @tag obligation: "jido_ai.observability.I1"
+  test "ReqLLM request correlation accepts application metadata" do
+    assert :ok = Telemetry.attach_default_handlers()
+    on_exit(fn -> Telemetry.attach_default_handlers() end)
+
+    assert {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
+    thread_id = "req-llm-contract-thread"
+
+    for {metadata, key} <- [
+          {%{jido_model_attempt: "application label"}, thread_id},
+          {%{jido_model_attempt: %{model_attempt_id: 42}}, thread_id},
+          {%{jido_model_attempt: %{model_attempt_id: ""}}, thread_id},
+          {%{jido_model_attempt: %{model_attempt_id: "contract-attempt"}}, "contract-attempt"}
+        ] do
+      opts = [telemetry: %{conversation_id: thread_id, extra_metadata: metadata}]
+      context = ReqLLM.Telemetry.new_context(model, opts)
+
+      ReqLLM.Telemetry.start_request(context, %{})
+
+      assert Telemetry.take_model_request_id(key) == context.request_id
+    end
+  end
+
+  @tag obligation: ["jido_ai.observability.I1", "jido_ai.observability.I5"]
+  test "model exception events retain correlation and exclude error content" do
+    owner = self()
+    handler_id = {__MODULE__, owner}
+
+    assert :ok =
+             :telemetry.attach_many(
+               handler_id,
+               Telemetry.model_events(),
+               fn event, measurements, metadata, target ->
+                 send(target, {:model_event, List.last(event), measurements, metadata})
+               end,
+               owner
+             )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    attempt = %{model_attempt_id: "attempt-1", turn_id: "turn-1"}
+    error = ReqLLM.Error.API.Request.exception(reason: "fixture", request_body: %{input: "sample input"})
+
+    assert ^error =
+             assert_raise(ReqLLM.Error.API.Request, fn ->
+               Telemetry.with_model_attempt(attempt, fn -> raise error end)
+             end)
+
+    assert_received {:model_event, :start, _, %{telemetry_span_context: span}}
+    assert_received {:model_event, :exception, %{duration: duration}, metadata}
+    assert duration >= 0
+
+    assert metadata ==
+             Map.merge(attempt, %{
+               telemetry_span_context: span,
+               status: :error,
+               kind: :error,
+               error_type: ReqLLM.Error.API.Request
+             })
+
+    refute_received {:model_event, :stop, _, _}
+  end
+
   @tag obligation: ["jido_ai.observability.I1", "jido_ai.observability.I5"]
   test "reasoning and semantic boundaries keep errors low-cardinality and content safe" do
     owner = self()

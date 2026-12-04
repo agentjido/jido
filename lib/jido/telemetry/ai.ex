@@ -8,9 +8,9 @@ defmodule Jido.Telemetry.AI do
   `metrics/0` to configure a `Telemetry.Metrics` reporter.
 
   ReAct reports recorded tool outcomes with `[:jido, :ai, :tool, :result]`.
-  Its status describes the normalized tool outcome. The existing tool span
-  events still describe the execution wrapper. A result event does not
-  indicate that the host has committed the Session.
+  Its status describes the normalized tool outcome. It preserves the tool call
+  ID so subscribers can match it to the execution span. A result event does
+  not indicate that the host has committed the Session.
 
   Semantic logging consumes span and limit events. Configure it with:
 
@@ -122,7 +122,16 @@ defmodule Jido.Telemetry.AI do
 
   @doc false
   def with_model_attempt(attempt, work) do
-    :telemetry.span([:jido, :ai, :model], attempt, fn ->
+    metadata = Map.put_new(attempt, :telemetry_span_context, make_ref())
+    started_at = System.monotonic_time()
+
+    :telemetry.execute(
+      [:jido, :ai, :model, :start],
+      %{monotonic_time: started_at, system_time: System.system_time()},
+      metadata
+    )
+
+    try do
       result = work.()
 
       status =
@@ -131,8 +140,22 @@ defmodule Jido.Telemetry.AI do
           {:error, _reason} -> :error
         end
 
-      {result, Map.put(attempt, :status, status)}
-    end)
+      finish_model_attempt(:stop, started_at, Map.put(metadata, :status, status))
+      result
+    catch
+      kind, reason ->
+        finish_model_attempt(
+          :exception,
+          started_at,
+          Map.merge(metadata, %{
+            status: :error,
+            kind: kind,
+            error_type: exception_type(kind, reason)
+          })
+        )
+
+        :erlang.raise(kind, reason, __STACKTRACE__)
+    end
   end
 
   @doc false
@@ -141,6 +164,16 @@ defmodule Jido.Telemetry.AI do
       [:jido, :ai, :model, :context_ready],
       %{duration: duration, system_time: System.system_time()},
       attempt
+    )
+  end
+
+  defp finish_model_attempt(ending, started_at, metadata) do
+    stopped_at = System.monotonic_time()
+
+    :telemetry.execute(
+      [:jido, :ai, :model, ending],
+      %{duration: stopped_at - started_at, monotonic_time: stopped_at},
+      metadata
     )
   end
 
@@ -275,7 +308,7 @@ defmodule Jido.Telemetry.AI do
           %{duration: duration},
           metadata
           |> Map.put(:status, :error)
-          |> Map.put(:error_type, reasoning_error_type(kind, reason))
+          |> Map.put(:error_type, exception_type(kind, reason))
         )
 
         CorrelationStore.take({:reasoning_request, operation_id})
@@ -366,7 +399,10 @@ defmodule Jido.Telemetry.AI do
       correlation
       |> Map.take([:agent_id, :turn_id, :request_id, :run_id, :session_id, :thread_id])
       |> Map.merge(Map.take(attempt, [:tool_call_id, :tool_name]))
-      |> Map.filter(fn {_key, value} -> is_binary(value) and byte_size(value) <= 255 end)
+      |> Map.filter(fn
+        {:tool_name, name} -> is_binary(name) and byte_size(name) <= 255
+        {_key, id} -> is_binary(id)
+      end)
 
     :telemetry.execute(
       @tool_result_event,
@@ -405,8 +441,15 @@ defmodule Jido.Telemetry.AI do
   def handle_runtime_event([:req_llm, :request, :start], _measurements, metadata, _config) do
     conversation_id = req_llm_conversation_id(metadata)
 
-    model_attempt_id = get_in(metadata, [:extra_metadata, :jido_model_attempt, :model_attempt_id])
-    model_request_key = model_attempt_id || conversation_id
+    model_request_key =
+      case metadata do
+        %{extra_metadata: %{jido_model_attempt: %{model_attempt_id: id}}}
+        when is_binary(id) and byte_size(id) > 0 ->
+          id
+
+        _other ->
+          conversation_id
+      end
 
     if is_binary(model_request_key) and is_binary(metadata[:request_id]) do
       CorrelationStore.put({:model_request, model_request_key}, metadata[:request_id])
@@ -606,8 +649,8 @@ defmodule Jido.Telemetry.AI do
   defp reasoning_result_error_type({:error, _reason}), do: :reasoning_error
   defp reasoning_result_error_type(_result), do: nil
 
-  defp reasoning_error_type(:error, %{__struct__: module}) when is_atom(module), do: module
-  defp reasoning_error_type(kind, _reason) when kind in [:error, :exit, :throw], do: kind
+  defp exception_type(:error, %{__struct__: module}) when is_atom(module), do: module
+  defp exception_type(kind, _reason) when kind in [:error, :exit, :throw], do: kind
 
   defp agent_metadata(metadata) do
     agent_module = metadata[:agent_module]

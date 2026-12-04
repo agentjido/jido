@@ -42,9 +42,10 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert [:jido, :ai, :telemetry, :correlation, :size] in names
   end
 
-  test "one AgentServer request correlates Agent, model, and tool telemetry" do
+  test "one AgentServer request correlates telemetry with a long tool call ID" do
     owner = self()
     handler_id = "jido-ai-test-#{System.unique_integer([:positive])}"
+    tool_call_id = String.duplicate("sum-", 70)
 
     assert :ok =
              :telemetry.attach_many(
@@ -67,7 +68,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
 
       case Agent.get_and_update(calls, fn count -> {count + 1, count + 1} end) do
         1 ->
-          tool_calls = [ReqLLM.ToolCall.new("sum-1", "add", ~s({"left":2,"right":3}))]
+          tool_calls = [ReqLLM.ToolCall.new(tool_call_id, "add", ~s({"left":2,"right":3}))]
           {:ok, tool_response(model, context, tool_calls, "tool-request")}
 
         2 ->
@@ -102,7 +103,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
              find_event(events, [:jido, :ai, :tool, :stop])
 
     assert tool_stop.tool_name == "add"
-    assert tool_stop.tool_call_id == "sum-1"
+    assert tool_stop.tool_call_id == tool_call_id
     assert tool_stop.tool_description == "Add two numbers."
     assert tool_stop.run_id
     assert tool_stop.session_id == "session:telemetry-agent"
@@ -123,7 +124,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
              run_id: tool_stop.run_id,
              session_id: tool_stop.session_id,
              thread_id: tool_stop.thread_id,
-             tool_call_id: "sum-1",
+             tool_call_id: tool_call_id,
              tool_name: "add",
              status: :ok,
              tool_round: 1
