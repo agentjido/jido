@@ -33,8 +33,9 @@ defmodule Jido.Blackboard do
 
   A conflict leaves the board unchanged. A timeout or an indeterminate Store
   result can occur after the board applies the patch. Read the current
-  snapshot before deciding whether to submit another patch. A failed remote
-  call reports `:indeterminate`. Jido sends one request.
+  snapshot before deciding whether to submit another patch. A remote call
+  reports `:indeterminate` if the owner or the connection becomes unavailable.
+  Jido sends one request.
   """
   @spec patch(target(), String.t(), String.t(), map(), [String.t()], timeout_ms()) ::
           {:ok, snapshot()} | {:error, error()}
@@ -157,7 +158,11 @@ defmodule Jido.Blackboard do
   defp request(_instance, _name, _message, _timeout), do: {:error, :invalid_request}
 
   defp remote_call(owner_node, function, args, timeout, failure) do
-    :erpc.call(owner_node, __MODULE__, function, args, timeout)
+    case :erpc.call(owner_node, __MODULE__, function, args, timeout) do
+      # The board can stop after it applies a patch and before it replies.
+      {:error, :unavailable} -> {:error, failure}
+      reply -> reply
+    end
   catch
     :error, _reason -> {:error, failure}
     :exit, _reason -> {:error, failure}

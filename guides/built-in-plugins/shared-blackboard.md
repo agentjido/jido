@@ -65,9 +65,10 @@ target = {:"inventory@host.example", MyApp.Inventory}
 Jido.Blackboard.patch(target, "inventory", snapshot.revision, %{"bin-a" => 12})
 ```
 
-If a remote read cannot reach the node, it returns `{:error, :unavailable}`.
-A failed remote patch call can return `{:error, :indeterminate}`. Read the
-board on the same owner again before you decide whether to retry.
+A remote read returns `{:error, :unavailable}` if it cannot reach the board.
+A remote patch returns `{:error, :indeterminate}` if the owner or the
+connection becomes unavailable. Read the board on the same owner again
+before you decide whether to retry.
 
 The direct API uses the node you specify for each request. The Client Plugin
 resolves boards in its own local instance. Manage owner startup and moves in
