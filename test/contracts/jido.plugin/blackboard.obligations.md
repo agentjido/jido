@@ -10,8 +10,9 @@ modules:
 
 ## Purpose
 
-An opt-in board shares current facts between Agents on one node. The board
-owns its data and revision. AgentServer owns Turn commit and effect ordering.
+An opt-in board shares current facts between Agents. The board has one
+serving node and owns its data and revision. AgentServer owns Turn commit
+and effect ordering.
 
 ## Obligations
 
@@ -25,7 +26,7 @@ owns its data and revision. AgentServer owns Turn commit and effect ordering.
 ### jido.plugin.blackboard.I2 — Conditional update
 
 - **scope:** `Jido.Blackboard.patch/6`, `Jido.Blackboard.Server`
-- **must:** Apply valid changes and removals together when the revision matches. Advance the revision for an accepted patch. Preserve the old snapshot on conflict or invalid input.
+- **must:** Apply valid changes and removals together when the revision matches. Advance the revision for an accepted patch. Preserve the old snapshot on conflict or invalid input. An explicit remote target uses the same revision check. Report an indeterminate outcome if the remote patch reply is lost.
 - **kind:** ordering
 - **status:** active
 

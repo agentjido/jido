@@ -566,8 +566,8 @@ commits. [Shared Blackboard](../built-in-plugins/shared-blackboard.md).
 
 | Function | Summary |
 | --- | --- |
-| `Jido.Blackboard.read/3` | Reads the board's current values and revision. |
-| `Jido.Blackboard.patch/6` | Sets and removes keys in one conditional update. |
+| `Jido.Blackboard.read/3` | Reads the current values and revision from a local instance or an explicit `{node, instance}` target. |
+| `Jido.Blackboard.patch/6` | Sets and removes keys in one conditional update on the specified target. |
 | `Jido.Blackboard.delete/3` | Retires a stopped board's saved record. |
 
 ### `Jido.Statechart`

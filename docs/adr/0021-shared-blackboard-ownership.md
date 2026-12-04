@@ -17,6 +17,10 @@ conditional patch. The board token includes its process generation. The
 Client Plugin reads a snapshot on selected Signals and dispatches writes
 after the Agent's turn commits.
 
+Direct clients can give the public read and patch APIs an explicit owner
+node and instance. The owner still resolves and serves the named board in
+its local registry. A lost remote patch reply leaves the outcome uncertain.
+
 An owner can use the instance persistence profile. The board owns one
 versioned record identified by the owner's stable Address and the board
 name. The Store atomically replaces that record on an accepted patch.

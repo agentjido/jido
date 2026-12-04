@@ -53,6 +53,26 @@ If a write times out, reports `"indeterminate"`, or has no result Signal,
 read the board before deciding whether to request another write. The patch
 may already have applied.
 
+## Use a board from another node
+
+Pass the configured owner node and its instance as the target of a direct
+read or patch. Use connected BEAM nodes in your application's trusted Erlang
+distribution.
+
+```elixir
+target = {:"inventory@host.example", MyApp.Inventory}
+{:ok, snapshot} = Jido.Blackboard.read(target, "inventory")
+Jido.Blackboard.patch(target, "inventory", snapshot.revision, %{"bin-a" => 12})
+```
+
+If a remote read cannot reach the node, it returns `{:error, :unavailable}`.
+A failed remote patch call can return `{:error, :indeterminate}`. Read the
+board on the same owner again before you decide whether to retry.
+
+The direct API uses the node you specify for each request. The Client Plugin
+resolves boards in its own local instance. Manage owner startup and moves in
+the application.
+
 ## Board lifetime
 
 The owner serves the board on its BEAM node. A board name identifies one
