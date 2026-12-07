@@ -19,7 +19,8 @@ defmodule Jido.Instruction.ConfigTest do
     for kind <- [:action, :flow],
         options <- [
           "name: \"defaults\"",
-          "%{name: \"defaults\", schema: nil, output_schema: nil}"
+          "%{name: \"defaults\", description: nil, schema: nil, output_schema: nil}",
+          "name: \"defaults\", description: nil"
         ] do
       module = compile_module(kind, options)
       assert module.name() == "defaults"
@@ -74,7 +75,8 @@ defmodule Jido.Instruction.ConfigTest do
       {"name: \"\"", "Action name cannot be blank., at name"},
       {"name: <<255>>", "Action name must be valid UTF-8., at name"},
       {"name: String.duplicate(\"a\", 257)", "Action name cannot exceed 256 bytes., at name"},
-      {"name: \"valid\", description: nil", "invalid type: expected string, at description"},
+      {"name: \"valid\", description: <<255>>", "Action description must be valid UTF-8., at description"},
+      {"name: \"first\", name: \"second\"", "duplicate Action option: :name"},
       {"name: 2, description: 2, schema: 2, output_schema: 2, extra: true",
        "invalid type: expected string, at name\ninvalid type: expected string, at description\n" <>
          "must be a Joi schema, at schema\nmust be a Joi schema, at output_schema\n" <>
@@ -85,9 +87,10 @@ defmodule Jido.Instruction.ConfigTest do
       {"[]", "flow name must be a string"},
       {":invalid", "flow configuration must be a map"},
       {"name: :invalid", "flow name must be a string"},
-      {"name: \"\"", "Action name cannot be blank."},
-      {"name: <<255>>", "Action name must be valid UTF-8."},
-      {"name: String.duplicate(\"a\", 257)", "Action name cannot exceed 256 bytes."},
+      {"name: \"\"", "Flow name cannot be blank."},
+      {"name: <<255>>", "Flow name must be valid UTF-8."},
+      {"name: String.duplicate(\"a\", 257)", "Flow name cannot exceed 256 bytes."},
+      {"name: \"first\", name: \"second\"", "duplicate Flow option: :name"},
       {"name: \"valid\", description: 2", "flow description must be a string"},
       {"name: \"valid\", description: <<255>>", "flow description must be valid UTF-8"},
       {"name: 2, schema: 2, extra: true", "unknown Flow configuration key: :extra"},
@@ -159,8 +162,53 @@ defmodule Jido.Instruction.ConfigTest do
 
     assert details == %{field: "schema"}
 
+    assert {:error,
+            %ValidationError{
+              kind: :input,
+              subject: "name",
+              message: "Flow name cannot be blank.",
+              details: %{field: "name"}
+            }} = Config.validate_flow(%{name: ""})
+
+    assert {:error,
+            %ValidationError{
+              kind: :input,
+              subject: "name",
+              message: "flow name must be a string",
+              details: %{field: "name"}
+            }} = Config.flow_name(123)
+
+    assert {:error,
+            %ValidationError{
+              kind: :input,
+              subject: "description",
+              message: "flow description must be valid UTF-8",
+              details: %{field: "description"}
+            }} = Config.description(<<255>>)
+
+    assert {:error,
+            %ValidationError{
+              kind: :input,
+              subject: "description",
+              message: "flow description must be a string",
+              details: %{field: "description"}
+            }} = Config.description(123)
+
     assert {:error, %ValidationError{details: %{key: :extra}}} =
              Config.validate_flow(%{name: 2, extra: true})
+
+    assert {:error, %ValidationError{details: %{key: :alpha}}} =
+             Config.validate_flow(%{name: "valid", zeta: 1, alpha: 2})
+
+    assert {:error, "Action name cannot be blank."} = Config.validate_name("")
+    assert {:error, "Flow name cannot be blank."} = Config.validate_name("", kind: :flow)
+    assert {:error, "Flow name must be valid UTF-8."} = Config.validate_name(<<255>>, kind: :flow)
+
+    assert {:error, "Flow name cannot exceed 256 bytes."} =
+             Config.validate_name(String.duplicate("a", 257), kind: :flow)
+
+    assert {:error, "Flow name must be a string."} = Config.validate_name(123, kind: :flow)
+    assert {:error, "Custom name cannot be blank."} = Config.validate_name("", label: "Custom")
 
     for {field, value} <- [name: nil, description: 2, schema: :invalid, output_schema: :invalid] do
       attrs = Map.put(%{name: "valid", components: [], output: %{}}, field, value)

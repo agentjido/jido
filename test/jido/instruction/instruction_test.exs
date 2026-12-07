@@ -42,8 +42,23 @@ defmodule Jido.InstructionTest do
         end
       end
 
-      assert_raise ArgumentError, ~r/metadata/, fn ->
-        apply(Instruction, :template, [:action, BasicAction, [source: :stored]])
+      for metadata <- [[source: :stored], URI.parse("https://example.com")] do
+        assert_raise ArgumentError, ~r/metadata/, fn ->
+          apply(Instruction, :template, [:action, BasicAction, metadata])
+        end
+      end
+
+      for non_portable <- [
+            %{owner: self()},
+            %{ref: make_ref()},
+            %{callback: fn -> :ok end},
+            %{list: [1 | :tail]},
+            %{bits: <<1::1>>},
+            %{nested: %{pid: self()}}
+          ] do
+        assert_raise ArgumentError, ~r/portable/, fn ->
+          Instruction.template(:action, BasicAction, non_portable)
+        end
       end
     end
   end
@@ -134,7 +149,9 @@ defmodule Jido.InstructionTest do
 
       for {context, metadata, field} <- [
             {[tenant: "acme"], %{}, :context},
-            {%{}, [source: :runtime], :metadata}
+            {URI.parse("https://example.com"), %{}, :context},
+            {%{}, [source: :runtime], :metadata},
+            {%{}, URI.parse("https://example.com"), :metadata}
           ] do
         assert {:error,
                 %Jido.Error.ValidationError{
@@ -155,9 +172,19 @@ defmodule Jido.InstructionTest do
             {%Instruction{kind: :action, target: "BasicAction"}, :invalid_target},
             {%Instruction{kind: :action, target: nil}, :invalid_target},
             {%Instruction{kind: :action, target: BasicAction, params: %{value: 1}}, :bound_params},
+            {%Instruction{kind: :action, target: BasicAction, params: URI.parse("https://example.com")}, :bound_params},
             {%Instruction{kind: :action, target: BasicAction, context: %{tenant: "acme"}}, :bound_context},
+            {%Instruction{kind: :action, target: BasicAction, context: URI.parse("https://example.com")},
+             :bound_context},
             {%Instruction{kind: :action, target: BasicAction, metadata: nil}, :invalid_metadata},
-            {%Instruction{kind: :action, target: BasicAction, metadata: []}, :invalid_metadata}
+            {%Instruction{kind: :action, target: BasicAction, metadata: []}, :invalid_metadata},
+            {%Instruction{kind: :action, target: BasicAction, metadata: URI.parse("https://example.com")},
+             :invalid_metadata},
+            {%Instruction{kind: :action, target: BasicAction, metadata: %{owner: self()}}, :invalid_metadata},
+            {%Instruction{kind: :action, target: BasicAction, metadata: %{ref: make_ref()}}, :invalid_metadata},
+            {%Instruction{kind: :action, target: BasicAction, metadata: %{cb: fn -> :ok end}}, :invalid_metadata},
+            {%Instruction{kind: :action, target: BasicAction, metadata: %{bad: [1 | :tail]}}, :invalid_metadata},
+            {%Instruction{kind: :action, target: BasicAction, metadata: %{bits: <<1::1>>}}, :invalid_metadata}
           ] do
         assert {:error, %Jido.Error.ValidationError{} = error} =
                  Instruction.bind(template, %{}, %{})
@@ -330,6 +357,77 @@ defmodule Jido.InstructionTest do
                Instruction.new(target: BasicAction, metadata: 123)
 
       assert metadata_message =~ "Invalid metadata format"
+
+      uri = URI.parse("https://example.com")
+
+      for field <- [:params, :context, :metadata] do
+        assert {:error, %Jido.Error.ValidationError{message: message, details: details}} =
+                 Instruction.new(%{field => uri, target: BasicAction})
+
+        assert message =~ "Invalid #{field} format"
+        assert details[field] == uri
+      end
+    end
+
+    test "rejects structs as top-level constructor attributes" do
+      for invalid <- [URI.parse("https://example.com"), Instruction.new!(target: BasicAction)] do
+        assert {:error, %Jido.Error.ValidationError{details: details}} =
+                 Instruction.new(invalid)
+
+        assert details.reason == :invalid_attributes
+      end
+    end
+
+    test "rejects unknown fields in map and keyword constructors" do
+      assert {:error, %Jido.Error.ValidationError{details: details} = error} =
+               Instruction.new(%{target: BasicAction, zeta: 1, alpha: 2})
+
+      assert details == %{fields: [:alpha, :zeta], reason: :unknown_instruction_fields}
+      assert byte_size(error.message) > 0
+
+      assert {:error, %Jido.Error.ValidationError{details: kw_details}} =
+               Instruction.new(target: BasicAction, timeout: 10)
+
+      assert kw_details == %{fields: [:timeout], reason: :unknown_instruction_fields}
+
+      assert {:error, %Jido.Error.ValidationError{details: str_details}} =
+               Instruction.new(%{"target" => BasicAction})
+
+      assert str_details == %{fields: ["target"], reason: :unknown_instruction_fields}
+
+      assert {:error, %Jido.Error.ValidationError{details: removed_details}} =
+               Instruction.new(%{target: BasicAction, action: BasicAction, extra: 1})
+
+      assert removed_details == %{fields: [:action], reason: :removed_instruction_fields}
+    end
+
+    test "rejects invalid declared kind values cleanly before target classification" do
+      for invalid_kind <- [:bogus, "action", 123, true] do
+        assert {:error, %Jido.Error.ValidationError{kind: :input, subject: :kind, details: details} = error} =
+                 Instruction.new(kind: invalid_kind, target: BasicAction)
+
+        assert details == %{field: :kind, value: invalid_kind, reason: :invalid_kind}
+        assert error.message == "Instruction kind must be :action or :flow"
+      end
+
+      assert {:ok, %Instruction{kind: :action, target: BasicAction}} =
+               Instruction.new(kind: nil, target: BasicAction)
+    end
+
+    test "rejects flattening a bound Instruction with raw non-map or struct params" do
+      template = Instruction.template(:action, BasicAction)
+
+      for raw <- ["raw payload", URI.parse("https://example.com")] do
+        assert {:ok, bound} = Instruction.bind(template, raw, %{})
+
+        assert {:error, %Jido.Error.ValidationError{message: message, details: details}} =
+                 Instruction.new(target: bound)
+
+        assert message =~ "Invalid params format"
+        assert details.params == raw
+
+        assert {:ok, %Instruction{params: ^raw}} = Instruction.resolve(bound)
+      end
     end
 
     test "does not accept tuple instruction shims" do
@@ -483,6 +581,26 @@ defmodule Jido.InstructionTest do
 
       assert_raise ArgumentError, ~r/expected context to be a map or keyword list/, fn ->
         apply(Instruction, :normalize!, [Add, %{}, 123])
+      end
+
+      uri = URI.parse("https://example.com")
+
+      assert {:error, %Jido.Error.ValidationError{message: params_msg}} =
+               Instruction.resolve(Add, uri, %{})
+
+      assert params_msg =~ "Invalid params format"
+
+      assert {:error, %Jido.Error.ValidationError{message: context_msg}} =
+               Instruction.resolve(Add, %{}, uri)
+
+      assert context_msg =~ "Invalid context format"
+
+      assert_raise ArgumentError, ~r/expected params to be a map or keyword list/, fn ->
+        apply(Instruction, :normalize!, [Add, uri, %{}])
+      end
+
+      assert_raise ArgumentError, ~r/expected context to be a map or keyword list/, fn ->
+        apply(Instruction, :normalize!, [Add, %{}, uri])
       end
     end
   end
