@@ -247,7 +247,11 @@ defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
 
       eventually(fn ->
         replacement = Process.whereis(name)
-        is_pid(replacement) and replacement != dependency and Jido.resident_agent_count(c.instance) == 0
+
+        # The replacement can register its name before the supervisor finishes restarting it.
+        is_pid(replacement) and replacement != dependency and
+          match?(%{active: count, specs: count}, Supervisor.count_children(c.instance)) and
+          Jido.resident_agent_count(c.instance) == 0
       end)
 
       assert {:ok, new_root} = Jido.activate_agent(c.instance, c.address)
