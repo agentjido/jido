@@ -72,7 +72,7 @@
         "jido.action.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 29,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
@@ -84,7 +84,7 @@
             "test action creation and metadata creates a valid action with default schemas",
             "test action creation and metadata creates a valid action with retained metadata",
             "test action creation and metadata exposes a JSON-safe Action description",
-            "test action creation and metadata rejects Action metadata that is not valid JSON",
+            "test action creation and metadata rejects Action metadata that is not valid UTF-8 at compile time",
             "test action creation and metadata reports an Action schema without a JSON Schema representation",
             "test action creation and metadata runtime compiled action supports nested schema variables",
             "test action creation and metadata runtime compiled action supports non-literal options",
@@ -94,8 +94,10 @@
             "test output validation action with invalid output fails validation",
             "test output validation action with valid output schema validates successfully",
             "test output validation action without output schema skips validation",
+            "test output validation compiled Flow output validation reports Flow output context",
             "test parameter validation honors an explicit Joi unknown-key policy",
             "test parameter validation prepares raw parameters before schema validation",
+            "test parameter validation returns a structured error when on_before_validate_params returns a malformed term",
             "test parameter validation returns an input preparation error without schema validation",
             "test parameter validation returns validation error for non-object Joi schemas",
             "test parameter validation returns validation error for unsupported schema types",
@@ -186,7 +188,7 @@
         "jido.action.inline.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 92,
+          "passing": 94,
           "status": "active",
           "testable": true,
           "tests": [
@@ -262,6 +264,7 @@
             "test map patterns retain binary size references and signed literal keys",
             "test map patterns retain normal nested structs, binary matches, aliases, and matches",
             "test metadata and schemas evaluate in the declaration environment and use normal Action validation",
+            "test missing name with nil default_name reports required name rather than type mismatch",
             "test missing runtime fields and invalid operands stop before the Action body",
             "test native do blocks keep separate header options for all binding forms",
             "test needs headers keep nested after clauses as normal Elixir syntax",
@@ -269,6 +272,7 @@
             "test normal recompilation keeps identity and replaces the body",
             "test one named binding retains the input and body syntax",
             "test owner body and index functions reject user clauses and default-argument arities",
+            "test recompiling an owner resets its generated target cleanly without target redefinition warnings",
             "test rejected Step edits preserve the loaded Action and allow a valid retry",
             "test repeated runtime access creates no target modules or atoms from unknown names",
             "test reusing a target does not reuse bound sources or previous execution context",
@@ -287,7 +291,7 @@
         "jido.action.inline.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -295,6 +299,7 @@
             "test compilation rejects function scope even while the owner is open",
             "test compilation requires an open owner and lookup requires a completed owner",
             "test duplicate and foreign identities fail before target replacement",
+            "test lookup guards malformed owner indices and verifies target ownership markers",
             "test lookup is inert and unknown paths do not create atoms",
             "test lookup rejects non-module owners with the public identity error",
             "test names evaluate once and false compile branches emit no target or index entry",
@@ -4100,10 +4105,13 @@
         "jido.execution.I18": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 12,
+          "passing": 15,
           "status": "active",
           "testable": true,
           "tests": [
+            "test FlowTarget policy, deadline, and concurrency propagation Subflow, Iterate(flow:), and Invoke(continue flow) enforce child retries without repeating prior child steps",
+            "test FlowTarget policy, deadline, and concurrency propagation Subflow, Iterate(flow:), and Invoke(continue flow) enforce timeouts and deadlines",
+            "test FlowTarget policy, deadline, and concurrency propagation nested parallel Flow uses inherited max_concurrency in a serial parent",
             "test Map collects an abrupt item exit in serial and concurrent execution",
             "test Map leaves queued items unstarted and selects the first input failure",
             "test Runic PolicyDriver owns retry and backoff policy",
@@ -4303,7 +4311,7 @@
         "jido.execution.action_boundary.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 15,
+          "passing": 16,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4312,6 +4320,7 @@
             "test Flow parameters read input, prior results, and runtime context",
             "test a nested Flow waits for every parent dependency",
             "test a rebuilt Flow rejects changed Action code and keeps its Flow location",
+            "test a rebuilt Flow returns structured target_unavailable error when an Action or Flow module is purged",
             "test a rebuilt parent Flow rejects changed child Flow code",
             "test an Invoke rebuilds and runs its dynamic Flow target",
             "test caller Instruction metadata does not select Flow execution behavior",
@@ -4364,11 +4373,12 @@
         "jido.execution.action_boundary.I8": {
           "failing": 0,
           "kind": "functional",
-          "passing": 16,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
             "test DSL, maps, and stored definitions return the same handoff",
+            "test Invoke validates resolved target instructions before executing",
             "test a Handoff joins more than one dependency before its selector",
             "test a nested Flow cannot terminate its parent with a handoff",
             "test a root Action cannot hand off",
@@ -4376,6 +4386,7 @@
             "test a terminal handoff validates the successor without running it",
             "test an Invoke may hand off only through the complete result of the sole terminal",
             "test an ordinary Step cannot hand off",
+            "test dynamic Invoke continuation enforces a recursion depth bound",
             "test handoff Flow telemetry reports its outcome and effects",
             "test handoff normalization rejects invalid targets and non-portable open input",
             "test invalid selector output keeps the Handoff failure contract",
@@ -4647,10 +4658,12 @@
         "jido.flow.I12": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
+            "test decode_defaults rejects atom/string key collisions inside nested maps",
+            "test decode_defaults restores atoms across discriminated_union, intersection, and tuple schemas",
             "test decoding improper arrays returns structured validation errors",
             "test encodes and decodes defaults through the same Flow schema",
             "test normalizes partial defaults with the selected Flow schema",
@@ -4687,7 +4700,7 @@
         "jido.flow.I15": {
           "failing": 0,
           "kind": "security",
-          "passing": 39,
+          "passing": 40,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4696,6 +4709,7 @@
             "test Codec rejects invalid UTF-8 at every portable string boundary",
             "test Codec rejects invalid public boundary values and root records",
             "test Codec rejects values above its nesting and collection limits",
+            "test Flow.Codec.Value.decode rejects a stored map that would materialize a struct",
             "test JSON bytes preserve Boolean map keys",
             "test JSON bytes preserve string, integer, and registered atom map keys",
             "test all component kinds round trip needs in the current document version",
@@ -4735,7 +4749,7 @@
         "jido.flow.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 37,
+          "passing": 40,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4755,6 +4769,7 @@
             "test a Flow reduce waits for a target that compiles later",
             "test a Flow step waits for a target that compiles later",
             "test a normal Map can reuse a looked-up inline Action with item refs",
+            "test a parallel block does not leak flow/1 back into the enclosing flow block",
             "test a wrong Parallel Action target points to its declaration",
             "test all inline binding forms have equal DSL, direct, and JSON graphs and results",
             "test an inline route Flow waits for its Map Action (field-block module atom)",
@@ -4765,12 +4780,14 @@
             "test direct, and Spark Step authoring produce the same canonical data",
             "test generated Flow plans use module validation and preserve input source locations",
             "test inline Action identity includes its parent Parallel name",
+            "test inline Step binding sources expand aliases consistently with lowering",
             "test literal maps reject duplicate module keys after alias expansion",
             "test looked-up Actions use only the new map authoring refs, dependencies, and metadata",
             "test map authoring accepts needs for every component kind",
             "test map authoring rejects after for every component kind",
             "test map authoring rejects removed aliases",
             "test map authoring still requires an explicit output",
+            "test map-authored action iterate omitting state.update matches DSL lowering",
             "test module aliases keep their literal meaning across declaration forms",
             "test public inspection exposes needs and sorted effective dependencies",
             "test runtime DSL lowering preserves Invoke and Handoff declarations",
@@ -4826,13 +4843,14 @@
         "jido.flow.inline.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a host compiles an embedded body as one normal Flow module",
             "test path and Flow options evaluate once in owner scope",
             "test the generated Flow body does not capture owner functions or attributes",
+            "test the generated Flow keeps owner aliases while stripping owner imported functions and macros",
             "test the normal Flow compiler reports an invalid embedded body at its source"
           ]
         },
@@ -5162,7 +5180,7 @@
         "jido.instruction.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 27,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5174,8 +5192,12 @@
             "test new/1 does not accept tuple instruction shims",
             "test new/1 exposes the resolved kind and four call-data fields",
             "test new/1 normalizes nil invocation maps",
+            "test new/1 rejects flattening a bound Instruction with raw non-map or struct params",
+            "test new/1 rejects invalid declared kind values cleanly before target classification",
             "test new/1 rejects invalid invocation maps",
             "test new/1 rejects removed fields in map and keyword constructors even when empty",
+            "test new/1 rejects structs as top-level constructor attributes",
+            "test new/1 rejects unknown fields in map and keyword constructors",
             "test new/1 removed fields cannot appear in struct literals",
             "test new/1 reports all removed fields in stable order",
             "test new/1 returns a validation error for malformed list attributes",

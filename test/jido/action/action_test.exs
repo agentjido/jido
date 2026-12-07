@@ -75,22 +75,36 @@ defmodule Jido.ActionTest do
                    fn -> module.authoring_contract() end
     end
 
-    test "rejects Action metadata that is not valid JSON" do
+    test "rejects Action metadata that is not valid UTF-8 at compile time" do
       module = unique_module("InvalidDescriptionAction")
 
-      create_module(
-        module,
-        quote do
-          use Jido.Action,
-            name: "invalid_description_action",
-            description: <<255>>
+      assert_raise CompileError, ~r/Action description must be valid UTF-8/, fn ->
+        create_module(
+          module,
+          quote do
+            use Jido.Action,
+              name: "invalid_description_action",
+              description: <<255>>
 
-          @impl true
-          def run(params, _context), do: {:ok, params}
-        end
-      )
+            @impl true
+            def run(params, _context), do: {:ok, params}
+          end
+        )
+      end
 
-      assert_raise ArgumentError, ~r/invalid_byte, 255/, fn -> module.authoring_contract() end
+      invalid_contract =
+        Jido.Instruction.Compiler.compile_contract(:action, %{
+          id: "invalid_description_action",
+          vsn: "1.0.0",
+          name: "invalid_description_action",
+          description: <<255>>,
+          schema: Jido.Joi.map(),
+          output_schema: Jido.Joi.map()
+        })
+
+      assert_raise ArgumentError, ~r/invalid_byte, 255/, fn ->
+        Jido.Instruction.Compiler.contract!(invalid_contract)
+      end
     end
 
     @tag obligation: "jido.action.I2"

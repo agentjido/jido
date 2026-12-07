@@ -101,7 +101,6 @@ defmodule Jido.MixProject do
               "Jido.Flow.Codec",
               "Jido.Exec.Runtime",
               "Jido.Exec.Fact",
-              "Jido.Exec.Frame",
               "Jido.Instruction.Compiler",
               "Jido.Instruction.Config",
               "Jido.Persistence.Codec.JSON.decode/2",
@@ -318,7 +317,8 @@ defmodule Jido.MixProject do
         ~r/^Jido\.Flow\.DSL\.Forms\.Flow\./,
         ~r/^Jido\.Flow\.DSL\.(?:Entity|Step|Output)$/,
         ~r/^Jido\.Flow\.DSL\.Forms\.(?:Map|Reduce|Choice(?:\.Option|\.Otherwise)?|Parallel(?:\.Action)?|Iterate(?:\.State)?|Invoke|Wait\.(?:Await|Timer|Selection(?:\.Await|\.Timer)?))$/,
-        ~r/^Jido\.Action\.Generated\.Inline\./
+        ~r/^Jido\.Action\.Generated\.Inline\./,
+        ~r/^Jido\.Flow\.Generated\.Inline\./
       ],
       summary: [threshold: 90]
     ]
