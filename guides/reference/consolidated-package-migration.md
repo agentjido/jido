@@ -37,15 +37,11 @@ These remain optional. Add one only if you use it: `ecto_sql`, `opentelemetry_ap
 
 ## Application startup
 
-The package has one OTP application, `:jido`, and one application module. It starts what the three removed application modules used to start. Remove any reference to `:jido_action`, `:jido_signal`, or `:jido_ai` from your `extra_applications` or `included_applications`.
+The package has one OTP application, `:jido`, and one application module. It starts the shared Registry, the direct execution Task Supervisor, and Catalog Discovery. Remove any reference to `:jido_action`, `:jido_signal`, or `:jido_ai` from your `extra_applications` or `included_applications`.
 
-| Removed | Its children now start under `:jido` |
-| --- | --- |
-| Jido.Signal.Application | The `Jido.Signal.Bus` name registry |
-| Jido.Action.Application | The `Jido.Exec` task supervisor, and `Jido.Catalog.Discovery` in place of Jido.Discovery |
-| Jido.AI.Application | The AI telemetry correlation store. The AI telemetry handlers attach at start. |
-
-See [Module and Namespace Map](module-and-namespace-map.md#process-trees) for the tree.
+Add `Jido.Telemetry.AI` to your supervision tree if you use AI telemetry
+correlation, semantic logs, or spans. See the
+[process tree](module-and-namespace-map.md#process-trees).
 
 ## Move your configuration
 

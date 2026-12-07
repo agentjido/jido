@@ -19,7 +19,7 @@ defmodule Jido.Signal.Bus.Server do
        %{
          name: name,
          jido: Keyword.get(opts, :jido),
-         registry: Keyword.get(opts, :registry, Jido.Signal.Registry),
+         registry: Keyword.fetch!(opts, :registry),
          router: router,
          subscriptions: subscriptions,
          monitors: %{},

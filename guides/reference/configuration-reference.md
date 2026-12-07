@@ -58,7 +58,7 @@ Set these with `config :jido, ...`. Each key is read at runtime, each time it is
 | `:ai_telemetry` | `:correlation_ttl_ms` | `3_600_000` | The AI correlation store | The lifetime of correlation entries. A value that is not a positive integer uses the default. |
 | `:ai_telemetry` | `:correlation_sweep_interval_ms` | `60_000` | The AI correlation store | How often the store expires entries. Same validation. |
 | `:ai_opentelemetry` | `:enabled` | Enabled unless `false` | `Jido.Telemetry.AI.open_telemetry?/0` | Set `false` to stop mapping AI events to spans. |
-| `:ai_opentelemetry` | `:options` | `[]` | At application start | Options for `Jido.Telemetry.AI.attach_open_telemetry/1`. `:req_llm` holds the ReqLLM bridge's options, and its `:content` defaults to `:none`. |
+| `:ai_opentelemetry` | `:options` | `[]` | At `Jido.Telemetry.AI` child startup | Options for `Jido.Telemetry.AI.attach_open_telemetry/1`. `:req_llm` holds the ReqLLM bridge's options, and its `:content` defaults to `:none`. |
 | `:ai_inference_client` | None | `Jido.AI.InferenceClient.ReqLLM` | `Jido.AI.InferenceClient.Selection.client!/1` | The default [inference client](../ai/inference-clients.md). A `:jido_ai_inference_client` key in the Action context wins. |
 
 The sub-key values accept a keyword list, or a map for the telemetry keys.

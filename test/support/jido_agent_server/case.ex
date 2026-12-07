@@ -94,7 +94,7 @@ defmodule Jido.Test.Case do
 
   @doc "Restarts the test Jido instance with one instance-level persistence profile."
   def restart_jido!(%{jido: jido} = context, persistence) do
-    namespace = Jido.Instance.NamespaceRegistry.namespace(jido)
+    namespace = Jido.Instance.RuntimeStore.instance_namespace(jido)
     :ok = ExUnit.Callbacks.stop_supervised(jido)
 
     pid =

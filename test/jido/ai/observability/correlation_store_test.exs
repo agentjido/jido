@@ -18,6 +18,21 @@ defmodule Jido.AI.Observability.CorrelationStoreTest do
     def fail(_key, _value), do: raise("cleanup failed")
   end
 
+  test "the host child owns the AI telemetry handlers" do
+    ai = Jido.Telemetry.AI
+    handler = "jido-ai-runtime-telemetry"
+    assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+
+    on_exit(fn ->
+      if is_nil(Process.whereis(CorrelationStore)), do: Supervisor.restart_child(Jido.Test.Host, ai)
+    end)
+
+    assert :ok = Supervisor.terminate_child(Jido.Test.Host, ai)
+    refute Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+    assert {:ok, _pid} = Supervisor.restart_child(Jido.Test.Host, ai)
+    assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+  end
+
   test "put, get, and take use a keyed active record" do
     key = unique_key(:active)
 

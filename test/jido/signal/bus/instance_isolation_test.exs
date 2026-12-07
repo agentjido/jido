@@ -11,12 +11,12 @@ defmodule Jido.Signal.Bus.InstanceIsolationTest do
   end
 
   @tag obligation: "jido.signal.delivery.I1"
-  test "uses one Registry with a scoped key", %{instance1: instance} do
+  test "uses a resource type and scope in the shared Registry key", %{instance1: instance} do
     bus_name = unique_name("bus")
     {:ok, bus_pid} = Bus.start_link(name: bus_name, jido: instance)
 
     assert [{^bus_pid, _}] =
-             Registry.lookup(Jido.Signal.Registry, {instance, bus_name})
+             Registry.lookup(Jido.GlobalRegistry, {:signal_bus, instance, bus_name})
   end
 
   test "keeps Buses in different instances isolated", context do
@@ -57,9 +57,9 @@ defmodule Jido.Signal.Bus.InstanceIsolationTest do
     assert {:ok, [_record]} = Bus.publish(bus1, [signal("scope.first")])
     assert {:ok, [_record]} = Bus.publish(bus2, [signal("scope.second")])
 
-    assert_receive {:published, %{bus_name: ^bus_name, bus_jido: first, bus_registry: Jido.Signal.Registry}}
+    assert_receive {:published, %{bus_name: ^bus_name, bus_jido: first, bus_registry: Jido.GlobalRegistry}}
 
-    assert_receive {:published, %{bus_name: ^bus_name, bus_jido: second, bus_registry: Jido.Signal.Registry}}
+    assert_receive {:published, %{bus_name: ^bus_name, bus_jido: second, bus_registry: Jido.GlobalRegistry}}
 
     assert first == context.instance1
     assert second == context.instance2
@@ -68,7 +68,13 @@ defmodule Jido.Signal.Bus.InstanceIsolationTest do
   test "uses the global Registry without an instance" do
     bus_name = unique_name("global-bus")
     {:ok, bus_pid} = Bus.start_link(name: bus_name)
-    assert [{^bus_pid, _}] = Registry.lookup(Jido.Signal.Registry, bus_name)
+    assert [{^bus_pid, _}] = Registry.lookup(Jido.GlobalRegistry, {:signal_bus, nil, bus_name})
+    assert {:ok, ^bus_pid} = Bus.whereis({bus_name, Jido.GlobalRegistry})
+
+    assert {:via, Registry, {Jido.GlobalRegistry, {:signal_bus, nil, ^bus_name}}} =
+             Bus.via_tuple({bus_name, Jido.GlobalRegistry})
+
+    assert {:ok, _id} = Bus.subscribe({bus_name, Jido.GlobalRegistry}, "test.*")
   end
 
   test "whereis resolves the correct instance", context do
@@ -82,10 +88,10 @@ defmodule Jido.Signal.Bus.InstanceIsolationTest do
   end
 
   test "uses scoped child IDs", %{instance1: instance1, instance2: instance2} do
-    assert %{id: {Bus, Jido.Signal.Registry, {^instance1, "shared_bus"}}} =
+    assert %{id: {Bus, Jido.GlobalRegistry, {:signal_bus, ^instance1, "shared_bus"}}} =
              Bus.child_spec(name: :shared_bus, jido: instance1)
 
-    assert %{id: {Bus, Jido.Signal.Registry, {^instance2, "shared_bus"}}} =
+    assert %{id: {Bus, Jido.GlobalRegistry, {:signal_bus, ^instance2, "shared_bus"}}} =
              Bus.child_spec(name: :shared_bus, jido: instance2)
   end
 

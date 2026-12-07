@@ -129,6 +129,8 @@ Use `Jido.start_agent/3` to start an Agent under its instance. See [Start and Ad
 Without a store, the Agent ends with its activation. With a store, the logical Agent continues with no process at all. Its identity is a `Jido.Agent.Address`, the exact `{namespace, partition, id}` tuple, and no PID is part of that. An Agent can run on one activation today and on a new one tomorrow.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 {:ok, _durable_host} =
   Jido.start(
     name: LayersGuide.DurableJido,

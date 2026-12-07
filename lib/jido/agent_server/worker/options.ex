@@ -88,7 +88,7 @@ defmodule Jido.AgentServer.Worker.Options do
     namespace =
       case opts[:jido] do
         nil -> "jido.local"
-        jido -> Jido.Instance.NamespaceRegistry.namespace(jido) || "jido.local"
+        jido -> Jido.Instance.RuntimeStore.instance_namespace(jido) || "jido.local"
       end
 
     Agent.Address.new!(namespace: namespace, partition: opts[:partition], id: agent.id)

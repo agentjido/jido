@@ -341,7 +341,7 @@ defmodule Jido.Persistence.WakeStore do
   defp config(instance) do
     with {:ok, %Config{} = config, _instance} <-
            Jido.Persistence.resolve_source(instance, instance: instance),
-         namespace when is_binary(namespace) <- Jido.Instance.NamespaceRegistry.namespace(instance) do
+         namespace when is_binary(namespace) <- Jido.Instance.RuntimeStore.instance_namespace(instance) do
       {:ok, config, namespace}
     else
       nil -> {:error, :stable_namespace_required}

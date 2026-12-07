@@ -70,6 +70,8 @@ Route a Signal to the Flow and start the Agent with persistence. This example us
 The Agent commits nothing while the Flow waits. A Turn's default limit is 60 seconds, so set `turn_timeout: :infinity` when the Flow's own timer owns the deadline.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 defmodule FlowWaitsGuide.RefundAgent do
   use Jido.Agent, name: "flow_waits_guide_refund_agent"
 

@@ -101,9 +101,8 @@ defmodule Jido.Examples.Persistence.PluginStateConversionTest do
     on_exit(fn -> ETS.delete(key, opts) end)
   end
 
-  defp record_key(agent, instance),
-    do:
-      Persistence.agent_key(
-        Jido.Agent.Address.new!(namespace: Jido.Instance.NamespaceRegistry.namespace(instance), id: agent.id)
-      )
+  defp record_key(agent, instance) do
+    assert {:ok, address} = Jido.agent_address(instance, agent.id)
+    Persistence.agent_key(address)
+  end
 end

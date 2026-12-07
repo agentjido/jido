@@ -50,6 +50,29 @@ defmodule Jido.Instance.RuntimeStore do
   end
 
   @doc false
+  @spec put_instance_namespace(atom(), String.t() | nil) :: :ok
+  def put_instance_namespace(table, namespace) do
+    true = :ets.insert(table, {{@instance_config_hive, :namespace}, namespace})
+    :ok
+  end
+
+  @doc false
+  @spec instance_namespace(atom()) :: String.t() | nil
+  def instance_namespace(instance) when is_atom(instance) do
+    table = :ets.whereis(Jido.Instance.Names.runtime_store(instance))
+
+    with owner when is_pid(owner) <- Process.whereis(instance),
+         ^owner <- :ets.info(table, :owner),
+         [{_, namespace}] <- :ets.lookup(table, {@instance_config_hive, :namespace}) do
+      namespace
+    else
+      _missing -> nil
+    end
+  rescue
+    ArgumentError -> nil
+  end
+
+  @doc false
   @spec put_instance_config(atom(), term(), keyword(), false | map()) :: :ok
   def put_instance_config(table, persistence, agent_server, cluster \\ false) when is_atom(table) do
     true =

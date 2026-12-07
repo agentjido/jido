@@ -2,12 +2,7 @@ defmodule Jido.Instance.RestartTest do
   use ExUnit.Case, async: false
   use Covenant.Case, component: "jido.instance", async: false
 
-  setup :ensure_namespace_registry
-
   import Jido.Test.Eventually
-
-  defp ensure_namespace_registry(context),
-    do: Jido.Test.Instance.ContractSupport.ensure_namespace_registry(context)
 
   @tag obligation: "jido.instance.I2"
   test "replacement waits for the old Flow runner before starting its children" do

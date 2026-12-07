@@ -228,6 +228,39 @@ defmodule Jido.Plugin.BlackboardTest do
     assert {:ok, %{values: %{"old" => 1}}} = Blackboard.read(instance, "inventory")
   end
 
+  @tag obligation: ["jido.plugin.blackboard.I1", "jido.plugin.blackboard.I5"]
+  test "Registry replacement cannot retire a live board or disrupt another Instance", c do
+    instance = start_persistent_instance(__MODULE__.Recovering, ETS)
+    assert {:ok, address} = Jido.agent_address(instance, "board")
+    assert {:ok, _other_owner} = Assertions.start_agent(c.jido, Owner)
+    assert {:ok, other_snapshot} = Blackboard.read(c.jido, "inventory")
+
+    # Keep this test board independent of the Agent activation's Registry recovery.
+    init = %Jido.Plugin.Init{
+      agent_server: self(),
+      agent_id: "board",
+      module: Server,
+      jido: instance,
+      options: [name: "inventory", persistence: :inherit]
+    }
+
+    board = start_supervised!({Blackboard.Server, init})
+
+    # Model a board that is still alive after losing its Registry entry.
+    :sys.replace_state(board, fn state ->
+      Process.flag(:trap_exit, true)
+      state
+    end)
+
+    registry = Jido.Instance.Names.registry(instance)
+    assert :ok = Supervisor.terminate_child(instance, registry)
+    assert {:error, :unavailable} = Blackboard.delete(instance, address, "inventory")
+    assert {:ok, _pid} = Supervisor.restart_child(instance, registry)
+    assert Process.alive?(board)
+    assert {:error, :running} = Blackboard.delete(instance, address, "inventory")
+    assert {:ok, ^other_snapshot} = Blackboard.read(c.jido, "inventory")
+  end
+
   @tag obligation: "jido.plugin.blackboard.I6"
   test "a client sees an indeterminate write and the next read loads the committed snapshot" do
     instance = start_persistent_instance(__MODULE__.FaultStore, IndeterminateStore)

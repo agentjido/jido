@@ -7,7 +7,7 @@ defmodule Jido.Durable.Ref do
   """
 
   alias Jido.Error
-  alias Jido.Instance.NamespaceRegistry
+  alias Jido.Instance.RuntimeStore
 
   @enforce_keys [:namespace, :id]
   defstruct @enforce_keys
@@ -17,7 +17,7 @@ defmodule Jido.Durable.Ref do
   @doc "Builds one durable reference in a running Jido instance namespace."
   @spec new(atom(), String.t()) :: {:ok, t()} | {:error, Error.ValidationError.t()}
   def new(jido, id) when is_atom(jido) and is_binary(id) and byte_size(id) > 0 do
-    case NamespaceRegistry.namespace(jido) do
+    case RuntimeStore.instance_namespace(jido) do
       namespace when is_binary(namespace) and byte_size(namespace) > 0 ->
         {:ok, %__MODULE__{namespace: namespace, id: id}}
 

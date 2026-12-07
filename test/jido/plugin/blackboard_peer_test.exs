@@ -75,7 +75,7 @@ defmodule Jido.Plugin.BlackboardPeerTest do
 
   defp pending_patch(c) do
     assert {:ok, %{revision: revision}} = peer_call(c.peer_b, Blackboard, :read, [c.target, @board])
-    assert [{board, _}] = peer_call(c.peer_a, Registry, :lookup, [Jido.Blackboard.Registry, {c.jido, @board}])
+    assert board = peer_call(c.peer_a, GenServer, :whereis, [Blackboard.via(c.jido, @board)])
     assert :ok = peer_call(c.peer_a, :sys, :suspend, [board])
 
     patch =

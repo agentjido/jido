@@ -170,7 +170,7 @@ An error line logs at `:warning`. Every other line logs at `:debug`, so a produc
 
 Jido reads the mode for each event, so you can change it on a running node with `Application.put_env/3`. A cancelled Turn counts as an error here, because its status is not `:ok`.
 
-AI events have their own settings under `config :jido, :ai_telemetry`, with the same modes. Prompts, model output, tool arguments, and tool results are not logged. See `Jido.Telemetry.AI`.
+Add `Jido.Telemetry.AI` to your supervision tree for AI semantic logging. AI events have their own settings under `config :jido, :ai_telemetry`, with the same modes. Prompts, model output, tool arguments, and tool results are not logged. See `Jido.Telemetry.AI`.
 
 ### Limit warnings
 

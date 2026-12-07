@@ -2,7 +2,6 @@
 modules:
   - Jido.Instance.Cluster
   - Jido.Instance.Options
-  - Jido.Instance.NamespaceRegistry
   - Jido.Instance.RuntimeStore
   - Jido.Instance.Ownership
   - Jido.AgentOwnership
@@ -37,8 +36,8 @@ meaning, and downstream operation results stay with their owning components.
 
 ### jido.instance.I3 — Namespace ownership
 
-- **scope:** `Jido.start_link/1`, `Jido.Instance.NamespaceRegistry.namespace/1`
-- **must:** Bind an optional nonempty namespace to at most one live local instance. Keep the exact binding while that instance is live, release an unbound claim after failed startup, remove the binding after owner loss, and restore live bindings after the namespace registry worker restarts.
+- **scope:** `Jido.start_link/1`, `Jido.Instance.RuntimeStore.instance_namespace/1`
+- **must:** Bind an optional nonempty namespace to at most one live local instance. Keep the exact binding while that instance is live, release the claim after failed startup or owner exit, and preserve it across application or RuntimeStore worker restart.
 - **why:** A stable Address namespace must identify one current local instance without becoming stuck after failure.
 - **kind:** functional
 - **status:** active

@@ -2,16 +2,11 @@ defmodule Jido.Instance.AddressTest do
   use ExUnit.Case, async: false
   use Covenant.Case, component: "jido.instance", async: false
 
-  setup :ensure_namespace_registry
-
   import Jido.Test.Eventually
 
   alias Jido.Agent.Address
   alias Jido.Error
   alias Jido.Signal
-
-  defp ensure_namespace_registry(context),
-    do: Jido.Test.Instance.ContractSupport.ensure_namespace_registry(context)
 
   defmodule Add do
     use Jido.Action,
@@ -141,8 +136,8 @@ defmodule Jido.Instance.AddressTest do
     second = unique_instance("second")
 
     first_pid = start_supervised!({Jido, name: first, namespace: namespace}, id: first)
-    assert Jido.Instance.NamespaceRegistry.namespace(first) == namespace
-    assert Jido.Instance.NamespaceRegistry.lookup(namespace) == {first, first_pid}
+    assert Jido.Instance.RuntimeStore.instance_namespace(first) == namespace
+    assert Process.whereis(first) == first_pid
 
     assert {:error, %Error.ValidationError{} = error} =
              Jido.start_link(name: second, namespace: namespace)
@@ -158,7 +153,7 @@ defmodule Jido.Instance.AddressTest do
 
     assert {:ok, pid} = Jido.start(name: instance, namespace: namespace)
     assert {:ok, ^pid} = Jido.start(name: instance, namespace: namespace)
-    assert Jido.Instance.NamespaceRegistry.namespace(instance) == namespace
+    assert Jido.Instance.RuntimeStore.instance_namespace(instance) == namespace
     assert :ok = Jido.stop(instance)
   end
 
@@ -196,7 +191,8 @@ defmodule Jido.Instance.AddressTest do
     assert {:ok, replacement_pid} =
              start_supervised({Jido, name: replacement, namespace: namespace}, id: replacement)
 
-    assert Jido.Instance.NamespaceRegistry.lookup(namespace) == {replacement, replacement_pid}
+    assert Process.whereis(replacement) == replacement_pid
+    assert Jido.Instance.RuntimeStore.instance_namespace(replacement) == namespace
   end
 
   @tag obligation: "jido.instance.I1"
@@ -295,7 +291,7 @@ defmodule Jido.Instance.AddressTest do
   test "the Address API accepts a generated instance identity" do
     start_supervised!({NamespacedInstance, persistence: persistence("generated")})
 
-    assert Jido.Instance.NamespaceRegistry.namespace(NamespacedInstance) ==
+    assert Jido.Instance.RuntimeStore.instance_namespace(NamespacedInstance) ==
              "jido/test/generated-instance"
 
     assert {:ok, address} = Jido.agent_address(NamespacedInstance, "counter")

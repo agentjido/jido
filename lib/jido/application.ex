@@ -5,26 +5,18 @@ defmodule Jido.Application do
 
   @impl Application
   def start(_type, _args) do
-    Jido.Telemetry.attach_default_handler()
-
     children = [
-      {Registry, keys: :unique, name: Jido.Signal.Registry},
-      {Registry, keys: :unique, name: Jido.Blackboard.Registry},
+      Jido.AgentServer.RegistrationGuard.registry_child_spec(keys: :unique, name: Jido.GlobalRegistry),
       {Task.Supervisor, name: Jido.Exec.TaskSupervisor, max_children: Application.get_env(:jido, :max_exec_runs, 64)},
-      Jido.Catalog.Discovery,
-      Jido.Telemetry.AI.CorrelationStore,
-      Jido.Instance.NamespaceRegistry,
-      Jido.Persistence.ETS.Owner,
-      {Runic.Runner, name: Jido.Instance.Names.exec_runner(nil), store: Jido.Persistence.ContinuationStore}
+      Jido.Catalog.Discovery
     ]
 
-    case Supervisor.start_link(children, strategy: :one_for_one, name: Jido.Supervisor) do
-      {:ok, supervisor} ->
-        Jido.Telemetry.AI.attach_default_handlers()
-        {:ok, supervisor}
-
-      other ->
-        other
+    with {:ok, supervisor} <- Supervisor.start_link(children, strategy: :one_for_one, name: Jido.Supervisor) do
+      Jido.Telemetry.attach_default_handler()
+      {:ok, supervisor}
     end
   end
+
+  @impl Application
+  def stop(_state), do: Jido.Telemetry.detach_default_handler()
 end

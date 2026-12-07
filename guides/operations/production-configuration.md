@@ -83,6 +83,7 @@ An instance rejects an invalid default at boot.
 ## Choose a log level
 
 Jido's semantic logger is off by default. Turn it on so that failures reach your logs.
+Add `Jido.Telemetry.AI` to your supervision tree to enable AI semantic logging.
 
 <!-- partial -->
 ```elixir

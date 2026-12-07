@@ -95,6 +95,8 @@ Every path that writes or reads a checkpoint uses these callbacks:
 Here the Plugin runs live with a local store. The converted value reaches storage, and the thawed server sees the live form again:
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 store = {Jido.Persistence.ETS, table: :plugin_persistence_guide}
 {:ok, _instance} =
   Jido.start(name: PluginPersistenceGuide.Jido,

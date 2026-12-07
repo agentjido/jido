@@ -157,7 +157,7 @@ Sampling is your SDK's decision. The SDK's default sampler is parent-based, so i
 
 ### AI spans
 
-AI Agent, reasoning, and tool operations map to OpenTelemetry GenAI spans with standard `gen_ai.*` attributes. Jido-specific values stay under `jido.ai.*`. `Jido.Telemetry.AI` has the details.
+Add `Jido.Telemetry.AI` to your supervision tree for AI span mapping. AI Agent, reasoning, and tool operations map to OpenTelemetry GenAI spans with standard `gen_ai.*` attributes. Jido-specific values stay under `jido.ai.*`. `Jido.Telemetry.AI` has the details.
 
 ## Next steps
 

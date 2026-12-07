@@ -46,13 +46,9 @@ The application starts one supervisor with these children. Names below are priva
 
 ```text
 Jido.Supervisor (one_for_one)
-├── Registry named Jido.Signal.Registry
-├── Task.Supervisor named Jido.Exec.TaskSupervisor (max_children: :infinity)
-├── Jido.Catalog.Discovery (a temporary task that runs one scan)
-├── Jido.Telemetry.AI.CorrelationStore
-├── Jido.Instance.NamespaceRegistry
-├── Jido.Persistence.ETS.Owner
-└── Runic.Runner for direct and durable execution
+├── Jido.GlobalRegistry (node-local directory, including default Signal Buses)
+├── Jido.Exec.TaskSupervisor (bounded by :max_exec_runs, default 64)
+└── Jido.Catalog.Discovery (startup task)
 ```
 
 The application starts no Agents and no instance. Each instance that you start with `Jido.start_link/1` or `use Jido` is a separate supervisor.
@@ -62,10 +58,14 @@ Your instance, for example MyApp.Jido (one_for_one)
 ├── Runic.Runner for the instance
 ├── Task.Supervisor (max_children from :max_tasks)
 ├── Registration guard
-├── Registry for Agent names
+├── Registry for Agent and Blackboard names
 ├── Runtime store
-└── DynamicSupervisor for AgentServer activations
+├── DynamicSupervisor for AgentServer activations
+└── Wake scheduler
 ```
+
+See [Application startup](../operations/configuration-and-tenant-isolation.md#application-startup)
+for the services a host can add to its own tree.
 
 See [Instances and Tenants](../operations/configuration-and-tenant-isolation.md) for what an instance owns.
 

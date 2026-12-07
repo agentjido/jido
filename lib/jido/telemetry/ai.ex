@@ -12,6 +12,9 @@ defmodule Jido.Telemetry.AI do
   ID so subscribers can match it to the execution span. A result event does
   not indicate that the host has committed the Session.
 
+  Add `Jido.Telemetry.AI` to your supervision tree to correlate requests
+  and attach handlers for AI events, semantic logs, and spans.
+
   Semantic logging consumes span and limit events. Configure it with:
 
       config :jido, :ai_telemetry,
@@ -97,6 +100,10 @@ defmodule Jido.Telemetry.AI do
 
   @typedoc "A telemetry event name."
   @type event_name :: [atom(), ...]
+
+  @doc "Starts AI telemetry correlation and its event handlers."
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  def child_spec(opts), do: Supervisor.child_spec({CorrelationStore, opts}, id: __MODULE__)
 
   @doc "Returns the complete AI Agent event inventory, including lower layers."
   @spec events() :: [event_name()]
@@ -259,6 +266,14 @@ defmodule Jido.Telemetry.AI do
     )
 
     attach_open_telemetry(configured_open_telemetry_options())
+  end
+
+  @doc false
+  @spec detach_default_handlers() :: :ok
+  def detach_default_handlers do
+    :telemetry.detach(@runtime_handler_id)
+    :telemetry.detach(@semantic_handler_id)
+    OpenTelemetry.detach_handlers()
   end
 
   @doc false

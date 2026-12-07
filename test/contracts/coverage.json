@@ -2624,7 +2624,7 @@
         "jido.ai.observability.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 20,
+          "passing": 21,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2647,6 +2647,7 @@
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
             "test the facade exposes native, lower-layer, and ReqLLM events",
+            "test the host child owns the AI telemetry handlers",
             "test the public event and metric catalog uses semantic AI identities"
           ]
         },
@@ -2689,7 +2690,7 @@
         "jido.ai.observability.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 17,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2709,13 +2710,14 @@
             "test semantic log modes follow the core Jido policy",
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
-            "test the facade exposes native, lower-layer, and ReqLLM events"
+            "test the facade exposes native, lower-layer, and ReqLLM events",
+            "test the host child owns the AI telemetry handlers"
           ]
         },
         "jido.ai.observability.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 19,
+          "passing": 20,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2737,6 +2739,7 @@
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
             "test the facade exposes native, lower-layer, and ReqLLM events",
+            "test the host child owns the AI telemetry handlers",
             "test the public event and metric catalog uses semantic AI identities"
           ]
         }
@@ -3548,11 +3551,12 @@
         "jido.application.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
-            "test starts the single :jido OTP supervisor with its required core children"
+            "test restarts the shared Registry and its Bus without replacing the Exec TaskSupervisor",
+            "test starts only the shared services and supports core operations"
           ]
         },
         "jido.application.I2": {
@@ -3562,7 +3566,7 @@
           "status": "active",
           "testable": true,
           "tests": [
-            "test attaches default Jido and AI telemetry handlers at startup"
+            "test starts only the shared services and supports core operations"
           ]
         }
       }
@@ -4936,21 +4940,18 @@
         "jido.instance.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 11,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
             "test a durable Address survives rebinding its namespace to another local instance",
             "test a failed instance start releases its namespace claim",
             "test a namespace is exact, local, and unique while its instance is live",
-            "test an existing claim can bind after the previous binding is gone",
-            "test an unrelated process monitor message does not stop the registry",
-            "test binding requires the matching claim and follows the bound owner",
-            "test claims are exact, idempotent for one instance, and releasable",
+            "test an application restart cannot admit a second owner while the first Instance lives",
+            "test failed child startup releases the namespace",
             "test idempotent convenience startup keeps an existing namespace binding",
-            "test namespace bindings survive a namespace registry worker restart",
-            "test rebinding and release remove obsolete owner monitors",
-            "test restart restores live bindings and removes stale or released bindings"
+            "test namespace bindings survive a RuntimeStore worker restart",
+            "test one concurrent startup owns the namespace until its supervisor exits"
           ]
         },
         "jido.instance.I4": {
@@ -5811,10 +5812,11 @@
         "jido.plugin.blackboard.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Registry replacement cannot retire a live board or disrupt another Instance",
             "test the name is unique within an instance and released when the owner stops"
           ]
         },
@@ -5851,10 +5853,11 @@
         "jido.plugin.blackboard.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Registry replacement cannot retire a live board or disrupt another Instance",
             "test a saved board keeps its identity on reopen and explicit deletion retires it"
           ]
         },
@@ -6632,8 +6635,8 @@
             "test treats a module and its type as the same durable path",
             "test unsubscribe and deletion remove matching state and allow the ID to be reused",
             "test uses a Signal module for publication, replay, and ephemeral removal",
+            "test uses a resource type and scope in the shared Registry key",
             "test uses distinct child IDs for separate custom Registries",
-            "test uses one Registry with a scoped key",
             "test uses scoped child IDs",
             "test uses the global Registry without an instance",
             "test validates all startup boundaries",

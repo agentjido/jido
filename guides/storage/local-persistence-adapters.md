@@ -4,7 +4,7 @@ This guide covers the three adapters that need no external service: ETS for test
 
 | Adapter | Options | Data ends when | Use it for |
 | --- | --- | --- | --- |
-| `Jido.Persistence.ETS` | `:table` | The BEAM stops | Tests, development, examples |
+| `Jido.Persistence.ETS` | `:table` | The table owner stops | Tests, development, examples |
 | `Jido.Persistence.File` | `:path` (required) | You delete the files | One node with a local disk |
 | `Jido.Persistence.Mnesia` | `:table` (required) | Your table copies say so | Applications that manage Mnesia |
 
@@ -25,8 +25,11 @@ ticket = LocalStoresGuide.Ticket.instantiate!(id: "ticket-1001")
 ## ETS
 
 `Jido.Persistence.ETS` keeps records in a named, public ETS table that it creates on first use.
+Add the adapter to your supervision tree before the children that use it.
 
 ```elixir
+{:ok, _owner_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 ets_store = {Jido.Persistence.ETS, table: :local_stores_guide_tickets}
 
 :ok = Jido.Persistence.save_agent(ets_store, ticket, namespace: "support")
@@ -41,9 +44,8 @@ ets_store = {Jido.Persistence.ETS, table: :local_stores_guide_tickets}
 ```
 
 - `:table` is an atom that selects the base table name. It defaults to `:jido_persistence`. The actual table is named with a `_records` suffix.
-- With the Jido application running, the table survives the exit of the process that created it, because a supervised process inherits it.
-- Without the Jido application, the table ends with its creator.
-- All data ends when the BEAM stops.
+- When the process that created the table exits, the supervised owner inherits the table.
+- Inherited tables end when that owner stops. All data ends when the BEAM stops.
 
 Give each test its own table name so tests can run concurrently:
 

@@ -3,7 +3,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
 
   use GenServer
 
-  alias Jido.Telemetry.OpenTelemetry
+  alias Jido.Telemetry.{AI, OpenTelemetry}
 
   @table :jido_ai_telemetry_correlations
   @default_ttl_ms :timer.hours(1)
@@ -85,6 +85,8 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
 
   @impl GenServer
   def init(opts) do
+    Process.flag(:trap_exit, true)
+
     _table =
       :ets.new(@table, [
         :named_table,
@@ -100,6 +102,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
       sweep_interval_ms: positive_option(opts, :sweep_interval_ms, configured_sweep_interval_ms())
     }
 
+    AI.attach_default_handlers()
     schedule_sweep(state.sweep_interval_ms)
     {:ok, state}
   end
@@ -110,6 +113,9 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     schedule_sweep(state.sweep_interval_ms)
     {:noreply, state}
   end
+
+  @impl GenServer
+  def terminate(_reason, _state), do: AI.detach_default_handlers()
 
   defp entry(key, value, opts) do
     {key, make_ref(), value, System.monotonic_time(:millisecond), cleanup_callback(opts)}

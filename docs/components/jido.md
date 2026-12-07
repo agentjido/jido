@@ -43,9 +43,8 @@ children:
 - the durable wake worker;
 - the dynamic Agent activation supervisor.
 
-The package `Jido.Application` owns shared package services. These include the
-Signal Registry, global Exec Task Supervisor, Catalog discovery, AI correlation
-store, namespace registry, ETS persistence owner, and default Runic Runner.
+`Jido.Application` starts the shared Registry, direct execution Task Supervisor,
+and one-time Catalog discovery task.
 
 The internal `Jido.Instance` namespace owns names, option validation, namespace
 claims, runtime defaults, and durable wake timers. None of these modules is a
@@ -69,7 +68,7 @@ all guides. `thaw/4` restores by module and ID. The newer Address API restores b
 stable logical identity. Keep both only while the compatibility use is
 explicit. New durable documentation should use the Address API.
 
-`Jido.Instance.Names`, `Options`, `NamespaceRegistry`, `RuntimeStore`, and
+`Jido.Instance.Names`, `Options`, `RuntimeStore`, and
 `Wake` have separate internal responsibilities. A new public Instance module
 would duplicate the `Jido` facade and is not needed.
 

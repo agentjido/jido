@@ -32,7 +32,7 @@ storage cursors, and synchronous Signal Dispatch adapters and boundaries.
 ### jido.signal.delivery.I1 — Ordered local Bus publication, selection, isolation, and cleanup
 
 - **scope:** `Jido.Signal.Bus`, `Jido.Signal.Bus.Server`, `Jido.Signal.Bus.Selector`, `Jido.Signal.Bus.Subscriptions*`
-- **must:** Publish Signals in order to local subscribers matched by type path (including Signal modules) and optional exact `source` and `subject` selectors without allocating routing errors on misses. Isolate Buses by instance scope, reject remote targets and malformed inputs without crashing the Bus, and remove exited or unsubscribed targets cleanly while preserving remaining subscribers.
+- **must:** Publish Signals in order to local subscribers matched by type path (including Signal modules) and optional exact `source` and `subject` selectors without allocating routing errors on misses. Keep default Bus keys distinct by resource type and scope in Jido.GlobalRegistry, preserve custom Registry behavior, reject remote targets and malformed inputs without crashing the Bus, and remove exited or unsubscribed targets cleanly while preserving remaining subscribers.
 - **kind:** ordering
 - **status:** active
 

@@ -14,6 +14,7 @@ defmodule Jido.Examples.Patterns.LiveChat.Live do
   @doc "Returns the application children used by the Playground and its tests."
   def child_specs do
     [
+      Jido.Persistence.ETS,
       {Jido,
        name: @instance,
        namespace: "examples/live-chat/playground",

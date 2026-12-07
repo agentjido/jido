@@ -615,7 +615,7 @@ defmodule Jido.Persistence do
 
   defp resolve_address(instance, agent_id, opts) do
     case Keyword.get_lazy(opts, :namespace, fn ->
-           Jido.Instance.NamespaceRegistry.namespace(instance)
+           Jido.Instance.RuntimeStore.instance_namespace(instance)
          end) do
       nil ->
         {:error, :stable_namespace_required}
@@ -628,7 +628,7 @@ defmodule Jido.Persistence do
   defp validate_address_instance(_address, nil), do: :ok
 
   defp validate_address_instance(address, instance) do
-    case Jido.Instance.NamespaceRegistry.namespace(instance) do
+    case Jido.Instance.RuntimeStore.instance_namespace(instance) do
       namespace when is_binary(namespace) ->
         case Address.validate_namespace(address, namespace) do
           {:ok, _address} -> :ok

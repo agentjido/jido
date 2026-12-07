@@ -25,6 +25,13 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     :ok
   end
 
+  @spec detach_handlers() :: :ok
+  def detach_handlers do
+    :telemetry.detach(@handler_id)
+    ReqLLM.OpenTelemetry.detach(@req_llm_handler_id)
+    :ok
+  end
+
   @spec with_agent_span(map(), (-> result)) :: result when result: term()
   def with_agent_span(context, fun) when is_map(context) and is_function(fun, 0) do
     case attach_agent_span(context) do

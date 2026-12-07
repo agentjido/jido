@@ -121,8 +121,8 @@ defmodule Jido.Examples.Persistence.PersistentAgentTest do
     %{jido: jido} = restart_jido!(c, persistence)
     id = unique_id("corrupt-counter")
 
-    key =
-      Persistence.agent_key(Jido.Agent.Address.new!(namespace: Jido.Instance.NamespaceRegistry.namespace(jido), id: id))
+    assert {:ok, address} = Jido.agent_address(jido, id)
+    key = Persistence.agent_key(address)
 
     assert :ok = ETS.put(key, <<0, 1, 2>>, opts)
 

@@ -239,7 +239,7 @@ defmodule Jido.Durable do
   end
 
   defp validate_ref_instance(jido, %Ref{namespace: namespace}) do
-    if Jido.Instance.NamespaceRegistry.namespace(jido) == namespace,
+    if Jido.Instance.RuntimeStore.instance_namespace(jido) == namespace,
       do: :ok,
       else: invalid("durable reference does not belong to this Jido instance", %{namespace: namespace})
   end

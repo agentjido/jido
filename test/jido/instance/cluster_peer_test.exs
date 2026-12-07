@@ -77,19 +77,16 @@ defmodule Jido.Instance.ClusterPeerTest do
     assert %{agent_revision: 0} = peer_call(c.peer_a, Jido.AgentServer, :status, [worker])
   end
 
-  test "namespace lookup stays inside the home call budget", c do
-    {instance, address, worker, signal} = start_home(c)
-    registry = Jido.Instance.NamespaceRegistry
-    assert :ok = peer_call(c.peer_a, :sys, :suspend, [registry])
+  test "connected Instances on separate nodes can use the same namespace", c do
+    instance = __MODULE__.Shared
+    opts = [name: instance, namespace: "peer-local-namespace", cluster: [home: c.node_a]]
 
-    try do
-      assert {:error, :cluster_unavailable} =
-               peer_call(c.peer_a, Jido, :call, [instance, address, signal, [timeout: 50]], 1_000)
-    after
-      assert :ok = peer_call(c.peer_a, :sys, :resume, [registry])
+    for peer <- [c.peer_a, c.peer_b] do
+      assert {:ok, _pid} = peer_call(peer, Supervisor, :start_child, [Jido.Supervisor, {Jido, opts}])
+
+      assert "peer-local-namespace" =
+               peer_call(peer, Jido.Instance.RuntimeStore, :instance_namespace, [instance])
     end
-
-    assert %{agent_revision: 0} = peer_call(c.peer_a, Jido.AgentServer, :status, [worker])
   end
 
   test "generic startup rejects a generated instance with a compiled Store", c do

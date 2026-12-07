@@ -6,7 +6,7 @@ This guide compares the six `Jido.Persistence.Store` adapters that Jido includes
 
 | Adapter | Data survives | Shared across nodes | Atomic write | Value limit | Host supplies | Guide |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Jido.Persistence.ETS` | Until the BEAM stops | No | ETS `insert_new` or `select_replace` | None | Nothing | [Local Stores](../storage/local-persistence-adapters.md) |
+| `Jido.Persistence.ETS` | Until the table owner stops | No | ETS `insert_new` or `select_replace` | None | Supervised adapter child | [Local Stores](../storage/local-persistence-adapters.md) |
 | `Jido.Persistence.File` | Until you delete the files | No. One BEAM must own the directory. | A lock in the BEAM, then a temporary file and rename | None | A directory | [Local Stores](../storage/local-persistence-adapters.md) |
 | `Jido.Persistence.Mnesia` | As your table copies define | As your table copies define | A Mnesia transaction with a write lock | None | A running Mnesia and a `set` table with attributes `[:key, :value]` | [Local Stores](../storage/local-persistence-adapters.md) |
 | `Jido.Persistence.Ecto` | As your database defines | Yes | One `INSERT`, or one conditional `UPDATE` | None | A running repo and a migrated table. PostgreSQL or SQLite only. | [Ecto Storage](../storage/ecto-persistence.md) |

@@ -76,13 +76,18 @@ defmodule Jido.Persistence.ETSOwnerTest do
 
     on_exit(fn ->
       if Process.whereis(ETS.Owner) == nil,
-        do: Supervisor.restart_child(Jido.Supervisor, ETS.Owner)
+        do: Supervisor.restart_child(Jido.Test.Host, ETS)
     end)
 
-    assert :ok = Supervisor.terminate_child(Jido.Supervisor, ETS.Owner)
+    assert :ok = Supervisor.terminate_child(Jido.Test.Host, ETS)
     assert_receive {:DOWN, ^monitor, :process, _, :shutdown}, 1_000
     assert :ets.whereis(c.table) == :undefined
-    assert {:ok, replacement} = Supervisor.restart_child(Jido.Supervisor, ETS.Owner)
+
+    assert_raise ArgumentError, ~r/add Jido.Persistence.ETS to your supervision tree/, fn ->
+      ETS.get("key", c.opts)
+    end
+
+    assert {:ok, replacement} = Supervisor.restart_child(Jido.Test.Host, ETS)
     assert replacement != c.owner
     assert {:error, :not_found} = ETS.get("key", c.opts)
     assert :ets.info(c.table, :heir) == replacement

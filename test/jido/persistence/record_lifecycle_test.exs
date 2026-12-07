@@ -60,7 +60,7 @@ defmodule Jido.Persistence.RecordLifecycleTest do
 
     key =
       Persistence.agent_key(
-        Jido.Agent.Address.new!(namespace: Jido.Instance.NamespaceRegistry.namespace(jido), id: active.id)
+        Jido.Agent.Address.new!(namespace: Jido.Instance.RuntimeStore.instance_namespace(jido), id: active.id)
       )
 
     assert {:ok, bytes} = ETS.get(key, opts)
@@ -69,7 +69,7 @@ defmodule Jido.Persistence.RecordLifecycleTest do
     assert tombstone == %{
              fmt: 3,
              kind: :tombstone,
-             namespace: Jido.Instance.NamespaceRegistry.namespace(jido),
+             namespace: Jido.Instance.RuntimeStore.instance_namespace(jido),
              agent_module: RuntimeAgent,
              agent_id: active.id,
              partition: nil,
@@ -89,7 +89,7 @@ defmodule Jido.Persistence.RecordLifecycleTest do
 
     missing_key =
       Persistence.agent_key(
-        Jido.Agent.Address.new!(namespace: Jido.Instance.NamespaceRegistry.namespace(jido), id: missing_id)
+        Jido.Agent.Address.new!(namespace: Jido.Instance.RuntimeStore.instance_namespace(jido), id: missing_id)
       )
 
     assert {:ok, missing_bytes} = ETS.get(missing_key, opts)

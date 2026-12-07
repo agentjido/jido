@@ -76,7 +76,7 @@ defmodule Jido.Telemetry.Persistence do
   defp namespace(nil), do: nil
 
   defp namespace(instance) do
-    Jido.Instance.NamespaceRegistry.namespace(instance)
+    Jido.Instance.RuntimeStore.instance_namespace(instance)
   catch
     _, _ -> nil
   end

@@ -4,6 +4,23 @@ This guide explains what a Jido instance owns, how to configure one, and how to 
 
 Jido gives you two separation tools, and neither one is a security boundary. See [Security Model](security.md) for what they do not protect.
 
+## Application startup
+
+The application starts the shared `Jido.GlobalRegistry`, the direct execution
+Task Supervisor, and a Catalog discovery task that exits after it publishes
+the Catalog and Codec index. The host supervises each named Instance.
+
+Named Instances start their own Runner. A standalone AgentServer takes an
+explicit `:runner` option naming a host-supervised `Runic.Runner` that uses
+`Jido.Persistence.ContinuationStore`.
+
+Add `Jido.Telemetry.AI` to the host supervision tree when you need AI
+correlation, semantic logs, and spans. Add `Jido.Persistence.ETS` before
+any Instance or other child that uses the ETS adapter.
+
+The default Bus Registry uses keys of the form `{:signal_bus, scope, name}`.
+An unscoped Bus uses `nil` as its scope.
+
 ## What an instance owns
 
 An instance is one supervisor that you add to your application. Each instance has its own:
@@ -14,7 +31,8 @@ An instance is one supervisor that you add to your application. Each instance ha
 - Task supervisor, limited by `:max_tasks`.
 - Default persistence adapter and AgentServer options.
 
-Everything else is shared by the node: the `:jido` OTP application, its global Runner and Task supervisor, the telemetry handlers, the application environment, and the BEAM's memory and schedulers.
+The node shares the `:jido` OTP application, its Registry and direct execution Task Supervisor,
+the telemetry handlers, the application environment, and the BEAM's memory and schedulers.
 
 ## Define an instance
 

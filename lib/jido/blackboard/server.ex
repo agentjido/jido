@@ -12,20 +12,20 @@ defmodule Jido.Blackboard.Server do
     initial = Keyword.get(opts, :initial, %{})
 
     with {:ok, record} <- configure(init, name) do
-      Blackboard.with_lifecycle_lock(instance, name, fn ->
-        GenServer.start_link(__MODULE__, {initial, record}, name: Blackboard.via(instance, name))
-      end)
+      GenServer.start_link(__MODULE__, {instance, name, initial, record}, name: Blackboard.via(instance, name))
     end
   end
 
   def start_link(_args), do: {:error, :jido_instance_required}
 
   @impl true
-  def init({values, record}) do
+  def init({instance, name, values, record}) do
     initial = %{values: values, generation: Id.uuid7(), version: 0}
 
-    case Record.open(record, initial) do
-      {:ok, data} -> {:ok, %{record: record, generation: data.generation, data: data}}
+    with {:ok, _lock} <- Blackboard.claim(instance, name),
+         {:ok, data} <- Record.open(record, initial) do
+      {:ok, %{record: record, generation: data.generation, data: data}}
+    else
       {:error, reason} -> {:stop, reason}
     end
   end

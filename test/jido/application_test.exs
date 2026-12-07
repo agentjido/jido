@@ -1,58 +1,82 @@
 defmodule Jido.ApplicationTest do
   use Covenant.Case, component: "jido.application", async: false
 
-  alias Jido.Instance.Names
+  import Jido.Test.Eventually
 
-  @resident_children [
-    Jido.Signal.Registry,
-    Jido.Blackboard.Registry,
-    Jido.Exec.TaskSupervisor,
-    Jido.Telemetry.AI.CorrelationStore,
-    Jido.Instance.NamespaceRegistry,
-    Jido.Persistence.ETS.Owner,
-    Names.exec_runner(nil)
-  ]
+  alias Jido.Signal.Bus
 
-  @expected_telemetry_handlers [
-    "jido-semantic-logger",
-    "jido-ai-runtime-telemetry",
-    "jido-ai-semantic-logger"
-  ]
+  defmodule Echo do
+    use Jido.Action, name: "startup_echo"
 
-  @tag obligation: "jido.application.I1"
-  test "starts the single :jido OTP supervisor with its required core children" do
-    assert Application.spec(:jido, :mod) == {Jido.Application, []}
-
-    supervisor = Process.whereis(Jido.Supervisor)
-    assert is_pid(supervisor)
-    assert Process.alive?(supervisor)
-
-    children = Supervisor.which_children(supervisor)
-    child_pids = for {_id, pid, _type, _modules} <- children, is_pid(pid), do: pid
-
-    assert Supervisor.count_children(supervisor).active >= length(@resident_children)
-
-    for name <- @resident_children do
-      pid = Process.whereis(name)
-      assert is_pid(pid)
-      assert Process.alive?(pid)
-      assert pid in child_pids
-    end
-
-    assert Jido.Catalog.Discovery.ready?() or
-             Enum.any?(children, fn {id, _pid, _type, _modules} -> id == Jido.Catalog.Discovery end)
+    @impl true
+    def run(params, _context), do: {:ok, params}
   end
 
-  @tag obligation: "jido.application.I2"
-  test "attaches default Jido and AI telemetry handlers at startup" do
-    attached_ids =
-      []
-      |> :telemetry.list_handlers()
-      |> Enum.map(& &1.id)
-      |> MapSet.new()
+  defmodule Agent do
+    use Jido.Agent, name: "startup_agent"
 
-    for handler_id <- @expected_telemetry_handlers do
-      assert MapSet.member?(attached_ids, handler_id)
+    state do
+      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
     end
+
+    routes do
+      route "startup.ready" do
+        action _input, context: context do
+          {:ok, %{count: context.agent_state.count + 1}}
+        end
+      end
+    end
+  end
+
+  @tag obligation: ["jido.application.I1", "jido.application.I2"]
+  test "starts only the shared services and supports core operations" do
+    assert Application.spec(:jido, :mod) == {Jido.Application, []}
+    root = Process.whereis(Jido.Supervisor)
+
+    assert_eventually(Jido.Catalog.Discovery.ready?() and Supervisor.count_children(root).active == 2,
+      timeout: 12_000
+    )
+
+    children = Supervisor.which_children(root)
+    assert Enum.sort(for {id, _, _, _} <- children, do: id) == [Jido.Exec.TaskSupervisor, Jido.GlobalRegistry]
+    assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == "jido-semantic-logger"))
+
+    assert {:ok, %{test: true}} = Jido.Exec.run(Echo, %{test: true})
+    bus = start_supervised!({Bus, name: "startup-bus"})
+    assert {:ok, ^bus} = Bus.whereis("startup-bus")
+    assert {:ok, _subscription} = Bus.subscribe(bus, "startup.*")
+    signal = Jido.Signal.new!("startup.ready", %{}, source: "/test/startup")
+    assert {:ok, [_]} = Bus.publish(bus, [signal])
+    assert_receive {:signal, ^signal}
+
+    start_supervised!({Jido, name: Jido, namespace: "test/startup"})
+    assert {:ok, %{namespace: "test/startup"}} = Jido.agent_address(Jido, "worker")
+    assert {:ok, worker} = Jido.start_agent(Jido, Agent, id: "worker")
+    assert :ok = Jido.AgentServer.await_ready(worker)
+    assert {:ok, %{status: :committed}} = Jido.AgentServer.call(worker, signal)
+    assert %{agent: %{state: %{count: 1}}} = Jido.AgentServer.snapshot(worker)
+  end
+
+  @tag obligation: "jido.application.I1"
+  test "restarts the shared Registry and its Bus without replacing the Exec TaskSupervisor" do
+    bus = start_supervised!({Bus, name: "restart-bus"})
+    registry = Process.whereis(Jido.GlobalRegistry)
+    root = Process.whereis(Jido.Supervisor)
+    exec = Process.whereis(Jido.Exec.TaskSupervisor)
+    ref = Process.monitor(registry)
+    bus_ref = Process.monitor(bus)
+
+    assert :ok = :sys.suspend(root)
+
+    try do
+      Process.exit(registry, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^registry, :killed}
+      assert_receive {:DOWN, ^bus_ref, :process, ^bus, :killed}
+    after
+      assert :ok = :sys.resume(root)
+    end
+
+    assert_eventually(match?({:ok, pid} when pid != bus, Bus.whereis("restart-bus")), timeout: 2_000)
+    assert Process.whereis(Jido.Exec.TaskSupervisor) == exec
   end
 end

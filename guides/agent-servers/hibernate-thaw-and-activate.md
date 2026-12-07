@@ -5,6 +5,8 @@ Hibernation saves an Agent, then stops its processes. Thawing starts a new proce
 The Agent needs a store and an instance with a namespace. The examples use `Jido.Persistence.ETS`, which keeps data in memory and suits development and tests. See [Make an Agent Durable](../durability/make-an-agent-durable.livemd) for stores and setup.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 defmodule HibernateGuide.Cart do
   use Jido.Agent, name: "cart"
 

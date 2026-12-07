@@ -32,6 +32,9 @@ defmodule Jido.Signal.Bus do
   alias Jido.Signal.Router
 
   @default_call_timeout 30_000
+  @default_registry Jido.GlobalRegistry
+  @registry_restart_wait 1_000
+  @registry_retry_interval 10
 
   @type server ::
           pid() | atom() | binary() | {name :: atom() | binary(), registry :: module()}
@@ -96,8 +99,23 @@ defmodule Jido.Signal.Bus do
   def start_link(opts) do
     with {:ok, opts} <- validate_start_options(opts) do
       name = Keyword.fetch!(opts, :name)
-      GenServer.start_link(Server, {name, opts}, name: via_tuple(name, opts))
+      opts = Keyword.put_new(opts, :registry, @default_registry)
+      start_registered(name, opts, System.monotonic_time(:millisecond) + @registry_restart_wait)
     end
+  end
+
+  defp start_registered(name, opts, deadline) do
+    GenServer.start_link(Server, {name, opts}, name: via_tuple(name, opts))
+  rescue
+    error in ArgumentError ->
+      # A Bus can restart before the application supervisor replaces its Registry.
+      if opts[:registry] == @default_registry and is_pid(Process.whereis(Jido.Supervisor)) and
+           System.monotonic_time(:millisecond) < deadline do
+        Process.sleep(@registry_retry_interval)
+        start_registered(name, opts, deadline)
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   @doc "Returns the Registry tuple for a Bus name."
@@ -105,7 +123,7 @@ defmodule Jido.Signal.Bus do
   def via_tuple(name_or_tuple, opts \\ [])
 
   def via_tuple({name, registry}, _opts) when is_atom(registry) do
-    {:via, Registry, {registry, normalize_name(name)}}
+    {:via, Registry, {registry, registry_key(name, registry: registry)}}
   end
 
   def via_tuple(name, opts) do
@@ -123,7 +141,7 @@ defmodule Jido.Signal.Bus do
   end
 
   def whereis({name, registry}, _opts) when is_atom(registry) do
-    registry_lookup(registry, normalize_name(name))
+    whereis(name, registry: registry)
   end
 
   def whereis(name, opts) do
@@ -276,14 +294,17 @@ defmodule Jido.Signal.Bus do
     {__MODULE__, registry(opts), registry_key(name, opts)}
   end
 
-  defp registry(opts), do: Keyword.get(opts, :registry, Jido.Signal.Registry)
+  defp registry(opts), do: Keyword.get(opts, :registry, @default_registry)
 
   defp registry_key(name, opts) do
     name = normalize_name(name)
 
-    case Keyword.get(opts, :jido) do
-      nil -> name
-      scope -> {scope, name}
+    scope = Keyword.get(opts, :jido)
+
+    case {registry(opts), scope} do
+      {@default_registry, scope} -> {:signal_bus, scope, name}
+      {_custom, nil} -> name
+      {_custom, scope} -> {scope, name}
     end
   end
 
