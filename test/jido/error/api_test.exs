@@ -41,6 +41,10 @@ defmodule Jido.Error.ApiTest do
     assert from_result.code == :invalid_field
     assert from_result.path == [:inner]
     assert from_result.details == %{hint: :string}
+    assert from_result.stacktrace == nil
+
+    assert {:error, ^from_result} =
+             Error.validation_result(:invalid_field, [:inner], "Bad field", %{hint: :string})
 
     prefixed_via_prefix_path = Error.prefix_path(from_result, [:outer])
     assert prefixed_via_prefix_path.path == [:outer, :inner]

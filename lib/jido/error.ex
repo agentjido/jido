@@ -401,7 +401,7 @@ defmodule Jido.Error do
   @spec validation_result(atom(), term(), String.t(), map()) :: {:error, ValidationError.t()}
   def validation_result(code, path, message, details \\ %{}) when is_atom(code) do
     {:error,
-     ValidationError.exception(
+     struct!(ValidationError,
        message: message,
        code: code,
        path: normalize_validation_path(path),
