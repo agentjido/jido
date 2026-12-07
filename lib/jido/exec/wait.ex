@@ -210,10 +210,12 @@ defmodule Jido.Exec.Wait do
       is_nil(option.deadline) and option.event == event and
         Enum.all?(option.match, fn {key, value} -> Map.fetch(payload, key) == {:ok, value} end)
 
-  defp valid_id?(id), do: is_binary(id) and byte_size(id) > 0
+  defp valid_id?(id), do: valid_string?(id)
 
   defp valid_path?(path),
-    do: is_list(path) and not List.improper?(path) and Enum.all?(path, &is_binary/1)
+    do:
+      is_list(path) and not List.improper?(path) and
+        Enum.all?(path, &(is_binary(&1) and String.valid?(&1)))
 
   defp valid_options?(options),
     do:
@@ -221,14 +223,17 @@ defmodule Jido.Exec.Wait do
         Enum.all?(options, &valid_option?/1)
 
   defp valid_option?(%{name: name, event: event, match: match, deadline: deadline} = option) do
-    map_size(option) == 4 and is_binary(name) and byte_size(name) > 0 and
-      (is_nil(event) or (is_binary(event) and byte_size(event) > 0)) and is_map(match) and
+    map_size(option) == 4 and valid_string?(name) and
+      (is_nil(event) or valid_string?(event)) and is_map(match) and
       not is_struct(match) and (is_nil(deadline) or (is_integer(deadline) and deadline >= 0)) and
       ((is_nil(event) and is_integer(deadline)) or (is_binary(event) and is_nil(deadline))) and
       Jido.Codec.Term.valid?(match)
   end
 
   defp valid_option?(_option), do: false
+
+  defp valid_string?(value),
+    do: is_binary(value) and byte_size(value) > 0 and String.valid?(value)
 
   defp valid_candidate?(%{
          input: %{id: id, event: event, payload: payload},

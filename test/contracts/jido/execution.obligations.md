@@ -7,6 +7,7 @@ modules:
   - Jido.Exec.Node.Action
   - Jido.Exec.Node.Choice
   - Jido.Exec.Node.Collection
+  - Jido.Exec.Node.CollectionSupport
   - Jido.Exec.Node.FlowTarget
   - Jido.Exec.Node.Handoff
   - Jido.Exec.Node.Input
@@ -20,9 +21,11 @@ modules:
   - Jido.Exec.Node.Subflow
   - Jido.Exec.Node.Targets
   - Jido.Exec.Node.Wait
+  - Jido.Exec.Result
   - Jido.Exec.Runtime
   - Jido.Telemetry.Exec
   - Jido.Exec.ValueResolver
+  - Jido.Exec.Wait
 ---
 # Execution public promise obligations
 

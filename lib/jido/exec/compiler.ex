@@ -45,9 +45,107 @@ defmodule Jido.Exec.Compiler do
       compiled_children = compile_children(analysis, children, %{})
       workflow = compile_flow(flow, analysis, compiled_children, sources, validator)
       {:ok, workflow, parallel?(analysis.levels)}
+    else
+      {:error, error} -> {:error, normalize_compile_error(error)}
     end
   rescue
-    error -> {:error, error}
+    error -> {:error, normalize_compile_error(error)}
+  end
+
+  defp normalize_compile_error(%mod{} = error)
+       when mod in [
+              Error.ValidationError,
+              Error.ExecutionError,
+              Error.RoutingError,
+              Error.TimeoutError,
+              Error.InternalError,
+              Error.Invalid,
+              Error.Execution,
+              Error.Routing,
+              Error.Timeout,
+              Error.Internal,
+              Error.Internal.UnknownError
+            ],
+       do: error
+
+  defp normalize_compile_error(exception) when is_exception(exception) do
+    Error.config_error("Exec compilation failed", %{
+      exception: exception.__struct__,
+      reason: Exception.message(exception)
+    })
+  end
+
+  defp normalize_compile_error(reason) do
+    Error.config_error("Exec compilation failed", %{reason: reason})
+  end
+
+  @doc false
+  @spec parallel_workflow?(Workflow.t()) :: boolean()
+  def parallel_workflow?(%Workflow{graph: graph}) do
+    component_nodes =
+      graph
+      |> Multigraph.vertices()
+      |> Enum.filter(&authored_node?/1)
+
+    component_hashes = MapSet.new(component_nodes, & &1.hash)
+
+    parents_by_hash =
+      Map.new(component_nodes, fn node ->
+        {node.hash, component_parents(graph, node, component_hashes)}
+      end)
+
+    levels =
+      Enum.reduce(component_nodes, %{}, fn node, acc ->
+        node.hash |> compute_level(parents_by_hash, acc) |> elem(1)
+      end)
+
+    parallel?(levels)
+  end
+
+  defp authored_node?(%mod{})
+       when mod in [Action, Choice, Handoff, Invoke, Iterate, MapNode, Parallel, Reduce, Subflow, Wait],
+       do: true
+
+  defp authored_node?(_vertex), do: false
+
+  defp component_parents(graph, node, component_hashes) do
+    graph
+    |> Multigraph.in_edges(node)
+    |> Enum.flat_map(fn
+      %{label: :flow, v1: %Workflow.Join{} = join} ->
+        graph
+        |> Multigraph.in_edges(join)
+        |> Enum.flat_map(fn
+          %{label: :flow, v1: parent} -> [parent]
+          _edge -> []
+        end)
+
+      %{label: :flow, v1: parent} ->
+        [parent]
+
+      _edge ->
+        []
+    end)
+    |> Enum.filter(&(Map.has_key?(&1, :hash) and MapSet.member?(component_hashes, &1.hash)))
+    |> Enum.map(& &1.hash)
+    |> Enum.uniq()
+  end
+
+  defp compute_level(hash, parents_by_hash, levels) do
+    case Map.fetch(levels, hash) do
+      {:ok, level} ->
+        {level, levels}
+
+      :error ->
+        {max_parent, levels} =
+          Enum.reduce(Map.fetch!(parents_by_hash, hash), {-1, levels}, fn parent, {best, acc} ->
+            {parent_level, acc} = compute_level(parent, parents_by_hash, acc)
+            {max(best, parent_level), acc}
+          end)
+
+        level = max_parent + 1
+        {level, Map.put(levels, hash, level)}
+    end
   end
 
   # A DAG is a chain if each longest-path level contains exactly one node.

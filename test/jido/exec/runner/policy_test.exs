@@ -176,4 +176,181 @@ defmodule Jido.Exec.Runner.PolicyTest do
 
     assert completed.result_fact.meta.jido.effects == [:notify]
   end
+
+  defmodule ChildCountStep do
+    use Jido.Action, name: "policy_child_count_step"
+
+    @impl true
+    def run(_params, %{step_counter: counter}) do
+      Agent.update(counter, &(&1 + 1))
+      {:ok, %{counted: true}}
+    end
+  end
+
+  defmodule NestedRetryFlow do
+    use Jido.Flow, name: "policy_nested_retry_flow"
+
+    flow do
+      step "once", action: ChildCountStep, params: %{}
+
+      step "flaky",
+        action: RetryAction,
+        params: %{succeed_on: input(:succeed_on)},
+        needs: ["once"]
+
+      output result("flaky")
+    end
+  end
+
+  defmodule NestedTimeoutFlow do
+    use Jido.Flow, name: "policy_nested_timeout_flow"
+
+    flow do
+      step "hang", action: TimeoutAction, params: %{}
+      output result("hang")
+    end
+  end
+
+  defmodule ConcurrentProbeAction do
+    use Jido.Action, name: "policy_concurrent_probe"
+
+    @impl true
+    def run(%{branch: branch}, %{observer: observer}) do
+      send(observer, {:nested_branch_started, branch, self()})
+
+      receive do
+        :release -> {:ok, %{branch: branch}}
+      end
+    end
+  end
+
+  defmodule NestedParallelFlow do
+    use Jido.Flow, name: "policy_nested_parallel_flow"
+
+    flow do
+      step "left", action: ConcurrentProbeAction, params: %{branch: :left}
+      step "right", action: ConcurrentProbeAction, params: %{branch: :right}
+      output %{left: result("left"), right: result("right")}
+    end
+  end
+
+  defmodule ContinueNestedFlow do
+    use Jido.Action, name: "policy_continue_nested_flow"
+
+    @impl true
+    def run(%{target: target} = params, _context) do
+      {:continue, Map.delete(params, :target), target}
+    end
+  end
+
+  defmodule PassDecision do
+    use Jido.Action, name: "policy_pass_decision"
+    @impl true
+    def run(params, _context), do: {:ok, params}
+  end
+
+  describe "FlowTarget policy, deadline, and concurrency propagation" do
+    test "Subflow, Iterate(flow:), and Invoke(continue flow) enforce child retries without repeating prior child steps" do
+      for {label, flow, params} <- [
+            {"subflow", subflow_wrapper(NestedRetryFlow, %{succeed_on: Jido.Flow.Ref.input(:succeed_on)}),
+             %{succeed_on: 3}},
+            {"iterate", iterate_flow_wrapper(NestedRetryFlow, %{succeed_on: Jido.Flow.Ref.input(:succeed_on)}),
+             %{succeed_on: 3}},
+            {"invoke", invoke_flow_wrapper(%{target: NestedRetryFlow, succeed_on: Jido.Flow.Ref.input(:succeed_on)}),
+             %{succeed_on: 3}}
+          ] do
+        {:ok, counter} = Agent.start_link(fn -> 0 end)
+        {:ok, step_counter} = Agent.start_link(fn -> 0 end)
+
+        result =
+          Exec.run(flow, params, %{counter: counter, step_counter: step_counter},
+            max_attempts: 3,
+            backoff: :none
+          )
+
+        assert match?({:ok, _}, result), "expected #{label} to succeed, got: #{inspect(result)}"
+        assert Agent.get(counter, & &1) == 3
+        assert Agent.get(step_counter, & &1) == 1
+      end
+    end
+
+    test "Subflow, Iterate(flow:), and Invoke(continue flow) enforce timeouts and deadlines" do
+      for flow <- [
+            subflow_wrapper(NestedTimeoutFlow, %{}),
+            iterate_flow_wrapper(NestedTimeoutFlow, %{}),
+            invoke_flow_wrapper(%{target: NestedTimeoutFlow})
+          ] do
+        assert {:error, %Error.TimeoutError{timeout: 15}} =
+                 Exec.run(flow, %{}, %{}, timeout: 15)
+
+        assert {:error, %Error.TimeoutError{timeout: 25, details: %{phase: :exec_deadline}}} =
+                 Exec.run(flow, %{}, %{}, deadline_ms: 25, timeout: 60_000)
+      end
+    end
+
+    test "nested parallel Flow uses inherited max_concurrency in a serial parent" do
+      for flow <- [
+            subflow_wrapper(NestedParallelFlow, %{}),
+            invoke_flow_wrapper(%{target: NestedParallelFlow})
+          ] do
+        owner = self()
+
+        task =
+          Task.async(fn ->
+            Exec.run(flow, %{}, %{observer: owner}, max_concurrency: 2)
+          end)
+
+        assert_receive {:nested_branch_started, first_branch, first_pid}, 1_000
+        assert_receive {:nested_branch_started, second_branch, second_pid}, 1_000
+        assert MapSet.new([first_branch, second_branch]) == MapSet.new([:left, :right])
+
+        send(first_pid, :release)
+        send(second_pid, :release)
+
+        assert {:ok, %{left: %{branch: :left}, right: %{branch: :right}}} = Task.await(task, 1_000)
+      end
+    end
+  end
+
+  defp subflow_wrapper(target, params) do
+    Jido.Flow.new!(%{
+      name: "policy_subflow_wrapper",
+      components: [%{kind: :subflow, name: "child", flow: target, params: params}],
+      output: Jido.Flow.Ref.result("child")
+    })
+  end
+
+  defp iterate_flow_wrapper(target, params) do
+    Jido.Flow.new!(%{
+      name: "policy_iterate_flow_wrapper",
+      components: [
+        %{
+          kind: :iterate,
+          name: "loop",
+          flow: target,
+          params: params,
+          state: %{initial: %{done: false}, update: %{done: true}},
+          completion: Jido.Flow.Ref.state(:done),
+          max_iterations: 1
+        }
+      ],
+      output: Jido.Flow.Ref.result("loop")
+    })
+  end
+
+  defp invoke_flow_wrapper(params) do
+    Jido.Flow.new!(%{
+      name: "policy_invoke_flow_wrapper",
+      components: [
+        %{
+          kind: :invoke,
+          name: "next",
+          decision: PassDecision,
+          expander: ContinueNestedFlow,
+          params: params
+        }
+      ],
+      output: Jido.Flow.Ref.result("next")
+    })
+  end
 end

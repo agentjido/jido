@@ -16,6 +16,9 @@ defmodule Jido.Exec.Runtime do
 
   @reserved [
     :__jido_exec_max_concurrency__,
+    :__jido_exec_policy__,
+    :__jido_exec_deadline_at__,
+    :__jido_exec_invoke_depth__,
     :__jido_wait_host__,
     :__jido_wait_result__,
     :__jido_tool_recorder__,
@@ -65,8 +68,8 @@ defmodule Jido.Exec.Runtime do
       keys -- @execution_option_keys != [] ->
         option_error("unknown execution options", %{options: keys -- @execution_option_keys})
 
-      timeout != :infinity and not non_negative_integer?(timeout) ->
-        option_error("timeout must be non-negative or :infinity")
+      timeout != :infinity and not receive_timeout?(timeout) ->
+        option_error("timeout must be a non-negative receive timeout or :infinity")
 
       not positive_integer?(max_attempts) ->
         option_error("max_attempts must be a positive integer")
@@ -79,6 +82,12 @@ defmodule Jido.Exec.Runtime do
 
       not non_negative_integer?(max_delay_ms) ->
         option_error("max_delay_ms must be non-negative")
+
+      max_delay_ms > 0 and base_delay_ms > max_delay_ms ->
+        option_error("base_delay_ms must be less than or equal to max_delay_ms", %{
+          base_delay_ms: base_delay_ms,
+          max_delay_ms: max_delay_ms
+        })
 
       not positive_integer?(max_concurrency) ->
         option_error("max_concurrency must be a positive integer", %{
@@ -115,18 +124,28 @@ defmodule Jido.Exec.Runtime do
   def immediate_options(opts, default_concurrency) do
     started = System.monotonic_time(:millisecond)
 
-    if Keyword.keyword?(opts) do
-      {deadline_ms, opts} = Keyword.pop_first(opts, :deadline_ms, :infinity)
-      {supervisor, opts} = Keyword.pop_first(opts, :task_supervisor, Jido.Exec.TaskSupervisor)
+    cond do
+      not Keyword.keyword?(opts) ->
+        option_error("execution options must be a keyword list")
 
-      with {:ok, deadline} <- deadline(deadline_ms, started),
-           :ok <- validate_supervisor(supervisor),
-           {:ok, policy, limit} <- execution_options(opts, max_concurrency: default_concurrency) do
-        {:ok, policy, limit, deadline, supervisor}
-      end
-    else
-      option_error("execution options must be a keyword list")
+      duplicate_keys?(opts) ->
+        option_error("execution option keys must be unique")
+
+      true ->
+        {deadline_ms, opts} = Keyword.pop_first(opts, :deadline_ms, :infinity)
+        {supervisor, opts} = Keyword.pop_first(opts, :task_supervisor, Jido.Exec.TaskSupervisor)
+
+        with {:ok, deadline} <- deadline(deadline_ms, started),
+             :ok <- validate_supervisor(supervisor),
+             {:ok, policy, limit} <- execution_options(opts, max_concurrency: default_concurrency) do
+          {:ok, policy, limit, deadline, supervisor}
+        end
     end
+  end
+
+  defp duplicate_keys?(opts) do
+    keys = Keyword.keys(opts)
+    keys != Enum.uniq(keys)
   end
 
   defp deadline(:infinity, _started), do: {:ok, :infinity}
@@ -145,6 +164,39 @@ defmodule Jido.Exec.Runtime do
   def deadline_options(:infinity), do: []
   def deadline_options({at, _ms}), do: [deadline_at: at]
 
+  @doc false
+  @spec workflow_execution(map(), boolean()) :: {map(), keyword()}
+  def workflow_execution(runtime, parallel?) when is_map(runtime) and is_boolean(parallel?) do
+    limit =
+      case Map.get(runtime, :__jido_exec_max_concurrency__, 1) do
+        value when is_integer(value) and value > 0 -> value
+        _value -> 1
+      end
+
+    {react_opts, component_limit} =
+      if parallel? and limit > 1,
+        do: {[async: true, max_concurrency: limit], 1},
+        else: {[], limit}
+
+    opts =
+      [runnable_order: &Jido.Exec.Result.runnable_order/1] ++
+        policy_options(runtime) ++
+        react_opts ++
+        runtime_deadline_options(runtime)
+
+    {Map.put(runtime, :__jido_exec_max_concurrency__, component_limit), opts}
+  end
+
+  defp policy_options(%{__jido_exec_policy__: policies}) when is_list(policies),
+    do: [scheduler_policies: policies]
+
+  defp policy_options(_runtime), do: []
+
+  defp runtime_deadline_options(%{__jido_exec_deadline_at__: at}) when is_integer(at),
+    do: [deadline_at: at]
+
+  defp runtime_deadline_options(_runtime), do: []
+
   defp option(opts, defaults, key, fallback) do
     if Keyword.keyword?(opts),
       do: Keyword.get(opts, key, Keyword.get(defaults, key, fallback)),
@@ -153,6 +205,7 @@ defmodule Jido.Exec.Runtime do
 
   defp positive_integer?(value), do: is_integer(value) and value > 0
   defp non_negative_integer?(value), do: is_integer(value) and value >= 0
+  defp receive_timeout?(value), do: is_integer(value) and value in 0..@max_receive_timeout
   defp option_error(message, details \\ %{}), do: {:error, Error.config_error(message, details)}
 
   @doc false
@@ -492,9 +545,14 @@ defmodule Jido.Exec.Runtime do
     do: Instruction.validate_resolved(instruction)
 
   defp validate_handoff_target(%Instruction{kind: :flow} = instruction) do
+    stack =
+      if is_atom(instruction.target) and not is_nil(instruction.target),
+        do: [instruction.target],
+        else: []
+
     with :ok <- Instruction.validate_resolved(instruction),
          {:ok, flow} <- Preparation.from_instruction(instruction),
-         {:ok, _attrs, _analysis, _children} <- Preparation.prepare(flow, [], %{}),
+         {:ok, _attrs, _analysis, _children} <- Preparation.prepare(flow, stack, %{}),
          do: :ok
   end
 

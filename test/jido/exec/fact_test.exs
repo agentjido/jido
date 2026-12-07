@@ -87,6 +87,36 @@ defmodule Jido.Exec.FactTest do
     end
   end
 
+  test "Projectable structs containing non-canonical values round-trip cleanly in local facts and run/4" do
+    non_canonical_instruction =
+      Jido.Instruction.new!(target: Echo, params: %{pid: self(), list: [1 | :tail]})
+
+    root = local_root(%{instruction: non_canonical_instruction})
+    assert JidoFact.value(root) === %{instruction: non_canonical_instruction}
+
+    assert {:ok, %{instruction: ^non_canonical_instruction}} =
+             Jido.Exec.run(Echo, %{instruction: non_canonical_instruction})
+  end
+
+  test "Projectable structs with nested LocalValue are unwrapped and propagate local identity" do
+    ref = make_ref()
+    wrapped = Jido.Instruction.new!(target: Echo, params: %{ref: JidoFact.local_value(ref)})
+    expected = Jido.Instruction.new!(target: Echo, params: %{ref: ref})
+
+    assert JidoFact.unwrap(wrapped) === expected
+
+    native_parent = RunicFact.new(value: wrapped)
+
+    child =
+      JidoFact.child(native_parent,
+        value: %{ref: ref},
+        ancestry: {:jido_node, native_parent.hash}
+      )
+
+    assert child.meta == %{jido: %{identity_mode: :local}}
+    assert JidoFact.value(child) === %{ref: ref}
+  end
+
   defp local_root(value) do
     RunicFact.new(
       value: JidoFact.localize(value),

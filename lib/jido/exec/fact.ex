@@ -101,7 +101,21 @@ defmodule Jido.Exec.Fact do
   @doc false
   @spec unwrap(term()) :: term()
   def unwrap(%LocalValue{value: value}), do: value
-  def unwrap(%_{} = value), do: value
+  def unwrap(%Identity{} = value), do: value
+
+  def unwrap(%_{} = value) do
+    if contains_local_value?(value) do
+      value
+      |> Map.to_list()
+      |> Map.new(fn
+        {:__struct__, mod} -> {:__struct__, mod}
+        {key, item} -> {unwrap(key), unwrap(item)}
+      end)
+    else
+      value
+    end
+  end
+
   def unwrap([]), do: []
   def unwrap([head | tail]), do: [unwrap(head) | unwrap(tail)]
 
@@ -119,7 +133,8 @@ defmodule Jido.Exec.Fact do
   def unwrap(value), do: value
 
   defp contains_local_value?(%LocalValue{}), do: true
-  defp contains_local_value?(%_{}), do: false
+  defp contains_local_value?(%Identity{}), do: false
+  defp contains_local_value?(%_{} = value), do: value |> Map.from_struct() |> contains_local_value?()
 
   defp contains_local_value?(value) when is_list(value),
     do: List.improper?(value) or Enum.any?(value, &contains_local_value?/1)
@@ -137,7 +152,17 @@ defmodule Jido.Exec.Fact do
   defp contains_local_value?(_value), do: false
 
   defp portable_struct?(value) do
-    Runic.Identity.Projectable.impl_for(value) != Runic.Identity.Projectable.Any
+    if Runic.Identity.Projectable.impl_for(value) != Runic.Identity.Projectable.Any and
+         not contains_local_value?(value) do
+      try do
+        _ = Runic.Identity.project(:fact_content, value)
+        true
+      rescue
+        Runic.Identity.CanonicalError -> false
+      end
+    else
+      false
+    end
   end
 
   @doc false

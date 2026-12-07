@@ -61,6 +61,24 @@ defmodule Jido.Exec.ErrorPathsTest do
 
       assert {:error, %ValidationError{}} =
                Exec.run(Add, %{}, %{}, task_supervisor: Jido.Exec.TaskSupervisor)
+
+      assert {:error, %ValidationError{message: "execution option keys must be unique"}} =
+               Exec.run(Add, %{value: 1, amount: 1}, %{}, deadline_ms: 100, deadline_ms: 200)
+
+      assert {:error, %ValidationError{message: "execution option keys must be unique"}} =
+               Exec.run(Add, %{value: 1, amount: 1}, %{},
+                 task_supervisor: Jido.Exec.TaskSupervisor,
+                 task_supervisor: Jido.Exec.TaskSupervisor
+               )
+
+      assert {:error, %ValidationError{message: "timeout must be a non-negative receive timeout or :infinity"}} =
+               Exec.run(Add, %{value: 1, amount: 1}, %{}, timeout: 4_294_967_296)
+
+      assert {:error, %ValidationError{details: %{base_delay_ms: 200, max_delay_ms: 100}}} =
+               Exec.run(Add, %{value: 1, amount: 1}, %{}, base_delay_ms: 200, max_delay_ms: 100)
+
+      assert {:ok, %{value: 2}} =
+               Exec.run(Add, %{value: 1, amount: 1}, %{}, base_delay_ms: 100, max_delay_ms: 0)
     end
 
     @tag obligation: "jido.execution.action_boundary.I6"
@@ -159,10 +177,13 @@ defmodule Jido.Exec.ErrorPathsTest do
 
       schema = Jido.Joi.map(%{count: Jido.Joi.integer()})
 
-      assert {:error, %{message: "iterator state schema validation failed"}} =
+      assert {:error, %{message: "iterator state schema validation failed", details: details}} =
                Exec.run(flow([iterate(Count, Ref.input(:state), never, 2, schema)]), %{
                  state: %{count: "bad"}
                })
+
+      assert [%{path: [:count]}] = details.errors
+      assert is_binary(details.validation_message)
     end
   end
 
