@@ -71,8 +71,20 @@ defmodule Jido.IdTest do
     end
 
     test "raises a clear error for invalid input" do
-      assert_raise ArgumentError, "expected a valid UUIDv7 identifier", fn ->
-        Id.uuid7_timestamp("not-a-uuid")
+      valid = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
+
+      for invalid <- ["not-a-uuid", nil, 123, :uuid, <<1::1>>] do
+        assert_raise ArgumentError, "expected a valid UUIDv7 identifier", fn ->
+          Id.uuid7_timestamp(invalid)
+        end
+
+        assert_raise ArgumentError, "expected a valid UUIDv7 identifier", fn ->
+          Id.compare_uuid7(invalid, valid)
+        end
+
+        assert_raise ArgumentError, "expected a valid UUIDv7 identifier", fn ->
+          Id.compare_uuid7(valid, invalid)
+        end
       end
     end
   end
@@ -92,6 +104,16 @@ defmodule Jido.IdTest do
     test "rejects a value that is shorter than 16 bytes" do
       assert_raise ArgumentError, "expected at least 16 bytes for a UUIDv8 identifier", fn ->
         Id.uuid8(<<0::120>>)
+      end
+    end
+
+    test "rejects non-binary inputs with ArgumentError" do
+      for invalid <- [nil, 123, :bytes, <<1::1>>, []] do
+        assert_raise ArgumentError,
+                     "expected a binary with at least 16 bytes for a UUIDv8 identifier",
+                     fn ->
+                       Id.uuid8(invalid)
+                     end
       end
     end
   end

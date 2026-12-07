@@ -81,6 +81,35 @@ defmodule Jido.ExprTest do
 
     assert {:error, %Jido.Expr.Error{reason: :callback_failure, path: ^reference_path}} =
              Jido.Expr.evaluate(expression, resolve: fn _ -> raise "private" end)
+
+    parser_path = [:operands, 1, :a, 0]
+
+    for callback <- [
+          fn _ -> raise "private" end,
+          fn _ -> throw(:private) end,
+          fn _ -> exit(:private) end
+        ] do
+      assert {:error, %Jido.Expr.Error{reason: :callback_failure, path: ^parser_path}} =
+               Jido.Expr.parse(quote(do: 1 == %{a: [field()]}), leaf_parser: callback)
+    end
+  end
+
+  @tag obligation: "jido.expr.I4"
+  test "limits check integer bit bounds lazily without eager bignum allocation" do
+    assert {:ok, state} = Jido.Expr.Limits.new([max_integer_bits: 1_048_576], [])
+    refute Map.has_key?(state, :integer_bound)
+
+    assert {:ok, _} = Jido.Expr.Limits.enter(state, 42, [], 0)
+    assert :ok = Jido.Expr.validate(Jido.Expr.new!(:+, [1, 2]), max_integer_bits: 1_048_576)
+
+    for value <- [1, -1, 0] do
+      assert :ok = Jido.Expr.validate(Jido.Expr.new!(:+, [value, 0]), max_integer_bits: 1)
+    end
+
+    for value <- [2, -2] do
+      assert {:error, %Jido.Expr.Error{reason: :max_integer_bits, path: [:operands, 0]}} =
+               Jido.Expr.validate(Jido.Expr.new!(:+, [value, 0]), max_integer_bits: 1)
+    end
   end
 
   @tag obligation: "jido.expr.I1"

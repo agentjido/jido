@@ -54,6 +54,63 @@ defmodule Jido.JoiTest do
   end
 
   @tag obligation: "jido.joi.I2"
+  test "prepare_stored pre-validates and pre-wraps stored schemas for initialize and validate" do
+    schema =
+      Joi.object(%{
+        count: Joi.integer() |> Joi.default(1),
+        mode: Joi.nullable(Joi.string()) |> Joi.default("standard"),
+        tags: Joi.list(Joi.string()) |> Joi.default([]),
+        pair: Joi.tuple({Joi.string() |> Joi.default("ok"), Joi.object(%{n: Joi.integer() |> Joi.default(2)})})
+      })
+
+    assert {:ok, prepared} = Joi.prepare_stored(schema)
+    assert {:ok, ^prepared} = Joi.prepare_stored(prepared)
+    assert :ok = Joi.validate_stored_schema(prepared)
+    assert Joi.prepare_stored!(schema) == prepared
+
+    assert {:ok, %{count: 1, mode: "standard", tags: [], pair: {"ok", %{n: 2}}}} =
+             Joi.initialize(prepared, %{pair: {nil, %{}}})
+
+    assert {:ok, %{count: 1, mode: nil, tags: [], pair: {"kept", %{n: 2}}}} =
+             Joi.initialize(prepared, %{mode: nil, pair: {"kept", %{}}})
+
+    assert :ok =
+             Joi.validate(prepared, %{count: 1, mode: nil, tags: [], pair: {"kept", %{n: 2}}})
+
+    assert {:error, errors} = Joi.validate(prepared, %{pair: {"kept", %{n: 2}}})
+
+    assert Enum.map(errors, &{&1.code, &1.path}) == [
+             {:required, [:count]},
+             {:required, [:mode]},
+             {:required, [:tags]}
+           ]
+
+    assert {:error, ^errors} = Joi.validate(schema, %{pair: {"kept", %{n: 2}}})
+
+    invalid = Joi.object(%{count: Joi.integer()}, unrecognized_keys: :strip)
+    assert {:error, reason} = Joi.prepare_stored(invalid)
+    assert is_binary(reason)
+
+    assert_raise ArgumentError, reason, fn ->
+      Joi.prepare_stored!(invalid)
+    end
+  end
+
+  @tag obligation: "jido.joi.I2"
+  test "stored initialization preserves tuple elements with nested defaults" do
+    schema =
+      Joi.tuple({
+        Joi.string() |> Joi.default("ok"),
+        Joi.object(%{count: Joi.integer() |> Joi.default(1)})
+      })
+
+    assert {:ok, {"ok", %{count: 1}}} = Joi.initialize(schema, {nil, %{}})
+    assert {:ok, {"kept", %{count: 1}}} = Joi.initialize(schema, {"kept", %{}})
+    assert :ok = Joi.validate(schema, {"kept", %{count: 1}})
+    assert {:error, [%{code: :required}]} = Joi.validate(schema, {"kept", %{}})
+  end
+
+  @tag obligation: "jido.joi.I2"
   test "stored schemas reject key stripping" do
     schema = Joi.object(%{count: Joi.integer()}, unrecognized_keys: :strip)
 

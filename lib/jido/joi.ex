@@ -23,6 +23,7 @@ defmodule Jido.Joi do
   """
 
   @type schema :: Zoi.schema()
+  @type prepared_stored :: Jido.Joi.Runtime.t()
   @type input :: Zoi.input()
   @type result :: Zoi.result()
   @type options :: Zoi.options()
@@ -163,14 +164,45 @@ defmodule Jido.Joi do
   end
 
   @doc "Checks that a schema is safe for stored values."
-  @spec validate_stored_schema(schema()) :: :ok | {:error, String.t()}
+  @spec validate_stored_schema(schema() | prepared_stored()) :: :ok | {:error, String.t()}
+  def validate_stored_schema(%Jido.Joi.Runtime{schema: schema}),
+    do: validate_stored_schema(schema)
+
   def validate_stored_schema(schema) do
     with :ok <- Jido.Joi.Schema.validate_stored(schema),
          do: validate_static(schema)
   end
 
+  @doc """
+  Validates and pre-wraps a stored schema for repeated `initialize/2` and `validate/2` calls.
+
+  Call this once (for example in a module attribute at compile time) to avoid
+  repeating static validation and policy-node wrapping on every call.
+  """
+  @spec prepare_stored(schema() | prepared_stored()) ::
+          {:ok, prepared_stored()} | {:error, String.t()}
+  def prepare_stored(%Jido.Joi.Runtime{} = prepared), do: {:ok, prepared}
+
+  def prepare_stored(schema) do
+    with :ok <- validate_stored_schema(schema) do
+      {:ok, Jido.Joi.Runtime.prepare(schema)}
+    end
+  end
+
+  @doc "Validates and pre-wraps a stored schema, raising `ArgumentError` if invalid."
+  @spec prepare_stored!(schema() | prepared_stored()) :: prepared_stored()
+  def prepare_stored!(schema) do
+    case prepare_stored(schema) do
+      {:ok, prepared} -> prepared
+      {:error, reason} -> raise ArgumentError, reason
+    end
+  end
+
   @doc "Initialize stored state with checked defaults."
-  @spec initialize(schema(), input()) :: result()
+  @spec initialize(schema() | prepared_stored(), input()) :: result()
+  def initialize(%Jido.Joi.Runtime{} = prepared, input),
+    do: Jido.Joi.Runtime.initialize(prepared, input)
+
   def initialize(schema, input) do
     case validate_stored_schema(schema) do
       :ok -> Jido.Joi.Runtime.initialize(schema, input)
@@ -179,7 +211,10 @@ defmodule Jido.Joi do
   end
 
   @doc "Validate an existing stored value without changing it."
-  @spec validate(schema(), input()) :: :ok | {:error, [error()]}
+  @spec validate(schema() | prepared_stored(), input()) :: :ok | {:error, [error()]}
+  def validate(%Jido.Joi.Runtime{} = prepared, value),
+    do: Jido.Joi.Runtime.validate(prepared, value)
+
   def validate(schema, value) do
     case validate_stored_schema(schema) do
       :ok -> Jido.Joi.Runtime.validate(schema, value)
