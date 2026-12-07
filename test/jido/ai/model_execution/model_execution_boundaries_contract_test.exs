@@ -116,7 +116,8 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     identity = Snapshot.identity_document(completed)
     assert identity.stage == :completed
     refute Map.has_key?(identity, :captured_at_ms)
-    assert Runic.Identity.Projectable.identity_document(completed) == identity
+    # No Projectable of its own: Jido.Exec.Fact localises the Context instead.
+    assert Runic.Identity.Projectable.impl_for(completed) == Runic.Identity.Projectable.Any
   end
 
   @tag obligation: ["jido.ai.model_execution.I4", "jido.ai.model_execution.I5"]
@@ -217,7 +218,7 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     full = List.last(Snapshot.new(context, content: :full).request.context.messages)
     assert full.metadata.tool_output == output
 
-    identity = Runic.Identity.Projectable.identity_document(context)
+    identity = Snapshot.identity_document(context)
     assert List.last(identity.request.context.messages).metadata.tool_output == output
   end
 
