@@ -9,7 +9,13 @@ defmodule Jido.Action.Inline.Compiler do
     Owner.ensure_compiling!(caller)
     target = Macro.unique_var(:inline_action, __MODULE__)
     function = Macro.unique_var(:inline_function, __MODULE__)
-    config = Keyword.put_new(parsed.options, :name, Keyword.get(options, :default_name))
+
+    config =
+      case Keyword.get(options, :default_name) do
+        nil -> parsed.options
+        default_name -> Keyword.put_new(parsed.options, :name, default_name)
+      end
+
     definition = owner_definition(function, parsed, caller, options)
     internal = Keyword.take(options, [:reserved_label, :module_label, :emit])
 
@@ -72,16 +78,23 @@ defmodule Jido.Action.Inline.Compiler do
     {target, target}
   end
 
-  defp ensure_owner!(target, identity, caller, label) do
-    if Code.ensure_loaded?(target) and
-         not (function_exported?(target, :__jido_inline_action__, 0) and
-                target.__jido_inline_action__() == identity) do
+  defp ensure_owner!(target, {owner, path}, caller, label) do
+    if Code.ensure_loaded?(target) and not Owner.owned_target?(target, owner, path) do
       Parser.error!(
         nil,
         caller,
         "generated #{label} module #{inspect(target)} already belongs to another definition"
       )
     end
+  end
+
+  defp reset_target!(target) do
+    if Code.loaded?(target) do
+      :code.delete(target)
+      :code.soft_purge(target)
+    end
+
+    :ok
   end
 
   @doc false
@@ -116,6 +129,7 @@ defmodule Jido.Action.Inline.Compiler do
         tracers: caller.tracers
     }
 
+    reset_target!(target)
     Module.create(target, definition, env)
   end
 

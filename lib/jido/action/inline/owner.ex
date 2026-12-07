@@ -101,9 +101,10 @@ defmodule Jido.Action.Inline.Owner do
 
   defp valid_segments?([]), do: true
 
-  defp valid_segments?([{kind, value} | rest]) when is_atom(kind) do
-    ((is_atom(value) and not is_nil(value)) or is_binary(value) or is_integer(value)) and
-      valid_segments?(rest)
+  defp valid_segments?([{kind, value} | rest])
+       when is_atom(kind) and not is_nil(kind) and
+              (is_binary(value) or is_integer(value) or (is_atom(value) and not is_nil(value))) do
+    valid_segments?(rest)
   end
 
   defp valid_segments?(_), do: false
@@ -160,7 +161,9 @@ defmodule Jido.Action.Inline.Owner do
     with true <- is_atom(owner) and not is_nil(owner) and valid_path?(path),
          true <- Code.ensure_loaded?(owner),
          true <- function_exported?(owner, :__jido_inline_actions__, 0),
-         {:ok, target} <- Map.fetch(owner.__jido_inline_actions__(), path) do
+         {:ok, index} <- owner_index(owner),
+         {:ok, target} <- Map.fetch(index, path),
+         true <- owned_target?(target, owner, path) do
       target
     else
       _ ->
@@ -168,4 +171,29 @@ defmodule Jido.Action.Inline.Owner do
               "unknown inline Action identity in #{inspect(owner)}: #{inspect(path)}"
     end
   end
+
+  defp owner_index(owner) do
+    case owner.__jido_inline_actions__() do
+      index when is_map(index) -> {:ok, index}
+      _other -> :error
+    end
+  rescue
+    _error -> :error
+  catch
+    _kind, _reason -> :error
+  end
+
+  @doc false
+  @spec owned_target?(term(), module(), list()) :: boolean()
+  def owned_target?(target, owner, path) when is_atom(target) and not is_nil(target) do
+    Code.ensure_loaded?(target) and
+      function_exported?(target, :__jido_inline_action__, 0) and
+      target.__jido_inline_action__() == {owner, path}
+  rescue
+    _error -> false
+  catch
+    _kind, _reason -> false
+  end
+
+  def owned_target?(_target, _owner, _path), do: false
 end

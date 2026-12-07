@@ -97,7 +97,7 @@ defmodule Jido.Action do
           {:ok, map() | Output.t()} | {:error, Error.ValidationError.t()}
   def validate_output_for(output, module) do
     Validation.output_schema(module.output_schema(), output, %{
-      context: "Action output",
+      context: input_context(module) <> " output",
       module: module
     })
   end
@@ -227,7 +227,22 @@ defmodule Jido.Action do
 
   defp prepare_params(params, module) do
     if function_exported?(module, :on_before_validate_params, 1) do
-      module.on_before_validate_params(params)
+      case module.on_before_validate_params(params) do
+        {:ok, prepared} when is_map(prepared) ->
+          {:ok, prepared}
+
+        {:error, reason} ->
+          {:error, reason}
+
+        other ->
+          {:error,
+           Error.internal_error("#{input_context(module)} validator returned an invalid value", %{
+             action: module,
+             phase: :input,
+             return: other,
+             reason: :invalid_validator_return
+           })}
+      end
     else
       {:ok, params}
     end

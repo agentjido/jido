@@ -552,6 +552,7 @@ defmodule Jido.Action.InlineTest do
           [],
           [host: :test, role: :action],
           [host: :test, declaration: %{}, role: :action],
+          [{:host, :test}, {nil, "x"}, {:role, :action}],
           [{:host, :test}, {"declaration", "x"}, {:role, :action}],
           [{:host, :test}, {:declaration, "x"}, {:role, :action} | :invalid]
         ] do
@@ -852,6 +853,66 @@ defmodule Jido.Action.InlineTest do
     assert Jido.Exec.run(target, %{value: 1}) == {:ok, %{value: 1}}
   end
 
+  @tag obligation: "jido.action.inline.I2"
+  test "missing name with nil default_name reports required name rather than type mismatch" do
+    owner = unique_owner("MissingName")
+
+    error =
+      assert_raise CompileError, fn ->
+        compile_source(owner, """
+        action_named [host: :test, declaration: "unnamed", role: :action], params, do: {:ok, params}
+        """)
+      end
+
+    assert error.description =~ "is required"
+    assert error.description =~ "name"
+    refute error.description =~ "expected string"
+
+    nil_default_owner = unique_owner("NilDefaultName")
+
+    error =
+      assert_raise CompileError, fn ->
+        Code.compile_string(
+          """
+          defmodule #{inspect(nil_default_owner)} do
+            use Jido.Action.Inline
+            parsed = Jido.Action.Inline.parse_callback!(quote(do: params), [do: quote(do: {:ok, params})], __ENV__)
+            compiled = Jido.Action.Inline.compile!(#{inspect(path("unnamed"))}, parsed, __ENV__, default_name: nil)
+            Code.eval_quoted(compiled.declaration_ast, [], __ENV__)
+          end
+          """,
+          "inline_nil_default.ex"
+        )
+      end
+
+    assert error.description =~ "is required"
+    assert error.description =~ "name"
+    refute error.description =~ "expected string"
+  end
+
+  @tag obligation: "jido.action.inline.I2"
+  test "recompiling an owner resets its generated target cleanly without target redefinition warnings" do
+    owner = unique_owner("RecompileReset")
+
+    compile_source(owner, """
+    action [host: :test, declaration: "same", role: :action], :bound, [], do: {:ok, %{version: 1}}
+    """)
+
+    target = Inline.target!(owner, path("same"))
+    assert target.run(%{}, %{}) == {:ok, %{version: 1}}
+
+    {_result, diagnostics} =
+      Code.with_diagnostics(fn ->
+        compile_source(owner, """
+        action [host: :test, declaration: "same", role: :action], :bound, [], do: {:ok, %{version: 2}}
+        """)
+      end)
+
+    refute Enum.any?(diagnostics, &(&1.message =~ "redefining module #{inspect(target)}"))
+    assert Inline.target!(owner, path("same")) == target
+    assert target.run(%{}, %{}) == {:ok, %{version: 2}}
+  end
+
   @tag obligation: "jido.action.inline.I1"
   test "single and block clause ASTs keep their patterns guards and bodies" do
     [arrow] = case_clauses("%{value: value} when is_integer(value) -> {:ok, value}")
@@ -949,6 +1010,66 @@ defmodule Jido.Action.InlineTest do
 
       assert error.message ==
                "unknown inline Action identity in #{inspect(owner)}: #{inspect(path("missing"))}"
+    end
+  end
+
+  @tag obligation: "jido.action.inline.I3"
+  test "lookup guards malformed owner indices and verifies target ownership markers" do
+    lookup_path = path("forged")
+
+    other_owner = unique_owner("LegitOwner")
+
+    compile_source(other_owner, """
+    action #{inspect(lookup_path)}, :bound, [], do: {:ok, %{legit: true}}
+    """)
+
+    other_target = Inline.target!(other_owner, lookup_path)
+
+    raising_target = unique_owner("RaisingTarget")
+
+    Code.compile_string("""
+    defmodule #{inspect(raising_target)} do
+      def __jido_inline_action__, do: raise("boom")
+    end
+    """)
+
+    throwing_target = unique_owner("ThrowingTarget")
+
+    Code.compile_string("""
+    defmodule #{inspect(throwing_target)} do
+      def __jido_inline_action__, do: throw(:boom)
+    end
+    """)
+
+    cases = [
+      {"RaisingIndex", "def __jido_inline_actions__, do: raise(\"index boom\")"},
+      {"ThrowingIndex", "def __jido_inline_actions__, do: throw(:index_boom)"},
+      {"NonMapIndex", "def __jido_inline_actions__, do: :not_a_map"},
+      {"NilTarget", "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => nil}"},
+      {"NonAtomTarget", "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => \"bad\"}"},
+      {"UnloadedTarget",
+       "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => #{inspect(unique_owner("MissingTarget"))}}"},
+      {"UnmarkedTarget", "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => String}"},
+      {"ForeignOwnerTarget", "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => #{inspect(other_target)}}"},
+      {"RaisingTargetOwner",
+       "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => #{inspect(raising_target)}}"},
+      {"ThrowingTargetOwner",
+       "def __jido_inline_actions__, do: %{#{inspect(lookup_path)} => #{inspect(throwing_target)}}"}
+    ]
+
+    for {suffix, body} <- cases do
+      forged_owner = unique_owner(suffix)
+
+      Code.compile_string("""
+      defmodule #{inspect(forged_owner)} do
+        #{body}
+      end
+      """)
+
+      error = assert_raise ArgumentError, fn -> Inline.target!(forged_owner, lookup_path) end
+
+      assert error.message ==
+               "unknown inline Action identity in #{inspect(forged_owner)}: #{inspect(lookup_path)}"
     end
   end
 

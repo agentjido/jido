@@ -46,8 +46,18 @@ defmodule Jido.Action.OutputTest do
 
     @tag obligation: "jido.action.output.I1"
     test "reject invalid constructor inputs" do
+      for invalid_meta <- [nil, [], :not_a_map, %URI{scheme: "https"}] do
+        assert_raise ArgumentError, ~r/invalid action output envelope/, fn ->
+          Output.raw(:value, meta: invalid_meta)
+        end
+
+        assert_raise ArgumentError, ~r/invalid action output envelope/, fn ->
+          Output.preserve(%{value: 1}, meta: invalid_meta)
+        end
+      end
+
       assert_raise ArgumentError, ~r/invalid action output envelope/, fn ->
-        Output.raw(:value, meta: [])
+        Output.raw(:value, meta: %{a: 1}, meta: %{b: 2})
       end
 
       assert_raise ArgumentError, ~r/invalid action output envelope/, fn ->
@@ -103,7 +113,11 @@ defmodule Jido.Action.OutputTest do
 
       for output <- [
             %Output{kind: :unknown, value: :value, meta: %{}},
+            %Output{kind: :raw, value: :value, meta: nil},
             %Output{kind: :raw, value: :value, meta: []},
+            %Output{kind: :raw, value: :value, meta: %URI{scheme: "https"}},
+            %Output{kind: :preserve, value: %{}, meta: nil},
+            %Output{kind: :preserve, value: %{}, meta: %URI{scheme: "https"}},
             %Output{kind: :batch, value: [1 | 2], meta: %{}},
             %Output{kind: :stream, value: :not_enumerable, meta: %{}}
           ] do

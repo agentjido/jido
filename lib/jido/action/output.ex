@@ -74,7 +74,7 @@ defmodule Jido.Action.Output do
 
   @doc false
   @spec validate(term()) :: {:ok, t()} | {:error, Error.ValidationError.t()}
-  def validate(%__MODULE__{} = output) do
+  def validate(%__MODULE__{meta: meta} = output) when is_map(meta) and not is_struct(meta) do
     output
     |> Map.from_struct()
     |> parse()
@@ -100,9 +100,9 @@ defmodule Jido.Action.Output do
       raise ArgumentError, "invalid action output envelope"
     end
 
-    {meta, opts} = Keyword.pop(opts, :meta, %{})
+    {meta, opts} = Keyword.pop_first(opts, :meta, %{})
 
-    if opts != [] do
+    if opts != [] or not plain_map?(meta) do
       raise ArgumentError, "invalid action output envelope"
     end
 
@@ -110,6 +110,8 @@ defmodule Jido.Action.Output do
   end
 
   defp meta_opts!(_opts), do: raise(ArgumentError, "invalid action output envelope")
+
+  defp plain_map?(value), do: is_map(value) and not is_struct(value)
 
   defp parse(attrs) do
     Joi.parse(@schema, attrs)

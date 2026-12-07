@@ -590,6 +590,40 @@ defmodule Jido.ActionTest do
       assert {:error, :unsafe_input} = module.validate_params(%{value: "not an integer"})
     end
 
+    test "returns a structured error when on_before_validate_params returns a malformed term" do
+      for invalid_return <- [:bad_return, nil, {:ok, :not_a_map}, {:error, :extra, :tuple}] do
+        module = unique_module("MalformedPreparedParamsAction")
+
+        create_module(
+          module,
+          quote do
+            use Jido.Action,
+              name: "malformed_prepared_params_action",
+              schema: Jido.Joi.object(%{value: Jido.Joi.integer()})
+
+            @impl true
+            def on_before_validate_params(_params), do: unquote(Macro.escape(invalid_return))
+
+            @impl true
+            def run(params, _context), do: {:ok, params}
+          end
+        )
+
+        assert {:error, %Jido.Error.InternalError{} = error} = module.validate_params(%{value: 1})
+        assert error.message == "Action validator returned an invalid value"
+
+        assert error.details == %{
+                 action: module,
+                 phase: :input,
+                 return: invalid_return,
+                 reason: :invalid_validator_return
+               }
+
+        assert {:error, %Jido.Error.InternalError{details: %{reason: :invalid_validator_return}}} =
+                 Jido.Exec.run(module, %{value: 1})
+      end
+    end
+
     test "validates required parameters" do
       assert {:error, %Jido.Error.ValidationError{message: message}} =
                FullAction.validate_params(%{})
@@ -740,6 +774,31 @@ defmodule Jido.ActionTest do
 
       assert {:error, %Jido.Error.ValidationError{}} =
                NoOutputSchemaAction.validate_output(output)
+    end
+
+    test "compiled Flow output validation reports Flow output context" do
+      flow_module = unique_module("FlowOutputContext")
+
+      create_module(
+        flow_module,
+        quote do
+          def __jido_codec_kind__, do: :flow
+          def schema, do: Jido.Joi.object(%{value: Jido.Joi.integer()})
+          def output_schema, do: Jido.Joi.object(%{result: Jido.Joi.integer()})
+        end
+      )
+
+      assert {:error, %Jido.Error.ValidationError{details: params_details}} =
+               Action.validate_params_for(%{}, flow_module)
+
+      assert params_details.context == "Flow"
+      assert params_details.module == flow_module
+
+      assert {:error, %Jido.Error.ValidationError{details: output_details}} =
+               Action.validate_output_for(%{}, flow_module)
+
+      assert output_details.context == "Flow output"
+      assert output_details.module == flow_module
     end
   end
 
