@@ -27,6 +27,6 @@ sampling, and export.
 
 ## References
 
-- [Trace boundary decision D13](../../components.md#d13-trace-boundary)
+- [Trace and Telemetry ownership in the component map](../../components.md#layer-1-foundation)
 - [Module dependency map](../architecture/module-dependency-map.md#telemetry)
 - [Covenant component profiles](../../test/contracts/README.md)

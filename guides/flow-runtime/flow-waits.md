@@ -109,7 +109,7 @@ end
   Jido.call(FlowWaitsGuide.Jido, address, signal.("refund.review", %{refund_id: "rf-1"}))
 ```
 
-`Jido.call/3` returns a waiting result when the Flow suspends. See [Make an Agent Durable](../durability/make-an-agent-durable.livemd) for persistence setup.
+`Jido.call/3` returns a waiting result when the Flow suspends. See [Durable Agent Activation](../durability/durable-agent-activation.livemd) for persistence setup.
 
 ## Read open waits
 

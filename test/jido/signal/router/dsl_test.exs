@@ -1,5 +1,8 @@
 defmodule Jido.Signal.Router.DSLTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I2"
 
   alias Jido.Signal
   alias Jido.Signal.Router
@@ -35,6 +38,7 @@ defmodule Jido.Signal.Router.DSLTest do
   end
 
   describe "use Jido.Signal.Router" do
+    @tag obligation: "jido.signal.routing.I2"
     test "compiles routes in declaration order" do
       assert [
                %Route{path: "user.created", target: :created, priority: 0},

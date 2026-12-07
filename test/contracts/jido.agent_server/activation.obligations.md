@@ -1,7 +1,5 @@
 ---
-modules:
-  - Jido.AgentServer.Supervisor
-  - Jido.AgentServer.RegistrationGuard
+modules: []
 ---
 
 ## Purpose

@@ -122,7 +122,7 @@ The cell returns `{7, 7}`.
 
 ## How Jido selects a destination
 
-Accepting a Signal does not produce one. An Action must return `Jido.Agent.Directive.emit/2`, or the route must be a transform. See [Transforms and Forwards](../agents/route-transforms-and-forwards.md).
+Accepting a Signal does not produce one. An Action must return `Jido.Agent.Directive.emit/2`, or the route must be a transform. See Transforms and Forwards.
 
 An `Emit` with no explicit dispatch goes to the first of these that applies:
 

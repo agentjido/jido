@@ -1,8 +1,12 @@
 defmodule Jido.Signal.Bus.RecordedSignalTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I2"
 
   alias Jido.Signal.Bus.RecordedSignal
 
+  @tag obligation: "jido.signal.delivery.I2"
   test "builds ordered stored and public records" do
     first = signal("orders.created", %{id: 1})
     second = signal("orders.updated", %{id: 1})

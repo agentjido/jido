@@ -1,10 +1,10 @@
 defmodule Jido.AI.Tools.PolicyContractTest do
-  use Covenant.Case, component: "jido_ai.tools", async: true
+  use Covenant.Case, component: "jido.ai.tools", async: true
 
   alias Jido.AI.{ToolResult, Toolset}
   alias Jido.Test.AI.Tools
 
-  @tag obligation: ["jido_ai.tools.I1", "jido_ai.tools.I3", "jido_ai.tools.I4"]
+  @tag obligation: ["jido.ai.tools.I1", "jido.ai.tools.I3", "jido.ai.tools.I4"]
   test "tool selection can only narrow the Agent allowlist" do
     actions = [Tools.Add, Tools.Multiply]
 
@@ -27,7 +27,7 @@ defmodule Jido.AI.Tools.PolicyContractTest do
              Toolset.select(actions, %{visible: ["delete_everything"]})
   end
 
-  @tag obligation: "jido_ai.tools.I4"
+  @tag obligation: "jido.ai.tools.I4"
   test "semantic tool requirements lower without provider policy in request data" do
     actions = [Tools.Add]
 
@@ -40,7 +40,7 @@ defmodule Jido.AI.Tools.PolicyContractTest do
     assert Toolset.requirement_satisfied?(:required, 1, actions)
   end
 
-  @tag obligation: "jido_ai.tools.I6"
+  @tag obligation: "jido.ai.tools.I6"
   test "tool results keep the local value separate from bounded model content" do
     local_value = %{content: String.duplicate("private", 100)}
     result = ToolResult.normalize(%{status: :ok, value: local_value}, 256)
@@ -51,7 +51,7 @@ defmodule Jido.AI.Tools.PolicyContractTest do
     refute inspect(result.model_content) =~ String.duplicate("private", 10)
   end
 
-  @tag obligation: ["jido_ai.tools.I3", "jido_ai.tools.I4"]
+  @tag obligation: ["jido.ai.tools.I3", "jido.ai.tools.I4"]
   test "tool selection and call resolution return complete canonical records" do
     assert {:ok,
             %{
@@ -90,7 +90,7 @@ defmodule Jido.AI.Tools.PolicyContractTest do
             }} = Toolset.resolve_call([Tools.Add], call)
   end
 
-  @tag obligation: "jido_ai.tools.I6"
+  @tag obligation: "jido.ai.tools.I6"
   test "tool result projection returns complete bounded records" do
     value = %{answer: 42}
 

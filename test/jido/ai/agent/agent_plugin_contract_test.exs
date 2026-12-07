@@ -1,5 +1,5 @@
 defmodule Jido.AI.Agent.PluginContractTest do
-  use Covenant.Case, component: "jido_ai.agent_authoring", async: true
+  use Covenant.Case, component: "jido.ai.agent_authoring", async: true
 
   alias Jido.AI.Agent.Plugin
   alias Jido.AI.Reasoning.ReAct
@@ -21,7 +21,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I4"
+  @tag obligation: "jido.ai.agent_authoring.I4"
   test "stored reasoning defaults preserve the type seen by the reasoning Flow" do
     catalog = Catalog.from_targets!(__MODULE__, :jido, %{{"ambiguous", 1} => AmbiguousReasoning})
     data = %{reasoning: AmbiguousReasoning, tools: [], defaults: %{mode: :safe}}
@@ -34,7 +34,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
              Plugin.encode_authoring_data(%{data | defaults: %{mode: "safe"}}, catalog)
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I4"
+  @tag obligation: "jido.ai.agent_authoring.I4"
   test "portable model option keys keep the same values across the Agent codec" do
     catalog = Catalog.from_targets!(__MODULE__, :jido, %{{"contract/react", 1} => ReAct})
     options = %{temperature: 0.2, provider_options: %{"custom" => true}}
@@ -45,7 +45,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
     assert {:ok, ^data} = Plugin.decode_authoring_data(document, catalog)
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I4"
+  @tag obligation: "jido.ai.agent_authoring.I4"
   test "browser restrictions round trip without references to the bundled Actions" do
     catalog = Catalog.from_targets!(__MODULE__, :jido, %{{"contract/react", 1} => ReAct})
     browser = %{"allow" => [%{"host" => "hexdocs.pm", "path_prefix" => "/jido/"}], "expose" => ["fetch"]}
@@ -56,7 +56,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
     assert {:ok, %{tools: [Jido.AI.Browser.Fetch], browser: ^browser}} = Plugin.prepare(%{}, browser: browser)
   end
 
-  @tag obligation: ["jido_ai.agent_authoring.I1", "jido_ai.agent_authoring.I3"]
+  @tag obligation: ["jido.ai.agent_authoring.I1", "jido.ai.agent_authoring.I3"]
   test "the Plugin normalizes one route and rejects invalid provider data" do
     assert %Jido.Plugin.Manifest{
              module: Plugin,
@@ -93,7 +93,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
     assert {:error, %{code: :invalid_tools}} = Plugin.normalize(%{reasoning: ReAct, tools: [:invalid]})
   end
 
-  @tag obligation: ["jido_ai.agent_authoring.I1", "jido_ai.agent_authoring.I2"]
+  @tag obligation: ["jido.ai.agent_authoring.I1", "jido.ai.agent_authoring.I2"]
   test "the Plugin lowers either DSL declarations or provider data" do
     reasoning = %Plugin.Reasoning{target: ReAct, defaults: %{model: "contract:model"}}
     tool = %Plugin.Tool{target: Add}
@@ -115,7 +115,7 @@ defmodule Jido.AI.Agent.PluginContractTest do
              Plugin.lower(%{[:__ai__] => %{entities: [reasoning, reasoning]}}, %{})
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I4"
+  @tag obligation: "jido.ai.agent_authoring.I4"
   test "Plugin authoring data round-trips and returns located codec errors" do
     registry =
       Catalog.from_targets!(__MODULE__, :jido, %{

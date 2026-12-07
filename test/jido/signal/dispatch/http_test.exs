@@ -1,9 +1,12 @@
 defmodule Jido.Signal.Dispatch.HttpTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I4"
 
   alias Jido.Signal
   alias Jido.Signal.Dispatch
 
+  @tag obligation: "jido.signal.delivery.I4"
   test "validates the small HTTP target contract" do
     assert {:ok, opts} =
              validate_opts(

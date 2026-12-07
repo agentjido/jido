@@ -309,5 +309,5 @@ was part of this review.
 - [ReAct](../../lib/jido/ai/reasoning/react.ex)
 - [Tree of Thoughts](../../lib/jido/ai/reasoning/tree_of_thoughts.ex)
 - [TRM](../../lib/jido/ai/reasoning/trm.ex)
-- [Strategy obligations](../../test/contracts/jido_ai/strategies.obligations.md)
-- [ReAct obligations](../../test/contracts/jido_ai/react.obligations.md)
+- [Strategy obligations](../../test/contracts/jido.ai/strategies.obligations.md)
+- [ReAct obligations](../../test/contracts/jido.ai/react.obligations.md)

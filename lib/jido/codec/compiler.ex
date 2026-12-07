@@ -393,8 +393,10 @@ defmodule Jido.Codec.Compiler do
   defp decode_value(value, {:map, key_plan, value_plan}, owner, path)
        when is_map(value) and not is_struct(value) do
     Enum.reduce_while(value, {:ok, %{}}, fn {key, child}, {:ok, decoded} ->
-      with {:ok, decoded_key} <- decode_value(key, key_plan, owner, path ++ [key]),
-           {:ok, decoded_value} <- decode_value(child, value_plan, owner, path ++ [key]) do
+      child_path = [key | path]
+
+      with {:ok, decoded_key} <- decode_value(key, key_plan, owner, child_path),
+           {:ok, decoded_value} <- decode_value(child, value_plan, owner, child_path) do
         {:cont, {:ok, Map.put(decoded, decoded_key, decoded_value)}}
       else
         {:error, _reason} = error -> {:halt, error}
@@ -406,7 +408,7 @@ defmodule Jido.Codec.Compiler do
     value
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, []}, fn {child, index}, {:ok, decoded} ->
-      case decode_value(child, inner, owner, path ++ [index]) do
+      case decode_value(child, inner, owner, [index | path]) do
         {:ok, value} -> {:cont, {:ok, [value | decoded]}}
         {:error, _reason} = error -> {:halt, error}
       end
@@ -460,7 +462,7 @@ defmodule Jido.Codec.Compiler do
       Enum.reduce_while(fields, {:ok, initial}, fn {field, json_key, plan, opts}, {:ok, acc} ->
         case Map.fetch(value, json_key) do
           {:ok, raw} ->
-            case decode_value(raw, plan, owner, path ++ [json_key]) do
+            case decode_value(raw, plan, owner, [json_key | path]) do
               {:ok, decoded} ->
                 decoded = run_callback(decoded, Keyword.get(opts, :decode), owner)
                 {:cont, {:ok, Map.put(acc, field, decoded)}}
@@ -481,7 +483,7 @@ defmodule Jido.Codec.Compiler do
   defp check_unknown_keys(value, json_keys, :error, path) do
     case Enum.find(Map.keys(value), &(not MapSet.member?(json_keys, &1))) do
       nil -> :ok
-      key -> {:error, [Joi.unrecognized_key_issue(key) |> Map.put(:path, path ++ [key])]}
+      key -> {:error, [Joi.unrecognized_key_issue(key) |> Map.put(:path, Enum.reverse([key | path]))]}
     end
   end
 
@@ -588,8 +590,10 @@ defmodule Jido.Codec.Compiler do
 
   defp prefix_result({:ok, value}, _path), do: {:ok, value}
 
-  defp prefix_result({:error, errors}, path) when is_list(errors),
-    do: {:error, Enum.map(errors, &Map.update(&1, :path, path, fn child -> path ++ child end))}
+  defp prefix_result({:error, errors}, rev_path) when is_list(errors) do
+    path = Enum.reverse(rev_path)
+    {:error, Enum.map(errors, &Map.update(&1, :path, path, fn child -> path ++ child end))}
+  end
 
   defp prefix_result({:error, error}, _path), do: {:error, error}
 

@@ -1,6 +1,6 @@
 # Covenant and Reach realignment plan
 
-Status: Prepared for execution after the Codec reduction.
+Status: Complete (`mix jido.covenant.align` enforces single-layer ownership, unique module owners, existing BEAM modules, and `jido.*` IDs in `mix quality` and CI).
 
 This plan aligns Covenant component ownership with the enforced Reach layers.
 It does not change production code by itself.

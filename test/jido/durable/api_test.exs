@@ -81,7 +81,7 @@ defmodule Jido.Durable.ApiTest do
              Durable.start(c.jido, ReadSignal, input)
   end
 
-  @tag obligation: "jido_action.execution.I22"
+  @tag obligation: "jido.execution.I22"
   test "a checkpointed halt closes pending waits and keeps the original failure after resume", c do
     assert {:ok, %Status{waits: [%{id: wait_id}], ref: ref}} =
              Durable.start(c.jido, WaitFlow, signal("durable.request", %{request_id: "r1"}), now: 100)

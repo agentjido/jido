@@ -780,12 +780,15 @@ defmodule Jido.Signal do
       :ok
     rescue
       ArgumentError ->
-        raise CompileError,
-          description:
-            ":schema must be static module data that can be stored in the Signal module. " <>
-              "Use named MFA effects such as {Module, :function, args}",
-          file: env.file,
-          line: env.line
+        reraise CompileError,
+                [
+                  description:
+                    ":schema must be static module data that can be stored in the Signal module. " <>
+                      "Use named MFA effects such as {Module, :function, args}",
+                  file: env.file,
+                  line: env.line
+                ],
+                __STACKTRACE__
     end
   end
 end

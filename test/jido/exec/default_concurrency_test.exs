@@ -1,5 +1,5 @@
 defmodule Jido.Exec.DefaultConcurrencyTest do
-  use Covenant.Case, component: "jido_action.boundary", async: false
+  use Covenant.Case, component: "jido.execution.action_boundary", async: false
 
   alias Jido.Exec
   alias Jido.Test.Action.Fixtures.Actions.Add
@@ -18,21 +18,21 @@ defmodule Jido.Exec.DefaultConcurrencyTest do
     :ok
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "run/4 caps the fallback concurrency at ten schedulers" do
     Application.delete_env(:jido, :max_concurrency)
 
     assert_concurrency_limit(min(System.schedulers_online(), 10))
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "run/4 uses the package configuration and an explicit option overrides it" do
     Application.put_env(:jido, :max_concurrency, 2)
     assert_concurrency_limit(2)
     assert_concurrency_limit(1, max_concurrency: 1)
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "run/4 rejects an invalid package concurrency configuration" do
     Application.put_env(:jido, :max_concurrency, 0)
 

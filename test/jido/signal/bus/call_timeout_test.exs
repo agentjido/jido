@@ -1,5 +1,8 @@
 defmodule Jido.Signal.Bus.CallTimeoutTest do
   use Jido.Test.Signal.Case, async: false
+  use Covenant.Case, component: "jido.signal.delivery", async: false
+
+  @moduletag obligation: "jido.signal.delivery.I2"
 
   alias Jido.Signal.Bus
   alias Jido.Signal.Bus.Store.Memory
@@ -68,6 +71,7 @@ defmodule Jido.Signal.Bus.CallTimeoutTest do
     :ok
   end
 
+  @tag obligation: "jido.signal.delivery.I2"
   test "returns a timeout when a Store callback does not return" do
     name = "timeout-#{System.unique_integer([:positive])}"
 

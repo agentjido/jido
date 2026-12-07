@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Dispatch.ErrorNormalizationTest do
-  use ExUnit.Case, async: false
+  use Covenant.Case, component: "jido.signal.delivery", async: false
+
+  @moduletag obligation: "jido.signal.delivery.I4"
 
   alias Jido.Signal
   alias Jido.Signal.Dispatch
@@ -67,6 +69,7 @@ defmodule Jido.Signal.Dispatch.ErrorNormalizationTest do
 
   # Test with error normalization enabled per test
 
+  @tag obligation: "jido.signal.delivery.I4"
   test "dispatch normalizes errors to Jido.Error when enabled" do
     Application.put_env(:jido, :normalize_dispatch_errors, true)
     {:ok, signal} = Signal.new(%{type: "test.event", source: "test", data: %{value: 42}})

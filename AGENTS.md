@@ -26,16 +26,18 @@ Use these major components and target Covenant IDs:
 | `execution` | Flow execution (`jido.execution`) and the Action execution boundary (`jido.execution.action_boundary`) |
 | `agent_domain` | Agent data and authoring (`jido.agent`), pure evaluation (`jido.agent_evaluation`), addresses (`jido.agent_reference`), and the generic Plugin SDK (`jido.plugin`) |
 | `live_runtime` | AgentServer (`jido.agent_server.*`), Instance (`jido.instance`), Persistence (`jido.persistence`), Signal delivery (`jido.signal.delivery`), and Telemetry (`jido.telemetry`) |
-| `capabilities` | AI (`jido.ai.*`) and the bundled Audit, Behavior Tree, Bus, Timer, and Sensor Manager components (`jido.plugin.*`); Heartbeat is a deprecated Timer facade |
+| `capabilities` | AI (`jido.ai.*`) and the bundled Audit, Behavior Tree, Shared Blackboard, Bus, Ecto State, FSM, Sensor Manager, Statechart, and Timer components (`jido.plugin.*`) |
 | `composition` | The OTP application (`jido.application`) and Catalog discovery (`jido.catalog.discovery`) |
 
-The focused AgentServer components are `jido.agent_server`, `jido.agent_server.activation`, `jido.agent_server.effects`, `jido.agent_server.plugin_runtime`, `jido.agent_server.composition`, `jido.agent_server.durable`, `jido.agent_server.durable_turn`, and `jido.agent_server.handoff`.
+The active AgentServer Covenant components are `jido.agent_server`, `jido.agent_server.composition`, `jido.agent_server.durable_turn`, and `jido.agent_server.plugin_runtime`. The former `jido.agent_server.activation`, `jido.agent_server.effects`, `jido.agent_server.durable`, and `jido.agent_server.handoff` profiles contain retired obligations (matching `components.md`).
 
-The focused AI components are `jido.ai.agent_authoring`, `jido.ai.conversation`, `jido.ai.model_execution`, `jido.ai.observability`, `jido.ai.react`, `jido.ai.strategies`, `jido.ai.tools`, and `jido.ai.turn`. The bundled Plugin components are `jido.plugin.audit`, `jido.plugin.behavior_tree`, `jido.plugin.bus`, `jido.plugin.timer`, and `jido.plugin.sensor_manager`.
+The focused AI components are `jido.ai.agent_authoring`, `jido.ai.conversation`, `jido.ai.model_execution`, `jido.ai.observability`, `jido.ai.react`, `jido.ai.strategies`, `jido.ai.tools`, and `jido.ai.turn`. The bundled Plugin components are `jido.plugin.audit`, `jido.plugin.behavior_tree`, `jido.plugin.blackboard`, `jido.plugin.bus`, `jido.plugin.ecto_state`, `jido.plugin.fsm`, `jido.plugin.sensor_manager`, `jido.plugin.statechart`, and `jido.plugin.timer`.
 
 `.reach.exs` is the source of truth for code dependency layers. Covenant is the source of truth for behavior ownership and proof. Each Covenant component owns modules from one Reach layer. Each module has no more than one primary Covenant owner. A component test can use a lower layer, but the component does not own that lower layer.
 
-Some active Covenant IDs still start with `jido_action.` or `jido_ai.`. These are legacy IDs. Use `jido.*` IDs for new architecture work and update the component contracts in the same change.
+All active Covenant component IDs use the `jido.*` namespace, own modules from
+one Reach layer, and have no duplicate primary module owners. `mix jido.covenant.align`
+enforces this alignment in `mix quality` and CI.
 
 ## Work rules
 
@@ -74,5 +76,5 @@ gate. The gate fails on highest-priority Credo findings. It also prints the
 full strict Credo backlog as advisory output. Compile warnings, Dialyzer,
 ExDNA, and Reach remain blocking. Dialyzer uses the line-specific checked-in
 baseline in `.dialyzer_ignore.exs` and fails when an entry becomes unused.
-ExDNA reports every clone and fails when the current 17-clone brownfield
-baseline increases.
+ExDNA reports every clone and fails on any regression above the zero-clone
+baseline (`--max-clones 0`).

@@ -1,5 +1,5 @@
 defmodule Jido.Exec.SourceMapTest do
-  use Covenant.Case, component: "jido_action.boundary", async: true
+  use Covenant.Case, component: "jido.execution.action_boundary", async: true
 
   alias Jido.Exec
   alias Jido.Instruction
@@ -51,7 +51,7 @@ defmodule Jido.Exec.SourceMapTest do
     def validate_output(output), do: {:ok, output}
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "Exec automatically applies a Flow module source map" do
     expected = FailingFlow.__jido_flow_source_map__()[[:components, "fail"]]
 
@@ -72,7 +72,7 @@ defmodule Jido.Exec.SourceMapTest do
     assert error.details.node_path == ["fail"]
   end
 
-  @tag obligation: "jido_action.boundary.I3"
+  @tag obligation: "jido.execution.action_boundary.I3"
   test "Flow output validation includes the DSL output location" do
     expected = InvalidOutputFlow.__jido_flow_source_map__()[[:output]]
 
@@ -82,14 +82,14 @@ defmodule Jido.Exec.SourceMapTest do
     assert error.details.phase == :flow_output
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "Flow Instructions compile to a Runic Workflow" do
     instruction = Instruction.new!(target: FailingFlow)
 
     assert {:ok, %Runic.Workflow{}} = Exec.compile(instruction, [])
   end
 
-  @tag obligation: "jido_action.boundary.I2"
+  @tag obligation: "jido.execution.action_boundary.I2"
   test "compiler catches a non-local Flow definition failure" do
     assert {:error, error} = Exec.compile(ThrowingFlow, [])
     assert error.details.kind == :throw

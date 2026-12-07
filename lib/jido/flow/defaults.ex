@@ -281,12 +281,12 @@ defmodule Jido.Flow.Defaults do
 
   defp portable(value, path) when is_list(value) do
     if List.improper?(value) do
-      failure(:non_portable_default, path, "Flow defaults must contain portable data")
+      failure(:non_portable_default, Enum.reverse(path), "Flow defaults must contain portable data")
     else
       value
       |> Enum.with_index()
       |> Enum.reduce_while(:ok, fn {item, index}, :ok ->
-        case portable(item, path ++ [index]) do
+        case portable(item, [index | path]) do
           :ok -> {:cont, :ok}
           {:error, _error} = error -> {:halt, error}
         end
@@ -299,7 +299,7 @@ defmodule Jido.Flow.Defaults do
     |> Enum.sort_by(fn {key, _item} -> :erlang.term_to_binary(key) end)
     |> Enum.reduce_while(:ok, fn {key, item}, :ok ->
       if is_atom(key) or is_binary(key) do
-        case portable(item, path ++ [field_path(key)]) do
+        case portable(item, [field_path(key) | path]) do
           :ok -> {:cont, :ok}
           {:error, _error} = error -> {:halt, error}
         end
@@ -307,7 +307,7 @@ defmodule Jido.Flow.Defaults do
         {:halt,
          failure(
            :non_portable_default,
-           path ++ [field_path(key)],
+           Enum.reverse([field_path(key) | path]),
            "Flow default map keys must be atoms or strings"
          )}
       end
@@ -315,7 +315,7 @@ defmodule Jido.Flow.Defaults do
   end
 
   defp portable(_value, path),
-    do: failure(:non_portable_default, path, "Flow defaults must contain portable data")
+    do: failure(:non_portable_default, Enum.reverse(path), "Flow defaults must contain portable data")
 
   defp json(value, _path)
        when is_nil(value) or is_boolean(value) or is_number(value) or is_binary(value),
@@ -327,7 +327,7 @@ defmodule Jido.Flow.Defaults do
     value
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, []}, fn {item, index}, {:ok, encoded} ->
-      case json(item, path ++ [index]) do
+      case json(item, [index | path]) do
         {:ok, item} -> {:cont, {:ok, [item | encoded]}}
         {:error, _error} = error -> {:halt, error}
       end
@@ -349,7 +349,7 @@ defmodule Jido.Flow.Defaults do
           {:halt,
            failure(
              :non_portable_default,
-             path ++ [field_path(key)],
+             Enum.reverse([field_path(key) | path]),
              "Flow default map keys must be atoms or strings"
            )}
 
@@ -357,12 +357,12 @@ defmodule Jido.Flow.Defaults do
           {:halt,
            failure(
              :duplicate_field,
-             path ++ [name],
+             Enum.reverse([name | path]),
              "Flow default field is present more than once"
            )}
 
         true ->
-          case json(item, path ++ [name]) do
+          case json(item, [name | path]) do
             {:ok, item} -> {:cont, {:ok, Map.put(encoded, name, item)}}
             {:error, _error} = error -> {:halt, error}
           end

@@ -392,9 +392,13 @@ defmodule Jido.Telemetry.OpenTelemetry do
     _kind, _reason -> :ok
   end
 
-  defp call(module, function, arguments), do: apply(module, function, arguments)
+  @doc false
+  @spec call(module(), atom(), [term()]) :: term()
+  def call(module, function, arguments), do: apply(module, function, arguments)
 
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-  defp config_value(config, key) when is_map(config), do: Map.get(config, key)
-  defp config_value(_config, _key), do: nil
+  @doc false
+  @spec config_value(term(), atom()) :: term()
+  def config_value(config, key) when is_list(config), do: Keyword.get(config, key)
+  def config_value(config, key) when is_map(config), do: Map.get(config, key)
+  def config_value(_config, _key), do: nil
 end

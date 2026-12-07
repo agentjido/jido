@@ -1,12 +1,12 @@
 defmodule Jido.AI.BrowserTest do
-  use Covenant.Case, component: "jido_ai.tools", async: false
+  use Covenant.Case, component: "jido.ai.tools", async: false
 
   import Mimic
 
   alias Jido.AI.Agent.Plugin
   alias Jido.AI.Browser.{Address, Fetch, Policy, Search, Transport}
 
-  @moduletag obligation: "jido_ai.tools.I7"
+  @moduletag obligation: "jido.ai.tools.I7"
   @agent_rules [%{"host" => "hexdocs.pm", "path_prefix" => "/jido/"}]
   @host_rules [%{"host" => "hexdocs.pm", "path_prefix" => "/jido/guide/"}]
   @source "https://hexdocs.pm/jido/guide/start.html"

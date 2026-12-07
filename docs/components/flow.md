@@ -324,6 +324,5 @@ the R8 Flow changes. R7 evidence and limits remain above as review history.
 - [Flow tests](../../test/jido/flow)
 - [Codec tests](../../test/jido/codec/flow_test.exs)
 - [Authoring tests](../../test/authoring/README.md)
-- [Flow obligations](../../test/contracts/jido_action/flow.obligations.md)
-- [Inline Flow obligations](../../test/contracts/jido_action/inline_flow.obligations.md)
-- [Domain codec obligations](../../test/contracts/jido_action/codec.obligations.md)
+- [Flow obligations](../../test/contracts/jido/flow.obligations.md)
+- [Inline Flow obligations](../../test/contracts/jido.flow/inline.obligations.md)

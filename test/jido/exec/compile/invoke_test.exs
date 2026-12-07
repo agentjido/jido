@@ -79,7 +79,7 @@ defmodule Jido.Exec.Compile.InvokeTest do
              {:ok, %{value: 5}, [:decision, :finish]}
   end
 
-  @tag obligation: "jido_action.boundary.I8"
+  @tag obligation: "jido.execution.action_boundary.I8"
   test "an Invoke may hand off only through the complete result of the sole terminal" do
     flow = invoke_flow("compiled_invoke_handoff_shape", HandOff)
 

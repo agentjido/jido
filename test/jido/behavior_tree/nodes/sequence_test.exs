@@ -108,7 +108,7 @@ defmodule Jido.BehaviorTree.Nodes.SequenceTest do
 
   describe "schema/0" do
     test "returns the Zoi schema" do
-      assert is_struct(Sequence.schema())
+      assert %Zoi.Types.Struct{module: Sequence} = Sequence.schema()
     end
   end
 end

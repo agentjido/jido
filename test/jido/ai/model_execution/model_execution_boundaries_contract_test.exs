@@ -1,11 +1,11 @@
 defmodule Jido.AI.ModelExecution.BoundariesContractTest do
-  use Covenant.Case, component: "jido_ai.model_execution", async: true
+  use Covenant.Case, component: "jido.ai.model_execution", async: true
 
   alias Jido.AI.{Budget, Context, Usage}
   alias Jido.AI.Context.Identity
   alias Jido.AI.Context.Snapshot
 
-  @tag obligation: "jido_ai.model_execution.I2"
+  @tag obligation: "jido.ai.model_execution.I2"
   test "budget helpers report each configured limit and remaining request time" do
     base = %{
       started_at_ms: 100,
@@ -55,7 +55,7 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     assert :ok = Budget.resources(%{base | usage: %{input_tokens: :unknown}}, 120)
   end
 
-  @tag obligation: ["jido_ai.model_execution.I4", "jido_ai.model_execution.I5"]
+  @tag obligation: ["jido.ai.model_execution.I4", "jido.ai.model_execution.I5"]
   test "Context enforces an idempotent open, prepared, and completed lifecycle" do
     assert is_map(Context.schema())
     assert {:error, :invalid_req_llm_context} = Context.new(:invalid)
@@ -119,7 +119,7 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     assert Runic.Identity.Projectable.identity_document(completed) == identity
   end
 
-  @tag obligation: ["jido_ai.model_execution.I4", "jido_ai.model_execution.I5"]
+  @tag obligation: ["jido.ai.model_execution.I4", "jido.ai.model_execution.I5"]
   test "snapshots safely expose full, redacted, and invalid result shapes" do
     assert is_map(Snapshot.schema())
     assert {:error, :invalid_context_snapshot} = Snapshot.decode(:invalid)
@@ -194,7 +194,7 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     assert error_redacted.response.call_metadata.request_id == "request-2"
   end
 
-  @tag obligation: "jido_ai.model_execution.I5"
+  @tag obligation: "jido.ai.model_execution.I5"
   test "snapshots keep tool output only when full content is requested" do
     output = %{"text" => String.duplicate("tool payload", 1_000)}
     call = ReqLLM.ToolCall.new("lookup-1", "lookup", "{}")
@@ -221,7 +221,7 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     assert List.last(identity.request.context.messages).metadata.tool_output == output
   end
 
-  @tag obligation: ["jido_ai.model_execution.I4", "jido_ai.model_execution.I5"]
+  @tag obligation: ["jido.ai.model_execution.I4", "jido.ai.model_execution.I5"]
   test "snapshots keep fallback request and response shapes portable" do
     request = ReqLLM.Context.new([ReqLLM.Context.user("edge")])
     assert {:ok, context} = Context.new(request, metadata: %{bits: <<1::1>>})
@@ -301,7 +301,7 @@ defmodule Jido.AI.ModelExecution.BoundariesContractTest do
     assert response_redacted.response.output == "[REDACTED]"
   end
 
-  @tag obligation: "jido_ai.model_execution.I3"
+  @tag obligation: "jido.ai.model_execution.I3"
   test "usage combines cache semantics and records cache write expiry for every TTL form" do
     first =
       Usage.add(Usage.zero(), %{

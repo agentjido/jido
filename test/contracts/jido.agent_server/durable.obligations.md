@@ -1,7 +1,5 @@
 ---
-modules:
-  - Jido.AgentServer.Lifecycle
-  - Jido.Persistence
+modules: []
 ---
 
 ## Purpose

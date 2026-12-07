@@ -1,12 +1,12 @@
 defmodule Jido.Instruction.ConfigOptionsTest do
-  use Covenant.Case, component: "jido_action.inline", async: true
+  use Covenant.Case, component: "jido.action.inline", async: true
 
   alias Jido.Action.Inline
   alias Jido.Action.Inline.Parser
   alias Jido.Instruction.Config
   alias Jido.Flow.DSL.InlineStep
 
-  @tag obligation: ["jido_action.inline.I1", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "each caller keeps its error label and source location" do
     for {validate, label, message, allowed} <- callers() do
       for invalid <- [:invalid, [:invalid], [{allowed, :ok} | :tail]] do
@@ -21,7 +21,7 @@ defmodule Jido.Instruction.ConfigOptionsTest do
     end
   end
 
-  @tag obligation: ["jido_action.inline.I1", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "inline Action and Step checks keep their distinct diagnostic order" do
     error =
       assert_raise CompileError, fn ->
@@ -48,7 +48,7 @@ defmodule Jido.Instruction.ConfigOptionsTest do
     assert_source(error)
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "Action invalid option expressions retain their expression line" do
     error =
       assert_raise CompileError, fn ->
@@ -59,7 +59,7 @@ defmodule Jido.Instruction.ConfigOptionsTest do
     assert error.line == 29
   end
 
-  @tag obligation: ["jido_action.inline.I1", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "valid options still produce inline Action and Step declarations" do
     assert %Inline{} = Inline.parse_callback!({:params, [], nil}, [do: :ok], caller())
 

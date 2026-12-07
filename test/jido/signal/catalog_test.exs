@@ -1,5 +1,8 @@
 defmodule Jido.Signal.CatalogTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I1"
 
   alias Jido.Signal
   alias Jido.Signal.Catalog
@@ -116,6 +119,7 @@ defmodule Jido.Signal.CatalogTest do
     def type, do: "legacy.fragment"
   end
 
+  @tag obligation: "jido.signal.routing.I1"
   test "requires absolute dataschema URIs without fragments when registering definitions" do
     assert_error(Catalog.new([FragmentMetadata]), :invalid_definitions)
   end

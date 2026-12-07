@@ -1,7 +1,7 @@
 Code.require_file("../support/fuzz.exs", __DIR__)
 
 defmodule Jido.Expr.Property.ExpressionContractTest do
-  use Covenant.Case, component: "jido_action.expression", async: true
+  use Covenant.Case, component: "jido.expr", async: true
   use ExUnitProperties
   alias Jido.Test.Property.Fuzz
   alias Jido.Expr
@@ -10,9 +10,9 @@ defmodule Jido.Expr.Property.ExpressionContractTest do
   @tag fuzz_id: "expression_trees"
   @tag max_runs: 1_000, max_run_time: 300_000, timeout: 900_000
   @tag obligation: [
-         "jido_action.expression.I1",
-         "jido_action.expression.I2",
-         "jido_action.expression.I4"
+         "jido.expr.I1",
+         "jido.expr.I2",
+         "jido.expr.I4"
        ]
   test "fuzz: expression trees agree with native operations and enforce limits", context do
     generator =
@@ -113,7 +113,7 @@ defmodule Jido.Expr.Property.ExpressionContractTest do
 
   defp expression(value), do: {value, value, 0}
 
-  @tag obligation: "jido_action.expression.I1"
+  @tag obligation: "jido.expr.I1"
   property "the fixed operator set agrees with native Elixir for generated operands" do
     check all(left <- integer(-100..100), right <- integer(1..100), max_runs: 60) do
       cases = [
@@ -150,7 +150,7 @@ defmodule Jido.Expr.Property.ExpressionContractTest do
     end
   end
 
-  @tag obligation: "jido_action.expression.I1"
+  @tag obligation: "jido.expr.I1"
   property "Boolean operations short-circuit invalid branches and retain their result rules" do
     check all(value <- integer(), max_runs: 40) do
       invalid = Expr.new!(:/, [value, 0])
@@ -174,7 +174,7 @@ defmodule Jido.Expr.Property.ExpressionContractTest do
     end
   end
 
-  @tag obligation: "jido_action.expression.I4"
+  @tag obligation: "jido.expr.I4"
   property "public limits reject oversized data and constructors reject unsupported operations" do
     check all(size <- integer(5..16), max_runs: 30) do
       for {value, options} <- [

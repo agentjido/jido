@@ -1,9 +1,9 @@
 defmodule Jido.AI.Browser.TransportTest do
-  use Covenant.Case, component: "jido_ai.tools", async: true
+  use Covenant.Case, component: "jido.ai.tools", async: true
 
   alias Jido.AI.Browser.Transport
 
-  @moduletag obligation: "jido_ai.tools.I7"
+  @moduletag obligation: "jido.ai.tools.I7"
 
   test "the pinned address receives the request with the original host" do
     {uri, server} = serve("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\npage")

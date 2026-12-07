@@ -1,8 +1,9 @@
 defmodule Jido.Codec.TermTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.codec.term", async: true
 
   alias Jido.Codec.Term
 
+  @tag obligation: "jido.codec.term.I1"
   test "map validation reports the first invalid key or value with its exact path" do
     assert {:error, [:payload, {:map_key, 0}]} =
              Term.validate(%{self() => make_ref()}, :payload)
@@ -16,6 +17,7 @@ defmodule Jido.Codec.TermTest do
     assert :ok = Term.validate(%{first: :ok, second: {:ok, [1, nil]}}, :payload)
   end
 
+  @tag obligation: "jido.codec.term.I1"
   test "portable validation rejects every local runtime value" do
     port = Port.open({:spawn_executable, System.find_executable("true")}, [])
 
@@ -45,6 +47,7 @@ defmodule Jido.Codec.TermTest do
     assert Term.valid?(%{value: [1, 2.0, nil, true, {:ok, "done"}]})
   end
 
+  @tag obligation: "jido.codec.term.I2"
   test "diagnostic paths have fixed segment and depth bounds" do
     deep = Enum.reduce(1..30, self(), fn index, value -> %{index => value} end)
     assert {:error, path} = Term.validate(deep, :payload)
@@ -65,6 +68,7 @@ defmodule Jido.Codec.TermTest do
     assert byte_size(root) == 64
   end
 
+  @tag obligation: "jido.codec.term.I2"
   test "integer path segments keep only the exact bounded range" do
     max = 9_999_999_999_999_999
 
@@ -81,6 +85,7 @@ defmodule Jido.Codec.TermTest do
              Term.validate(%{{:compound, :key} => self()}, :payload)
   end
 
+  @tag obligation: "jido.codec.term.I2"
   test "binary path segments keep at most their first 64 bytes" do
     exact = "A" <> String.duplicate("b", 63)
     over = exact <> "Z"
@@ -90,6 +95,7 @@ defmodule Jido.Codec.TermTest do
     assert {:error, [:payload, ^exact]} = Term.validate(%{over => self()}, :payload)
   end
 
+  @tag obligation: "jido.codec.term.I1"
   test "collection validation keeps deterministic order and the first invalid list item" do
     assert {:error, [:payload, :a]} =
              Term.validate(%{a: self(), b: make_ref()}, :payload)

@@ -1,5 +1,5 @@
 defmodule Jido.Action.ParseContractTest do
-  use Covenant.Case, component: "jido_action.validation", async: true
+  use Covenant.Case, component: "jido.action.validation", async: true
 
   alias Jido.Error
   alias Jido.Action.Validation
@@ -8,7 +8,7 @@ defmodule Jido.Action.ParseContractTest do
     defstruct [:count, :tag]
   end
 
-  @tag obligation: "jido_action.validation.I1"
+  @tag obligation: "jido.action.validation.I1"
   test "parse modes retain distinct struct shapes and open map fields" do
     schema = Jido.Joi.struct(Value, %{count: Jido.Joi.integer()}, coerce: true)
     input = %{count: 2}
@@ -32,7 +32,7 @@ defmodule Jido.Action.ParseContractTest do
     end
   end
 
-  @tag obligation: "jido_action.validation.I3"
+  @tag obligation: "jido.action.validation.I3"
   test "parse modes return the same complete public parse errors" do
     schema = Jido.Joi.object(%{count: Jido.Joi.integer()})
     details = %{phase: :input, errors: :replaced}
@@ -55,7 +55,7 @@ defmodule Jido.Action.ParseContractTest do
     end
   end
 
-  @tag obligation: "jido_action.validation.I3"
+  @tag obligation: "jido.action.validation.I3"
   test "both modes contain raised, thrown, and exited schema failures" do
     cases = [
       {fn -> raise "schema failed" end, %{exception: RuntimeError, reason: "schema failed"}},

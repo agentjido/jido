@@ -15,7 +15,7 @@ For the standalone Behavior Tree package, see [Behavior Tree migration](behavior
 | `jido_signal` | `2.3.2` |
 | `jido_ai` | `2.4.0` |
 
-The V3 side is this package. For the move from the split V3 betas, see [Package Consolidation](consolidated-package-migration.md). Its dependency, application, and configuration sections also apply to you, because V3 merges all four packages. Replace `Zoi.` with `Jido.Joi.` in V3 code, as that guide explains.
+The V3 side is this package. Because V3 merges all four packages (`jido`, `jido_action`, `jido_signal`, and `jido_ai`) into `:jido`, remove the split dependencies and replace `Zoi.` with `Jido.Joi.` in V3 code.
 
 Port one small Agent end to end before you change the rest, and run your tests after each section.
 
@@ -88,7 +88,7 @@ end
 | --- | --- |
 | `new/1` | `instantiate/1` and `instantiate!/1`. There is also `Jido.Agent.instantiate/2`. |
 | `schema:` option | A `state` block |
-| `signal_routes:` option, `signal_routes/1` callback | A `routes` block, and `route_add/3` and related Directives at runtime |
+| `signal_routes:` option, `signal_routes/1` callback | A `routes` block |
 | `category`, `tags`, `max_state_size` options | Not V3 options. Keep descriptive data in `metadata:`. |
 | `schedules:`, `default_plugins:` options | The `Jido.Plugin.Timer` Plugin, and explicit `plugins` |
 | A struct with `id` and `state` always set | Two forms. A definition has `id: nil` and `state: nil`. An instance has a nonempty `id` and validated state. |
@@ -128,7 +128,7 @@ FunctionClauseError = unsupported
 | Jido.Agent.StateOp, StateOps | Removed. Build the complete map. |
 | A list of Actions in one `cmd` | A [Flow](../flows/flows.md) route. Its result commits once. |
 | Checking for an error Directive | Match `{:error, reason}` |
-| `{agent, directives}` | See [State and Directives](../agents/agent-results-and-directives.md) |
+| `{agent, directives}` | `{:ok, candidate, directives}`, `{:handoff, candidate, instruction, directives}`, or `{:error, reason}` |
 
 `Jido.Agent.set/2` remains. It replaces top-level domain fields and validates the result.
 
@@ -167,16 +167,16 @@ pending = Jido.AgentServer.submit(pid, MigrationGuide.Counter.increment_signal!(
 | `call("agent-id", signal)` | Find the PID with `Jido.whereis_agent/3`, or use an Address with `Jido.call/4` |
 | `state(server)` | `Jido.AgentServer.snapshot/2` for Agent state and revisions, or `Jido.AgentServer.status/2` for runtime status |
 | `await_completion/2`, Jido.Await | `Jido.AgentServer.submit/3` and `Jido.AgentServer.await/2` for one Turn |
-| `stream_status/2`, `recent_events/2` | Start with `debug: true`, then read `Jido.AgentServer.history/1` |
-| `set_debug/2`, Jido.debug, Jido.Debug | The `:debug` AgentServer option for history, and the `:debug` instance option for logs. A hidden `set_debug/2` on `Jido.Telemetry` changes log detail for persistence events at run time. |
-| `whereis(registry, id)`, `via_tuple/2` | `Jido.whereis_agent/3` or `Jido.AgentServer.whereis/3` |
+| `stream_status/2`, `recent_events/2` | `Jido.AgentServer.status/2`, `Jido.AgentServer.snapshot/2`, and `Jido.Telemetry.AgentServer` events |
+| `set_debug/2`, Jido.debug, Jido.Debug | The `:debug` instance option for logs. A hidden `set_debug/2` on `Jido.Telemetry` changes log detail for persistence events at run time. |
+| `whereis(registry, id)`, `via_tuple/2` | `Jido.whereis_agent/3` or `Jido.resolve_agent/2` |
 | `MyApp.Jido.whereis(id)` | `Jido.whereis_agent(MyApp.Jido, id)` |
-| `attach/2`, `detach/2`, `touch/1` | Kept. `Jido.AgentServer.attach/3` and `Jido.AgentServer.detach/3` add a timeout. |
+| `attach/2`, `detach/2`, `touch/1` | Removed. Use `Jido.transfer_agent_ownership/4` for ownership and idle policies on `Jido.start_agent/3`. |
 | `adopt_child/4` | `Jido.transfer_agent_ownership/4` with `expected: nil` for first adoption. |
 | `stop_child/3` | `Jido.stop_agent/3` for an Agent started by the application, or `Jido.AgentServer.remove_topology_member/4` for a declared slot. |
 | Jido.AgentServer.State and `:sys.get_state` | `Jido.AgentServer.snapshot/2` and `Jido.AgentServer.status/2` |
 
-A caller timeout does not cancel a Turn. Use `Jido.AgentServer.cancel/2` or `Jido.AgentServer.cancel_turn/3`. See [Call, Cast, and Await](../agent-servers/send-signals-to-live-agents.livemd).
+A caller timeout does not cancel a Turn. Use `Jido.AgentServer.cancel_turn/3` or `Jido.cancel_turn/4`. See [Call, Cast, and Await](../agent-servers/send-signals-to-live-agents.livemd).
 
 ## Strategies and hooks
 
@@ -211,8 +211,7 @@ Agent definition version, and build a new snapshot with
 `:fsm` state. For the default Term codec, pass
 `legacy_modules: [Jido.Agent.Plugin.FSM]` to
 `Jido.Persistence.upgrade_agent/5`. Replace the provider in saved child
-definitions too if they use the beta Plugin. See
-[Checkpoints and Upgrades](../durability/checkpoints-and-data-upgrades.md).
+definitions too if they use the beta Plugin.
 
 ## Plugins
 
@@ -269,13 +268,13 @@ See [Plugin Design](../plugins/plugin-design.md).
 | V2 (Jido.Agent.Directive) | V3 |
 | --- | --- |
 | `emit(signal, dispatch)` | `Jido.Agent.Directive.emit/2` |
-| `emit_to_pid(signal, pid)` | `Jido.AgentServer.Directive.signal_send/3` |
-| `emit_to_parent(agent, signal)` | `Jido.Agent.Directive.parent_send/1` |
-| `error(error, context)` | `Jido.AgentServer.Directive.error_report/2` |
-| `spawn(child_spec, tag)` | `Jido.AgentServer.Directive.process_start/1` |
+| `emit_to_pid(signal, pid)` | `Jido.Agent.Directive.emit/2` with a `{:pid, ...}` dispatch target |
+| `emit_to_parent(agent, signal)` | Declared topology connections or `Jido.Agent.Directive.emit/2` |
+| `error(error, context)` | Return `{:error, reason}` from the handler, or emit a Signal |
+| `spawn(child_spec, tag)` | A Plugin `c:Jido.Plugin.child_spec/1` or `Jido.Plugin.SensorManager` |
 | `spawn_agent(agent, tag, opts)` | `Jido.start_agent/3` from application code, or a declared topology member |
 | `stop_child(tag, reason)` | `Jido.stop_agent/3` from application code |
-| `stop(reason)` | `Jido.Agent.Directive.server_stop/1` |
+| `stop(reason)` | `Jido.stop_agent/3` or `Jido.AgentServer.stop/3` from application code |
 | `start_sensor/3`, `stop_sensor/2` | `Jido.Plugin.SensorManager.start/3`, `Jido.Plugin.SensorManager.stop/1` |
 | `schedule(delay_ms, message)` | `Jido.Plugin.Timer.schedule/2` |
 | `cron(expr, message, opts)` | `Jido.Plugin.Timer.cron/4` |
@@ -283,7 +282,7 @@ See [Plugin Design](../plugins/plugin-design.md).
 | `run_instruction/2` | Removed. Route a Signal to an Action or Flow. |
 | The Jido.AgentServer.DirectiveExec protocol | A Plugin that owns the Directive and implements `c:Jido.Plugin.dispatch/4` |
 
-The Server validates the whole batch before commit and runs it after commit. A failed Directive stops the rest of the batch and does not undo the commit. See [Runtime Effects](../agent-servers/runtime-directives-and-effects.md).
+The Server validates the whole batch before commit and runs it after commit. A failed Directive stops the rest of the batch and does not undo the commit.
 
 ## Sensors, schedules, pods, and pools
 
@@ -314,7 +313,7 @@ Agent in the same instance without checkpoints.
 {:ok, %{state: %{count: 5}}, []} =
   Jido.AgentServer.call(durable, MigrationGuide.Counter.increment_signal!(%{amount: 5}))
 
-:ok = Jido.hibernate(MigrationGuide.Jido, durable)
+:ok = Jido.stop_agent(MigrationGuide.Jido, durable)
 
 {:ok, thawed} = Jido.thaw(MigrationGuide.Jido, MigrationGuide.Counter, "counter-3")
 :ok = Jido.AgentServer.await_ready(thawed)
@@ -324,7 +323,7 @@ Agent in the same instance without checkpoints.
 | V2 | V3 |
 | --- | --- |
 | Jido.Storage.ETS, File, Redis | `Jido.Persistence.ETS`, `Jido.Persistence.File`, `Jido.Persistence.Redis`. See [Persistence Matrix](persistence-adapter-matrix.md). |
-| Jido.Persist, `hibernate(agent)`, `thaw(module, key)` | `Jido.hibernate/3` with the live server, and `Jido.thaw/4` |
+| Jido.Persist, `hibernate(agent)`, `thaw(module, key)` | `Jido.stop_agent/3` (or `Jido.AgentServer.stop/3`) and `Jido.thaw/4` or `Jido.activate_agent/3` |
 | A default of `{Jido.Storage.ETS, table: :jido_storage}` | No default. An instance has no store until you set `:persistence`. |
 | Plugin `on_checkpoint/2`, `on_restore/2` | `c:Jido.Plugin.dump/3`, `c:Jido.Plugin.load/3` |
 | Jido.Thread.Store and its adapters, Jido.Thread.Plugin, Jido.Memory | `Jido.Thread` and `Jido.Session` are values that you keep in Agent state. See [Sessions and Threads](../data/sessions-and-threads.md). |
@@ -337,7 +336,7 @@ V3 has no reader for V2 records. To keep stored Agents:
 4. Build a V3 instance and save it with `Jido.Persistence.save_agent/3` to an empty target store.
 5. Restore a sample with `Jido.thaw/4` and check it before cutover.
 
-Do not run V2 and V3 writers against the same records. See [Durability Model](../durability/durability-model.md).
+Do not run V2 and V3 writers against the same records. See [Durable Agent Activation](../durability/durable-agent-activation.livemd).
 
 ## Actions and execution
 
@@ -505,7 +504,7 @@ see [Search and read web pages](../ai/basic-web-browser.livemd).
 | Jido.Agent.Identity | None. Keep identity data in Agent state. |
 | Jido.Discovery | `Jido.Catalog.Discovery` |
 | Jido.Observe | `Jido.Telemetry` |
-| Jido.Telemetry.Config, Formatter | [Configuration Reference](configuration-reference.md#application-config) |
+| Jido.Telemetry.Config, Formatter | Application configuration for `:jido` and [Telemetry Events](telemetry-event-reference.md) |
 | Jido.ID | `Jido.Id` |
 | Jido.Actions.Control, Lifecycle, Scheduling, Status | Your own Actions and the V3 Directives |
 | Jido.Util, Jido.Util.DeepMerge, Jido.Igniter.* | None |
@@ -518,7 +517,7 @@ The V2 Mix tasks are gone: `mix jido.install`, `mix jido.gen.agent`, `mix jido.g
 
 ## Checklist
 
-1. Change the dependency and configuration, using [Package Consolidation](consolidated-package-migration.md).
+1. Replace the split V2 dependencies with `{:jido, ...}` and update configuration.
 2. Replace `new/1`, and move schemas and routes to blocks.
 3. Change each `cmd` call to a Signal, and each result match.
 4. Make each Agent Action return complete state.
@@ -531,6 +530,5 @@ The V2 Mix tasks are gone: `mix jido.install`, `mix jido.gen.agent`, `mix jido.g
 
 ## Related
 
-- [Package Consolidation](consolidated-package-migration.md)
 - [Jido Mental Model](../start-here/jido-mental-model.md)
 - [Public API Guide](public-api-reference.md)

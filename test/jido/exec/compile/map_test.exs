@@ -1,7 +1,7 @@
 defmodule Jido.Exec.Compile.MapTest do
   use ExUnit.Case, async: true
 
-  @moduletag obligation: "jido_action.boundary.I7"
+  @moduletag obligation: "jido.execution.action_boundary.I7"
 
   alias Jido.Error
   alias Jido.Exec
@@ -139,7 +139,7 @@ defmodule Jido.Exec.Compile.MapTest do
     refute Map.has_key?(error.details, :item_id)
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "Map collects an abrupt item exit in serial and concurrent execution" do
     flow = map_flow("compiled_map_item_exit", [:crash, 1], ReportItem, %{item: Ref.item()}, :collect_errors)
 
@@ -160,7 +160,7 @@ defmodule Jido.Exec.Compile.MapTest do
     assert is_binary(error.details.item_id)
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "Map leaves queued items unstarted and selects the first input failure" do
     flow = map_flow("compiled_map_stop_admission", [-1, -2, 3, 4], ReportItem, %{item: Ref.item()})
     observer = self()

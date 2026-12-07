@@ -1,11 +1,11 @@
 defmodule Jido.AI.Reasoning.Strategies.ChainOfThoughtTest do
-  use Covenant.Case, component: "jido_ai.strategies", async: false
+  use Covenant.Case, component: "jido.ai.strategies", async: false
 
   @moduletag obligation: [
-               "jido_ai.strategies.I1",
-               "jido_ai.strategies.I2",
-               "jido_ai.strategies.I3",
-               "jido_ai.strategies.I4"
+               "jido.ai.strategies.I1",
+               "jido.ai.strategies.I2",
+               "jido.ai.strategies.I3",
+               "jido.ai.strategies.I4"
              ]
 
   import Mimic

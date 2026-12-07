@@ -431,14 +431,14 @@ defmodule Jido.Exec.Runtime do
   @spec walk_local(term(), [term()]) :: :ok | {:error, local_type(), [term()]}
   defp walk_local(term, path)
        when is_pid(term) or is_reference(term) or is_port(term) or is_function(term),
-       do: {:error, local_type(term), path}
+       do: {:error, local_type(term), Enum.reverse(path)}
 
   defp walk_local(term, path) when is_map(term) do
     term
     |> Map.to_list()
     |> Enum.reduce_while(:ok, fn {key, value}, :ok ->
-      with :ok <- walk_local(key, path ++ [:key]),
-           :ok <- walk_local(value, path ++ [key]) do
+      with :ok <- walk_local(key, [:key | path]),
+           :ok <- walk_local(value, [key | path]) do
         {:cont, :ok}
       else
         {:error, _type, _path} = error -> {:halt, error}
@@ -451,7 +451,7 @@ defmodule Jido.Exec.Runtime do
     |> Tuple.to_list()
     |> Enum.with_index()
     |> Enum.reduce_while(:ok, fn {value, index}, :ok ->
-      case walk_local(value, path ++ [index]) do
+      case walk_local(value, [index | path]) do
         :ok -> {:cont, :ok}
         {:error, _type, _path} = error -> {:halt, error}
       end
@@ -465,9 +465,9 @@ defmodule Jido.Exec.Runtime do
   defp walk_local_list([], _path, _index), do: :ok
 
   defp walk_local_list([value | rest], path, index) do
-    case walk_local(value, path ++ [index]) do
+    case walk_local(value, [index | path]) do
       :ok when is_list(rest) -> walk_local_list(rest, path, index + 1)
-      :ok -> walk_local(rest, path ++ [:tail])
+      :ok -> walk_local(rest, [:tail | path])
       {:error, _type, _path} = error -> error
     end
   end

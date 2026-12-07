@@ -28,7 +28,7 @@ defmodule Jido.Exec.Compile.ParallelTest do
     def run(_params, _context), do: {:error, "parallel failed"}
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "serial Parallel starts no later Action after failure" do
     flow =
       parallel_flow("compiled_parallel_stop_admission", [

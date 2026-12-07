@@ -1,5 +1,8 @@
 defmodule Jido.Signal.Router.RouteTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I2"
 
   alias Jido.Signal.Router
   alias Jido.Signal.Router.Route
@@ -10,6 +13,7 @@ defmodule Jido.Signal.Router.RouteTest do
   end
 
   describe "normalize/1" do
+    @tag obligation: "jido.signal.routing.I2"
     test "accepts Route values and all tuple forms" do
       match = fn _signal -> true end
       route = %Route{path: "route.value", target: :route}

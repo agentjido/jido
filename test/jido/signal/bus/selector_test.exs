@@ -1,5 +1,8 @@
 defmodule Jido.Signal.Bus.SelectorTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I1"
 
   alias Jido.Signal
   alias Jido.Signal.Bus
@@ -9,6 +12,7 @@ defmodule Jido.Signal.Bus.SelectorTest do
     if self() == bus, do: send(observer, {:delivered, metadata.subscription_id})
   end
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "combines type matching with source, subject, or both" do
     events = [
       event("inventory.stock.changed", "/east", "sku-42"),

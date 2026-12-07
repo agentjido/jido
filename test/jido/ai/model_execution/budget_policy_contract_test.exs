@@ -1,9 +1,9 @@
 defmodule Jido.AI.ModelExecution.BudgetPolicyContractTest do
-  use Covenant.Case, component: "jido_ai.model_execution", async: true
+  use Covenant.Case, component: "jido.ai.model_execution", async: true
 
   alias Jido.AI.{Budget, Usage}
 
-  @tag obligation: ["jido_ai.model_execution.I2", "jido_ai.model_execution.I3"]
+  @tag obligation: ["jido.ai.model_execution.I2", "jido.ai.model_execution.I3"]
   test "budgets check elapsed time, tokens, and provider-reported cost" do
     turn = %{
       started_at_ms: 1_000,

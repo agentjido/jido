@@ -3,6 +3,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   @moduledoc "Calls one model and returns success or failure as graph data."
 
   alias Jido.AI.Context, as: AIContext
+  alias Jido.AI.Context.Snapshot
   alias Jido.AI.InferenceClient.Selection
   alias Jido.AI.Reasoning.ReAct.Guards
   alias Jido.AI.{Budget, ModelOptions, Toolset, Usage}
@@ -150,7 +151,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
         options
 
       remaining ->
-        configured = field(options, :total_timeout)
+        configured = Snapshot.field(options, :total_timeout)
 
         timeout =
           if is_integer(configured) and configured > 0,
@@ -388,14 +389,14 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp structured_output_call?(call), do: Map.get(call, :name) == "structured_output"
 
   defp apply_prompt_cache_options(options, model, config, session_id) do
-    if field(config, :enabled) == true do
+    if Snapshot.field(config, :enabled) == true do
       provider = model |> String.split(":", parts: 2) |> hd()
-      ttl = field(config, :ttl)
+      ttl = Snapshot.field(config, :ttl)
 
       case provider do
         "openai" ->
           cache_options = if ttl, do: %{ttl: ttl}, else: %{}
-          key = field(config, :key) || session_id
+          key = Snapshot.field(config, :key) || session_id
 
           options
           |> update_provider_options(:prompt_cache_key, key)
@@ -421,13 +422,13 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
   defp put_model_telemetry(options, correlation) do
     telemetry =
-      case field(options, :telemetry) do
+      case Snapshot.field(options, :telemetry) do
         value when is_map(value) -> value
         value when is_list(value) -> Map.new(value)
         _other -> %{}
       end
 
-    existing = field(telemetry, :extra_metadata)
+    existing = Snapshot.field(telemetry, :extra_metadata)
     extra = if is_map(existing), do: existing, else: %{}
     attempt = Map.take(correlation, [:turn_id, :model_attempt_id])
     extra = Map.put(extra, :jido_model_attempt, attempt)
@@ -443,7 +444,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   end
 
   defp update_provider_options(options, key, value) do
-    provider_options = options |> field(:provider_options) |> provider_options_map()
+    provider_options = options |> Snapshot.field(:provider_options) |> provider_options_map()
     Map.put(options, :provider_options, Map.put(provider_options, key, value))
   end
 
@@ -454,9 +455,6 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp provider_options_map(nil), do: %{}
   defp provider_options_map(options) when is_map(options), do: options
   defp provider_options_map(options) when is_list(options), do: Map.new(options)
-  defp field(nil, _key), do: nil
-  defp field(map, key) when is_map(map), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
-  defp field(_value, _key), do: nil
 
   @retryable_statuses [408, 409, 425, 429, 500, 502, 503, 504]
   @retryable_transport_reasons [

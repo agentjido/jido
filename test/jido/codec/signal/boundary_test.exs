@@ -1,5 +1,7 @@
 defmodule Jido.Signal.BoundaryTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal", async: true
+
+  @moduletag obligation: "jido.signal.I4"
 
   alias Jido.Signal.Boundary, as: Sanitizer
   alias Jido.Signal
@@ -20,6 +22,7 @@ defmodule Jido.Signal.BoundaryTest do
     defstruct [:token]
   end
 
+  @tag obligation: "jido.signal.I4"
   test "boundary owners expose their profile-specific entry points" do
     value = %{token: "secret", status: :ready}
 

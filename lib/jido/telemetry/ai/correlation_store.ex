@@ -3,6 +3,8 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
 
   use GenServer
 
+  alias Jido.Telemetry.OpenTelemetry
+
   @table :jido_ai_telemetry_correlations
   @default_ttl_ms :timer.hours(1)
   @default_sweep_interval_ms :timer.minutes(1)
@@ -167,7 +169,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   defp configured_option(key, default) do
     :jido
     |> Application.get_env(:ai_telemetry, [])
-    |> config_value(key)
+    |> OpenTelemetry.config_value(key)
     |> positive_integer(default)
   end
 
@@ -179,8 +181,4 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
 
   defp positive_integer(value, _default) when is_integer(value) and value > 0, do: value
   defp positive_integer(_value, default), do: default
-
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-  defp config_value(config, key) when is_map(config), do: Map.get(config, key)
-  defp config_value(_config, _key), do: nil
 end

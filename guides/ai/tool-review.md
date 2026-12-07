@@ -109,7 +109,7 @@ The check is on the host. Passing `jido_exec_capabilities` in the context does n
 
 ## Start a durable Agent
 
-Give the Jido instance persistence and give the Agent a long `turn_timeout`. [Make an Agent Durable](../durability/make-an-agent-durable.livemd) covers the options. Use `submit/3` so that your process can do other work while the request waits. This example uses the ETS adapter to save state across Agent stops in the same VM.
+Give the Jido instance persistence and give the Agent a long `turn_timeout`. [Durable Agent Activation](../durability/durable-agent-activation.livemd) covers persistence setup. Use `submit/3` so that your process can do other work while the request waits. This example uses the ETS adapter to save state across Agent stops in the same VM.
 
 ```elixir
 Application.put_env(:jido, :ai_inference_client, ToolReviewGuide.LocalModel)

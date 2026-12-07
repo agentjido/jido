@@ -1,9 +1,9 @@
 defmodule Jido.AI.Tools.SkillContractTest do
-  use Covenant.Case, component: "jido_ai.tools", async: true
+  use Covenant.Case, component: "jido.ai.tools", async: true
 
   alias Jido.AI.{Skill, ToolSource}
 
-  @moduletag obligation: ["jido_ai.tools.I2", "jido_ai.tools.I5", "jido_ai.tools.I6"]
+  @moduletag obligation: ["jido.ai.tools.I2", "jido.ai.tools.I5", "jido.ai.tools.I6"]
 
   @tag :tmp_dir
   test "a trusted skill source publishes one lazy load tool", %{tmp_dir: tmp_dir} do

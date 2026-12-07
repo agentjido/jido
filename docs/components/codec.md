@@ -103,7 +103,9 @@ architecture alignment issue, not a reason to invent Codec sub-components.
 - [`Jido.Codec.Contract`](../../lib/jido/codec/contract.ex)
 - [`Jido.Codec.Document`](../../lib/jido/codec/document.ex)
 - [`Jido.Codec.Value`](../../lib/jido/codec/value.ex)
-- [Authoring Covenant obligations](../../test/contracts/jido_action/authoring.obligations.md)
-- [Flow codec Covenant obligations](../../test/contracts/jido_action/codec.obligations.md)
+- [Codec value Covenant obligations](../../test/contracts/jido/codec.obligations.md)
+- [Codec document Covenant obligations](../../test/contracts/jido.codec/compiler.obligations.md)
+- [Codec term Covenant obligations](../../test/contracts/jido.codec/term.obligations.md)
+- [Flow codec Covenant obligations](../../test/contracts/jido/flow.obligations.md)
 - [Reach layers](../../.reach.exs)
 

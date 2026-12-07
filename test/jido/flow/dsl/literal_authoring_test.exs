@@ -20,8 +20,8 @@ defmodule Jido.Flow.DSL.LiteralAuthoringTest.Extension do
 end
 
 defmodule Jido.Flow.DSL.LiteralAuthoringTest do
-  use Covenant.Case, component: "jido_action.flow", async: true
-  @moduletag obligation: "jido_action.flow.I7"
+  use Covenant.Case, component: "jido.flow", async: true
+  @moduletag obligation: "jido.flow.I7"
 
   test "module aliases keep their literal meaning across declaration forms" do
     module = unique_module("Aliases")

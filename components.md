@@ -63,23 +63,33 @@ AgentServer has active Covenant obligations for
 [Durable Turn](test/contracts/jido.agent_server/durable_turn.obligations.md),
 and [Plugin Runtime](test/contracts/jido.agent_server/plugin_runtime.obligations.md).
 The former Activation, Effects, Durable Agent Coordination, and Handoff
-profiles contain retired obligations. The proposed component boundary keeps
-one AgentServer component. See [D11](#d11-agentserver-sub-components).
+profiles contain retired obligations. These areas all require the AgentServer
+lifecycle and remain Covenant proof surfaces inside the single
+[`Jido.AgentServer`](docs/components/agent_server.md) component rather than
+separate sub-components.
 
 The current proof records include
 [Trace value and context](docs/adr/0013-telemetry-proof-ownership.md),
 [Thread and Entry](docs/adr/0014-thread-proof-ownership.md), and
 [direct durable execution](test/contracts/jido/durable.obligations.md).
-Session revision and AI projection still share proof in
-[`jido_ai.conversation`](test/contracts/jido_ai/conversation.obligations.md).
+Session revision now owns its own proof surface in
+[`jido.conversation`](test/contracts/jido/conversation.obligations.md), while
+AI projection owns
+[`jido.ai.conversation`](test/contracts/jido.ai/conversation.obligations.md).
 
 ## Layer 3. Extensions
 
 [`Jido.AI`](docs/components/ai.md) contributes Agent authoring, reasoning
 Flows, model calls, tools, budgets, usage, and model-message projection.
-Its eight reasoning sub-components are Adaptive, Algorithm of Thoughts,
-Chain of Draft, Chain of Thought, Graph of Thoughts, ReAct, Tree of Thoughts,
-and TRM. The [review checklist](#sub-components) links to each record.
+Its eight reasoning sub-components are
+[Adaptive](docs/components/ai.md#adaptive-sub-component),
+[Algorithm of Thoughts](docs/components/ai.md#algorithm-of-thoughts-sub-component),
+[Chain of Draft](docs/components/ai.md#chain-of-draft-sub-component),
+[Chain of Thought](docs/components/ai.md#chain-of-thought-sub-component),
+[Graph of Thoughts](docs/components/ai.md#graph-of-thoughts-sub-component),
+[ReAct](docs/components/ai.md#react-sub-component),
+[Tree of Thoughts](docs/components/ai.md#tree-of-thoughts-sub-component),
+and [TRM](docs/components/ai.md#trm-sub-component).
 
 The bundled Plugins below use the Layer 2 Plugin contract. Each row describes
 one capability, including any related public facade or DSL. Applications can
@@ -109,11 +119,12 @@ families and exceptions.
 
 ## Component classification
 
-A component owns one stable public capability. A sub-component has a public
-entry point, distinct behavior, and its own inputs, outputs, state, or rules.
-Use [D10](#d10-component-classification-test) to check independent use. For
-bundled Plugins, this map proposes checking independent adoption of the
-capability through the common Plugin host.
+A component owns one stable public capability. A sub-component is an
+independently usable subsystem with a public entry point, distinct invariants,
+and useful behavior without its parent component's primary object or lifecycle,
+rather than an internal phase, datatype, or proof partition. For bundled
+Plugins, this map checks independent adoption of the capability through the
+common Plugin host.
 
 A proof surface is a part of a component's behavior with direct Covenant
 evidence. A component can have several proof surfaces. Internal parts support

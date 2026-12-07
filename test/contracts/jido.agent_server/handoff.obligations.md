@@ -1,6 +1,5 @@
 ---
-modules:
-  - Jido.AgentServer
+modules: []
 ---
 
 ## Purpose

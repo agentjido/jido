@@ -1,5 +1,5 @@
 defmodule Jido.AI.ModelExecution.CallModelContractTest do
-  use Covenant.Case, component: "jido_ai.model_execution", async: false
+  use Covenant.Case, component: "jido.ai.model_execution", async: false
 
   import Mimic
 
@@ -9,7 +9,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
-  @tag obligation: "jido_ai.model_execution.I7"
+  @tag obligation: "jido.ai.model_execution.I7"
   test "one attempt ID links model boundaries, ReqLLM and the normalized outcome" do
     alias Jido.Telemetry.AI, as: Telemetry
 
@@ -56,7 +56,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     assert Enum.uniq(ids) == ids
   end
 
-  @tag obligation: ["jido_ai.model_execution.I1", "jido_ai.model_execution.I5"]
+  @tag obligation: ["jido.ai.model_execution.I1", "jido.ai.model_execution.I5"]
   test "model errors keep stable categories, retryability, and safe messages" do
     errors = %{
       "contract:timeout" => ReqLLM.Error.API.Timeout.exception(kind: :total, timeout: 10),
@@ -115,7 +115,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     assert outcomes["contract:unknown"].reason == "model request failed"
   end
 
-  @tag obligation: ["jido_ai.model_execution.I1", "jido_ai.model_execution.I3"]
+  @tag obligation: ["jido.ai.model_execution.I1", "jido.ai.model_execution.I3"]
   test "provider cache and timeout options are derived only from the portable turn" do
     owner = self()
 
@@ -176,7 +176,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.model_execution.I4"
+  @tag obligation: "jido.ai.model_execution.I4"
   test "known portable options reach generation and streaming as keyword entries" do
     owner = self()
 
@@ -196,7 +196,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.model_execution.I4"
+  @tag obligation: "jido.ai.model_execution.I4"
   test "only selected tools reach generation and streaming" do
     owner = self()
 
@@ -240,7 +240,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.model_execution.I4"
+  @tag obligation: "jido.ai.model_execution.I4"
   test "stream events reuse one Session decode across chunks" do
     model = "openai:gpt-4o-mini"
     trace_target = {Jido.Session, :decode!, 1}
@@ -287,7 +287,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.model_execution.I4"
+  @tag obligation: "jido.ai.model_execution.I4"
   test "stream setup returns one normal error outcome when the provider cannot start" do
     expect(ReqLLM, :stream_text, fn _model, _context, _options -> {:error, :closed} end)
 
@@ -303,7 +303,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     assert context.stage == :completed
   end
 
-  @tag obligation: ["jido_ai.model_execution.I1", "jido_ai.model_execution.I3"]
+  @tag obligation: ["jido.ai.model_execution.I1", "jido.ai.model_execution.I3"]
   test "structured objects do not hide actionable agent tool calls" do
     stub(ReqLLM, :generate_text, fn model, context, _options ->
       call = ReqLLM.ToolCall.new("call-1", "add", ~s({"left":1,"right":2}))

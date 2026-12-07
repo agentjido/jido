@@ -167,7 +167,7 @@ defmodule Jido.Exec.CompilerTest do
     assert {:ok, %{requirements: [:waits], advisories: []}} = Flow.explain(wait)
   end
 
-  @tag obligation: "jido_action.flow.I9"
+  @tag obligation: "jido.flow.I9"
   test "inspection allows explicit Action output envelope fields" do
     load = %{kind: :step, name: "load", action: OutputProbe, params: Ref.input([])}
     flow = flow!("raw_output", [load], %{actual: Ref.result("load", [:value, :actual])})

@@ -1,10 +1,10 @@
 defmodule Jido.AI.Tools.ContractTest do
-  use Covenant.Case, component: "jido_ai.tools", async: true
+  use Covenant.Case, component: "jido.ai.tools", async: true
 
   alias Jido.AI.{ToolResult, ToolSource, Toolset}
   alias Jido.Test.AI.{DynamicToolSource, Tools}
 
-  @tag obligation: ["jido_ai.tools.I1", "jido_ai.tools.I3", "jido_ai.tools.I4"]
+  @tag obligation: ["jido.ai.tools.I1", "jido.ai.tools.I3", "jido.ai.tools.I4"]
   test "static tools form a protected allowlist and calls validate before use" do
     assert :ok = Toolset.validate([Tools.Add, Tools.AddFlow, Tools.Multiply])
     assert {:error, :duplicate_tools} = Toolset.validate([Tools.Add, Tools.Add])
@@ -48,7 +48,7 @@ defmodule Jido.AI.Tools.ContractTest do
     assert flow_call.tool.flow == Atom.to_string(Tools.AddFlow)
   end
 
-  @tag obligation: ["jido_ai.tools.I2", "jido_ai.tools.I5"]
+  @tag obligation: ["jido.ai.tools.I2", "jido.ai.tools.I5"]
   test "dynamic tools load only from trusted portable source context" do
     assert {:ok, []} = ToolSource.load(%{})
 
@@ -76,7 +76,7 @@ defmodule Jido.AI.Tools.ContractTest do
              ToolSource.load(%{jido_ai_tool_sources: [{DynamicToolSource, self()}]})
   end
 
-  @tag obligation: ["jido_ai.tools.I2", "jido_ai.tools.I5"]
+  @tag obligation: ["jido.ai.tools.I2", "jido.ai.tools.I5"]
   test "dynamic tools expose one complete portable source record" do
     context = %{jido_ai_tool_sources: [{DynamicToolSource, %{prefix: "contract"}}]}
 
@@ -111,7 +111,7 @@ defmodule Jido.AI.Tools.ContractTest do
            }
   end
 
-  @tag obligation: "jido_ai.tools.I6"
+  @tag obligation: "jido.ai.tools.I6"
   test "tool results preserve valid content parts and bound model content" do
     rich = %ReqLLM.ToolResult{
       output: %{asset_id: "asset-1"},

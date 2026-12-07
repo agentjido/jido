@@ -174,7 +174,7 @@ A closure is opaque until it runs. A Directive is a struct, so Jido can validate
 :ok = Jido.stop(EffectsGuide.Jido)
 ```
 
-The built-in Directives cover common work, such as `Jido.Agent.Directive.emit/2` to deliver a Signal and `Jido.Agent.Directive.reply/1` to answer the current request. See [State and Directives](../agents/agent-results-and-directives.md).
+The built-in Directives cover common work, such as `Jido.Agent.Directive.emit/2` to deliver a Signal and `Jido.Agent.Directive.reply/1` to answer the current request. See [Agent Turns and Replies](../agents/turns-state-and-replies.md).
 
 ## Where the guarantee stops
 
@@ -187,7 +187,7 @@ A Directive runs after commit, and Jido does not save its progress. Do not read 
 | The server crashes during the effects | The interrupted batch is not run again after the restart |
 | An effect should be retried | Jido does not retry effects |
 
-For a notification you can afford to lose, a Directive fits. For work that must eventually happen, record it in Agent state in the same Turn and let a later Signal retry it, or use a Flow step before commit and accept that the step can repeat. [Runtime Effects](../agent-servers/runtime-directives-and-effects.md) and [Recovery Limits](../durability/recovery-and-effect-limits.md) give the details.
+For a notification you can afford to lose, a Directive fits. For work that must eventually happen, record it in Agent state in the same Turn and let a later Signal retry it, or use a Flow step before commit and accept that the step can repeat.
 
 ## Choose between a Directive and I/O in the Action
 
@@ -257,6 +257,6 @@ An Agent is stricter. Its handlers must return real Directives, as the tuple rou
 
 ## Next steps
 
-- [State and Directives](../agents/agent-results-and-directives.md) lists what a handler can return.
+- [Agent Turns and Replies](../agents/turns-state-and-replies.md) covers Turn evaluation, state commits, and replies.
 - [Custom Directives](../plugins/plugin-custom-directives.livemd) builds Directive types that a Plugin owns.
-- [Runtime Effects](../agent-servers/runtime-directives-and-effects.md) covers limits and failure handling.
+- [Outputs and Effects](../actions/action-effects.livemd) covers Action output envelopes and effects.

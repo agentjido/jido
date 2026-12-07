@@ -1,5 +1,5 @@
 defmodule Jido.Exec.RebuildTest do
-  use Covenant.Case, component: "jido_action.boundary", async: true
+  use Covenant.Case, component: "jido.execution.action_boundary", async: true
 
   alias Jido.Exec
   alias Jido.Flow.Ref
@@ -44,7 +44,7 @@ defmodule Jido.Exec.RebuildTest do
     def run(%{value: value}, _context), do: {:continue, %{value: value}, Child}
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "every component kind rebuilds from its build log and returns the same result" do
     flow =
       Jido.Flow.new!(%{
@@ -110,7 +110,7 @@ defmodule Jido.Exec.RebuildTest do
     assert rebuilt_output(flow, input) == expected
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "an Invoke rebuilds and runs its dynamic Flow target" do
     flow =
       Jido.Flow.new!(%{
@@ -131,7 +131,7 @@ defmodule Jido.Exec.RebuildTest do
     assert rebuilt_output(flow, %{value: 1}) == expected
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "root Action and Flow result ports rebuild from component logs" do
     action = Jido.Exec.Compiler.compile!(Add)
     rebuilt_action = action |> Workflow.build_log() |> Workflow.from_log()
@@ -142,7 +142,7 @@ defmodule Jido.Exec.RebuildTest do
     assert [result: [type: :any, from: _name]] = rebuilt_flow.output_ports
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "a rebuilt Flow rejects changed Action code and keeps its Flow location" do
     target = Module.concat(__MODULE__, "Reloaded#{System.unique_integer([:positive])}")
     compile_reload_action(target, 1)
@@ -187,7 +187,7 @@ defmodule Jido.Exec.RebuildTest do
     refute details.expected == details.actual
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "a rebuilt parent Flow rejects changed child Flow code" do
     target = Module.concat(__MODULE__, "ReloadedFlow#{System.unique_integer([:positive])}")
     compile_reload_flow(target, 1)

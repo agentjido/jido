@@ -1,7 +1,7 @@
 defmodule Jido.ActionTest do
-  use Covenant.Case, component: "jido_action.action", async: true
+  use Covenant.Case, component: "jido.action", async: true
   import Jido.Test.Action.Case
-  @moduletag obligation: "jido_action.action.I1"
+  @moduletag obligation: "jido.action.I1"
 
   alias Jido.Action
   alias Jido.Instruction.Config
@@ -93,7 +93,7 @@ defmodule Jido.ActionTest do
       assert_raise ArgumentError, ~r/invalid_byte, 255/, fn -> module.authoring_contract() end
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "a missing run callback is reported during compilation" do
       module = unique_module("RuntimeDefaultAction")
 
@@ -171,7 +171,7 @@ defmodule Jido.ActionTest do
       assert {:ok, %{result: "ok"}} = module.validate_output(%{result: "ok"})
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "supports static schemas with named MFA effects" do
       module = unique_module("StaticMfaSchemaAction")
 
@@ -209,7 +209,7 @@ defmodule Jido.ActionTest do
                module.validate_output(%{result: 3})
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "rejects anonymous functions in Action schemas" do
       schema_ast =
         quote do
@@ -235,7 +235,7 @@ defmodule Jido.ActionTest do
       end
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "rejects lazy Action schemas" do
       module = unique_module("LazySchemaAction")
 
@@ -251,7 +251,7 @@ defmodule Jido.ActionTest do
       end
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "rejects the removed schema bindings options" do
       module = unique_module("RemovedSchemaBindingsAction")
 
@@ -268,7 +268,7 @@ defmodule Jido.ActionTest do
       end
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "evaluates a static schema builder once" do
       module = unique_module("CountedStaticSchemaAction")
       counter = start_supervised!({Agent, fn -> 0 end})
@@ -292,7 +292,7 @@ defmodule Jido.ActionTest do
       assert Agent.get(counter, & &1) == 1
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "evaluates non-literal options once" do
       module = unique_module("CountedDynamicOptionsAction")
       {:ok, counter} = Agent.start_link(fn -> 0 end)
@@ -311,7 +311,7 @@ defmodule Jido.ActionTest do
       assert module.name() == "counted_dynamic_options_action"
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "invalid action configuration raises at compile time" do
       module = unique_module("InvalidActionConfig")
 
@@ -325,7 +325,7 @@ defmodule Jido.ActionTest do
       end
     end
 
-    @tag obligation: "jido_action.action.I2"
+    @tag obligation: "jido.action.I2"
     test "unknown action options raise at compile time" do
       module = unique_module("UnknownActionOption")
 
@@ -342,7 +342,7 @@ defmodule Jido.ActionTest do
   end
 
   describe "configuration schema validation" do
-    @describetag obligation: "jido_action.action.I2"
+    @describetag obligation: "jido.action.I2"
     test "validates non-blank string action names" do
       assert :ok = Config.validate_name("valid_name")
       assert :ok = Config.validate_name("ValidName")
@@ -451,7 +451,7 @@ defmodule Jido.ActionTest do
   end
 
   describe "static data validation" do
-    @describetag obligation: "jido_action.action.I2"
+    @describetag obligation: "jido.action.I2"
 
     test "rejects nested runtime process values" do
       port = Port.open({:spawn_executable, System.find_executable("cat")}, [:binary])
@@ -537,7 +537,7 @@ defmodule Jido.ActionTest do
   end
 
   describe "parameter validation" do
-    @describetag obligation: "jido_action.action.I1"
+    @describetag obligation: "jido.action.I1"
     test "prepares raw parameters before schema validation" do
       module = unique_module("PrepareParamsAction")
 
@@ -710,7 +710,7 @@ defmodule Jido.ActionTest do
   end
 
   describe "output validation" do
-    @describetag obligation: "jido_action.action.I1"
+    @describetag obligation: "jido.action.I1"
     test "action with valid output schema validates successfully" do
       assert {:ok, result} =
                OutputSchemaAction.validate_output(%{result: "test", length: 4, extra: "data"})

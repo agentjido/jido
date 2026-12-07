@@ -99,8 +99,8 @@ defmodule Jido.Flow.CanonicalAuthoringTest.SparkMixedFlow do
 end
 
 defmodule Jido.Flow.CanonicalAuthoringTest do
-  use Covenant.Case, component: "jido_action.flow", async: true
-  @moduletag obligation: "jido_action.flow.I7"
+  use Covenant.Case, component: "jido.flow", async: true
+  @moduletag obligation: "jido.flow.I7"
   alias Jido.Flow
   alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Flow.Ref

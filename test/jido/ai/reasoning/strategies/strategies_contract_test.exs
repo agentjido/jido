@@ -18,7 +18,7 @@ defmodule Jido.Test.AI.Reasoning.BareReasoningAgent do
 end
 
 defmodule Jido.AI.Reasoning.Strategies.ContractTest do
-  use Covenant.Case, component: "jido_ai.strategies", async: true
+  use Covenant.Case, component: "jido.ai.strategies", async: true
 
   alias Jido.AI.Reasoning
   alias Jido.AI.Reasoning.Adaptive.Actions.Select
@@ -43,7 +43,7 @@ defmodule Jido.AI.Reasoning.Strategies.ContractTest do
     TRM
   ]
 
-  @tag obligation: ["jido_ai.strategies.I1", "jido_ai.strategies.I2"]
+  @tag obligation: ["jido.ai.strategies.I1", "jido.ai.strategies.I2"]
   test "standard strategies accept the common request and expose explicit Flows" do
     params = %{
       input: "Inspect this request.",
@@ -69,7 +69,7 @@ defmodule Jido.AI.Reasoning.Strategies.ContractTest do
     end
   end
 
-  @tag obligation: ["jido_ai.strategies.I3", "jido_ai.strategies.I4"]
+  @tag obligation: ["jido.ai.strategies.I3", "jido.ai.strategies.I4"]
   test "strategy-specific rounds keep model attempts and completion visible" do
     linear_rounds = [
       ChainOfThought.ModelRound,
@@ -103,7 +103,7 @@ defmodule Jido.AI.Reasoning.Strategies.ContractTest do
     assert %Jido.Flow{components: %{"reason" => %{kind: :invoke}}} = Adaptive.flow()
   end
 
-  @tag obligation: "jido_ai.strategies.I1"
+  @tag obligation: "jido.ai.strategies.I1"
   test "reasoning preflight rejects invalid request and Agent boundaries" do
     assert {:error, :invalid_input} =
              Reasoning.preflight(Jido.Test.AI.SimpleAgent, [:not_a_keyword])
@@ -116,7 +116,7 @@ defmodule Jido.AI.Reasoning.Strategies.ContractTest do
     assert message =~ "does not define one jido.ai.request reasoning Flow"
   end
 
-  @tag obligation: "jido_ai.strategies.I1"
+  @tag obligation: "jido.ai.strategies.I1"
   test "reasoning inspection and adaptive defaults remain explicit" do
     assert %{tools: [], reasoning: Jido.AI.Reasoning.ReAct} =
              Reasoning.explain(Jido.Test.AI.Reasoning.BareReasoningAgent)

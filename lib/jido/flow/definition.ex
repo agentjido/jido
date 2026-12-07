@@ -72,8 +72,8 @@ defmodule Jido.Flow.Definition do
   end
 
   defp diagnose_fields(attrs, fields, mode, initial, unknown) do
-    {values, errors} =
-      Enum.reduce(fields, {initial, unknown}, fn {field, validator}, {values, errors} ->
+    {values, rev_errors} =
+      Enum.reduce(fields, {initial, Enum.reverse(unknown)}, fn {field, validator}, {values, rev_errors} ->
         result =
           case Map.get(attrs, field) do
             %ValidationError{details: %{flow_field_errors: errors}} -> {:error, errors}
@@ -82,15 +82,21 @@ defmodule Jido.Flow.Definition do
 
         case result do
           {:ok, value} ->
-            {Map.put(values, field, value), errors}
+            {Map.put(values, field, value), rev_errors}
 
           {:error, nested} ->
             prefix = if field in [:components, :output], do: [], else: [field]
-            {values, errors ++ Enum.map(List.wrap(nested), &Error.prefix_path(&1, prefix))}
+
+            rev_errors =
+              Enum.reduce(List.wrap(nested), rev_errors, fn error, acc ->
+                [Error.prefix_path(error, prefix) | acc]
+              end)
+
+            {values, rev_errors}
         end
       end)
 
-    if errors == [] do
+    if rev_errors == [] do
       config = Map.take(values, [:name, :description, :schema, :output_schema])
 
       case canonical_config(attrs, config, mode) do
@@ -98,12 +104,12 @@ defmodule Jido.Flow.Definition do
         {:error, error} -> {:error, [issue(error)]}
       end
     else
-      errors =
+      rev_errors =
         if Map.get(values, :output, :__unavailable__) == nil,
-          do: errors ++ [Error.validation_error("Flow output is required", %{path: [:output]})],
-          else: errors
+          do: [Error.validation_error("Flow output is required", %{path: [:output]}) | rev_errors],
+          else: rev_errors
 
-      {:error, Enum.map(errors, &issue/1)}
+      {:error, rev_errors |> Enum.reverse() |> Enum.map(&issue/1)}
     end
   end
 

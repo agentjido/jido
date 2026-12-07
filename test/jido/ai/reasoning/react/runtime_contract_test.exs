@@ -1,17 +1,17 @@
 Code.require_file("../../../../../examples/16_guardrail_flows/16_04_support_desk/support_desk.ex", __DIR__)
 
 defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
-  use Covenant.Case, component: "jido_ai.react", async: false
+  use Covenant.Case, component: "jido.ai.react", async: false
 
   @moduletag obligation: [
-               "jido_ai.react.I1",
-               "jido_ai.react.I2",
-               "jido_ai.react.I3",
-               "jido_ai.react.I4",
-               "jido_ai.react.I5",
-               "jido_ai.react.I6",
-               "jido_ai.react.I7",
-               "jido_ai.react.I8"
+               "jido.ai.react.I1",
+               "jido.ai.react.I2",
+               "jido.ai.react.I3",
+               "jido.ai.react.I4",
+               "jido.ai.react.I5",
+               "jido.ai.react.I6",
+               "jido.ai.react.I7",
+               "jido.ai.react.I8"
              ]
 
   import Mimic
@@ -54,7 +54,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
-  @tag obligation: "jido_ai.react.I9"
+  @tag obligation: "jido.ai.react.I9"
   test "the fixed loop and public ModelRound produce the same guarded model result" do
     expect(ReqLLM, :generate_text, 2, fn model, context, _options ->
       assert model == "openai:gpt-4o-mini"
@@ -438,7 +438,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     assert messages == ["user", "assistant", "tool", "assistant", "tool", "assistant"]
   end
 
-  @tag obligation: "jido_ai.react.I9"
+  @tag obligation: "jido.ai.react.I9"
   @tag :tmp_dir
   test "a large caller-owned Session fits when a terminal decision carries the Turn once", %{tmp_dir: path} do
     {_instance, server, _persistence, _address} = start_persisted_agent(path, "terminal-payload")
@@ -1148,7 +1148,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   end
 
   @tag :tmp_dir
-  @tag obligation: "jido_ai.react.I10"
+  @tag obligation: "jido.ai.react.I10"
   test "guarded ReAct sends only approved text after the Session commits", c do
     start_supervised!({Probe, self()})
 
@@ -1206,7 +1206,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   end
 
   @tag :tmp_dir
-  @tag obligation: "jido_ai.react.I10"
+  @tag obligation: "jido.ai.react.I10"
   test "a guarded tool review resumes with the same output policy", c do
     {instance, server, _persistence, address} = start_persisted_agent(c.tmp_dir, "guard-review", [], SupportDesk)
     Process.register(self(), __MODULE__)
@@ -1546,7 +1546,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   end
 
   @tag :tmp_dir
-  @tag obligation: "jido_ai.react.I4"
+  @tag obligation: "jido.ai.react.I4"
   test "restart collects a committed ReAct execution whose deletion was interrupted", c do
     start_supervised!({Probe, self()})
 
@@ -1865,7 +1865,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     assert assistant.payload["content"] == "Approved result: 5"
   end
 
-  @tag obligation: "jido_ai.react.I7"
+  @tag obligation: "jido.ai.react.I7"
   @tag :tmp_dir
   test "a long turn can finish after tool approval", context do
     {_instance, server, _persistence, _address} =

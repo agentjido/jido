@@ -1,9 +1,9 @@
 defmodule Jido.Action.OutputTest do
-  use Covenant.Case, component: "jido_action.output", async: true
+  use Covenant.Case, component: "jido.action.output", async: true
 
   alias Jido.Action.Output
 
-  @tag obligation: "jido_action.output.I1"
+  @tag obligation: "jido.action.output.I1"
   test "stream construction and validation do not consume the enumerable" do
     owner = self()
     token = make_ref()
@@ -24,7 +24,7 @@ defmodule Jido.Action.OutputTest do
   end
 
   describe "constructors" do
-    @tag obligation: "jido_action.output.I1"
+    @tag obligation: "jido.action.output.I1"
     test "build explicit abnormal output envelopes" do
       assert %Output{kind: :raw, value: {:ok, 1}, meta: %{source: :test}} =
                Output.raw({:ok, 1}, meta: %{source: :test})
@@ -44,7 +44,7 @@ defmodule Jido.Action.OutputTest do
                Output.preserve(%{value: 1}, meta: %{source: :test})
     end
 
-    @tag obligation: "jido_action.output.I1"
+    @tag obligation: "jido.action.output.I1"
     test "reject invalid constructor inputs" do
       assert_raise ArgumentError, ~r/invalid action output envelope/, fn ->
         Output.raw(:value, meta: [])
@@ -81,13 +81,13 @@ defmodule Jido.Action.OutputTest do
   end
 
   describe "validation" do
-    @tag obligation: "jido_action.output.I2"
+    @tag obligation: "jido.action.output.I2"
     test "validates existing output envelopes" do
       assert {:ok, %Output{kind: :raw, value: "payload", meta: %{}}} =
                Output.validate(%Output{kind: :raw, value: "payload", meta: %{}})
     end
 
-    @tag obligation: "jido_action.output.I2"
+    @tag obligation: "jido.action.output.I2"
     test "reports malformed output envelopes" do
       assert {:error, %Jido.Error.ValidationError{} = error} =
                Output.validate(:not_an_output)

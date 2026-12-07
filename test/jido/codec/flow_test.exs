@@ -1,6 +1,6 @@
 defmodule Jido.Flow.CodecTest do
-  use Covenant.Case, component: "jido_action.codec", async: false
-  @moduletag obligation: "jido_action.codec.I7"
+  use Covenant.Case, component: "jido.flow", async: false
+  @moduletag obligation: "jido.flow.I15"
 
   alias Jido.Catalog
   alias Jido.Error.ValidationError
@@ -218,7 +218,7 @@ defmodule Jido.Flow.CodecTest do
     refute_received {:inline_codec_body, _, _}
   end
 
-  @tag obligation: "jido_action.codec.I5"
+  @tag obligation: "jido.flow.I13"
   test "JSON bytes round trip to the equal canonical Flow" do
     flow = FlowAuthoring.mixed_flow!()
     registry = CodecRegistry.mixed()

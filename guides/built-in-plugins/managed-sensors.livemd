@@ -297,5 +297,5 @@ Desired sensors live in Agent state. When a durable Agent restores, the Plugin s
 
 ## Next steps
 
-- [Make an Agent Durable](../durability/make-an-agent-durable.livemd)
+- [Durable Agent Activation](../durability/durable-agent-activation.livemd)
 - [Status and Turn History](../agent-servers/status-and-history.md)

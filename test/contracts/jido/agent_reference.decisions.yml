@@ -1,0 +1,5 @@
+- id: agent-reference-boundary
+  date: 2026-12-06
+  decision: Own Jido.Agent.Address in jido.agent_reference within the agent_domain layer, separate from live_runtime instance lookup and routing in jido.instance.
+  driver: Reach places Jido.Agent.Address in agent_domain and Jido.Instance.* in live_runtime. Separating the pure Address value from live runtime resolution keeps each Covenant component in one Reach layer.
+  approved_by: Covenant and Reach realignment plan

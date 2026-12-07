@@ -1,6 +1,6 @@
 defmodule Jido.Telemetry.ExecTest do
-  use Covenant.Case, component: "jido_action.execution", async: false
-  @moduletag obligation: "jido_action.execution.I23"
+  use Covenant.Case, component: "jido.execution", async: false
+  @moduletag obligation: "jido.execution.I23"
 
   alias Jido.Error
   alias Jido.Exec

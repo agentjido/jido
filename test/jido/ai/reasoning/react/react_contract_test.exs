@@ -1,5 +1,5 @@
 defmodule Jido.AI.Reasoning.ReAct.ContractTest do
-  use Covenant.Case, component: "jido_ai.react", async: true
+  use Covenant.Case, component: "jido.ai.react", async: true
 
   alias Jido.AI.Reasoning.ReAct
 
@@ -21,7 +21,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     tools: ReAct.ModelRound
   }
 
-  @tag obligation: ["jido_ai.react.I1", "jido_ai.react.I2"]
+  @tag obligation: ["jido.ai.react.I1", "jido.ai.react.I2"]
   test "validated tool calls expand in model order" do
     input = %{
       routes: @routes,
@@ -64,7 +64,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
              )
   end
 
-  @tag obligation: ["jido_ai.react.I3", "jido_ai.react.I4"]
+  @tag obligation: ["jido.ai.react.I3", "jido.ai.react.I4"]
   test "review persistence stays an explicit graph step" do
     assert %Jido.Flow{
              components: %{
@@ -96,7 +96,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
            } = ReAct.flow()
   end
 
-  @tag obligation: ["jido_ai.react.I1", "jido_ai.react.I2", "jido_ai.react.I3"]
+  @tag obligation: ["jido.ai.react.I1", "jido.ai.react.I2", "jido.ai.react.I3"]
   test "the standard ReAct graphs expose every ordered component" do
     assert %Jido.Flow{components: root_components} = ReAct.flow()
     assert map_size(root_components) == 5
@@ -141,7 +141,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     assert map_size(ReAct.ToolReview.flow().components) == 3
   end
 
-  @tag obligation: "jido_ai.react.I6"
+  @tag obligation: "jido.ai.react.I6"
   test "each completed tool call creates one durable attempt observation" do
     turn = %{
       session: Jido.Session.new(id: "react-contract", now: 1) |> Jido.Session.encode(),
@@ -198,7 +198,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     assert entry.refs.run_id == "run-1"
   end
 
-  @tag obligation: "jido_ai.react.I5"
+  @tag obligation: "jido.ai.react.I5"
   test "cycle signatures ignore provider call IDs" do
     first = [%{id: "provider-1", name: "add", arguments: %{"left" => 2, "right" => 3}}]
     second = [%{id: "provider-2", name: "add", arguments: %{"left" => 2, "right" => 3}}]
@@ -208,7 +208,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     refute DetectToolCycle.signature(first) == DetectToolCycle.signature(changed)
   end
 
-  @tag obligation: "jido_ai.react.I7"
+  @tag obligation: "jido.ai.react.I7"
   test "tool limits stop a new batch before expansion" do
     turn = %{
       model_outcome: %{kind: :tool_calls, tool_calls: [%{name: "add"}]},
@@ -226,7 +226,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     assert result.reason == "maximum tool rounds reached"
   end
 
-  @tag obligation: "jido_ai.react.I8"
+  @tag obligation: "jido.ai.react.I8"
   test "omitted and partial provider options do not add hidden generation limits" do
     assert {:ok, without_options} = Jido.Joi.parse(ReAct.schema(), %{input: "Answer"})
     assert without_options.options == %{}

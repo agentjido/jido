@@ -1,5 +1,5 @@
 defmodule Jido.Flow.ValidationInertnessTest do
-  use Covenant.Case, component: "jido_action.flow", async: true
+  use Covenant.Case, component: "jido.flow", async: true
 
   alias Jido.Flow
   alias Jido.Flow.Ref
@@ -11,7 +11,7 @@ defmodule Jido.Flow.ValidationInertnessTest do
     def run(_params, _context), do: raise("validation and compilation must not run Action work")
   end
 
-  @tag obligation: "jido_action.flow.I9"
+  @tag obligation: "jido.flow.I9"
   test "validation, inspection, and compilation do not run Action work" do
     flow =
       Flow.new!(%{

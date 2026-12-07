@@ -1,5 +1,5 @@
 defmodule Jido.AI.Agent.AuthoringContractTest do
-  use Covenant.Case, component: "jido_ai.agent_authoring", async: true
+  use Covenant.Case, component: "jido.ai.agent_authoring", async: true
 
   alias Jido.AI.Reasoning.ReAct
   alias Jido.Test.AI.Tools.Add
@@ -26,7 +26,7 @@ defmodule Jido.AI.Agent.AuthoringContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I1"
+  @tag obligation: "jido.ai.agent_authoring.I1"
   test "the core Agent default ID also defines the AI signal source" do
     id = Atom.to_string(DefaultIdentityAgent)
 
@@ -34,7 +34,7 @@ defmodule Jido.AI.Agent.AuthoringContractTest do
     assert DefaultIdentityAgent.definition().signal_source == "/" <> id
   end
 
-  @tag obligation: ["jido_ai.agent_authoring.I1", "jido_ai.agent_authoring.I3"]
+  @tag obligation: ["jido.ai.agent_authoring.I1", "jido.ai.agent_authoring.I3"]
   test "one AI declaration creates one direct reasoning route" do
     assert ContractAgent.reasoning() == ReAct
 
@@ -54,7 +54,7 @@ defmodule Jido.AI.Agent.AuthoringContractTest do
            ] = ContractAgent.definition().plugins
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I2"
+  @tag obligation: "jido.ai.agent_authoring.I2"
   test "a repeated reasoning declaration is rejected" do
     module = Module.concat(__MODULE__, "Invalid#{System.unique_integer([:positive])}")
 
@@ -74,7 +74,7 @@ defmodule Jido.AI.Agent.AuthoringContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.agent_authoring.I4"
+  @tag obligation: "jido.ai.agent_authoring.I4"
   test "inspection and preflight expose portable graph data" do
     assert %{
              agent: ContractAgent,

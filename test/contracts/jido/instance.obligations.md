@@ -5,17 +5,17 @@ modules:
   - Jido.Instance.NamespaceRegistry
   - Jido.Instance.RuntimeStore
   - Jido.Instance.Ownership
-  - Jido.Agent.Address
   - Jido.AgentOwnership
 ---
 
 ## Purpose
 
 Protect Jido instance configuration, supervision identity, namespaces, Agent
-lifecycle selection, and stable Agent Address routing. The public `Jido` module
+lifecycle selection, and live Agent Address routing. The public `Jido` module
 owns runtime operations. `use Jido` only declares instance configuration and a
-supervision child. AgentServer Turn behavior, persistence record meaning, and
-downstream operation results stay with their owning components.
+supervision child. Pure `Jido.Agent.Address` value validation and encoding stay
+with `jido.agent_reference`. AgentServer Turn behavior, persistence record
+meaning, and downstream operation results stay with their owning components.
 
 ## Obligations
 

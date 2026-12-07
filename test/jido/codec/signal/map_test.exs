@@ -1,8 +1,11 @@
 defmodule Jido.Signal.Codec.MapTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal", async: true
+
+  @moduletag obligation: "jido.signal.I3"
 
   alias Jido.Signal
 
+  @tag obligation: "jido.signal.I3"
   test "does not keep a separate CloudEvents codec module" do
     refute Code.ensure_loaded?(Jido.Signal.Codec.CloudEvents)
   end

@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Dispatch.LoggerAdapterTest do
-  use ExUnit.Case, async: false
+  use Covenant.Case, component: "jido.signal.delivery", async: false
+
+  @moduletag obligation: "jido.signal.delivery.I4"
 
   import ExUnit.CaptureLog
 
@@ -19,6 +21,7 @@ defmodule Jido.Signal.Dispatch.LoggerAdapterTest do
     end)
   end
 
+  @tag obligation: "jido.signal.delivery.I4"
   test "validates Logger options through Dispatch" do
     assert {:ok, {:logger, opts}} =
              Dispatch.validate_opts({:logger, level: :warning, structured: true, include_data: false})

@@ -86,6 +86,7 @@ active Covenant obligations.
 - [Runtime](../../lib/jido/durable/runtime.ex)
 - [Status](../../lib/jido/durable/status.ex)
 - [Direct API tests](../../test/jido/durable/api_test.exs)
-- [Durable AgentServer tests](../../test/jido/agent_server/durable)
+- [Durable AgentServer activation contract tests](../../test/jido/agent_server/durable_activation_contract_test.exs)
+- [Durable Turn tests](../../test/jido/agent_server/durable_turn)
 - [Persistence continuation store](../../lib/jido/persistence/continuation_store.ex)
 

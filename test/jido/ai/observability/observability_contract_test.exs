@@ -1,12 +1,12 @@
 defmodule Jido.AI.Observability.ContractTest do
-  use Covenant.Case, component: "jido_ai.observability", async: true
+  use Covenant.Case, component: "jido.ai.observability", async: true
 
   alias Jido.Telemetry.AI, as: Telemetry
 
   @tag obligation: [
-         "jido_ai.observability.I1",
-         "jido_ai.observability.I2",
-         "jido_ai.observability.I5"
+         "jido.ai.observability.I1",
+         "jido.ai.observability.I2",
+         "jido.ai.observability.I5"
        ]
   test "the public event and metric catalog uses semantic AI identities" do
     assert [:jido, :ai, :agent, :start] in Telemetry.events()
@@ -29,7 +29,7 @@ defmodule Jido.AI.Observability.ContractTest do
            end)
   end
 
-  @tag obligation: ["jido_ai.observability.I3", "jido_ai.observability.I4"]
+  @tag obligation: ["jido.ai.observability.I3", "jido.ai.observability.I4"]
   test "optional OpenTelemetry hooks are safe no-op boundaries" do
     assert is_boolean(Telemetry.open_telemetry?())
     assert :ok = Telemetry.attach_open_telemetry()

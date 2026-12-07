@@ -2,7 +2,7 @@
 
 Start with the inventory example. A counter posts 12 items for bin A. A
 second counter reads 12. The example also shows how a Statechart handles
-a patch result. [Run the inventory example](../../examples/11_built_in_capabilities/11_11_shared_blackboard/README.md).
+a patch result. [Run the inventory example](https://github.com/agentjido/jido/blob/main/examples/11_built_in_capabilities/11_11_shared_blackboard/README.md).
 
 ## Set up the board
 

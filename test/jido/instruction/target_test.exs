@@ -1,6 +1,6 @@
 defmodule Jido.Test.Action.InstructionTarget do
-  use Covenant.Case, component: "jido_action.instruction", async: false
-  @moduletag obligation: "jido_action.instruction.I5"
+  use Covenant.Case, component: "jido.instruction", async: false
+  @moduletag obligation: "jido.instruction.I5"
 
   alias Jido.{Exec, Instruction}
   alias Jido.Flow.Ref
@@ -79,7 +79,7 @@ defmodule Jido.Test.Action.InstructionTarget do
     assert byte_size(error.message) > 0
   end
 
-  @tag obligation: "jido_action.instruction.I4"
+  @tag obligation: "jido.instruction.I4"
   test "nested Instructions flatten with right-biased shallow merges" do
     inner =
       Instruction.new!(
@@ -104,7 +104,7 @@ defmodule Jido.Test.Action.InstructionTarget do
     assert instruction.metadata == %{source: :outer}
   end
 
-  @tag obligation: "jido_action.instruction.I2"
+  @tag obligation: "jido.instruction.I2"
   test "canonical Flow components reject bound Instructions" do
     action = Instruction.new!(target: Add, params: %{amount: 2})
     flow = Instruction.new!(target: MathFlow, params: %{value: 2})
@@ -137,7 +137,7 @@ defmodule Jido.Test.Action.InstructionTarget do
              Instruction.target_kind(Ambiguous)
   end
 
-  @tag obligation: "jido_action.instruction.I6"
+  @tag obligation: "jido.instruction.I6"
   test "validation checks callbacks for the resolved kind" do
     for {target, callback} <- [
           {MissingActionRun, "run/2"},
@@ -170,7 +170,7 @@ defmodule Jido.Test.Action.InstructionTarget do
     end
   end
 
-  @tag obligation: "jido_action.instruction.I6"
+  @tag obligation: "jido.instruction.I6"
   test "resolved validation rejects malformed kinds and targets" do
     for instruction <- [
           %Instruction{kind: nil, target: Add},
@@ -187,7 +187,7 @@ defmodule Jido.Test.Action.InstructionTarget do
     end
   end
 
-  @tag obligation: "jido_action.instruction.I6"
+  @tag obligation: "jido.instruction.I6"
   @tag :tmp_dir
   test "resolved callback validation loads an unloaded module", %{tmp_dir: dir} do
     target = Module.concat(__MODULE__, "Unloaded#{System.unique_integer([:positive])}")
@@ -222,9 +222,9 @@ defmodule Jido.Test.Action.InstructionTarget do
   end
 
   @tag obligation: [
-         "jido_action.instruction.I2",
-         "jido_action.instruction.I5",
-         "jido_action.instruction.I6"
+         "jido.instruction.I2",
+         "jido.instruction.I5",
+         "jido.instruction.I6"
        ]
   test "resolution and validation read reloaded behavior without executing callbacks" do
     target = Module.concat(__MODULE__, "Reloaded#{System.unique_integer([:positive])}")
@@ -278,7 +278,7 @@ defmodule Jido.Test.Action.InstructionTarget do
              Instruction.bind(Instruction.template(:flow, target), %{}, %{})
   end
 
-  @tag obligation: ["jido_action.instruction.I5", "jido_action.instruction.I6"]
+  @tag obligation: ["jido.instruction.I5", "jido.instruction.I6"]
   test "a Flow without run/2 executes through all public target forms" do
     input = %{value: 3}
     expected = {:ok, %{value: 8}}

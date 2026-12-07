@@ -1,6 +1,6 @@
 defmodule Jido.Exec.HandoffTest do
-  use Covenant.Case, component: "jido_action.boundary", async: true
-  @moduletag obligation: "jido_action.boundary.I8"
+  use Covenant.Case, component: "jido.execution.action_boundary", async: true
+  @moduletag obligation: "jido.execution.action_boundary.I8"
   @moduletag capture_log: true
 
   alias Jido.Exec

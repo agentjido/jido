@@ -16,6 +16,9 @@ defmodule Jido.Flow.DSL.Entity do
                    ]
                  ]
 
+  @typedoc false
+  @type spark_entity :: %{required(:__struct__) => Spark.Dsl.Entity, optional(atom()) => term()}
+
   @doc false
   defmacro __using__(options) do
     quote do
@@ -23,13 +26,13 @@ defmodule Jido.Flow.DSL.Entity do
       @before_compile Jido.Flow.DSL.Entity
 
       @doc false
-      @spec entity() :: %Spark.Dsl.Entity{}
+      @spec entity() :: Jido.Flow.DSL.Entity.spark_entity()
       def entity, do: @jido_dsl_entity
     end
   end
 
   @doc false
-  @spec build(module(), keyword()) :: %Spark.Dsl.Entity{}
+  @spec build(module(), keyword()) :: spark_entity()
   def build(module, options) do
     {node?, options} = Keyword.pop(options, :node?, false)
     fields = if node?, do: @node_fields, else: @source

@@ -215,7 +215,7 @@ defmodule Jido.Telemetry do
   defp configured_semantic_log_mode do
     config = Application.get_env(:jido, :telemetry, [])
 
-    case config_value(config, :semantic_log_mode) do
+    case OpenTelemetry.config_value(config, :semantic_log_mode) do
       mode when mode in @log_modes -> mode
       _other -> :off
     end
@@ -249,7 +249,7 @@ defmodule Jido.Telemetry do
   defp semantic_slow_threshold_ms do
     config = Application.get_env(:jido, :telemetry, [])
 
-    case config_value(config, :semantic_slow_threshold_ms) do
+    case OpenTelemetry.config_value(config, :semantic_slow_threshold_ms) do
       value when is_integer(value) and value >= 0 -> value
       _value -> 1_000
     end
@@ -319,8 +319,4 @@ defmodule Jido.Telemetry do
       end
     end
   end
-
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-  defp config_value(config, key) when is_map(config), do: Map.get(config, key)
-  defp config_value(_config, _key), do: nil
 end

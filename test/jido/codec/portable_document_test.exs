@@ -1,11 +1,7 @@
 defmodule Jido.Codec.PortableDocumentTest do
-  use Covenant.Case, component: "jido_action.authoring", async: true
+  use Covenant.Case, component: "jido.catalog", async: true
 
-  @moduletag obligation: [
-               "jido_action.authoring.I1",
-               "jido_action.authoring.I2",
-               "jido_action.authoring.I3"
-             ]
+  @moduletag obligation: "jido.catalog.I1"
 
   alias Jido.Catalog
   alias Jido.Codec.{Document, Value}

@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Dispatch.PubSubTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I3"
 
   alias Jido.Signal
   alias Jido.Signal.Dispatch
@@ -25,6 +27,7 @@ defmodule Jido.Signal.Dispatch.PubSubTest do
       do: {:error, :cluster_unavailable}
   end
 
+  @tag obligation: "jido.signal.delivery.I3"
   test "parses the PubSub target with Joi" do
     assert {:ok, {:pubsub, opts}} =
              Dispatch.validate_opts({:pubsub, target: __MODULE__, topic: "events.created"})

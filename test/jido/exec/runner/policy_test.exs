@@ -1,6 +1,6 @@
 defmodule Jido.Exec.Runner.PolicyTest do
-  use Covenant.Case, component: "jido_action.execution", async: false
-  @moduletag obligation: "jido_action.execution.I18"
+  use Covenant.Case, component: "jido.execution", async: false
+  @moduletag obligation: "jido.execution.I18"
 
   alias Jido.Error
   alias Jido.Exec
@@ -123,7 +123,7 @@ defmodule Jido.Exec.Runner.PolicyTest do
     refute_received {:map_item_started, 1}
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "retry attempts keep one activation and one logical effect identity" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 

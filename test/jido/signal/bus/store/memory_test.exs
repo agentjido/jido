@@ -1,8 +1,11 @@
 defmodule Jido.Signal.Bus.Store.MemoryTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I2"
 
   alias Jido.Signal.Bus.Store.Memory
 
+  @tag obligation: "jido.signal.delivery.I2"
   test "keeps a bounded ordered record log and its latest cursor" do
     assert {:ok, state} = Memory.init(max_records: 2)
     records = [record(1, "one"), record(2, "two"), record(3, "three")]

@@ -1,6 +1,6 @@
 defmodule Jido.Flow.DefaultsTest do
-  use Covenant.Case, component: "jido_action.flow", async: true
-  @moduletag obligation: "jido_action.flow.I12"
+  use Covenant.Case, component: "jido.flow", async: true
+  @moduletag obligation: "jido.flow.I12"
 
   defmodule ConfiguredFlow do
     use Jido.Flow,

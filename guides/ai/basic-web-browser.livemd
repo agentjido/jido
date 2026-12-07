@@ -81,7 +81,7 @@ reply.data.output
 
 ## Run the browser tool offline
 
-The [release-note example](../../examples/15_ai_agents/15_15_browser_release_notes/README.md)
+The [release-note example](https://github.com/agentjido/jido/blob/main/examples/15_ai_agents/15_15_browser_release_notes/README.md)
 runs the browser tool with an in-memory page transport and a scripted model.
 The host can select a trusted `:page_transport` that implements
 `Jido.AI.Browser`. Jido checks the URL before asking the transport to resolve

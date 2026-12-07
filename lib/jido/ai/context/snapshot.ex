@@ -386,7 +386,8 @@ defmodule Jido.AI.Context.Snapshot do
   defp captured_at(context, :completed),
     do: context.completed_at_ms || context.prepared_at_ms || context.created_at_ms
 
-  defp field(nil, _key), do: nil
-  defp field(map, key) when is_map(map), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
-  defp field(_value, _key), do: nil
+  @doc false
+  @spec field(term(), atom()) :: term()
+  def field(map, key) when is_map(map), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
+  def field(_value, _key), do: nil
 end

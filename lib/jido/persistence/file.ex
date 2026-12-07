@@ -302,7 +302,7 @@ defmodule Jido.Persistence.File do
           |> Enum.reduce([], fn name, found ->
             case Base.decode16(name, case: :mixed) do
               {:ok, <<byte>>} when byte_size(hash_prefix) < 32 ->
-                [hash_prefix <> <<byte>> | found]
+                [<<hash_prefix::binary, byte>> | found]
 
               _ ->
                 found

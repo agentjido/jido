@@ -3,6 +3,8 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
 
   alias Jido.Telemetry.AI.CorrelationStore
 
+  import Jido.Telemetry.OpenTelemetry, only: [call: 3, config_value: 2]
+
   @handler_id "jido-ai-open-telemetry"
   @req_llm_handler_id "jido-ai-req-llm-open-telemetry"
 
@@ -46,18 +48,7 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
 
   def handle_event([:jido, :ai, kind, :start], measurements, metadata, _config)
       when kind in [:agent, :tool] do
-    key = span_key(kind, metadata)
-
-    if key do
-      parent = parent_span(kind, metadata)
-      span = start_span(span_name(kind, metadata), attributes(kind, metadata, measurements), parent)
-
-      if span do
-        store_span(key, kind, span, metadata)
-      end
-    end
-
-    :ok
+    start_owned_span(kind, measurements, metadata)
   catch
     _, _ -> :ok
   end
@@ -478,9 +469,4 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
   defp noop_tracer?({:otel_tracer_noop, _state}), do: true
   defp noop_tracer?(:otel_tracer_noop), do: true
   defp noop_tracer?(_tracer), do: false
-  defp call(module, function, arguments), do: apply(module, function, arguments)
-
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-  defp config_value(config, key) when is_map(config), do: Map.get(config, key)
-  defp config_value(_config, _key), do: nil
 end

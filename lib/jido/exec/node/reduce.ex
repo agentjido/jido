@@ -5,7 +5,7 @@ defmodule Jido.Exec.Node.Reduce do
 
   alias Jido.Error
   alias Jido.Exec.{ActionBoundary, ValueResolver}
-  alias Jido.Exec.Node.{Lifecycle, Targets}
+  alias Jido.Exec.Node.{CollectionSupport, Lifecycle, Targets}
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
@@ -57,7 +57,8 @@ defmodule Jido.Exec.Node.Reduce do
 
       with :ok <- Targets.compatible(node.target_versions),
            {:ok, collection} <- ValueResolver.resolve(node.definition.collection, state),
-           {:ok, items} <- enumerable(collection, node),
+           {:ok, items} <-
+             CollectionSupport.enumerable(collection, node, "Reduce collection is not enumerable", :reduce_collection),
            {:ok, initial} <- ValueResolver.resolve(node.definition.initial, state),
            :ok <- validate_initial(initial, node) do
         items
@@ -74,7 +75,7 @@ defmodule Jido.Exec.Node.Reduce do
   end
 
   defp run_item(item, index, accumulator, state, node, context) do
-    item_id = item_id(node.id, index)
+    item_id = CollectionSupport.item_id(node.id, index)
 
     resolver =
       Map.merge(state, %{
@@ -96,7 +97,7 @@ defmodule Jido.Exec.Node.Reduce do
         success
 
       {:error, error} ->
-        {:error, position_error(error, node, %{item_index: index, item_id: item_id})}
+        {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
     end
   end
 
@@ -120,33 +121,6 @@ defmodule Jido.Exec.Node.Reduce do
        retry: false
      })}
   end
-
-  defp enumerable(value, node) do
-    if Enumerable.impl_for(value) do
-      {:ok, Enum.to_list(value)}
-    else
-      {:error,
-       Error.execution_error("Reduce collection is not enumerable", %{
-         node: node.name,
-         phase: :reduce_collection,
-         value: value,
-         retry: false
-       })}
-    end
-  end
-
-  defp item_id(owner_id, index) do
-    {owner_id, index}
-    |> :erlang.term_to_binary([:deterministic])
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-  end
-
-  defp position_error(%{details: details} = error, node, extra) when is_map(details) do
-    %{error | details: details |> Map.merge(extra) |> Map.put_new(:node, node.name)}
-  end
-
-  defp position_error(error, _node, _extra), do: error
 end
 
 defimpl Runic.Identity.Projectable, for: Jido.Exec.Node.Reduce do

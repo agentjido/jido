@@ -1,7 +1,12 @@
 defmodule Jido.Signal.Bus.SubscriptionRemovalTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I1"
+
   alias Jido.Signal.{Bus, Router}
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "removes only the selected shared route and preserves registration order" do
     event = signal("bench.item.created")
     ids = ["first", "middle", "last"]

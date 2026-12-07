@@ -279,6 +279,6 @@ The batch shares the `directive_timeout` budget, 5,000 milliseconds by default. 
 
 ## Next steps
 
-- [Post-Commit Work](plugin-post-commit-work.md) covers `after_commit/3` and outbound Signals.
-- [State and Directives](../agents/agent-results-and-directives.md) lists the built-in Directives.
-- [Runtime Effects](../agent-servers/runtime-directives-and-effects.md) explains how the server runs the batch.
+- [Plugin Design](plugin-design.md) covers Plugin callbacks and lifecycle.
+- [Supervised Resources](plugin-supervised-resources.livemd) attaches supervised OTP processes to a Plugin.
+- [Agent Turns and Replies](../agents/turns-state-and-replies.md) covers how Turns produce and commit Directives.

@@ -7,13 +7,11 @@ in their feature test directories. They bind to a component with
 
 ## Component register
 
-Status: The current components are active. Reach realignment is prepared and
-is not yet complete.
+Status: All active Covenant components are realigned to `jido.*` IDs and
+single-Reach-layer ownership (`mix jido.covenant.align`).
 
-The target component IDs start with `jido.`. Some active IDs still start with
-`jido_action.` or `jido_ai.`. The realignment will replace those legacy package
-names. `jido.durable` covers direct Flow execution. The AgentServer contracts
-cover persisted Agent Turns.
+All active component IDs start with `jido.`. `jido.durable` covers direct Flow
+execution. The AgentServer contracts cover persisted Agent Turns.
 
 A component is active only when it has an `obligations.md` file and passing
 tests with its obligation tags.
@@ -75,7 +73,7 @@ tests with its obligation tags.
 5. Keep production code line count neutral or lower during extraction.
 
 See the
-[`Covenant and Reach realignment plan`](../../../docs/covenant-component-refactor-plan.md)
+[`Covenant and Reach realignment plan`](../../docs/architecture/covenant-component-refactor-plan.md)
 for the current audit, target register, and execution order.
 
 ## Layout
@@ -110,10 +108,27 @@ test/contracts/
     durable_turn.obligations.md
     effects.obligations.md
     plugin_runtime.obligations.md
-  jido_action/
-    ...legacy component records pending realignment...
-  jido_ai/
-    ...legacy component records pending realignment...
+  jido.action/
+    inline.obligations.md
+    output.obligations.md
+    validation.obligations.md
+  jido.ai/
+    agent_authoring.obligations.md
+    conversation.obligations.md
+    model_execution.obligations.md
+    observability.obligations.md
+    react.obligations.md
+    strategies.obligations.md
+    tools.obligations.md
+    turn.obligations.md
+  jido.catalog/
+    discovery.obligations.md
+  jido.codec/
+    compiler.obligations.md
+  jido.execution/
+    action_boundary.obligations.md
+  jido.flow/
+    inline.obligations.md
 ```
 
 The first directory segment and the record name form the component ID. For
@@ -142,10 +157,10 @@ candidate validation, Plugin preparation and reduction, and returned
 Directives. It does not own live AgentServer state or effect dispatch.
 
 `jido.agent_server` owns core request, admission, Turn, cancellation,
-failure-policy, and bounded observation behavior. Its mutation profile targets
-`Jido.AgentServer.Lifecycle`. The public `Jido.AgentServer` state-machine
-coordinator is covered through public contract tests and the focused profiles
-of each AgentServer behavior owner.
+failure-policy, and bounded observation behavior. Its mutation profile includes
+`Jido.AgentServer.Lifecycle`, the `Jido.AgentServer.Worker` state machine, and
+its internal modules. Contract tests exercise the Worker through the public
+`Jido.AgentServer` API.
 
 `jido.agent_server.activation` owns the local OTP root, selected instance
 registration, readiness publication, worker replacement, local checkpoints,

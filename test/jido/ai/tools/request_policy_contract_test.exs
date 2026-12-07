@@ -1,5 +1,5 @@
 defmodule Jido.AI.Tools.RequestPolicyContractTest do
-  use Covenant.Case, component: "jido_ai.tools", async: true
+  use Covenant.Case, component: "jido.ai.tools", async: true
 
   alias Jido.AI.{RequestPolicy, Toolset}
   alias Jido.Test.AI.Tools
@@ -146,7 +146,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
     reply.data
   end
 
-  @tag obligation: "jido_ai.tools.I3"
+  @tag obligation: "jido.ai.tools.I3"
   test "the selected custom Flow receives protected input in direct and live requests" do
     data = %{
       input: "go",
@@ -176,7 +176,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
     assert {:ok, %{response: ^data}} = Jido.Exec.run(PolicyFlow, data, %{agent_state: %{}})
   end
 
-  @tag obligation: "jido_ai.tools.I3"
+  @tag obligation: "jido.ai.tools.I3"
   test "Agent policy preserves validation errors on request fields" do
     data = %{input: "go", instructions: 42, tool_policy: %{requirement: :optional}}
 
@@ -195,7 +195,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
   end
 
   describe "a request against Agent review" do
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "can disable optional tools with inherited review" do
       policy = %{requirement: :disabled}
 
@@ -211,7 +211,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       assert %{status: :completed, tool_calls: 0} = ask(ReviewedAgent, %{input: "go", tool_policy: policy})
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "keeps review through an empty or unrelated tool_policy" do
       assert %{status: :blocked, reason_code: :review, tool_rounds: 0} = ask(ReviewedAgent, %{input: "go"})
 
@@ -221,7 +221,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       end
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "cannot use string keys to get around the policy" do
       assert {:error, %{details: %{phase: :flow_input}}} =
                ReviewedAgent.cmd(
@@ -238,13 +238,13 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
                )
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "keeps review_tools set on the Agent" do
       assert %{status: :blocked, reason_code: :review} =
                ask(ReviewAllAgent, %{input: "go", review_tools: false})
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "can hide a reviewed tool" do
       assert {:ok, %{params: %{tool_policy: policy}}} =
                ReviewedAgent.preflight(%{input: "go", tool_policy: %{hidden: ["add"]}})
@@ -253,7 +253,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       assert policy.hidden == ["add"]
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "can add review, and preflight reports the result" do
       assert {:ok, %{params: %{tool_policy: policy}}} =
                ReviewedAgent.preflight(%{input: "go", tool_policy: %{review: ["multiply"]}})
@@ -263,7 +263,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
   end
 
   describe "a request against Agent limits" do
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "keeps limits it leaves out" do
       assert {:ok, %{params: %{limits: limits}}} =
                BoundedAgent.preflight(%{input: "go", limits: %{model_calls: 2}})
@@ -271,7 +271,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       assert %{model_calls: 2, tool_rounds: 6, elapsed_ms: 30_000, total_tokens: 100} = limits
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "cannot raise or remove a limit" do
       assert {:ok, %{params: %{limits: limits}}} =
                BoundedAgent.preflight(%{
@@ -282,7 +282,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       assert %{model_calls: 6, tool_rounds: 6, total_tokens: 100} = limits
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "reaches the running request" do
       reply = ask(BoundedAgent, %{input: "go", limits: %{model_calls: 16, total_tokens: nil}})
 
@@ -293,13 +293,13 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
       assert %{model_calls: 2, tool_rounds: 6, elapsed_ms: 30_000} = reply.budget.limits
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "stays free when the Agent sets none" do
       assert {:ok, %{params: %{limits: %{model_calls: 16, tool_rounds: 8}}}} =
                OpenAgent.preflight(%{input: "go", limits: %{model_calls: 16, tool_rounds: 8}})
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "accepts the highest request limits and rejects values above them" do
       highest = %{model_calls: 64, tool_rounds: 32, tool_calls: 64}
 
@@ -314,7 +314,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
   end
 
   describe "a request against Agent instructions" do
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "cannot replace them" do
       assert {:ok, %{params: %{instructions: "Agent instructions."}}} =
                BoundedAgent.preflight(%{input: "go", instructions: "Request instructions."})
@@ -326,14 +326,14 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
              ) == %{instructions: "Agent instructions."}
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "can set them when the Agent sets none" do
       assert {:ok, %{params: %{instructions: "Request instructions."}}} =
                OpenAgent.preflight(%{input: "go", instructions: "Request instructions."})
     end
   end
 
-  @tag obligation: "jido_ai.tools.I3"
+  @tag obligation: "jido.ai.tools.I3"
   test "model option keys are checked before reasoning for generation and streaming" do
     for stream <- [false, true] do
       for options <- [%{"unrecognized_model_option" => true}, %{:temperature => 0.1, "temperature" => 0.2}] do
@@ -355,7 +355,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
   end
 
   describe "requirement values" do
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "reject :per_turn with the normal invalid-option error" do
       assert {:error, error} = OpenAgent.preflight(%{input: "go", tool_policy: %{requirement: :per_turn}})
 
@@ -366,14 +366,14 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
   end
 
   describe "narrow_policy/2" do
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "is unchanged by narrowing a policy with itself" do
       policy = %{visible: ["add"], hidden: ["multiply"], review: ["add"], requirement: :required, reason: "why"}
 
       assert Toolset.narrow_policy(policy, policy) == policy
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "never widens visibility" do
       tools = [Tools.Add, Tools.Multiply]
 
@@ -390,7 +390,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
                Toolset.select(tools, Toolset.narrow_policy(%{hidden: ["multiply"]}, %{hidden: []}))
     end
 
-    @tag obligation: "jido_ai.tools.I3"
+    @tag obligation: "jido.ai.tools.I3"
     test "keeps a requirement that the Agent sets" do
       assert %{requirement: :required} = Toolset.narrow_policy(%{requirement: :required}, %{requirement: :optional})
       assert %{requirement: :required} = Toolset.narrow_policy(%{requirement: :required}, %{requirement: :disabled})
@@ -399,7 +399,7 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.tools.I3"
+  @tag obligation: "jido.ai.tools.I3"
   test "an Agent's output_chars is an upper bound for its requests" do
     agent_limits = %{limits: %{output_chars: 100_000}}
 

@@ -29,6 +29,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0021](0021-shared-blackboard-ownership.md) | Proposed | Give each shared blackboard one owner |
 | [0022](0022-durable-react-tool-results.md) | Proposed | Save completed ReAct tool results within their execution |
 | [0023](0023-reuse-durable-execution-inputs.md) | Proposed | Reuse saved input in durable execution records |
+| [0024](0024-agent-server-worker-ownership.md) | Accepted | Assign AgentServer Worker responsibilities |
 
 ## Backlog
 

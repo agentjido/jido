@@ -1,0 +1,1411 @@
+defmodule Jido.AgentServer.Worker.Turns do
+  @moduledoc false
+
+  require Logger
+
+  alias Jido.Agent
+  alias Jido.Agent.Validation
+  alias Jido.AgentServer.{Effects, Lifecycle, Plugin, ReplyGate}
+  alias Jido.AgentServer.Plugin.Callbacks, as: PluginCallbacks
+  alias Jido.AgentServer.Supervisor, as: ServerSupervisor
+  alias Jido.AgentServer.Worker.{Activation, Execution, Options, Projection}
+  alias Jido.Durable.Continuation
+  alias Jido.Signal
+  alias Jido.Telemetry.AgentServer, as: AgentServerTelemetry
+  alias Jido.Trace.Context, as: TraceContext
+  alias Runic.Runner
+
+  @active_turn_phases [
+    :preparing,
+    :starting,
+    :running,
+    :waiting,
+    :hibernating,
+    :settling,
+    :cleaning,
+    :reconfiguring,
+    :saving,
+    :effects
+  ]
+
+  defp postpone_turn(type, token, data, reply_gate) do
+    case Lifecycle.queue_decision(data.postponed, token, data.max_postponed_signals) do
+      :duplicate ->
+        {:keep_state_and_data, [:postpone]}
+
+      {:overloaded, count} ->
+        reject_turn(
+          type,
+          {:overloaded, %{limit: data.max_postponed_signals, postponed: count}},
+          data,
+          reply_gate
+        )
+
+      :accept ->
+        next = put_in(data.postponed[token], {type, reply_gate})
+        {:keep_state, next, [:postpone]}
+    end
+  end
+
+  def reject_turn(type, reason, data, reply_gate) do
+    ReplyGate.done(reply_gate)
+    {:keep_state, data, turn_rejection(type, reason, data)}
+  end
+
+  def turn_rejection(:cast, reason, data) do
+    Logger.warning("AgentServer cast dropped", agent_id: data.agent.id, reason: reason)
+    []
+  end
+
+  def turn_rejection({:call, from}, reason, _data), do: Projection.reply(from, {:error, reason})
+
+  def reject_postponed_turn(type, token, reason, data, reply_gate) do
+    {request, postponed} = Map.pop(data.postponed, token)
+    data = %{data | postponed: postponed}
+
+    case request do
+      :rejected -> {:keep_state, data, []}
+      _ -> reject_turn(type, reason, data, reply_gate)
+    end
+  end
+
+  def handle_turn(
+        type,
+        {:turn, token, _signal, _context, _deadline, reply_gate, _result_handoff},
+        :handoff_pending,
+        data
+      ) do
+    postpone_turn(type, token, data, reply_gate)
+  end
+
+  def handle_turn(
+        type,
+        {:turn, {turn_id, _request} = token, signal, context, deadline, reply_gate, result_handoff},
+        :idle,
+        data
+      ) do
+    data = %{data | postponed: Map.delete(data.postponed, token)}
+
+    with :ok <- Options.cluster_admission_status(data),
+         :ok <- Lifecycle.admission_status(deadline),
+         :ok <- result_handoff_status(result_handoff, data),
+         :error <- Continuation.terminal_result(data.server_turn) do
+      case Continuation.retry(data.server_turn, signal) do
+        :new ->
+          if signal.type == "jido.durable.wake" do
+            reject_turn(type, :stale_wait, data, reply_gate)
+          else
+            start_turn(
+              type,
+              signal,
+              context,
+              data,
+              {:turn, turn_id, result_handoff},
+              reply_gate
+            )
+          end
+
+        {:ok, result} ->
+          reply_retry_result(type, data, reply_gate, result)
+
+        {:completed, completed_turn_id} ->
+          reply_retry_result(
+            type,
+            data,
+            reply_gate,
+            Projection.completed_retry_result(data, completed_turn_id)
+          )
+
+        {:error, reason} ->
+          reject_turn(type, reason, data, reply_gate)
+      end
+    else
+      {:ok, _result} -> reject_turn(type, :result_acknowledgement_required, data, reply_gate)
+      {:error, reason} -> reject_turn(type, reason, data, reply_gate)
+    end
+  end
+
+  def handle_turn(
+        type,
+        {:turn, token, signal, _context, deadline, reply_gate, _result_handoff},
+        :waiting,
+        %{active: %{operation: nil}} = data
+      ) do
+    data = %{data | postponed: Map.delete(data.postponed, token)}
+
+    with :ok <- Options.cluster_admission_status(data),
+         :ok <- Lifecycle.admission_status(deadline),
+         false <- Execution.durable_wake?(signal),
+         %Jido.Exec.Wait{} = wait <-
+           Enum.find(data.active.waits, &Jido.Exec.Wait.matches?(&1, signal.type, signal.data)),
+         {:ok, input} <- Jido.Exec.Wait.input(wait.id, signal) do
+      begin_durable_resume(data, signal, type, reply_gate, input, :event)
+    else
+      true -> resume_durable_timer(data, signal, type, reply_gate)
+      nil -> reject_turn(type, :wait_not_matched, data, reply_gate)
+      {:error, reason} -> reject_turn(type, reason, data, reply_gate)
+    end
+  end
+
+  def handle_turn(
+        type,
+        {:turn, token, _signal, _context, deadline, reply_gate, _result_handoff},
+        phase,
+        data
+      )
+      when phase in @active_turn_phases do
+    admission =
+      if Lifecycle.reentrant?(type, data),
+        do: {:error, :reentrant_turn},
+        else: Lifecycle.admission_status(deadline)
+
+    case admission do
+      {:error, reason} ->
+        reject_postponed_turn(type, token, reason, data, reply_gate)
+
+      :ok ->
+        postpone_turn(type, token, data, reply_gate)
+    end
+  end
+
+  def handle_turn(_type, _event, phase, _data), do: {:stop, {:unexpected_event, phase}}
+
+  def accept_topology_handoff(
+        from,
+        id,
+        %Agent.Address{} = address,
+        %Signal{} = signal,
+        {origin, expires} = deadline,
+        sender,
+        phase,
+        data
+      )
+      when is_binary(id) and byte_size(id) > 0 and is_atom(origin) and is_integer(expires) do
+    if sender == true or is_struct(sender, Agent.Address) do
+      cond do
+        address != data.agent_address ->
+          {:keep_state_and_data, Projection.reply(from, {:error, :topology_address_mismatch})}
+
+        Map.has_key?(data.topology_handoffs.accepted, id) ->
+          {:keep_state_and_data, Projection.reply(from, :accepted)}
+
+        data.persistence in [nil, false] ->
+          {:keep_state_and_data, Projection.reply(from, {:error, :persistence_required})}
+
+        phase != :idle or data.admission_mode != :open or
+            match?({:ok, _}, Continuation.terminal_result(data.server_turn)) ->
+          {:keep_state_and_data, Projection.reply(from, {:error, :topology_receiver_busy})}
+
+        true ->
+          with :ok <- Options.cluster_admission_status(data),
+               :ok <- Lifecycle.admission_status(deadline),
+               {:ok, signal} <- Validation.normalize_signal(signal),
+               {:ok, accepted} <- Execution.topology_acceptance(data.topology_handoffs.accepted, id, sender) do
+            start_turn(:cast, signal, %{}, data, {:topology, id, {from, accepted}})
+          else
+            {:error, reason} -> {:keep_state_and_data, Projection.reply(from, {:error, reason})}
+          end
+      end
+    else
+      {:keep_state_and_data, Projection.reply(from, {:error, :invalid_topology_handoff})}
+    end
+  end
+
+  def accept_topology_handoff(from, _id, _address, _signal, _deadline, _sender, _phase, _data),
+    do: {:keep_state_and_data, Projection.reply(from, {:error, :invalid_topology_handoff})}
+
+  def handle_operation_reply(phase, result, %{active: %{operation: operation}} = data) do
+    completion = Execution.complete_operation(operation)
+    data = put_in(data.active.operation, nil)
+
+    cond do
+      completion == :expired ->
+        stop_durable(data, :indeterminate)
+
+      phase not in [:cleaning, :saving, :effects] and Execution.expired?(data.active) ->
+        abort_turn(phase, data, :turn_timeout)
+
+      operation.storage_timeout ->
+        durable_operation_result(operation.kind, result, data)
+
+      true ->
+        operation_result(operation.kind, result, data)
+    end
+  end
+
+  def turn_timeout(id, phase, data) do
+    cond do
+      data.active.deadline == :infinity ->
+        :keep_state_and_data
+
+      Execution.expired?(data.active) ->
+        abort_turn(phase, data, :turn_timeout)
+
+      true ->
+        Execution.cancel_timer(data.active)
+        remaining = Execution.remaining_wait(data.active.deadline)
+        timer = Process.send_after(self(), {:turn_timeout, id}, min(remaining, Lifecycle.max_timeout()))
+        {:keep_state, put_in(data.active.timer, timer)}
+    end
+  end
+
+  def start_turn(type, signal, context, data, mode, reply_gate \\ nil) do
+    data = Activation.cancel_idle(data)
+
+    from =
+      case type do
+        {:call, from} -> from
+        :cast -> nil
+      end
+
+    turn_id =
+      case mode do
+        {:restore, receipt} -> receipt.id
+        {:handoff, receipt} -> receipt.id
+        {:turn, turn_id, _result_handoff} -> turn_id
+        {:topology, id, _from} -> id
+      end
+
+    timeout =
+      case mode do
+        {:restore, %{expires_at: :infinity}} -> :infinity
+        {:restore, receipt} -> max(0, receipt.expires_at - System.system_time(:millisecond))
+        {:handoff, %{expires_at: :infinity}} -> :infinity
+        {:handoff, receipt} -> max(0, receipt.expires_at - System.system_time(:millisecond))
+        _ -> data.turn_timeout
+      end
+
+    agent = data.agent
+    trace = TraceContext.begin_turn(signal)
+
+    span =
+      AgentServerTelemetry.start_turn(
+        Map.merge(Jido.Trace.metadata(trace), %{
+          agent_id: agent.id,
+          agent_module: agent.module,
+          agent_name: agent.name,
+          signal_type: signal.type,
+          turn_id: turn_id,
+          signal_id: signal.id
+        })
+      )
+
+    TraceContext.put(span.trace)
+    context = context |> Map.put(:turn_id, turn_id) |> Map.put(:trace_context, span.trace)
+    {deadline, timer} = Execution.arm_turn_timer(turn_id, timeout)
+
+    active = %{
+      from: from,
+      requester: reply_gate,
+      span: span,
+      signal_type: signal.type,
+      outcome: nil,
+      effects: [],
+      effect_index: 0,
+      effect_timer: nil,
+      effect_deadline: nil,
+      effect_outcome: nil,
+      reply: nil,
+      failure_stage: nil,
+      turn_id: turn_id,
+      chain_id:
+        case mode do
+          {:handoff, receipt} -> receipt.chain_id
+          _ -> turn_id
+        end,
+      chain_order:
+        case mode do
+          {:handoff, receipt} -> receipt.chain_order
+          _ -> 0
+        end,
+      handoff_predecessor_id:
+        case mode do
+          {:handoff, receipt} -> receipt.predecessor_id
+          _ -> nil
+        end,
+      signal_id: signal.id,
+      source_signal: signal,
+      turn_context: Map.drop(context, [:turn_id, :trace_context]),
+      commit_hooks: [],
+      topology_acceptance:
+        case mode do
+          {:topology, _id, acceptance} -> acceptance
+          _ -> nil
+        end,
+      topology_sends: [],
+      start_version: data.state_version,
+      prepared: nil,
+      operation: nil,
+      worker: nil,
+      worker_ref: nil,
+      execution_id: nil,
+      # Temporary Workers belong to this AgentServer process. Durable startup
+      # replaces this key with the stable execution identity for recovery.
+      worker_id: {:jido_turn, self(), turn_id},
+      durable: match?({:restore, _}, mode),
+      result_handoff:
+        case mode do
+          {:restore, receipt} -> Map.get(receipt, :result_handoff, false)
+          {:handoff, receipt} -> Map.get(receipt, :result_handoff, false)
+          {:turn, _turn_id, value} -> value
+          {:topology, _id, _from} -> false
+        end,
+      persisted:
+        match?({:restore, _}, mode) or
+          (match?({:handoff, _}, mode) and data.persistence not in [nil, false]),
+      durable_finalized: false,
+      durable_next: nil,
+      advance_pending: false,
+      resume_input:
+        case mode do
+          {:restore, %{resume: %{input: input, result: nil}}} -> input
+          _other -> nil
+        end,
+      resume_kind:
+        case mode do
+          {:restore, %{resume: %{input: %{event: "jido.durable.wake"}, result: nil}}} -> :timer
+          {:restore, %{resume: %{input: _input, result: nil}}} -> :event
+          _other -> nil
+        end,
+      waits: [],
+      wait_deadline: nil,
+      wait_from: nil,
+      result: nil,
+      abort_reason: nil,
+      cancel_waiters: [],
+      deadline: deadline,
+      timer: timer
+    }
+
+    case mode do
+      {:restore, receipt} ->
+        Execution.operation(:restore_turn, %{data | active: active}, fn ->
+          Lifecycle.restore_continuation(agent, receipt, context, data.plugin_specs)
+        end)
+
+      {:handoff, receipt} ->
+        Execution.operation(:restore_handoff, %{data | active: active, pending_handoff: nil}, fn ->
+          Lifecycle.restore_handoff(agent, receipt, context, data.plugin_specs)
+        end)
+
+      mode when elem(mode, 0) in [:turn, :topology] ->
+        Execution.operation(:prepare, %{data | active: active}, fn ->
+          Execution.prepare_turn(agent, signal, context, data)
+        end)
+    end
+  end
+
+  def abort_turn(phase, %{active: %{persisted: true, durable_finalized: false}} = data, reason) do
+    Execution.shutdown_operation(data.active.operation)
+
+    if phase == :effects and data.active.effect_timer,
+      do: Process.cancel_timer(data.active.effect_timer)
+
+    data = put_in(data.active.operation, nil)
+    if data.active.wait_from, do: :gen_statem.reply(data.active.wait_from, {:error, reason})
+    data = put_in(data.active.wait_from, nil)
+    status = if reason == :cancelled, do: :cancelled, else: :failed
+    result = {:error, reason}
+
+    projected =
+      Projection.projected_turn_result(data, result, data.agent_revision, data.state_version + 1)
+
+    receipt =
+      data.server_turn
+      |> Continuation.put_status!(status)
+      |> put_resume_result(data, projected)
+      |> maybe_retain_result(data, projected)
+
+    data =
+      data
+      |> Map.put(:server_turn, receipt)
+      |> put_in([:active, :durable_next], {:abort, phase, reason})
+
+    Execution.durable_write(:durable_terminal, data, data.agent, receipt)
+  end
+
+  def abort_turn(:cleaning, data, reason) do
+    data =
+      if data.active.abort_reason, do: data, else: put_in(data.active.failure_stage, :cleaning)
+
+    {:keep_state, put_in(data.active.abort_reason, data.active.abort_reason || reason)}
+  end
+
+  def abort_turn(phase, data, reason) do
+    # Stop the lifecycle task before checking for a Worker. A startup request
+    # may already be in the local Worker supervisor mailbox.
+    Execution.shutdown_operation(data.active.operation)
+
+    if phase == :effects and data.active.effect_timer,
+      do: Process.cancel_timer(data.active.effect_timer)
+
+    data = put_in(data.active.operation, nil)
+    data = put_in(data.active.failure_stage, phase)
+    Execution.cleanup(put_in(data.active.abort_reason, reason), nil)
+  end
+
+  def stop_durable(data, reason) do
+    if Activation.reconciliation_failure?(reason) do
+      fault_durable(data, reason)
+    else
+      stop_failed(data, Projection.execution_error("Required durable commit failed", reason), :saving)
+    end
+  end
+
+  def stop_failed(data, _error, :effects) do
+    Execution.shutdown_operation(data.active.operation)
+    data = record_effects(data, :indeterminate)
+    {:stop, {:shutdown, :effect_lifecycle_failed}, %{data | active: nil}}
+  end
+
+  def stop_failed(data, error, phase) do
+    data =
+      if data.active && is_nil(data.active.outcome),
+        do: record_outcome(data, :indeterminate, phase, false, 0),
+        else: data
+
+    replies =
+      if data.active do
+        failure =
+          if data.cluster_owner,
+            do: Jido.Instance.Cluster.transport_failure(:call, :worker_unavailable),
+            else: {:error, error}
+
+        Projection.reply(data.active.from, failure) ++
+          Projection.reply(data.active.wait_from, {:error, error}) ++
+          Projection.cancel_replies(data.active, {:error, error})
+      else
+        []
+      end
+
+    {:stop_and_reply, {:shutdown, :execution_lifecycle_failed}, replies, data}
+  end
+
+  def before_commit_timed_out(%{persistence: persistence} = data) when persistence in [nil, false],
+    do: stop_durable(data, :indeterminate)
+
+  def before_commit_timed_out(data) do
+    Execution.shutdown_operation(data.active.operation)
+    reject_commit(put_in(data.active.operation, nil), :before_commit_timeout)
+  end
+
+  def effect_timed_out(data) do
+    Execution.shutdown_operation(data.active.operation)
+    finish_effects(put_in(data.active.operation, nil), :timed_out)
+  end
+
+  def next_effect(data) do
+    active = data.active
+
+    next =
+      case active.commit_hooks do
+        [plugin | _] -> {:commit_hook, plugin}
+        [] -> Effects.next(active, System.monotonic_time(:millisecond))
+      end
+
+    case next do
+      :timed_out ->
+        finish_effects(data, :timed_out)
+
+      {:commit_hook, plugin} ->
+        Execution.operation(:commit_hook, data, fn -> Plugin.after_commit(data, active, plugin) end)
+
+      :done ->
+        finish_effects(data, :succeeded)
+
+      {:effect, directive} ->
+        context = Projection.effect_context(data)
+
+        Execution.operation(:effect, data, fn ->
+          case Plugin.dispatch(data, active, directive) do
+            :unowned -> Effects.run(directive, nil, context)
+            result -> result
+          end
+        end)
+    end
+  end
+
+  def cancel_pending_handoff(data, pending, cancel_from) do
+    active = %{pending.active | cancel_waiters: [cancel_from | pending.active.cancel_waiters]}
+
+    data = %{
+      data
+      | active: active,
+        pending_handoff: nil,
+        server_turn: if(active.persisted, do: pending.receipt, else: data.server_turn)
+    }
+
+    abort_turn(:effects, data, :cancelled)
+  end
+
+  defp result_handoff_status(true, %{persistence: persistence}) when persistence in [nil, false],
+    do: {:error, :persistence_required}
+
+  defp result_handoff_status(_result_handoff, _data), do: :ok
+
+  defp reply_retry_result(type, data, reply_gate, result) do
+    ReplyGate.done(reply_gate)
+
+    case type do
+      :cast -> {:keep_state, Activation.arm_idle(data)}
+      {:call, from} -> {:keep_state, Activation.arm_idle(data), Projection.reply(from, {:ok, result})}
+    end
+  end
+
+  defp begin_durable_resume(data, signal, type, reply_gate, input, kind) do
+    from = if match?({:call, _}, type), do: elem(type, 1), else: nil
+    Execution.cancel_timer(data.active)
+    {deadline, timer} = Execution.arm_turn_timer(data.active.turn_id, data.turn_timeout)
+
+    active = %{
+      data.active
+      | from: from,
+        requester: reply_gate,
+        signal_id: signal.id,
+        resume_input: input,
+        resume_kind: kind,
+        wait_from: nil,
+        deadline: deadline,
+        timer: timer
+    }
+
+    receipt = Continuation.put_resume_input!(data.server_turn, input)
+    data = %{data | active: active, server_turn: receipt}
+    Execution.durable_write(:durable_resume_intent, data, data.agent, receipt)
+  end
+
+  defp resume_durable_timer(data, signal, type, reply_gate) do
+    wake = signal.data
+
+    valid? =
+      wake.turn_id == data.active.turn_id and
+        Enum.any?(data.active.waits, fn wait ->
+          wait.id == wake.wait_id and
+            Enum.any?(wait.options, &(&1.deadline == wake.deadline))
+        end) and wake.deadline <= System.system_time(:millisecond)
+
+    if valid? do
+      {:ok, input} = Jido.Exec.Wait.input(wake.wait_id, signal)
+      begin_durable_resume(data, signal, type, reply_gate, input, :timer)
+    else
+      reject_turn(type, :stale_wait, data, reply_gate)
+    end
+  end
+
+  defp operation_result(kind, {:ok, prepared}, data)
+       when kind in [:prepare, :restore_turn, :restore_handoff] do
+    data = put_in(data.active.prepared, prepared)
+
+    case Lifecycle.durable_instruction(prepared) do
+      {:ok, %{kind: :flow}} when data.persistence not in [nil, false] ->
+        if kind in [:restore_turn, :restore_handoff] do
+          Execution.start_durable_worker(put_in(data.active.durable, true))
+        else
+          case Lifecycle.accept_continuation(data, prepared) do
+            {:ok, receipt} ->
+              data = %{
+                data
+                | server_turn: receipt,
+                  active: %{data.active | durable: true, persisted: true}
+              }
+
+              owner = self()
+
+              Execution.durable_operation(:durable_prepare, data, fn ->
+                Lifecycle.prepare_execution(data, receipt, owner)
+              end)
+
+            {:error, reason} ->
+              Execution.cleanup(data, {:error, reason})
+          end
+        end
+
+      _instruction when not is_nil(data.active.topology_acceptance) ->
+        Execution.cleanup(data, {:error, :durable_topology_flow_required})
+
+      _instruction ->
+        owner = self()
+        runner = data.runner
+        id = data.active.worker_id
+        exec_opts = data.exec_opts
+
+        Execution.operation(:start, data, fn ->
+          Execution.start_runic_worker(runner, id, owner, prepared, exec_opts, kind)
+        end)
+    end
+  end
+
+  defp operation_result(kind, {:error, reason}, data)
+       when kind in [:restore_turn, :restore_handoff],
+       do: stop_durable(data, reason)
+
+  defp operation_result(:prepare_handoff, {:ok, receipt}, data) do
+    result = data.active.result
+
+    data =
+      data
+      |> put_in([:active, :handoff_receipt], receipt)
+      |> then(fn data ->
+        if data.persistence in [nil, false], do: data, else: %{data | server_turn: receipt}
+      end)
+
+    finish(data, result)
+  end
+
+  defp operation_result(:prepare_handoff, {:error, reason}, data),
+    do: Execution.cleanup(put_in(data.active.failure_stage, :preparing), {:error, reason})
+
+  defp operation_result(:release_handoff, {:ok, receipt}, data) do
+    data = put_in(data.active.handoff_receipt, receipt)
+
+    if data.persistence in [nil, false] do
+      handoff_transition(data)
+    else
+      data = %{data | server_turn: receipt}
+      Execution.durable_write(:durable_release, data, data.agent, receipt)
+    end
+  end
+
+  defp operation_result(:release_handoff, {:error, reason}, data),
+    do: abort_turn(:effects, put_in(data.active.failure_stage, :preparing), reason)
+
+  defp operation_result(:start, {:ok, worker, input, context}, data) do
+    # Publish ownership before execution can call back into this server.
+    active = %{data.active | worker: worker, worker_ref: Process.monitor(worker)}
+    runner = data.runner
+    id = active.worker_id
+    policy = Lifecycle.execution_policy(data.exec_opts)
+
+    case ServerSupervisor.remember_execution(data.activation_state, runner, id, worker) do
+      :ok ->
+        Execution.operation(:execute, %{data | active: active}, fn ->
+          Runner.start_execution(runner, id, Jido.Exec.Fact.local_value(input),
+            run_context: %{_global: context},
+            scheduler_policies: [{:default, policy}]
+          )
+        end)
+
+      error ->
+        operation_result(:start, error, %{data | active: active})
+    end
+  end
+
+  defp operation_result(:execute, {:ok, execution_id}, data),
+    do: {:next_state, :running, put_in(data.active.execution_id, execution_id)}
+
+  defp operation_result(:cleanup, :ok, data) do
+    ServerSupervisor.forget_execution(data.activation_state)
+    if data.active.worker_ref, do: Process.demonitor(data.active.worker_ref, [:flush])
+
+    data = data |> put_in([:active, :worker], nil) |> put_in([:active, :worker_ref], nil)
+
+    cond do
+      data.active.abort_reason -> finish(data, {:error, data.active.abort_reason})
+      Execution.expired?(data.active) -> finish(data, {:error, :turn_timeout})
+      true -> finish(data, data.active.result)
+    end
+  end
+
+  defp operation_result(:cleanup, {:error, reason}, data) do
+    stop_failed(
+      data,
+      Projection.execution_error("Worker cleanup could not be confirmed", reason),
+      :cleaning
+    )
+  end
+
+  defp operation_result(:save, result, data) do
+    {timer, deadline} = data.active.storage
+    Process.cancel_timer(timer)
+
+    case Lifecycle.write_result(result, deadline) do
+      :ok ->
+        case data.active.result do
+          {:error, _reason} = turn_result -> publish_failed_result(data, turn_result)
+          turn_result -> publish_commit(data, turn_result)
+        end
+
+      {:error, reason} ->
+        stop_durable(data, reason)
+    end
+  end
+
+  defp operation_result(:before_commit, result, data) do
+    {timer, deadline} = data.active.storage
+    Process.cancel_timer(timer)
+
+    if System.monotonic_time(:millisecond) >= deadline do
+      before_commit_timed_out(data)
+    else
+      case result do
+        :ok -> commit_candidate(data, data.active.result)
+        {:error, :indeterminate} -> stop_durable(data, :indeterminate)
+        {:error, reason} -> reject_commit(data, reason)
+      end
+    end
+  end
+
+  defp operation_result(:commit_hook, result, data) do
+    cond do
+      System.monotonic_time(:millisecond) >= data.active.effect_deadline ->
+        finish_effects(data, :timed_out)
+
+      result != :ok ->
+        finish_effects(data, :failed)
+
+      true ->
+        data = update_in(data.active.commit_hooks, &tl/1)
+
+        data =
+          if data.active.commit_hooks == [] do
+            Process.cancel_timer(data.active.effect_timer)
+
+            %{
+              data
+              | active: %{
+                  data.active
+                  | effect_deadline: System.monotonic_time(:millisecond) + data.directive_timeout,
+                    effect_timer:
+                      Process.send_after(
+                        self(),
+                        {:effect_timeout, data.active.turn_id},
+                        data.directive_timeout
+                      )
+                }
+            }
+          else
+            data
+          end
+
+        next_effect(data)
+    end
+  end
+
+  defp operation_result(:effect, result, data) do
+    case Effects.settle(data.active, result, System.monotonic_time(:millisecond)) do
+      :timed_out ->
+        finish_effects(data, :timed_out)
+
+      {:reply, signal} ->
+        ReplyGate.deliver(data.active.requester, signal)
+        next_effect(update_in(data.active.effect_index, &(&1 + 1)))
+
+      :continue ->
+        next_effect(update_in(data.active.effect_index, &(&1 + 1)))
+
+      :failed ->
+        finish_effects(data, :failed)
+    end
+  end
+
+  defp operation_result(:settle, {:error, stage, reason}, data),
+    do: Execution.cleanup(put_in(data.active.failure_stage, stage), {:error, reason})
+
+  defp operation_result(:settle, {:ok, result, sends}, data),
+    do: Execution.cleanup(put_in(data.active.topology_sends, sends), result)
+
+  defp operation_result(kind, {:error, reason}, data) do
+    Execution.cleanup(
+      put_in(data.active.failure_stage, if(kind == :prepare, do: :preparing, else: :starting)),
+      {:error, reason}
+    )
+  end
+
+  defp durable_operation_result(:durable_accept, :ok, data) do
+    case Execution.publish_durable_revision(data) do
+      {:ok, data} -> data |> Execution.acknowledge_topology_acceptance() |> Execution.start_durable_worker()
+      {:error, reason} -> stop_durable(data, reason)
+    end
+  end
+
+  defp durable_operation_result(:durable_prepare, :ok, data) do
+    if data.active.topology_acceptance do
+      {_from, accepted} = data.active.topology_acceptance
+      handoffs = %{data.topology_handoffs | accepted: accepted}
+
+      Execution.durable_operation(:durable_accept, data, fn ->
+        Lifecycle.save(data, data.agent, data.state_version + 1, data.state_version, data.server_turn,
+          topology_handoffs: handoffs
+        )
+      end)
+    else
+      Execution.durable_write(:durable_accept, data, data.agent, data.server_turn)
+    end
+  end
+
+  defp durable_operation_result(:durable_release, :ok, data) do
+    case Execution.publish_durable_revision(data) do
+      {:ok, %{active: %{cancel_waiters: [_ | _]}} = data} ->
+        abort_turn(:effects, data, :cancelled)
+
+      {:ok, data} ->
+        handoff_transition(data)
+
+      {:error, reason} ->
+        stop_durable(data, reason)
+    end
+  end
+
+  defp durable_operation_result(:durable_resume_intent, :ok, data) do
+    case Execution.publish_durable_revision(data) do
+      {:ok, %{active: %{resume_kind: :timer}} = data} ->
+        Execution.start_durable_worker(data)
+
+      {:ok, %{active: %{resume_input: input}} = data} ->
+        Execution.durable_operation(:durable_input, data, fn -> Lifecycle.deliver_wait_input(data, input) end)
+
+      {:error, reason} ->
+        stop_durable(data, reason)
+    end
+  end
+
+  defp durable_operation_result(:durable_start, {:ok, worker, id}, data) do
+    active = %{
+      data.active
+      | worker: worker,
+        worker_ref: Process.monitor(worker),
+        worker_id: id,
+        waits: [],
+        wait_deadline: nil
+    }
+
+    case ServerSupervisor.remember_execution(data.activation_state, data.runner, id, worker) do
+      :ok ->
+        {:next_state, :running, %{data | active: active}, [{:next_event, :internal, :durable_advance}]}
+
+      {:error, reason} ->
+        stop_durable(%{data | active: active}, reason)
+    end
+  end
+
+  defp durable_operation_result(
+         :durable_start,
+         {:waiting, waits, deadline},
+         %{active: %{resume_kind: :event, resume_input: input}} = data
+       ) do
+    data =
+      data
+      |> put_in([:active, :waits], waits)
+      |> put_in([:active, :wait_deadline], deadline)
+
+    Execution.durable_operation(:durable_input, data, fn -> Lifecycle.deliver_wait_input(data, input) end)
+  end
+
+  defp durable_operation_result(:durable_start, {:waiting, waits, deadline}, data),
+    do: wait_for_input(data, waits, deadline)
+
+  defp durable_operation_result(:durable_advance, {:waiting, waits, deadline}, data) do
+    if data.active.worker_ref, do: Process.demonitor(data.active.worker_ref, [:flush])
+
+    data =
+      data
+      |> put_in([:active, :worker], nil)
+      |> put_in([:active, :worker_ref], nil)
+      |> put_in([:active, :waits], waits)
+      |> put_in([:active, :wait_deadline], deadline)
+
+    Execution.durable_operation(:durable_suspend, data, fn ->
+      Lifecycle.suspend_execution(data.runner, data.active.worker_id)
+    end)
+  end
+
+  defp durable_operation_result(:durable_suspend, :ok, data) do
+    ServerSupervisor.forget_execution(data.activation_state)
+    wait_for_input(data, data.active.waits, data.active.wait_deadline)
+  end
+
+  defp durable_operation_result(:durable_input, :ok, data) do
+    from = data.active.wait_from
+    data = put_in(data.active.wait_from, nil)
+    {:next_state, phase, data} = Execution.start_durable_worker(data)
+    {:next_state, phase, data, if(from, do: Projection.reply(from, :ok), else: [])}
+  end
+
+  defp durable_operation_result(:durable_input, {:rejected, reason}, data) do
+    from = data.active.wait_from
+    data = put_in(data.active.wait_from, nil)
+    {:next_state, :waiting, data, Projection.reply(from, {:error, reason})}
+  end
+
+  defp durable_operation_result(:durable_advance, :running, data) do
+    pending = Map.get(data.active, :advance_pending, false)
+    data = put_in(data.active.advance_pending, false)
+
+    {:next_state, :running, data, if(pending, do: [{:next_event, :internal, :durable_advance}], else: [])}
+  end
+
+  defp durable_operation_result(:durable_advance, :complete, data),
+    do: Execution.settle_running_worker(data)
+
+  defp durable_operation_result(:durable_terminal, :ok, data) do
+    case Execution.publish_durable_revision(data) do
+      {:ok, data} ->
+        data = put_in(data.active.durable_finalized, true)
+
+        case data.active.durable_next do
+          {:finish, result} -> finish(data, result)
+          {:abort, phase, reason} -> abort_turn(phase, data, reason)
+        end
+
+      {:error, reason} ->
+        stop_durable(data, reason)
+    end
+  end
+
+  defp durable_operation_result(:durable_wait, :ok, data) do
+    case Execution.publish_durable_revision(data) do
+      {:ok, data} -> enter_waiting(data)
+      {:error, reason} -> stop_durable(data, reason)
+    end
+  end
+
+  # The owned Worker's monitor provides the original stop reason.
+  defp durable_operation_result(:durable_advance, {:error, :not_found}, %{active: %{worker_ref: ref}})
+       when is_reference(ref),
+       do: :keep_state_and_data
+
+  defp durable_operation_result(:durable_advance, {:error, :non_portable_flow_output}, data) do
+    Execution.cleanup(
+      data,
+      {:error, Projection.execution_error("Flow output is not portable data", :non_portable_flow_output)}
+    )
+  end
+
+  defp durable_operation_result(_kind, {:error, reason}, data), do: stop_durable(data, reason)
+
+  defp put_resume_result(receipt, %{active: %{resume_input: nil}}, _projected), do: receipt
+  defp put_resume_result(receipt, _data, projected), do: Continuation.put_resume_result!(receipt, projected)
+
+  defp maybe_retain_result(receipt, %{active: %{result_handoff: true}}, projected),
+    do: Continuation.retain_result!(receipt, projected)
+
+  defp maybe_retain_result(receipt, _data, _projected), do: receipt
+
+  defp finish(
+         %{active: %{persisted: true, durable_finalized: false}} = data,
+         {:error, _} = result
+       ) do
+    projected =
+      Projection.projected_turn_result(data, result, data.agent_revision, data.state_version + 1)
+
+    receipt =
+      data.server_turn
+      |> Continuation.put_status!(:failed)
+      |> put_resume_result(data, projected)
+      |> maybe_retain_result(data, projected)
+
+    data =
+      data
+      |> Map.put(:server_turn, receipt)
+      |> put_in([:active, :durable_next], {:finish, result})
+
+    Execution.durable_write(:durable_terminal, data, data.agent, receipt)
+  end
+
+  defp finish(
+         %{active: active} = data,
+         {:handoff, _candidate, instruction, _directives} = result
+       )
+       when not is_map_key(active, :handoff_receipt) do
+    active = Map.merge(active, %{result: result, handoff_id: Jido.Id.uuid7()})
+
+    Execution.operation(:prepare_handoff, %{data | active: active}, fn ->
+      Lifecycle.accept_handoff(%{data | active: active}, instruction)
+    end)
+  end
+
+  defp finish(
+         %{persistence: persistence} = data,
+         {:handoff, candidate, _instruction, _directives} = result
+       )
+       when persistence not in [nil, false] do
+    storage = Execution.arm_storage_timer(data.active, :persistence_timeout, data.persistence_timeout)
+    active = Map.merge(data.active, %{result: result, storage: storage, persisted: true})
+    receipt = data.active.handoff_receipt
+    data = %{data | server_turn: receipt}
+
+    Execution.operation(:save, %{data | active: active}, fn ->
+      Lifecycle.save(
+        data,
+        candidate,
+        data.state_version + 1,
+        data.state_version,
+        receipt,
+        Execution.commit_topology_options(data)
+      )
+    end)
+  end
+
+  defp finish(
+         %{
+           active: %{turn_id: turn_id, result_handoff: true},
+           server_turn: %{terminal_result: %{turn_id: turn_id}}
+         } = data,
+         {:error, _} = result
+       ),
+       do: finish_result(data, result)
+
+  defp finish(
+         %{persistence: persistence, active: %{result_handoff: true}} = data,
+         {:error, _} = result
+       )
+       when persistence not in [nil, false] do
+    storage = Execution.arm_storage_timer(data.active, :persistence_timeout, data.persistence_timeout)
+    active = Map.merge(data.active, %{result: result, storage: storage})
+    projected = Projection.projected_turn_result(data, result, data.agent_revision, data.state_version + 1)
+    receipt = Continuation.retain_result!(data.server_turn, projected)
+    data = %{data | server_turn: receipt, active: active}
+
+    Execution.operation(:save, data, fn ->
+      Lifecycle.save(
+        data,
+        data.agent,
+        data.state_version + 1,
+        data.state_version,
+        receipt,
+        agent_revision: data.agent_revision
+      )
+    end)
+  end
+
+  defp finish(data, {:ok, candidate, _} = result) do
+    case PluginCallbacks.before_commit_specs(data.plugin_specs) do
+      [] ->
+        commit_candidate(data, result)
+
+      [plugin] ->
+        storage = Execution.arm_storage_timer(data.active, :before_commit_timeout, data.commit_timeout)
+        active = Map.merge(data.active, %{result: result, storage: storage})
+
+        Execution.operation(:before_commit, %{data | active: active}, fn ->
+          Plugin.before_commit(data, candidate, plugin)
+        end)
+    end
+  end
+
+  defp finish(data, {:handoff, _, _, _} = result), do: publish_commit(data, result)
+  defp finish(data, result), do: finish_result(data, result)
+
+  defp commit_candidate(%{persistence: persistence} = data, {:ok, candidate, _} = result)
+       when persistence not in [nil, false] do
+    storage = Execution.arm_storage_timer(data.active, :persistence_timeout, data.persistence_timeout)
+    active = Map.merge(data.active, %{result: result, storage: storage})
+
+    receipt =
+      if data.active.persisted,
+        do: Continuation.put_status!(data.server_turn, :completed),
+        else: data.server_turn
+
+    projected =
+      Projection.projected_turn_result(
+        data,
+        result,
+        data.agent_revision + 1,
+        data.state_version + 1
+      )
+
+    receipt =
+      receipt
+      |> put_resume_result(data, projected)
+      |> maybe_retain_result(data, projected)
+
+    data = %{data | server_turn: receipt}
+
+    Execution.operation(:save, %{data | active: active}, fn ->
+      Lifecycle.save(
+        data,
+        candidate,
+        data.state_version + 1,
+        data.state_version,
+        receipt,
+        Execution.commit_topology_options(data)
+      )
+    end)
+  end
+
+  defp commit_candidate(data, result), do: publish_commit(data, result)
+
+  defp reject_commit(data, reason),
+    do: finish(put_in(data.active.failure_stage, :commit), {:error, reason})
+
+  defp fault_durable(data, reason) do
+    Execution.shutdown_operation(data.active.operation)
+
+    case Map.get(data.active, :storage) do
+      {timer, _deadline} when is_reference(timer) -> Process.cancel_timer(timer)
+      _other -> :ok
+    end
+
+    Execution.cancel_timer(data.active)
+
+    data =
+      data
+      |> put_in([:active, :operation], nil)
+      |> put_in([:active, :result], {:error, reason})
+      |> Activation.set_admission(:blocked)
+      |> record_outcome(:indeterminate, :saving, false, 0)
+
+    Activation.mark_reconciliation_required(data, reason)
+
+    replies =
+      Projection.accepted_reply(data, :uncertain) ++
+        Projection.cancel_replies(data.active, {:error, :reconciliation_required})
+
+    ReplyGate.done(data.active.requester)
+    TraceContext.clear()
+
+    {:next_state, :faulted, %{data | active: nil}, replies}
+  end
+
+  defp publish_commit(data, result) do
+    {candidate, _directives} = Projection.success_candidate_and_directives(result)
+
+    case ServerSupervisor.publish_checkpoint(
+           data.activation_state,
+           candidate,
+           data.state_version + 1,
+           data.agent_revision + 1
+         ) do
+      :ok ->
+        handoffs = Execution.append_topology_sends(data.topology_handoffs, data.active.topology_sends)
+        finish_result(%{data | topology_handoffs: handoffs}, result)
+
+      {:error, reason} ->
+        stop_failed(data, Projection.execution_error("Local checkpoint failed", reason), :checkpoint)
+    end
+  end
+
+  defp publish_failed_result(data, result) do
+    revision = data.state_version + 1
+
+    case ServerSupervisor.publish_checkpoint(
+           data.activation_state,
+           data.agent,
+           revision,
+           data.agent_revision
+         ) do
+      :ok ->
+        finish_result(%{data | state_version: revision, persistence_revision: revision}, result)
+
+      {:error, reason} ->
+        stop_failed(data, Projection.execution_error("Local checkpoint failed", reason), :checkpoint)
+    end
+  end
+
+  def record_outcome(data, status, stage, committed, count) do
+    active = data.active
+    outcome = Lifecycle.outcome(active, data.state_version, status, stage, committed, count)
+
+    metadata = %{
+      status: AgentServerTelemetry.status(status),
+      stage: if(committed, do: :commit, else: :evaluate),
+      committed?: committed
+    }
+
+    measurements = %{
+      state_version_before: active.start_version,
+      state_version_after: data.state_version,
+      directive_count: count
+    }
+
+    AgentServerTelemetry.settle_turn(active.span, metadata, measurements, committed, count)
+
+    data
+    |> Map.put(:last_outcome, outcome)
+    |> put_in([:active, :outcome], outcome)
+  end
+
+  def record_effects(data, status) do
+    active = data.active
+    outcome = Effects.outcome(active, data.state_version, status)
+
+    AgentServerTelemetry.finish_effects(
+      active.span,
+      status,
+      outcome.stage,
+      active.effect_index,
+      length(active.effects)
+    )
+
+    put_in(data.active.effect_outcome, outcome)
+  end
+
+  defp finish_result(data, result) do
+    if data.active.topology_acceptance do
+      {from, _accepted} = data.active.topology_acceptance
+      :gen_statem.reply(from, result)
+    end
+
+    if data.active.durable and
+         (data.active.durable_finalized or data.server_turn.status == :completed or Projection.handoff_result?(result)),
+       do: Lifecycle.collect_execution(data)
+
+    {next, status, stage, count} =
+      case result do
+        result when elem(result, 0) in [:ok, :handoff] ->
+          {candidate, directives} = Projection.success_candidate_and_directives(result)
+
+          {%{
+             data
+             | agent: candidate,
+               state_version: data.state_version + 1,
+               agent_revision: data.agent_revision + 1,
+               persistence_revision:
+                 if(data.persistence in [nil, false],
+                   do: nil,
+                   else: data.state_version + 1
+                 )
+           }, :succeeded, :commit, length(directives) + length(data.active.topology_sends)}
+
+        {:error, reason} ->
+          if is_nil(data.active.from),
+            do:
+              Logger.warning(
+                "AgentServer cast turn failed: signal type #{data.active.signal_type}, " <>
+                  "reason #{inspect(Projection.log_reason(reason))}",
+                agent_id: data.agent.id,
+                turn_id: data.active.turn_id
+              )
+
+          status = Lifecycle.outcome_status(reason)
+          {data, status, data.active.failure_stage || :cleaning, 0}
+      end
+
+    Execution.cancel_timer(data.active)
+
+    next =
+      next
+      |> put_in([:active, :result], result)
+      |> record_outcome(status, stage, status == :succeeded, count)
+
+    case result do
+      result when elem(result, 0) in [:ok, :handoff] ->
+        {_candidate, directives} = Projection.success_candidate_and_directives(result)
+
+        if directives != [] or PluginCallbacks.commit_specs(next.plugin_specs) != [],
+          do: begin_effects(next, directives),
+          else: complete_terminal(next)
+
+      _ ->
+        complete_terminal(next)
+    end
+  end
+
+  defp begin_effects(data, directives) do
+    {reply_signal, directives} = Projection.take_reply(directives)
+    reply_signal = Projection.prepared_reply(reply_signal, Projection.effect_context(data))
+    data = put_in(data.active.reply, reply_signal)
+    active = data.active
+
+    hooks = PluginCallbacks.commit_specs(Map.get(active, :commit_plugins, data.plugin_specs))
+    timeout = if hooks == [], do: data.directive_timeout, else: data.commit_timeout
+    timer_kind = if hooks == [], do: :effect_timeout, else: :commit_timeout
+
+    replies =
+      Projection.commit_replies(%{
+        data
+        | active: %{active | commit_hooks: hooks, effects: directives}
+      })
+
+    active = %{
+      active
+      | from: if(Projection.handoff_result?(active.result), do: active.from, else: nil),
+        commit_hooks: hooks,
+        cancel_waiters: [],
+        effects: directives,
+        effect_deadline: System.monotonic_time(:millisecond) + timeout,
+        effect_timer: Process.send_after(self(), {timer_kind, active.turn_id}, timeout)
+    }
+
+    data = %{data | active: active}
+
+    AgentServerTelemetry.start_effects(active.span, length(directives))
+
+    {:next_state, :effects, data, replies ++ [{:next_event, :internal, :effect_next}]}
+  end
+
+  defp finish_effects(data, status) do
+    Process.cancel_timer(data.active.effect_timer)
+    data = record_effects(data, status)
+
+    cond do
+      Projection.handoff_result?(data.active.result) and status == :succeeded ->
+        begin_handoff_release(data)
+
+      Projection.handoff_result?(data.active.result) ->
+        abort_turn(:effects, data, Projection.execution_error("Handoff predecessor effects failed", status))
+
+      true ->
+        Jido.Instance.Wake.complete(data.jido, data.agent_address, data.active.turn_id)
+        ReplyGate.done(data.active.requester)
+        TraceContext.clear()
+        Activation.idle_transition(%{data | active: nil})
+    end
+  end
+
+  defp complete_terminal(data) do
+    Jido.Instance.Wake.complete(data.jido, data.agent_address, data.active.turn_id)
+
+    if Projection.handoff_result?(data.active.result) do
+      begin_handoff_release(data)
+    else
+      replies = Projection.accepted_reply(data) ++ Projection.cancel_replies(data.active, :ok)
+      ReplyGate.done(data.active.requester)
+      TraceContext.clear()
+      Activation.idle_transition(%{data | active: nil}, replies)
+    end
+  end
+
+  defp begin_handoff_release(data) do
+    Execution.cancel_timer(data.active)
+    {deadline, timer} = Execution.arm_turn_timer(data.active.turn_id, data.turn_timeout)
+    active = %{data.active | deadline: deadline, timer: timer}
+
+    Execution.operation(:release_handoff, %{data | active: active}, fn ->
+      Execution.release_handoff(%{data | active: active})
+    end)
+  end
+
+  defp handoff_transition(%{active: %{handoff_receipt: %{status: :released} = receipt}} = data) do
+    Execution.cancel_timer(data.active)
+
+    pending = %{
+      receipt: receipt,
+      from: data.active.from,
+      requester: data.active.requester,
+      active: data.active
+    }
+
+    send(self(), {:handoff_successor, receipt.id})
+    TraceContext.clear()
+
+    next = %{data | active: nil, pending_handoff: pending}
+    {:next_state, :handoff_pending, Activation.cancel_idle(next)}
+  end
+
+  defp wait_for_input(data, waits, deadline) do
+    data =
+      data
+      |> put_in([:active, :waits], waits)
+      |> put_in([:active, :wait_deadline], deadline)
+      |> put_in([:active, :advance_pending], false)
+
+    case Execution.register_wakes(data) do
+      :ok ->
+        Execution.durable_write(:durable_wait, data, data.agent, data.server_turn)
+
+      {:error, reason} ->
+        stop_durable(data, reason)
+    end
+  end
+
+  defp enter_waiting(data) do
+    data = Activation.arm_idle(data)
+    result = Projection.turn_result(data, :waiting)
+    replies = Projection.reply(data.active.from, {:ok, result})
+    ReplyGate.done(data.active.requester)
+    data = data |> put_in([:active, :from], nil) |> put_in([:active, :requester], nil)
+
+    {:next_state, :waiting, data, replies ++ [{:next_event, :internal, :control_progress}]}
+  end
+end

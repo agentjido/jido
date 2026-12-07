@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Dispatch.AdapterTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I3"
 
   alias Jido.Signal
   alias Jido.Signal.Dispatch
@@ -92,6 +94,7 @@ defmodule Jido.Signal.Dispatch.AdapterTest do
     def deliver(signal, opts), do: CustomAdapter.deliver(signal, opts)
   end
 
+  @tag obligation: "jido.signal.delivery.I3"
   test "requires the schema and delivery callbacks" do
     callbacks = Adapter.behaviour_info(:callbacks)
     assert {:options_schema, 0} in callbacks

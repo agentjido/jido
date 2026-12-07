@@ -115,6 +115,6 @@ that an external user cannot depend on it.
 - [Flow validation](../../lib/jido/flow/validation.ex)
 - [Instruction tests](../../test/jido/instruction/instruction_test.exs)
 - [Target tests](../../test/jido/instruction/target_test.exs)
-- [Instruction obligations](../../test/contracts/jido_action/instruction.obligations.md)
-- [Action obligations](../../test/contracts/jido_action/action.obligations.md)
+- [Instruction obligations](../../test/contracts/jido/instruction.obligations.md)
+- [Action obligations](../../test/contracts/jido/action.obligations.md)
 - [Reach layers](../../.reach.exs)

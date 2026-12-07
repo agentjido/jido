@@ -218,7 +218,7 @@ A new activation rebuilds from the stored Turn receipt and execution records:
 - The saved absolute expiry stays in force. Restore grants no new timeout.
 - A lost caller reply is not rebuilt. Read status and Agent state after a restore.
 
-Recovery can repeat work that was running but not yet confirmed. It does not repeat work before the last confirmed checkpoint. An Action with external effects needs its own idempotency. See [Recovery Limits](../durability/recovery-and-effect-limits.md).
+Recovery can repeat work that was running but not yet confirmed. It does not repeat work before the last confirmed checkpoint. An Action with external effects needs its own idempotency.
 
 A rejected, conflicting, or uncertain save stops durable execution of the Turn, so no later step runs on progress that storage did not confirm.
 

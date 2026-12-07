@@ -674,8 +674,19 @@ defmodule Jido.Plugin.Normalizer do
 
   defp validate_directive_modules({:error, _reason} = error, _package, _facet), do: error
 
-  defp validate_directive_modules(directives, package, _facet)
-       when is_list(directives) and length(directives) >= 0 do
+  defp validate_directive_modules(directives, package, _facet) when is_list(directives) do
+    if List.improper?(directives) do
+      invalid_directive_list_error(package, directives)
+    else
+      validate_proper_directive_modules(directives, package)
+    end
+  end
+
+  defp validate_directive_modules(value, package, _facet) do
+    invalid_directive_list_error(package, value)
+  end
+
+  defp validate_proper_directive_modules(directives, package) do
     atom_modules? = Enum.all?(directives, &is_atom/1)
 
     unloaded_index =
@@ -721,7 +732,7 @@ defmodule Jido.Plugin.Normalizer do
     end
   end
 
-  defp validate_directive_modules(value, package, _facet) do
+  defp invalid_directive_list_error(package, value) do
     PluginBoundary.validation_error("Agent Plugin directives/1 must return a list", %{
       plugin: package,
       directives: value

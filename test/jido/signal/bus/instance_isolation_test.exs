@@ -1,5 +1,8 @@
 defmodule Jido.Signal.Bus.InstanceIsolationTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I1"
 
   alias Jido.Signal.Bus
 
@@ -7,6 +10,7 @@ defmodule Jido.Signal.Bus.InstanceIsolationTest do
     {:ok, instance1: __MODULE__.First, instance2: __MODULE__.Second}
   end
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "uses one Registry with a scoped key", %{instance1: instance} do
     bus_name = unique_name("bus")
     {:ok, bus_pid} = Bus.start_link(name: bus_name, jido: instance)

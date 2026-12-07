@@ -1,6 +1,6 @@
 defmodule Jido.Codec.ValueTest do
-  use Covenant.Case, component: "jido_action.authoring", async: true
-  @moduletag obligation: "jido_action.authoring.I2"
+  use Covenant.Case, component: "jido.codec", async: true
+  @moduletag obligation: "jido.codec.I1"
 
   alias Jido.Catalog
   alias Jido.Catalog.Error, as: CatalogError

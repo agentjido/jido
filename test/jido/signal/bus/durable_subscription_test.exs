@@ -1,5 +1,8 @@
 defmodule Jido.Signal.Bus.DurableSubscriptionTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I2"
 
   alias Jido.Signal.Bus
   alias Jido.Signal.Bus.RecordedSignal
@@ -146,6 +149,7 @@ defmodule Jido.Signal.Bus.DurableSubscriptionTest do
     send(target, {:bus_telemetry, event, measurements, metadata})
   end
 
+  @tag obligation: "jido.signal.delivery.I2"
   test "sends one durable record at a time and advances only its cursor" do
     bus = start_bus()
     assert {:ok, "orders-agent"} = Bus.subscribe(bus, "durable.*", durable: "orders-agent")

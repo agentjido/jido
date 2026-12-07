@@ -30,17 +30,7 @@ defmodule Jido.AI.Reasoning.ReAct do
           options:
             Jido.AI.ModelOptions.schema()
             |> Joi.default(%{}),
-          prompt_cache:
-            Joi.object(
-              %{
-                enabled: Joi.boolean() |> Joi.default(false),
-                ttl:
-                  Joi.union([Joi.string(), Joi.integer(gte: 0)])
-                  |> Joi.optional()
-              },
-              unrecognized_keys: :error
-            )
-            |> Joi.default(%{enabled: false}),
+          prompt_cache: Jido.AI.Reasoning.prompt_cache_schema(),
           stream: Joi.boolean() |> Joi.default(false),
           output_schema: Joi.map() |> Joi.nullable() |> Joi.default(nil),
           review_tools: Joi.boolean() |> Joi.default(false),
@@ -64,45 +54,24 @@ defmodule Jido.AI.Reasoning.ReAct do
               requirement: :optional,
               reason: nil
             }),
-          context:
-            Joi.object(
-              %{
-                max_messages: Joi.integer(gte: 1, lte: 512) |> Joi.default(64),
-                max_bytes: Joi.integer(gte: 1_024, lte: 2_000_000) |> Joi.default(200_000)
-              },
-              unrecognized_keys: :error
-            )
-            |> Joi.default(%{max_messages: 64, max_bytes: 200_000}),
+          context: Jido.AI.Reasoning.context_schema(),
           limits:
-            Joi.object(
+            Jido.AI.Reasoning.limits_schema(
               %{
                 model_calls: Joi.integer(gte: 1, lte: 64) |> Joi.default(8),
                 tool_rounds: Joi.integer(gte: 0, lte: 32) |> Joi.default(4),
                 tool_calls: Joi.integer(gte: 1, lte: 64) |> Joi.default(8),
                 retries: Joi.integer(gte: 0, lte: 4) |> Joi.default(1),
-                elapsed_ms: Joi.integer(gte: 1, lte: 3_600_000) |> Joi.default(120_000),
-                input_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                output_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                total_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
-                total_cost: Joi.number(gte: 0) |> Joi.nullable() |> Joi.default(nil),
-                output_chars: Joi.integer(gte: 1, lte: 1_000_000) |> Joi.default(32_000),
                 tool_output_bytes: Joi.integer(gte: 256, lte: 1_000_000) |> Joi.default(16_384)
               },
-              unrecognized_keys: :error
+              %{
+                model_calls: 8,
+                tool_rounds: 4,
+                tool_calls: 8,
+                retries: 1,
+                tool_output_bytes: 16_384
+              }
             )
-            |> Joi.default(%{
-              model_calls: 8,
-              tool_rounds: 4,
-              tool_calls: 8,
-              retries: 1,
-              elapsed_ms: 120_000,
-              input_tokens: nil,
-              output_tokens: nil,
-              total_tokens: nil,
-              total_cost: nil,
-              output_chars: 32_000,
-              tool_output_bytes: 16_384
-            })
         },
         unrecognized_keys: :error
       ),

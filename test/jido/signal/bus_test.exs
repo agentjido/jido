@@ -1,5 +1,8 @@
 defmodule Jido.Signal.BusTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I1"
 
   alias Jido.Signal
   alias Jido.Signal.Bus
@@ -96,6 +99,7 @@ defmodule Jido.Signal.BusTest do
     end
   end
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "publishes in order and keeps a bounded replay log" do
     bus = start_bus(max_log_size: 2)
 

@@ -1,5 +1,7 @@
 defmodule Jido.Signal.DispatchTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I3"
 
   alias Jido.Signal
   alias Jido.Signal.Dispatch
@@ -51,6 +53,7 @@ defmodule Jido.Signal.DispatchTest do
     def deliver(_signal, _opts), do: :ok
   end
 
+  @tag obligation: "jido.signal.delivery.I3"
   test "normalizes and validates one tuple" do
     assert {:ok, {:pid, opts}} = Dispatch.validate_opts({:pid, target: self()})
     assert opts[:target] == self()

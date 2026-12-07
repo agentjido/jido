@@ -1,6 +1,6 @@
 defmodule Jido.Exec.Runner.ImmediateTaskTest do
-  use Covenant.Case, component: "jido_action.execution", async: false
-  @moduletag obligation: "jido_action.execution.I20"
+  use Covenant.Case, component: "jido.execution", async: false
+  @moduletag obligation: "jido.execution.I20"
 
   alias Jido.Exec
   alias Jido.Flow
@@ -182,7 +182,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     end
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "a Parallel component timeout stops its active items" do
     caller = run_blocking(parallel_collection(%{trap_exits: true}), max_concurrency: 2, timeout: 400)
 
@@ -201,7 +201,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     refute_received {:action_started, _pid, _group_leader}
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "a whole-call deadline stops nested work despite a longer component timeout" do
     caller = run_blocking(NestedAction, deadline_ms: 450, timeout: 60_000)
     assert_receive {:action_started, pid, _group_leader}, 1_000
@@ -215,7 +215,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 1_000
   end
 
-  @tag obligation: "jido_action.execution.I20"
+  @tag obligation: "jido.execution.I20"
   test "a full supervisor refuses a new run and admits nested work in the active run" do
     supervisor = start_supervised!({Task.Supervisor, max_children: 1})
     owner = self()
@@ -238,7 +238,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     assert Task.await(task) == {:ok, %{released: true}}
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "an expired call starts no work" do
     assert {:error, %Jido.Error.TimeoutError{timeout: 0, details: %{phase: :exec_deadline}}} =
              Exec.run(BlockingAction, %{}, %{observer: self()}, deadline_ms: 0)
@@ -246,7 +246,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     refute_received {:action_started, _pid, _group_leader}
   end
 
-  @tag obligation: "jido_action.execution.I18"
+  @tag obligation: "jido.execution.I18"
   test "the whole-call deadline applies while the admission supervisor is suspended" do
     supervisor = start_supervised!(Task.Supervisor)
     :ok = :sys.suspend(supervisor)

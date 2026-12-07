@@ -291,6 +291,6 @@ Handlers stay attached until you remove them. Handlers are global to the node, s
 
 ## Next steps
 
-- [Telemetry and Tracing](telemetry-tracing-and-logs.md) lists the event families and log modes.
+- [Telemetry Events](../reference/telemetry-event-reference.md) lists the event families and metadata.
 - [Metrics and OTel](metrics-and-open-telemetry.md) sends these events to a reporter or to spans.
-- [Runtime Debugging](runtime-state-and-debugging.md) uses status to diagnose a live Agent.
+- [Status and Snapshots](../agent-servers/status-and-history.md) uses status and snapshots to inspect a live Agent.

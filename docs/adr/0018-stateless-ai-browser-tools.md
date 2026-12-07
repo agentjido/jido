@@ -29,4 +29,4 @@ provide session and rendering workflows.
 ## References
 
 - [Browser tools guide](../../guides/ai/basic-web-browser.livemd)
-- [AI tools obligations](../../test/contracts/jido_ai/tools.obligations.md)
+- [AI tools obligations](../../test/contracts/jido.ai/tools.obligations.md)

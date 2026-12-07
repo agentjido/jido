@@ -1,6 +1,6 @@
 defmodule Jido.Flow.DSL.SourceMapTest do
-  use Covenant.Case, component: "jido_action.flow", async: true
-  @moduletag obligation: "jido_action.flow.I8"
+  use Covenant.Case, component: "jido.flow", async: true
+  @moduletag obligation: "jido.flow.I8"
 
   alias Jido.Flow.DSL.SourceMap
 
@@ -155,7 +155,7 @@ defmodule Jido.Flow.DSL.SourceMapTest do
     end
   end
 
-  @tag obligation: ["jido_action.flow.I7", "jido_action.flow.I8"]
+  @tag obligation: ["jido.flow.I7", "jido.flow.I8"]
   test "generated Flow plans use module validation and preserve input source locations" do
     Process.register(self(), HookedFlow)
     input = %{label: "lower"}

@@ -1,0 +1,15 @@
+- id: conversation-component-boundary
+  date: "2026-10-27"
+  decision: Keep Session, Thread, entries, and ReqLLM conversation projection in one jido.ai.conversation component.
+  driver: These modules define one portable append-only record and one model-context view of that record.
+  approved_by: User-requested initial Covenant scaffold
+- id: thread-proof-ownership
+  date: "2026-11-19"
+  decision: Move Thread and Entry obligations to jido.thread. Keep Session and projection obligations here.
+  driver: Thread has a complete portable contract in value_model. Session and projection consume its ordered history.
+  approved_by: Jido.Thread implementation phase in review queue 453
+- id: session-proof-ownership
+  date: "2026-12-06"
+  decision: Move Session obligations to jido.conversation. Keep only AI conversation projection and content-part codec obligations in jido.ai.conversation.
+  driver: Session belongs to value_model while ContentPartCodec and Thread.Projection belong to capabilities.
+  approved_by: Covenant and Reach realignment plan

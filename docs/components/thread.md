@@ -9,7 +9,7 @@ last-reviewed: 2026-11-19
 Purpose: Record the Thread and Entry contracts and their design review.
 ## Release review for 2026-11-19
 
-Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentjido/jido/commit/6fdc009a1edd6261f3e26509fa2905bb9192faa5) from `origin/release/v3`. All four checks in [the component map](../../components.md#component-review-checklist) have evidence. The review is part of [#453](https://github.com/agentjido/jido/issues/453).
+Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentjido/jido/commit/6fdc009a1edd6261f3e26509fa2905bb9192faa5) from `origin/release/v3`. All four checks in [the component map](../../components.md#component-classification) have evidence. The review is part of [#453](https://github.com/agentjido/jido/issues/453).
 
 ### Public surface
 
@@ -31,7 +31,7 @@ Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentji
 
 Thread and Entry form one immutable component in Reach `value_model`. Session owns lifecycle and uses Thread in one direction. AI consumes the ordered history. AgentServer and Persistence own runtime and storage. Keep the list, the version 1 form, and the current public struct fields for this release. The list supports an ordered read without a copy. Append copies the existing list prefix. A queue or a different representation needs a separate compatibility decision.
 
-The Joi shape and domain checks have different roles. A probe showed that Joi accepts a Thread with a wrong revision, while the full validator returns `{:error, :invalid_thread}`. Keep domain checks at the value boundary. The review covers Entry with Thread and checks how AI projection uses the history. At the review commit, `jido_ai.conversation` covered Session, Thread, and projection. [Reach layers](../../.reach.exs) · [Conversation decisions](../../test/contracts/jido_ai/conversation.decisions.yml)
+The Joi shape and domain checks have different roles. A probe showed that Joi accepts a Thread with a wrong revision, while the full validator returns `{:error, :invalid_thread}`. Keep domain checks at the value boundary. The review covers Entry with Thread and checks how AI projection uses the history. At the review commit, `jido_ai.conversation` covered Session, Thread, and projection. [Reach layers](../../.reach.exs) · [Conversation decisions](../../test/contracts/jido.ai/conversation.decisions.yml)
 
 ### Defects
 
@@ -185,5 +185,7 @@ prevent completion of the design review.
 - [Thread tests](../../test/jido/thread_test.exs)
 - [Conversation codec tests](../../test/jido/ai/conversation/conversation_codec_contract_test.exs)
 - [AI Projection](../../lib/jido/ai/thread/projection.ex)
-- [Conversation obligations](../../test/contracts/jido_ai/conversation.obligations.md)
+- [Thread obligations](../../test/contracts/jido/thread.obligations.md)
+- [Conversation obligations](../../test/contracts/jido/conversation.obligations.md)
+- [AI conversation projection obligations](../../test/contracts/jido.ai/conversation.obligations.md)
 - [Reach layers](../../.reach.exs)

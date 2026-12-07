@@ -1,5 +1,5 @@
 defmodule Jido.Exec.ErrorPathsTest do
-  use Covenant.Case, component: "jido_action.boundary", async: true
+  use Covenant.Case, component: "jido.execution.action_boundary", async: true
 
   alias Jido.Error.{ExecutionError, InternalError, ValidationError}
 
@@ -54,7 +54,7 @@ defmodule Jido.Exec.ErrorPathsTest do
   end
 
   describe "run/4 options and targets" do
-    @tag obligation: "jido_action.boundary.I6"
+    @tag obligation: "jido.execution.action_boundary.I6"
     test "invalid option shapes return configuration errors" do
       assert {:error, %ValidationError{}} = Exec.run(Add, %{}, %{}, :bad)
       assert {:error, %ValidationError{}} = Exec.run(Add, %{}, %{}, bogus: true)
@@ -63,7 +63,7 @@ defmodule Jido.Exec.ErrorPathsTest do
                Exec.run(Add, %{}, %{}, task_supervisor: Jido.Exec.TaskSupervisor)
     end
 
-    @tag obligation: "jido_action.boundary.I6"
+    @tag obligation: "jido.execution.action_boundary.I6"
     test "an unknown target and invalid Flow input return structured errors" do
       assert {:error, %ValidationError{}} = Exec.run("not a target")
 
@@ -73,7 +73,7 @@ defmodule Jido.Exec.ErrorPathsTest do
   end
 
   describe "Action validator and callback failures" do
-    @tag obligation: "jido_action.boundary.I2"
+    @tag obligation: "jido.execution.action_boundary.I2"
     test "validator and callback returns become public errors" do
       assert {:error, %ValidationError{message: "Action input validation failed"}} =
                Exec.run(AtomValidationAction, %{})
@@ -93,7 +93,7 @@ defmodule Jido.Exec.ErrorPathsTest do
   end
 
   describe "loop failures" do
-    @tag obligation: "jido_action.boundary.I9"
+    @tag obligation: "jido.execution.action_boundary.I9"
     test "Reduce rejects invalid collections and initial values" do
       reduce = fn collection, initial ->
         flow([
@@ -121,7 +121,7 @@ defmodule Jido.Exec.ErrorPathsTest do
                })
     end
 
-    @tag obligation: "jido_action.boundary.I9"
+    @tag obligation: "jido.execution.action_boundary.I9"
     test "loop body failures report their item or iteration position" do
       reduce =
         flow([
@@ -147,7 +147,7 @@ defmodule Jido.Exec.ErrorPathsTest do
                Exec.run(iterate, %{})
     end
 
-    @tag obligation: "jido_action.boundary.I9"
+    @tag obligation: "jido.execution.action_boundary.I9"
     test "Iterate rejects invalid State and exhausted limits" do
       never = Jido.Expr.new!(:==, [Ref.state(:count), -1])
 
@@ -167,7 +167,7 @@ defmodule Jido.Exec.ErrorPathsTest do
   end
 
   describe "result projection errors" do
-    @tag obligation: "jido_action.boundary.I6"
+    @tag obligation: "jido.execution.action_boundary.I6"
     test "result reports missing and failed output" do
       assert {:error, %ExecutionError{message: "Exec produced no result"}} =
                Jido.Exec.Result.project(Runic.Workflow.new())
@@ -180,7 +180,7 @@ defmodule Jido.Exec.ErrorPathsTest do
   end
 
   describe "compile/2" do
-    @tag obligation: "jido_action.boundary.I6"
+    @tag obligation: "jido.execution.action_boundary.I6"
     test "invalid targets and options return configuration errors" do
       assert {:error, %ValidationError{}} = Exec.compile("not a target", [])
       assert {:error, %ValidationError{}} = Exec.compile(Add, :bad)

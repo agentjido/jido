@@ -3,10 +3,9 @@ defmodule Jido.Exec.Node.Map do
 
   use Runic.Workflow.SingleOutput, batch_parent: false
 
-  alias Jido.Error
   alias Jido.Exec.{ActionBoundary, ValueResolver}
   alias Jido.Exec.Result, as: ExecResult
-  alias Jido.Exec.Node.{Collection, Lifecycle, Targets}
+  alias Jido.Exec.Node.{Collection, CollectionSupport, Lifecycle, Targets}
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
@@ -58,7 +57,8 @@ defmodule Jido.Exec.Node.Map do
 
       with :ok <- Targets.compatible(node.target_versions),
            {:ok, collection} <- ValueResolver.resolve(node.definition.collection, state),
-           {:ok, items} <- enumerable(collection, node) do
+           {:ok, items} <-
+             CollectionSupport.enumerable(collection, node, "Map collection is not enumerable", :map_collection) do
         items
         |> Enum.with_index()
         |> Collection.run(node.definition.on_error, fn {item, index} ->
@@ -66,9 +66,9 @@ defmodule Jido.Exec.Node.Map do
         end)
         |> Enum.map(fn
           {:task_exit, {_item, index}, reason} ->
-            item_id = item_id(node.id, index)
+            item_id = CollectionSupport.item_id(node.id, index)
             error = ExecResult.normalize({:task_crashed, reason})
-            {:error, position_error(error, node, %{item_index: index, item_id: item_id})}
+            {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
 
           outcome ->
             outcome
@@ -79,14 +79,17 @@ defmodule Jido.Exec.Node.Map do
   end
 
   defp run_item(item, index, state, node, context) do
-    item_id = item_id(node.id, index)
+    item_id = CollectionSupport.item_id(node.id, index)
     resolver = Map.merge(state, %{item: item, item_index: index, item_id: item_id})
 
     case ValueResolver.resolve(node.definition.call.params, resolver) do
       {:ok, params} ->
         case ActionBoundary.call(node.definition.call, params, node, context, {:map, index}) do
-          {:ok, value, effects} -> {:ok, value, effects}
-          {:error, error} -> {:error, position_error(error, node, %{item_index: index, item_id: item_id})}
+          {:ok, value, effects} ->
+            {:ok, value, effects}
+
+          {:error, error} ->
+            {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
         end
 
       {:error, error} ->
@@ -100,7 +103,7 @@ defmodule Jido.Exec.Node.Map do
         {:error, error}
 
       {:reference_error, error, index, item_id} ->
-        {:error, position_error(error, node, %{item_index: index, item_id: item_id})}
+        {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
 
       nil ->
         values = Enum.map(outcomes, fn {:ok, value, _effects} -> value end)
@@ -116,46 +119,14 @@ defmodule Jido.Exec.Node.Map do
           {%{status: :ok, value: value}, [effects | groups]}
 
         {:reference_error, error, _index, _item_id}, groups ->
-          {%{status: :error, error: collected_error(error)}, groups}
+          {%{status: :error, error: CollectionSupport.collected_error(error)}, groups}
 
         {:error, error}, groups ->
-          {%{status: :error, error: collected_error(error, %{target: target, node: node.name})}, groups}
+          collected = CollectionSupport.collected_error(error, %{target: target, node: node.name})
+          {%{status: :error, error: collected}, groups}
       end)
 
     {:ok, values, effect_groups |> Enum.reverse() |> Enum.concat()}
-  end
-
-  defp enumerable(value, node) do
-    if Enumerable.impl_for(value) do
-      {:ok, Enum.to_list(value)}
-    else
-      {:error,
-       Error.execution_error("Map collection is not enumerable", %{
-         node: node.name,
-         phase: :map_collection,
-         value: value,
-         retry: false
-       })}
-    end
-  end
-
-  defp item_id(owner_id, index) do
-    {owner_id, index}
-    |> :erlang.term_to_binary([:deterministic])
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-  end
-
-  defp position_error(%{details: details} = error, node, extra) when is_map(details) do
-    %{error | details: details |> Map.merge(extra) |> Map.put_new(:node, node.name)}
-  end
-
-  defp position_error(error, _node, _extra), do: error
-
-  defp collected_error(error, extra \\ %{}) do
-    error
-    |> Error.to_map()
-    |> Map.update!(:details, fn details -> details |> Map.merge(extra) |> Map.delete(:stacktrace) end)
   end
 end
 

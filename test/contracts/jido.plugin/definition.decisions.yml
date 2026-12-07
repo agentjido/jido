@@ -1,0 +1,5 @@
+- id: plugin-definition-boundary
+  date: 2026-12-06
+  decision: Own Jido.Plugin.Config, Jido.Plugin.Manifest, and Jido.Plugin.Spec (with its Agent, Runtime, and Persistence facet structs) in jido.plugin.definition within the definitions layer.
+  driver: Reach places Config, Manifest, and Spec in definitions while Jido.Plugin, Normalizer, Input, Init, and Context live in agent_domain. Splitting them aligns each Covenant component to one Reach layer.
+  approved_by: Covenant and Reach realignment plan

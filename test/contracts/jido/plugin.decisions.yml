@@ -1,7 +1,7 @@
 - id: generic-plugin-boundary
   date: 2026-10-19
-  decision: Use jido.plugin only for Plugin declaration, metadata, callback shapes, context values, and normalization faults.
-  driver: Callback execution order, live process ownership, persistence conversion, and bundled Plugin behavior have separate approved owners.
+  decision: Use jido.plugin only for agent_domain Plugin declaration, callback discovery, callback shapes, context values, and normalization faults. Keep definitions-layer Config, Manifest, and Spec ownership in jido.plugin.definition.
+  driver: Callback execution order, live process ownership, persistence conversion, bundled Plugin behavior, and definitions-layer Config/Manifest/Spec structures have separate approved owners.
   approved_by: User-approved Jido V3 component map
 
 - id: generic-plugin-fixtures
@@ -12,6 +12,6 @@
 
 - id: generic-plugin-mutation-profile
   date: 2026-10-19
-  decision: Mutate Jido.Plugin, Manifest, Normalizer, Codec, Input, and Error. Keep Spec and Joi-backed context structs outside the mutation profile as data declarations.
-  driver: The selected modules contain generic behavior. The excluded modules are data shapes that focused contract tests validate directly.
+  decision: Mutate Jido.Plugin, Normalizer, Input, Init, and Context modules under jido.plugin. Own Config, Manifest, and Spec mutation under jido.plugin.definition.
+  driver: Separating agent_domain Plugin behavior from definitions-layer Config, Manifest, and Spec keeps each component aligned to one Reach layer.
   approved_by: Generic Plugin extraction

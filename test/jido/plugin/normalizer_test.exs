@@ -220,7 +220,7 @@ defmodule Jido.Plugin.NormalizerTest do
     assert [first.module, second.module] == [Configurable, DistinctStateOwner]
   end
 
-  @tag obligation: ["jido.plugin.I3", "jido.plugin.I4"]
+  @tag obligation: "jido.plugin.I4"
   test "reused Specs are checked without running declaration callbacks" do
     assert {:ok, [spec]} = Normalizer.normalize_all([{Configurable, validation: :ok}])
     assert_received {:callback, :state_spec, []}
@@ -280,7 +280,7 @@ defmodule Jido.Plugin.NormalizerTest do
             }} = Normalizer.normalize_all([invalid_spec])
   end
 
-  @tag obligation: ["jido.plugin.I3", "jido.plugin.I4", "jido.plugin.I6"]
+  @tag obligation: ["jido.plugin.I4", "jido.plugin.I6"]
   test "reused complete Specs require exact owner values" do
     options = [agent_option: 1, server_option: 2, persistence_option: 3]
     assert {:ok, [spec]} = Normalizer.normalize_all([{Full, options}])
@@ -371,7 +371,7 @@ defmodule Jido.Plugin.NormalizerTest do
              Normalizer.normalize_all([{Configurable, validation: :ok, validation: :ok}])
   end
 
-  @tag obligation: ["jido.plugin.I2", "jido.plugin.I3", "jido.plugin.I6"]
+  @tag obligation: ["jido.plugin.I2", "jido.plugin.I6"]
   test "a complete declaration produces narrow owner Specs" do
     options = [agent_option: :agent, server_option: :server, persistence_option: :store]
     assert {:ok, [spec]} = Normalizer.normalize_all([{Full, options}])

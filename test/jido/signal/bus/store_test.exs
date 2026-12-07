@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Bus.StoreTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I2"
 
   alias Jido.Signal.Bus.Store
 
@@ -33,6 +35,7 @@ defmodule Jido.Signal.Bus.StoreTest do
     end
   end
 
+  @tag obligation: "jido.signal.delivery.I2"
   test "normalizes Store initialization" do
     assert {:ok, :initial} = Store.init_adapter(Adapter, [])
 

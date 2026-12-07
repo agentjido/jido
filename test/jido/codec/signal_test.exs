@@ -1,9 +1,12 @@
 defmodule Jido.Signal.CodecTest do
-  use ExUnit.Case, async: false
+  use Covenant.Case, component: "jido.signal", async: false
+
+  @moduletag obligation: "jido.signal.I3"
 
   alias Jido.Signal
   alias Jido.Signal.Codec, as: SignalCodec
 
+  @tag obligation: "jido.signal.I3"
   test "owns the wire API without a Signal compatibility facade" do
     assert function_exported?(SignalCodec, :from_map, 1)
     assert function_exported?(SignalCodec, :to_map, 1)

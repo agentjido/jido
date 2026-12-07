@@ -1,10 +1,10 @@
 defmodule Jido.AI.Observability.CorrelationStoreTest do
-  use Covenant.Case, component: "jido_ai.observability", async: false
+  use Covenant.Case, component: "jido.ai.observability", async: false
 
   @moduletag obligation: [
-               "jido_ai.observability.I1",
-               "jido_ai.observability.I4",
-               "jido_ai.observability.I5"
+               "jido.ai.observability.I1",
+               "jido.ai.observability.I4",
+               "jido.ai.observability.I5"
              ]
 
   alias Jido.Telemetry.AI.CorrelationStore

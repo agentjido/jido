@@ -1,5 +1,5 @@
 defmodule Jido.Action.InlineTest do
-  use Covenant.Case, component: "jido_action.inline", async: false
+  use Covenant.Case, component: "jido.action.inline", async: false
 
   alias Jido.Action.Inline
 
@@ -103,7 +103,7 @@ defmodule Jido.Action.InlineTest do
     end)
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "the public facade creates an ordinary Action without Flow state" do
     owner = unique_owner("Plain")
 
@@ -124,7 +124,7 @@ defmodule Jido.Action.InlineTest do
     assert target.run(%{value: 2}, %{}) == {:ok, %{value: 3, owner: owner}}
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "bound parsing returns host source AST without evaluating or validating it" do
     source = quote line: 40, do: value <- unknown_host_source()
     parsed = Inline.parse_bound!(source, [do: quote(do: {:ok, %{value: value}})], env())
@@ -133,7 +133,7 @@ defmodule Jido.Action.InlineTest do
     assert Macro.to_string(parsed.pattern_ast) == "%{value: value}"
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "bound headers preserve the current source and pattern shapes" do
     for {source, params, pattern} <- [
           {"value <- 1", "%{value: 1}", "%{value: value}"},
@@ -152,7 +152,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "callback headers receive parameters directly without a source map" do
     for pattern <- ["params", "%{value: value, nested: %{item: item}}"] do
       parsed = Inline.parse_callback!(quoted(pattern), [do: nil], env())
@@ -162,7 +162,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: ["jido_action.inline.I1", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "header errors preserve the source location" do
     for {mode, source, message} <- [
           {:bound, "[value <- 1, value <- 2]", "duplicate inline Action binding"},
@@ -196,7 +196,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "Action options and context reject ambiguous declarations" do
     for {header, options, message} <- [
           {"params", [], "requires a do block"},
@@ -219,7 +219,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "bodies retain lexical scope, explicit context, private helpers and declaration attributes" do
     owner = unique_owner("Lexical")
 
@@ -259,7 +259,7 @@ defmodule Jido.Action.InlineTest do
     assert owner.last_target() == second
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "metadata and schemas evaluate in the declaration environment and use normal Action validation" do
     owner = unique_owner("Schema")
 
@@ -292,7 +292,7 @@ defmodule Jido.Action.InlineTest do
              target.validate_output(%{value: "bad"})
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "bound Actions keep context out of params and evaluate configuration expressions once" do
     owner = unique_owner("BoundSchema")
 
@@ -315,7 +315,7 @@ defmodule Jido.Action.InlineTest do
              {:ok, %{value: 4, prefix: "new"}}
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "invalid metadata or static schema cannot start replacement of an existing wrapper" do
     for option <- [
           "name: \"\"",
@@ -351,7 +351,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "setup is idempotent and retains host hooks in either registration order" do
     for position <- [:before, :after] do
       owner = unique_owner("Hooks")
@@ -383,7 +383,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I3"
+  @tag obligation: "jido.action.inline.I3"
   test "target identity uses the owner and complete typed path, not metadata" do
     paths = [
       [host: :test, choice: "first", option: "otherwise", role: :action],
@@ -412,7 +412,7 @@ defmodule Jido.Action.InlineTest do
     assert Enum.all?(targets, &(&1.name() == "shared_name"))
   end
 
-  @tag obligation: "jido_action.inline.I3"
+  @tag obligation: "jido.action.inline.I3"
   test "compilation does not intern a separate atom for the owner callback" do
     owner = unique_owner("CallbackAtom")
     declaration_path = path("bounded")
@@ -434,7 +434,7 @@ defmodule Jido.Action.InlineTest do
     assert Inline.target!(owner, declaration_path).run(%{}, %{}) == {:ok, %{bounded: true}}
   end
 
-  @tag obligation: ["jido_action.inline.I2", "jido_action.inline.I3"]
+  @tag obligation: ["jido.action.inline.I2", "jido.action.inline.I3"]
   test "duplicate and foreign identities fail before target replacement" do
     owner = unique_owner("Duplicate")
 
@@ -456,7 +456,7 @@ defmodule Jido.Action.InlineTest do
     assert target.untouched() == :foreign
   end
 
-  @tag obligation: "jido_action.inline.I3"
+  @tag obligation: "jido.action.inline.I3"
   test "names evaluate once and false compile branches emit no target or index entry" do
     owner = unique_owner("Evaluation")
 
@@ -475,7 +475,7 @@ defmodule Jido.Action.InlineTest do
     refute Code.ensure_loaded?(skipped)
   end
 
-  @tag obligation: "jido_action.inline.I3"
+  @tag obligation: "jido.action.inline.I3"
   test "lookup is inert and unknown paths do not create atoms" do
     owner = unique_owner("Lookup")
 
@@ -505,7 +505,7 @@ defmodule Jido.Action.InlineTest do
     assert_received :inline_work
   end
 
-  @tag obligation: "jido_action.inline.I3"
+  @tag obligation: "jido.action.inline.I3"
   test "compilation requires an open owner and lookup requires a completed owner" do
     parsed = Inline.parse_bound!([], [do: nil], env())
 
@@ -521,7 +521,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "host source rejection occurs before target creation and a corrected declaration can compile" do
     owner = unique_owner("SourceRepair")
 
@@ -544,7 +544,7 @@ defmodule Jido.Action.InlineTest do
     assert target.run(%{value: 3}, %{}) == {:ok, %{value: 3}}
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "invalid paths and option lists have the documented error types" do
     for invalid <- [
           nil,
@@ -570,7 +570,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "malformed compiler options and import-removal lists have source errors" do
     parsed = Inline.parse_bound!([], [do: nil], env())
 
@@ -616,14 +616,14 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "an improper bound header reports a source error" do
     assert_raise CompileError, ~r/bindings must be a proper list/, fn ->
       Inline.parse_bound!([quoted("value <- 1") | :bad], [do: nil], env())
     end
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "owner body and index functions reject user clauses and default-argument arities" do
     for kind <- [:index, :body], position <- [:before, :after], defaults <- [0, 1] do
       owner = unique_owner("Reserved")
@@ -656,7 +656,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "warnings, compile failures and runtime stacktraces retain the body source" do
     warning_owner = unique_owner("Warning")
 
@@ -717,7 +717,7 @@ defmodule Jido.Action.InlineTest do
            end)
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "callback clause bodies compile to several owner-function heads" do
     owner = unique_owner("CallbackClauses")
 
@@ -757,7 +757,7 @@ defmodule Jido.Action.InlineTest do
     refute_received :ok
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "bound clause bodies match the resolved parameter map" do
     owner = unique_owner("BoundClauses")
 
@@ -773,7 +773,7 @@ defmodule Jido.Action.InlineTest do
     assert {:ok, %{value: 25.0}} = target.run(%{operand: 4}, %{})
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "clause definitions retain their source line" do
     owner = unique_owner("ClauseLine")
 
@@ -801,7 +801,7 @@ defmodule Jido.Action.InlineTest do
            end)
   end
 
-  @tag obligation: ["jido_action.inline.I1", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "clause-body parse errors preserve the source location" do
     clauses = case_clauses("%{operand: 0} -> :zero\n%{operand: operand} -> :ok")
 
@@ -838,7 +838,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "the three-argument compiler uses explicit Action metadata" do
     owner = unique_owner("NamedCompiler")
 
@@ -852,7 +852,7 @@ defmodule Jido.Action.InlineTest do
     assert Jido.Exec.run(target, %{value: 1}) == {:ok, %{value: 1}}
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "single and block clause ASTs keep their patterns guards and bodies" do
     [arrow] = case_clauses("%{value: value} when is_integer(value) -> {:ok, value}")
     {:->, _, [[{:when, _, [pattern, guard]}], body]} = arrow
@@ -888,7 +888,7 @@ defmodule Jido.Action.InlineTest do
     assert error.line == 41
   end
 
-  @tag obligation: "jido_action.inline.I1"
+  @tag obligation: "jido.action.inline.I1"
   test "signed map keys retain distinct values and reject duplicate or executable keys" do
     for source <- ["%{-1 => left, nil => right}", "%{+1 => left, nil => right}"] do
       parsed = Inline.parse_callback!(quoted(source), [do: nil], env())
@@ -908,7 +908,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: ["jido_action.inline.I1", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "guarded clauses keep one parameter and native repeated when guards" do
     owner = unique_owner("GuardedHead")
 
@@ -942,7 +942,7 @@ defmodule Jido.Action.InlineTest do
     assert target.run(%{}, %{}) == {:ok, %{fallback: true}}
   end
 
-  @tag obligation: "jido_action.inline.I3"
+  @tag obligation: "jido.action.inline.I3"
   test "lookup rejects non-module owners with the public identity error" do
     for owner <- [nil, "Owner", %{}, 42] do
       error = assert_raise ArgumentError, fn -> Inline.target!(owner, path("missing")) end
@@ -952,7 +952,7 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "a host can remove a zero-arity import and use its own helper" do
     owner = unique_owner("ZeroImport")
 
@@ -967,7 +967,7 @@ defmodule Jido.Action.InlineTest do
     assert target.run(%{value: 1}, %{}) == {:ok, %{value: 1, marker: :owner_helper}}
   end
 
-  @tag obligation: ["jido_action.inline.I3", "jido_action.inline.I2"]
+  @tag obligation: ["jido.action.inline.I3", "jido.action.inline.I2"]
   test "compilation rejects function scope even while the owner is open" do
     owner = unique_owner("FunctionScope")
 
@@ -986,7 +986,7 @@ defmodule Jido.Action.InlineTest do
     refute Code.ensure_loaded?(target)
   end
 
-  @tag obligation: "jido_action.inline.I2"
+  @tag obligation: "jido.action.inline.I2"
   test "generated pattern lines use positive source lines or the caller line" do
     for {metadata, expected} <- [{[], 40}, {[line: 0], 40}, {[line: 1], 1}] do
       owner = unique_owner("PatternLine")

@@ -1,9 +1,13 @@
 defmodule Jido.Signal.Bus.TypeSelectionTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I1"
 
   alias Jido.Signal
   alias Jido.Signal.Bus
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "default observation selection uses the type path and ignores other Signal fields" do
     events = [
       Signal.new!("sensor.reading", nil, source: "/first"),

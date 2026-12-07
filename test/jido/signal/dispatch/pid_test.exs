@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Dispatch.PidAdapterTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I3"
 
   alias Jido.Signal
   alias Jido.Signal.Dispatch
@@ -25,6 +27,7 @@ defmodule Jido.Signal.Dispatch.PidAdapterTest do
     end
   end
 
+  @tag obligation: "jido.signal.delivery.I3"
   test "parses PID and named targets through one Joi schema" do
     assert {:ok, {:pid, pid_opts}} = Dispatch.validate_opts({:pid, target: self()})
     assert pid_opts == [target: self(), delivery_mode: :async, timeout: 5_000]

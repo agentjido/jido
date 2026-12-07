@@ -1,34 +1,30 @@
 ---
 modules:
   - Jido.Plugin
-  - Jido.Plugin.Config
   - Jido.Plugin.Context
   - Jido.Plugin.Context.Admission
   - Jido.Plugin.Context.Commit
   - Jido.Plugin.Context.Persistence
   - Jido.Plugin.Init
   - Jido.Plugin.Input
-  - Jido.Plugin.Manifest
   - Jido.Plugin.Normalizer
-  - Jido.Plugin.Spec
-  - Jido.Plugin.Spec.Agent
-  - Jido.Plugin.Spec.Persistence
-  - Jido.Plugin.Spec.Runtime
 ---
 
 ## Purpose
 
-Protect the generic Plugin declaration and callback contract. This component
-defines valid Plugin metadata, callback shapes, and narrow handoff values. Its
-public modules are `Jido.Plugin`, `Jido.Plugin.Input`, `Jido.Plugin.Init`,
-`Jido.Plugin.Context` and its Admission, Commit, and Persistence records. Config
-owns deferred environment references. Manifest, normalization, the aggregate
-Spec and its consumer facet values, and callback error policy are internal.
+Protect the generic Plugin declaration and callback contract in the
+`agent_domain` layer. This component defines Plugin authoring, callback
+discovery, normalization, and narrow handoff values. Its public modules are
+`Jido.Plugin`, `Jido.Plugin.Input`, `Jido.Plugin.Init`, `Jido.Plugin.Context`,
+and its Admission, Commit, and Persistence records. Normalization and callback
+error policy are internal.
 
-`Jido.AgentServer.Plugin.state/2` is the public live Plugin state API. The
-`jido.agent_server.plugin_runtime` component owns it. This component does not
-provide a runtime facade. It does not define when a consumer runs a callback
-or what a bundled Plugin does.
+`Jido.Plugin.Config`, `Jido.Plugin.Manifest`, and `Jido.Plugin.Spec` (with its
+consumer facet structs) live in the `definitions` layer and are owned by
+`jido.plugin.definition`. `Jido.AgentServer.Plugin.state/2` is the public live
+Plugin state API owned by `jido.agent_server.plugin_runtime`. This component
+does not provide a runtime facade. It does not define when a consumer runs a
+callback or what a bundled Plugin does.
 
 ## Obligations
 
@@ -42,17 +38,9 @@ or what a bundled Plugin does.
 
 ### jido.plugin.I2 — Callback ownership discovery
 
-- **scope:** `Jido.Plugin.owner_callbacks/0`, `Jido.Plugin.Manifest`
+- **scope:** `Jido.Plugin.owner_callbacks/0`, `Jido.Plugin.Normalizer`
 - **must:** Select an owner only from documented callback names and arities. Keep owner order fixed as Agent, AgentServer, and persistence. Do not select an owner from arbitrary helper functions. Require selected callbacks to belong to the Plugin module.
 - **why:** Capability discovery must not depend on naming accidents or hidden facet modules.
-- **kind:** functional
-- **status:** active
-
-### jido.plugin.I3 — Manifest and option validation
-
-- **scope:** `Jido.Plugin.Manifest.validate/2`, `Jido.Plugin.Manifest.options_for/3`
-- **must:** Require a valid module, positive version, at least one selected owner, and a valid owner-to-option-key map. Keep declaration option keys and each owner's mapped keys unique. Assign every declared option when a map is present, reject mappings to unselected or unknown owners, and require static option data. Give each owner only its assigned options.
-- **why:** Each consumer must receive a stable and isolated configuration view.
 - **kind:** functional
 - **status:** active
 
@@ -91,7 +79,7 @@ or what a bundled Plugin does.
 ### jido.plugin.I8 — Public API boundary
 
 - **scope:** documented modules and functions in the generic Plugin contract
-- **must:** Keep `use Jido.Plugin`, the Input and Init structs, the phase-tagged Context, and the exact Admission, Commit, and Persistence callback records public. Keep Manifest, Normalizer, aggregate Spec, and error helpers internal. Keep the callback list closed and optional. Do not add a facade for live AgentServer Plugin behavior.
+- **must:** Keep `use Jido.Plugin`, the Input and Init structs, the phase-tagged Context, and the exact Admission, Commit, and Persistence callback records public. Keep Normalizer and internal definition structs internal. Keep the callback list closed and optional. Do not add a facade for live AgentServer Plugin behavior.
 - **why:** Users need one small stable authoring surface while consumers keep ownership of execution.
 - **kind:** functional
 - **status:** active

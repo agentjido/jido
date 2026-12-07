@@ -183,7 +183,8 @@ defmodule Jido.Agent.DSL do
       {:error, error} -> raise compile_error(module, module.__jido_location__(), error)
     end
   rescue
-    error in Error.ValidationError -> raise compile_error(module, module.__jido_location__(), error)
+    error in Error.ValidationError ->
+      reraise compile_error(module, module.__jido_location__(), error), __STACKTRACE__
   end
 
   defp compile_error(module, {file, line}, error) do

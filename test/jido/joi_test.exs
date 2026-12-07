@@ -1,8 +1,9 @@
 defmodule Jido.JoiTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.joi", async: true
 
   alias Jido.Joi
 
+  @tag obligation: "jido.joi.I1"
   test "facade excludes Zoi functions outside the Jido contract" do
     refute function_exported?(Joi, :email, 0)
     refute function_exported?(Joi, :from_json_schema, 1)
@@ -12,6 +13,7 @@ defmodule Jido.JoiTest do
     end
   end
 
+  @tag obligation: "jido.joi.I1"
   test "schemas stay interoperable across facade operations" do
     schema =
       Joi.object(%{
@@ -24,6 +26,7 @@ defmodule Jido.JoiTest do
     assert {:error, [%{code: :required}]} = Joi.validate(schema, %{label: "one"})
   end
 
+  @tag obligation: "jido.joi.I1"
   test "open map validation preserves undeclared fields without validating them" do
     schema = Joi.object(%{count: Joi.integer()})
     input = %{count: 1, opaque: self()}
@@ -31,6 +34,7 @@ defmodule Jido.JoiTest do
     assert {:ok, ^input} = Joi.parse(schema, input)
   end
 
+  @tag obligation: "jido.joi.I1"
   test "initialization defaults absent fields and preserves explicit nullable values" do
     schema =
       Joi.object(%{
@@ -49,6 +53,7 @@ defmodule Jido.JoiTest do
     assert {:error, [_]} = Joi.initialize(Joi.string(), nil)
   end
 
+  @tag obligation: "jido.joi.I2"
   test "stored schemas reject key stripping" do
     schema = Joi.object(%{count: Joi.integer()}, unrecognized_keys: :strip)
 
@@ -56,6 +61,7 @@ defmodule Jido.JoiTest do
     assert Joi.error_code(error) == :joi_invalid_stored_schema
   end
 
+  @tag obligation: "jido.joi.I2"
   test "stored schemas reject transformations" do
     schema = Joi.object(%{count: Joi.integer() |> Joi.transform(&(&1 + 1))})
 
@@ -63,6 +69,7 @@ defmodule Jido.JoiTest do
     assert Joi.error_code(error) == :joi_invalid_stored_schema
   end
 
+  @tag obligation: "jido.joi.I2"
   test "stored validation reports refinements that change values" do
     schema = Joi.object(%{count: Joi.integer() |> Joi.refine({__MODULE__, :mutate, []})})
 
@@ -73,10 +80,12 @@ defmodule Jido.JoiTest do
     assert is_binary(Joi.error_message(error))
   end
 
+  @tag obligation: "jido.joi.I1"
   test "parse bang raises the facade exception" do
     assert_raise Joi.ParseError, fn -> Joi.parse!(Joi.integer(), "one") end
   end
 
+  @tag obligation: "jido.joi.I3"
   test "static validation rejects live values with exact paths" do
     assert Joi.validate_static(%{steps: [:one, self()]}) ==
              {:error, "runtime process values are not supported at [:steps, 1]"}
@@ -85,6 +94,7 @@ defmodule Jido.JoiTest do
              {:error, "improper list tails are not supported at [1]"}
   end
 
+  @tag obligation: "jido.joi.I3"
   test "static validation accepts named schema effects and rejects anonymous effects" do
     named = Joi.any() |> Joi.refine({__MODULE__, :accept, []})
     anonymous = Joi.any() |> Joi.refine(fn _value -> :ok end)
@@ -94,6 +104,7 @@ defmodule Jido.JoiTest do
     assert message =~ "anonymous functions are not supported"
   end
 
+  @tag obligation: ["jido.joi.I2", "jido.joi.I3"]
   test "static validation reports an improper schema effects list" do
     schema = Joi.refine(Joi.any(), {__MODULE__, :accept, []})
     [effect] = schema.meta.effects
@@ -115,6 +126,9 @@ defmodule Jido.JoiTest do
     do: %{opts[:ctx] | valid?: true, parsed: value + 1}
 
   describe "to_json_schema/1 required fields" do
+    @describetag obligation: "jido.joi.I4"
+
+    @tag obligation: "jido.joi.I4"
     test "leaves out fields that validation fills from a default" do
       schema =
         Joi.object(%{
@@ -160,6 +174,7 @@ defmodule Jido.JoiTest do
     end
   end
 
+  @tag obligation: "jido.joi.I4"
   test "an Action authoring contract does not require a defaulted field" do
     defmodule DefaultedFieldAction do
       use Jido.Action,

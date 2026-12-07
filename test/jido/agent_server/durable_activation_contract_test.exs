@@ -4,7 +4,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   alias Jido.Agent.Address
   alias Jido.AgentServer, as: Server
   alias Jido.AgentServer.{Snapshot, Status, TurnResult}
-  alias Jido.Test.Persistence.FaultAdapter
+  alias Jido.Test.Persistence.{FaultAdapter, ProbeStore}
   alias Runic.Identity.CanonicalError
 
   defmodule Add do
@@ -61,7 +61,11 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   defmodule Approval do
     use Jido.Flow,
       name: "durable_activation_approval",
-      schema: Jido.Joi.object(%{request_id: Jido.Joi.string()})
+      schema:
+        Jido.Joi.object(%{
+          request_id: Jido.Joi.string(),
+          delay: Jido.Joi.integer() |> Jido.Joi.default(0)
+        })
 
     flow do
       selection "decision" do
@@ -72,7 +76,8 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
         timer "expired", after_ms: 3_600_000
       end
 
-      step "finish", _decision <- result("decision"), inline: [context: context] do
+      step "finish", [_decision <- result("decision"), delay <- input(:delay), context <- context()] do
+        Process.sleep(delay)
         {:ok, %{count: context.agent_state.count + 1}}
       end
 
@@ -447,6 +452,34 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert %Snapshot{agent: %{state: %{count: 1}}} = Jido.AgentServer.snapshot(server)
   end
 
+  @tag obligation: "jido.agent_server.I98"
+  test "a completed resume write cannot time out the next operation", %{namespace: file_namespace} do
+    store = start_supervised!(ProbeStore)
+    instance = unique_atom("resume_timer")
+    namespace = file_namespace <> "/resume-timer"
+
+    start_supervised!(
+      {Jido,
+       name: instance,
+       namespace: namespace,
+       persistence: {ProbeStore, store: store},
+       agent_server: [persistence_timeout: 1_000, turn_timeout: 5_000]},
+      id: instance
+    )
+
+    address = Address.new!(namespace: namespace, id: "counter")
+    assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+
+    assert {:ok, %TurnResult{status: :waiting, turn_id: turn_id}} =
+             Jido.call(instance, address, approval_request("slow-request", 1_300))
+
+    assert {:ok, %TurnResult{status: :committed, turn_id: ^turn_id}} =
+             Jido.call(instance, address, approval_signal("slow-approval", "slow-request"))
+
+    assert {:ok, server} = Jido.resolve_agent(instance, address)
+    assert %Snapshot{agent: %{state: %{count: 1}}} = Server.snapshot(server)
+  end
+
   @tag obligation: "jido.agent_server.I99"
   test "the Instance restores a saved timer and wakes a passivated Agent after restart", %{
     instance: instance,
@@ -666,8 +699,8 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   defp add(by), do: Jido.Signal.new!("counter.add", %{by: by}, source: "/test")
   defp fail_signal, do: Jido.Signal.new!("counter.fail", %{}, source: "/test")
 
-  defp approval_request(request_id),
-    do: Jido.Signal.new!("counter.approval", %{request_id: request_id}, source: "/test")
+  defp approval_request(request_id, delay \\ 0),
+    do: Jido.Signal.new!("counter.approval", %{request_id: request_id, delay: delay}, source: "/test")
 
   defp approval_signal(id, request_id),
     do:

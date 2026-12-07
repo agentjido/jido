@@ -1,6 +1,6 @@
 defmodule Jido.Flow.GeneratedRegistryTest do
-  use Covenant.Case, component: "jido_action.codec", async: true
-  @moduletag obligation: "jido_action.codec.I6"
+  use Covenant.Case, component: "jido.flow", async: true
+  @moduletag obligation: "jido.flow.I14"
 
   alias Jido.Catalog
   alias Jido.Test.Flow.Codec, as: Codec

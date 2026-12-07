@@ -122,7 +122,7 @@ defmodule Jido.Codec.Value do
        when map_size(value) == 2 and is_list(entries) do
     cond do
       List.improper?(entries) ->
-        error(:list, "codec value must contain proper lists", path ++ ["entries"])
+        error(:list, "codec value must contain proper lists", ["entries" | path])
 
       length(entries) > @maximum_collection_size ->
         collection_error(path, length(entries))
@@ -133,11 +133,11 @@ defmodule Jido.Codec.Value do
         |> Enum.reduce_while({:ok, []}, fn
           {%{"key" => key, "value" => item} = entry, index}, {:ok, pairs}
           when map_size(entry) == 2 ->
-            entry_path = path ++ ["entries", index]
+            entry_path = [index, "entries" | path]
 
-            with {:ok, key} <- decode(key, registry, depth + 1, entry_path ++ ["key"]),
-                 :ok <- validate_key(key, entry_path ++ ["key"]),
-                 {:ok, item} <- decode(item, registry, depth + 1, entry_path ++ ["value"]) do
+            with {:ok, key} <- decode(key, registry, depth + 1, ["key" | entry_path]),
+                 :ok <- validate_key(key, ["key" | entry_path]),
+                 {:ok, item} <- decode(item, registry, depth + 1, ["value" | entry_path]) do
               {:cont, {:ok, [{key, item} | pairs]}}
             else
               {:error, exception} -> {:halt, {:error, exception}}
@@ -148,7 +148,7 @@ defmodule Jido.Codec.Value do
              error(
                :map_entry,
                "codec map entry must contain a key and value",
-               path ++ ["entries", index]
+               [index, "entries" | path]
              )}
         end)
         |> case do
@@ -188,7 +188,7 @@ defmodule Jido.Codec.Value do
 
   defp encode_map_keys(value, registry, depth, path) do
     Enum.reduce_while(value, {:ok, []}, fn {key, item}, {:ok, entries} ->
-      case encode(key, registry, depth + 1, path ++ [key]) do
+      case encode(key, registry, depth + 1, [key | path]) do
         {:ok, encoded_key} -> {:cont, {:ok, [{encoded_key, key, item} | entries]}}
         {:error, exception} -> {:halt, {:error, exception}}
       end
@@ -199,7 +199,7 @@ defmodule Jido.Codec.Value do
     entries
     |> Enum.sort_by(fn {encoded_key, _key, _item} -> encoded_key_sort_key(encoded_key) end)
     |> Enum.reduce_while({:ok, []}, fn {encoded_key, key, item}, {:ok, result} ->
-      case encode(item, registry, depth + 1, path ++ [key]) do
+      case encode(item, registry, depth + 1, [key | path]) do
         {:ok, encoded_item} ->
           entry = %{"key" => encoded_key, "value" => encoded_item}
           {:cont, {:ok, [entry | result]}}
@@ -224,7 +224,7 @@ defmodule Jido.Codec.Value do
         values
         |> Enum.with_index()
         |> Enum.reduce_while({:ok, []}, fn {item, index}, {:ok, mapped} ->
-          case mapper.(item, registry, depth + 1, path ++ [index]) do
+          case mapper.(item, registry, depth + 1, [index | path]) do
             {:ok, item} -> {:cont, {:ok, [item | mapped]}}
             {:error, exception} -> {:halt, {:error, exception}}
           end
@@ -277,11 +277,11 @@ defmodule Jido.Codec.Value do
         (is_atom(key) and not is_nil(key))
 
   defp prefix_catalog_error({:error, %CatalogError{} = exception}, path),
-    do: {:error, %{exception | details: Map.put(exception.details, :path, path)}}
+    do: {:error, %{exception | details: Map.put(exception.details, :path, Enum.reverse(path))}}
 
   defp reverse_ok({:ok, values}), do: {:ok, Enum.reverse(values)}
   defp reverse_ok(error), do: error
 
   defp error(reason, message, path, details \\ %{}),
-    do: {:error, Error.exception(reason: reason, message: message, path: path, details: details)}
+    do: {:error, Error.exception(reason: reason, message: message, path: Enum.reverse(path), details: details)}
 end

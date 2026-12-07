@@ -707,14 +707,7 @@ defmodule Jido.Telemetry.AI do
         :retries,
         :reasoning_steps
       ])
-      |> Map.merge(%{
-        input_tokens: usage_value(usage, :input_tokens),
-        output_tokens: usage_value(usage, :output_tokens),
-        cache_read_tokens: usage_value(usage, :cache_read_tokens),
-        cache_write_tokens: usage_value(usage, :cache_write_tokens),
-        reasoning_tokens: usage_value(usage, :reasoning_tokens),
-        total_cost: usage_value(usage, :total_cost)
-      })
+      |> merge_usage_fields(usage)
 
     metadata =
       summary
@@ -865,14 +858,14 @@ defmodule Jido.Telemetry.AI do
   defp model_name(_model), do: "unknown"
 
   defp semantic_log_mode do
-    case config_value(telemetry_config(), :semantic_log_mode) do
+    case Jido.Telemetry.OpenTelemetry.config_value(telemetry_config(), :semantic_log_mode) do
       mode when mode in @log_modes -> mode
       _other -> :off
     end
   end
 
   defp semantic_slow_threshold_ms do
-    case config_value(telemetry_config(), :semantic_slow_threshold_ms) do
+    case Jido.Telemetry.OpenTelemetry.config_value(telemetry_config(), :semantic_slow_threshold_ms) do
       value when is_integer(value) and value >= 0 -> value
       _other -> 1_000
     end
@@ -939,14 +932,7 @@ defmodule Jido.Telemetry.AI do
     |> Map.put(:conversation_id, req_llm_conversation_id(metadata))
     |> Map.update(:model, nil, &model_name/1)
     |> Map.merge(Map.take(measurements, [:duration, :system_time]))
-    |> Map.merge(%{
-      input_tokens: usage_value(usage, :input_tokens),
-      output_tokens: usage_value(usage, :output_tokens),
-      cache_read_tokens: usage_value(usage, :cache_read_tokens),
-      cache_write_tokens: usage_value(usage, :cache_write_tokens),
-      reasoning_tokens: usage_value(usage, :reasoning_tokens),
-      total_cost: usage_value(usage, :total_cost)
-    })
+    |> merge_usage_fields(usage)
     |> compact()
   end
 
@@ -1077,12 +1063,20 @@ defmodule Jido.Telemetry.AI do
     end
   end
 
+  defp merge_usage_fields(fields, usage) do
+    Map.merge(fields, %{
+      input_tokens: usage_value(usage, :input_tokens),
+      output_tokens: usage_value(usage, :output_tokens),
+      cache_read_tokens: usage_value(usage, :cache_read_tokens),
+      cache_write_tokens: usage_value(usage, :cache_write_tokens),
+      reasoning_tokens: usage_value(usage, :reasoning_tokens),
+      total_cost: usage_value(usage, :total_cost)
+    })
+  end
+
   defp configured_open_telemetry_options do
-    config_value(Application.get_env(:jido, :ai_opentelemetry, []), :options) || []
+    Jido.Telemetry.OpenTelemetry.config_value(Application.get_env(:jido, :ai_opentelemetry, []), :options) || []
   end
 
   defp telemetry_config, do: Application.get_env(:jido, :ai_telemetry, [])
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-  defp config_value(config, key) when is_map(config), do: Map.get(config, key)
-  defp config_value(_config, _key), do: nil
 end

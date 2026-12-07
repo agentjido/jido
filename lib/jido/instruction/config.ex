@@ -104,12 +104,15 @@ defmodule Jido.Instruction.Config do
     schema
   rescue
     ArgumentError ->
-      raise CompileError,
-        description:
-          "#{inspect(option)} must be static module data that can be stored in the Action module. " <>
-            "Use named MFA effects such as {Module, :function, args}",
-        file: env.file,
-        line: env.line
+      reraise CompileError,
+              [
+                description:
+                  "#{inspect(option)} must be static module data that can be stored in the Action module. " <>
+                    "Use named MFA effects such as {Module, :function, args}",
+                file: env.file,
+                line: env.line
+              ],
+              __STACKTRACE__
   end
 
   @doc false
@@ -147,25 +150,29 @@ defmodule Jido.Instruction.Config do
   defp validate_config(kind, attrs), do: validate_config(kind, attrs, @keys)
 
   defp validate_config(kind, %{} = attrs, keys) when not is_struct(attrs) do
-    {values, errors} =
-      Enum.reduce(keys, {%{}, []}, fn field, {values, errors} ->
+    {values, rev_errors} =
+      Enum.reduce(keys, {%{}, []}, fn field, {values, rev_errors} ->
         case {kind, field, Map.fetch(attrs, field)} do
           {:action, :description, :error} ->
-            {values, errors}
+            {values, rev_errors}
 
           {:action, :name, :error} ->
-            {values, errors ++ [{field, :required}]}
+            {values, [{field, :required} | rev_errors]}
 
           _ ->
             case validate_field(kind, field, Map.get(attrs, field)) do
-              {:ok, value} -> {Map.put(values, field, value), errors}
-              {:error, reason} -> {values, errors ++ [{field, reason}]}
+              {:ok, value} -> {Map.put(values, field, value), rev_errors}
+              {:error, reason} -> {values, [{field, reason} | rev_errors]}
             end
         end
       end)
 
     unknown = for key <- Map.keys(attrs), key not in keys, do: {nil, {:unknown, key}}
-    errors = if kind == :action, do: errors ++ unknown, else: unknown ++ errors
+
+    errors =
+      if kind == :action,
+        do: Enum.reverse(rev_errors, unknown),
+        else: unknown ++ Enum.reverse(rev_errors)
 
     if errors == [], do: {:ok, values}, else: {:error, errors}
   end

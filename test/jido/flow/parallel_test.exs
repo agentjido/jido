@@ -61,7 +61,7 @@ defmodule Jido.Flow.ParallelTest.ReusedInlineNameFlow do
 end
 
 defmodule Jido.Flow.ParallelTest do
-  use Covenant.Case, component: "jido_action.flow", async: false
+  use Covenant.Case, component: "jido.flow", async: false
 
   alias Jido.Exec
   alias Jido.Flow
@@ -97,7 +97,7 @@ defmodule Jido.Flow.ParallelTest do
     end
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "DSL, map authoring, and stored JSON produce one canonical Parallel" do
     direct = parallel_flow()
     assert Jido.Flow.ParallelTest.DSLFlow.flow() == direct
@@ -127,7 +127,7 @@ defmodule Jido.Flow.ParallelTest do
               }}
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel inline declarations compile to one authored component node" do
     flow = Jido.Flow.ParallelTest.InlineDSLFlow.flow()
     workflow = Jido.Exec.Compiler.compile!(flow)
@@ -164,7 +164,7 @@ defmodule Jido.Flow.ParallelTest do
               }}
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "inline Action identity includes its parent Parallel name" do
     flow = Jido.Flow.ParallelTest.ReusedInlineNameFlow.flow()
     left = flow.components["left"].actions |> List.first() |> get_in([:call, :target])
@@ -188,7 +188,7 @@ defmodule Jido.Flow.ParallelTest do
               }}
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "the compiled graph keeps Parallel as one authored boundary and rebuilds" do
     flow = parallel_flow()
     workflow = Jido.Exec.Compiler.compile!(flow)
@@ -210,7 +210,7 @@ defmodule Jido.Flow.ParallelTest do
               }}
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel starts all Actions before it joins ordered results and effects" do
     test_pid = self()
 
@@ -257,7 +257,7 @@ defmodule Jido.Flow.ParallelTest do
               }, [:left, :right]}
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel can collect named Action errors as ordered data" do
     flow =
       Flow.new!(%{
@@ -293,7 +293,7 @@ defmodule Jido.Flow.ParallelTest do
     refute Map.has_key?(error.details, :stacktrace)
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel fail-fast errors identify the authored Action" do
     flow =
       Flow.new!(%{
@@ -318,7 +318,7 @@ defmodule Jido.Flow.ParallelTest do
     assert error.details.action_name == "fail"
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel collects parameter reference failures under the named Action" do
     flow =
       Flow.new!(%{
@@ -349,7 +349,7 @@ defmodule Jido.Flow.ParallelTest do
     assert error.details.target == Add
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel joins all referenced upstream components before it starts its Actions" do
     flow =
       Flow.new!(%{
@@ -395,7 +395,7 @@ defmodule Jido.Flow.ParallelTest do
               }}
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "Parallel requires a non-empty list with unique named Actions" do
     for actions <- [
           [],
@@ -412,7 +412,7 @@ defmodule Jido.Flow.ParallelTest do
     end
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "the Parallel DSL accepts only Action declarations" do
     for declaration <- [
           ~s|step "nested", action: Jido.Test.Action.Fixtures.Actions.Add, params: %{}|,
@@ -442,7 +442,7 @@ defmodule Jido.Flow.ParallelTest do
     end
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   test "a wrong Parallel Action target points to its declaration" do
     error =
       assert_raise CompileError, ~r/wrong target kind/, fn ->
@@ -457,7 +457,7 @@ defmodule Jido.Flow.ParallelTest do
     assert error.line == 5
   end
 
-  @tag obligation: "jido_action.flow.I7"
+  @tag obligation: "jido.flow.I7"
   defp parallel_flow do
     Flow.new!(%{
       name: "parallel_dsl",

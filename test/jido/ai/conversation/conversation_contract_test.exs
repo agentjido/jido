@@ -1,5 +1,5 @@
 defmodule Jido.AI.Conversation.ContractTest do
-  use Covenant.Case, component: "jido_ai.conversation", async: true
+  use Covenant.Case, component: "jido.ai.conversation", async: true
 
   alias Jido.AI.Reasoning.ReAct.Actions.{ExecuteTool, RecordToolResults}
   alias Jido.AI.Thread.Projection
@@ -28,7 +28,7 @@ defmodule Jido.AI.Conversation.ContractTest do
     def run(_params, _context), do: {:ok, Jido.Action.Output.preserve(result())}
   end
 
-  @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I3"]
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I2"]
   test "projection reports the exact reason for each message decision" do
     session = Session.new(id: "contract-decisions", now: 1)
     session = append!(session, %{role: :user, content: "Failed"}, 2, %{run_id: "failed"})
@@ -108,7 +108,7 @@ defmodule Jido.AI.Conversation.ContractTest do
            ]
   end
 
-  @tag obligation: "jido_ai.conversation.I4"
+  @tag obligation: "jido.ai.conversation.I3"
   test "projection distinguishes stored entries with the same ID by sequence" do
     empty = Session.new(id: "repeated-entry-id", now: 1)
 
@@ -131,7 +131,7 @@ defmodule Jido.AI.Conversation.ContractTest do
            ] = result.decisions
   end
 
-  @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I5"]
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I4"]
   test "projection restores rich content, reasoning, and thread source metadata" do
     session = Session.new(id: "contract-rich-context", now: 1)
     image = ReqLLM.Message.ContentPart.image(<<0, 127, 255>>, "image/png", %{"quality" => "high"})
@@ -190,7 +190,7 @@ defmodule Jido.AI.Conversation.ContractTest do
     assert restored_assistant.metadata.jido.source.seq == 1
   end
 
-  @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I5"]
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I4"]
   test "projection completes multi-call exchanges and preserves tool-call metadata" do
     session = Session.new(id: "contract-tool-exchange", now: 1)
 
@@ -241,7 +241,7 @@ defmodule Jido.AI.Conversation.ContractTest do
     assert second_result.tool_call_id == "call-2"
   end
 
-  @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I4"]
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I3"]
   test "a small window keeps the latest complete exchange in a long Thread" do
     history_size = 1_024
 
@@ -281,7 +281,7 @@ defmodule Jido.AI.Conversation.ContractTest do
              [:projected, :projected, :incomplete_tool_exchange, :projected, :projected]
   end
 
-  @tag obligation: ["jido_ai.conversation.I2", "jido_ai.conversation.I4"]
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I3"]
   test "projection keeps a complete latest turn when a limit is smaller than that turn" do
     session = Session.new(id: "contract-window", now: 1)
     session = append!(session, %{role: :user, content: "Old question"}, 2)
@@ -306,29 +306,10 @@ defmodule Jido.AI.Conversation.ContractTest do
     assert unlimited.included_messages == 4
   end
 
-  @tag obligation: "jido_ai.conversation.I1"
-  test "Session and Thread revisions survive versioned encoding" do
-    session = Session.new(id: "contract-session", now: 1)
-
-    session =
-      Session.append(session, [
-        %{kind: :note, payload: %{"value" => 1}, at: 2},
-        %{kind: :note, payload: %{"value" => 2}, at: 3}
-      ])
-
-    assert session.rev == 2
-    assert session.thread.rev == 2
-    assert Enum.map(session.thread.entries, & &1.seq) == [0, 1]
-    assert {:ok, ^session} = session |> Session.encode() |> Session.decode()
-
-    thread = session.thread
-    assert {:ok, ^thread} = thread |> Thread.encode() |> Thread.decode()
-  end
-
   @tag obligation: [
-         "jido_ai.conversation.I2",
-         "jido_ai.conversation.I3",
-         "jido_ai.conversation.I4"
+         "jido.ai.conversation.I1",
+         "jido.ai.conversation.I2",
+         "jido.ai.conversation.I3"
        ]
   test "projection keeps recent complete exchanges and excludes observations" do
     session = Session.new(id: "contract-projection", now: 1)
@@ -372,7 +353,7 @@ defmodule Jido.AI.Conversation.ContractTest do
     assert [_attempt] = Thread.filter_by_kind(session.thread, :ai_model_attempt)
   end
 
-  @tag obligation: "jido_ai.conversation.I5"
+  @tag obligation: "jido.ai.conversation.I4"
   test "file references take precedence over inline data in saved messages" do
     session = Session.new(id: "contract-file-reference", now: 1)
 
@@ -394,7 +375,7 @@ defmodule Jido.AI.Conversation.ContractTest do
            ] = restored.content
   end
 
-  @tag obligation: "jido_ai.conversation.I5"
+  @tag obligation: "jido.ai.conversation.I4"
   test "ReAct tool content parts and metadata survive execution and context restoration" do
     session = Session.new(id: "contract-content-parts", now: 1)
     assert %{content: [_, _, image, file]} = AttachmentTool.result()

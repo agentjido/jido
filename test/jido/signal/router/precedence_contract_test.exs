@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Router.PrecedenceContractTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I3"
 
   alias Jido.Signal
   alias Jido.Error
@@ -9,6 +11,7 @@ defmodule Jido.Signal.Router.PrecedenceContractTest do
     %Signal{id: "router-contract", source: "/test", type: type, data: data}
   end
 
+  @tag obligation: "jido.signal.routing.I3"
   test "exact routes run before single and multi wildcard routes" do
     router =
       Router.new!([

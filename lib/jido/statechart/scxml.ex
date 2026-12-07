@@ -199,7 +199,7 @@ defmodule Jido.Statechart.SCXML do
 
     descendants =
       Enum.flat_map(Map.get(groups, :states, []), fn {state, index} ->
-        state!(state, id, path ++ [index], model)
+        state!(state, id, [index | path], model)
       end)
 
     children = for {child, %{parent: ^id}} <- descendants, do: child
@@ -222,7 +222,7 @@ defmodule Jido.Statechart.SCXML do
       invoke: Enum.map(nodes(groups, "invoke"), &invoke!/1),
       transitions:
         Enum.map(Map.get(groups, "transition", []), fn {node, index} ->
-          Map.put(transition!(node), :order, path ++ [index])
+          Map.put(transition!(node), :order, Enum.reverse([index | path]))
         end),
       onentry: handlers!(nodes(groups, "onentry")),
       onexit: handlers!(nodes(groups, "onexit"))
@@ -275,7 +275,7 @@ defmodule Jido.Statechart.SCXML do
     do: unsupported!("top-level element #{inspect(name)}")
 
   defp state_id!(%{"id" => _} = attrs, _path), do: required!(attrs, "id")
-  defp state_id!(_attrs, path), do: "@state." <> Enum.join(path, ".")
+  defp state_id!(_attrs, path), do: Enum.join(["@state" | Enum.reverse(path)], ".")
 
   defp nodes(groups, group), do: Enum.map(Map.get(groups, group, []), &elem(&1, 0))
 

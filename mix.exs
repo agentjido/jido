@@ -131,7 +131,8 @@ defmodule Jido.MixProject do
        [
          {"Node.js and the BEAM", "guides/from-typescript/nodejs-and-the-beam.md"},
          {"TypeScript Concept Map", "guides/from-typescript/typescript-concept-map.md"},
-         {"Types and Validation", "guides/from-typescript/types-and-validation.md"}
+         {"Types and Validation", "guides/from-typescript/types-and-validation.md"},
+         {"Effects as Data", "guides/from-typescript/effects-as-data.md"}
        ]},
       {:Actions,
        [
@@ -173,6 +174,7 @@ defmodule Jido.MixProject do
          {"Execution", "guides/flow-runtime/execution.md"},
          {"Execute Flows", "guides/flow-runtime/flow-execution.livemd"},
          {"Managed Execution", "guides/flow-runtime/managed-execution.md"},
+         {"Flow Waits", "guides/flow-runtime/flow-waits.md"},
          {"Flow Errors", "guides/flow-runtime/flow-errors.md"},
          {"Debug Flows", "guides/flow-runtime/debugging-flows.md"},
          {"Test Flows", "guides/flow-runtime/testing-flows.livemd"},
@@ -183,9 +185,17 @@ defmodule Jido.MixProject do
          {"Define an Agent", "guides/agents/define-and-instantiate-an-agent.livemd"},
          {"Agent State and Schemas", "guides/agents/agent-state-and-schemas.md"},
          {"Routes and Handlers", "guides/agents/build-agent-routes.livemd"},
+         {"Agent Turns and Replies", "guides/agents/turns-state-and-replies.md"},
          {"Documents and Views", "guides/agents/agent-documents-and-views.md"},
          {"Agent Callbacks", "guides/agents/agent-callbacks.md"},
          {"Test Agent Definitions", "guides/agents/testing-agent-definitions.livemd"}
+       ]},
+      {:"Compose Agents",
+       [
+         {"Composition Vocabulary", "guides/composition/composition-vocabulary.md"},
+         {"Declare Agent Topology", "guides/composition/declare-agent-topology.livemd"},
+         {"Connect Agent Outputs", "guides/composition/connect-agent-outputs.livemd"},
+         {"Parent and Child Agents", "guides/composition/parent-and-child-agents.md"}
        ]},
       {:Signals,
        [
@@ -201,7 +211,10 @@ defmodule Jido.MixProject do
        ]},
       {:"Build Plugins",
        [
-         {"Plugin Design", "guides/plugins/plugin-design.md"}
+         {"Plugin Design", "guides/plugins/plugin-design.md"},
+         {"Plugin Routing", "guides/plugins/plugin-input-and-routes.md"},
+         {"Custom Directives", "guides/plugins/plugin-custom-directives.livemd"},
+         {"Supervised Resources", "guides/plugins/plugin-supervised-resources.livemd"}
        ]},
       {:"Built-In Plugins",
        [
@@ -210,16 +223,24 @@ defmodule Jido.MixProject do
          {"Signal Bus Plugin", "guides/built-in-plugins/signal-bus-plugin.livemd"},
          {"Statecharts", "guides/built-in-plugins/statecharts.md"},
          {"Timers", "guides/built-in-plugins/timers.livemd"},
-         {"Periodic Timer Signals", "guides/built-in-plugins/heartbeats.livemd"}
+         {"Periodic Timer Signals", "guides/built-in-plugins/heartbeats.livemd"},
+         {"Managed Sensors", "guides/built-in-plugins/managed-sensors.livemd"}
        ]},
       {:"Run Agent Servers",
        [
          {"Start and Address Agents", "guides/agent-servers/start-and-address-live-agents.livemd"},
-         {"Status and Snapshots", "guides/agent-servers/status-and-history.md"}
+         {"Call, Cast, and Await", "guides/agent-servers/send-signals-to-live-agents.livemd"},
+         {"Admission and Deadlines", "guides/agent-servers/agent-server-admission.md"},
+         {"Status and Snapshots", "guides/agent-servers/status-and-history.md"},
+         {"Cancel Turns", "guides/agent-servers/cancel-turns.livemd"},
+         {"Control Activations", "guides/agent-servers/inspect-and-control-activations.livemd"},
+         {"Child Agent Adoption", "guides/agent-servers/child-agents-and-adoption.md"}
        ]},
       {:Durability,
        [
          {"Durable Agent Activation", "guides/durability/durable-agent-activation.livemd"},
+         {"Durable Turns and Flows", "guides/durability/durable-turns-and-flows.livemd"},
+         {"Durable Topology", "guides/durability/durable-topology.md"},
          {"Deletion and Tombstones", "guides/durability/deletion-and-tombstones.md"}
        ]},
       {:Storage,
@@ -227,7 +248,8 @@ defmodule Jido.MixProject do
          {"Storage Model", "guides/storage/persistence-storage-model.md"},
          {"Local Stores", "guides/storage/local-persistence-adapters.md"},
          {"Ecto Storage", "guides/storage/ecto-persistence.md"},
-         {"Redis and S3 Stores", "guides/storage/redis-and-s3-persistence.md"}
+         {"Redis and S3 Stores", "guides/storage/redis-and-s3-persistence.md"},
+         {"Continuation Storage", "guides/storage/flow-continuations.md"}
        ]},
       {:"AI Agents",
        [
@@ -244,6 +266,7 @@ defmodule Jido.MixProject do
          {"Tool Calls and Results", "guides/ai/tool-calls-and-results.md"},
          {"Model Budgets and Usage", "guides/ai/budgets-and-usage.md"},
          {"ReAct Reasoning", "guides/ai/react-reasoning.livemd"},
+         {"Tool Review", "guides/ai/tool-review.md"},
          {"Reasoning Strategies", "guides/ai/reasoning-strategies.md"},
          {"Custom Reasoning Flows", "guides/ai/custom-reasoning-flows.livemd"},
          {"Test AI Agents", "guides/ai/testing-ai-agents.livemd"}
@@ -263,6 +286,8 @@ defmodule Jido.MixProject do
        [
          {"Instances and Tenants", "guides/operations/configuration-and-tenant-isolation.md"},
          {"Production Setup", "guides/operations/production-configuration.md"},
+         {"Observe Agent Turns", "guides/operations/observe-agent-turns.livemd"},
+         {"Metrics and OTel", "guides/operations/metrics-and-open-telemetry.md"},
          {"Deployment and Sizing", "guides/operations/deployment-and-performance.md"},
          {"Security Model", "guides/operations/security.md"},
          {"Jido v3 Recovery Gate", "guides/operations/jido-v3-recovery.md"}
@@ -274,7 +299,8 @@ defmodule Jido.MixProject do
          {"Module and Namespace Map", "guides/reference/module-and-namespace-map.md"},
          {"Telemetry Events", "guides/reference/telemetry-event-reference.md"},
          {"Persistence Matrix", "guides/reference/persistence-adapter-matrix.md"},
-         {"Reasoning Matrix", "guides/reference/reasoning-strategy-matrix.md"}
+         {"Reasoning Matrix", "guides/reference/reasoning-strategy-matrix.md"},
+         {"V2 to V3 Migration", "guides/reference/v2-to-v3-migration.md"}
        ]}
     ]
   end
@@ -369,8 +395,9 @@ defmodule Jido.MixProject do
         "credo --strict --min-priority higher",
         "credo --strict --mute-exit-status",
         "dialyzer --list-unused-filters",
-        "ex_dna --max-clones 17",
-        "reach.check --arch --smells"
+        "ex_dna --max-clones 0",
+        "reach.check --arch --smells",
+        "jido.covenant.align"
       ],
       quality: [
         "compile --warnings-as-errors",
@@ -378,8 +405,9 @@ defmodule Jido.MixProject do
         "credo --strict --min-priority higher",
         "credo --strict --mute-exit-status",
         "dialyzer --list-unused-filters",
-        "ex_dna --max-clones 17",
-        "reach.check --arch --smells"
+        "ex_dna --max-clones 0",
+        "reach.check --arch --smells",
+        "jido.covenant.align"
       ],
       "jido_v3.recovery":
         "test --seed 0 test/jido/agent_server/durable_activation_contract_test.exs test/jido/plugin/timer/runtime_contract_test.exs",

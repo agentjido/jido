@@ -345,23 +345,28 @@ defmodule Jido.Flow.Component do
   defp record(%{} = attrs, fields, mode, extra) when not is_struct(attrs) do
     allowed = Keyword.keys(fields) ++ extra
 
-    errors = unknown_fields(attrs, allowed)
+    rev_errors = attrs |> unknown_fields(allowed) |> Enum.reverse()
 
-    {values, errors} =
-      Enum.reduce(fields, {%{}, errors}, fn {field, type}, {values, errors} ->
+    {values, rev_errors} =
+      Enum.reduce(fields, {%{}, rev_errors}, fn {field, type}, {values, rev_errors} ->
         value = Map.get(attrs, field, default(field, mode))
         value = if mode == :lowered and field == :params and is_nil(value), do: %{}, else: value
 
         case validate(type, value, mode) do
           {:ok, value} ->
-            {Map.put(values, field, value), errors}
+            {Map.put(values, field, value), rev_errors}
 
           {:error, nested} ->
-            {values, errors ++ Enum.map(List.wrap(nested), &Error.prefix_path(&1, [field]))}
+            rev_errors =
+              Enum.reduce(List.wrap(nested), rev_errors, fn error, acc ->
+                [Error.prefix_path(error, [field]) | acc]
+              end)
+
+            {values, rev_errors}
         end
       end)
 
-    if errors == [], do: {:ok, values}, else: {:error, errors}
+    if rev_errors == [], do: {:ok, values}, else: {:error, Enum.reverse(rev_errors)}
   end
 
   defp record(_attrs, _fields, _mode, _extra), do: failure("Flow field must be a map")

@@ -1,3 +1,6 @@
+# Deliberate custom CI workflow (not a `jido-ci.yml` caller):
+# jido owns the multi-tier required/extended/services/live test matrix
+# and minimum-supported BEAM compatibility gates directly here.
 name: CI
 
 on:
@@ -38,6 +41,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      MIX_ENV: ${{ matrix.mix_env || 'test' }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,10 +51,13 @@ jobs:
             command: mix format --check-formatted
           - name: Compile warnings
             command: mix compile --warnings-as-errors
+          - name: Docs
+            mix_env: dev
+            command: mix docs --no-open -f html --warnings-as-errors
           - name: Unit
             command: mix test --seed 0 --warnings-as-errors
           - name: Covenant
-            command: mix test.contracts
+            command: mix jido.covenant.align && mix test.contracts
           - name: Reach architecture
             command: mix reach.check --arch --smells
           - name: Static analysis
@@ -57,7 +65,7 @@ jobs:
               mix credo --strict --min-priority higher &&
               mix credo --strict --mute-exit-status &&
               mix dialyzer --list-unused-filters &&
-              mix ex_dna --max-clones 17
+              mix ex_dna --max-clones 0
           - name: Authoring
             command: mix test.authoring --warnings-as-errors
           - name: Examples
@@ -72,18 +80,24 @@ jobs:
             command: mix test.peer --warnings-as-errors
           - name: Benchmark smoke
             command: mix test.bench --warnings-as-errors
+          - name: Minimum supported BEAM (OTP 27.3 / Elixir 1.18.4)
+            otp_version: "27.3"
+            elixir_version: "1.18.4"
+            command: >-
+              mix compile --warnings-as-errors &&
+              mix test --seed 0 --warnings-as-errors
     steps:
-      - uses: actions/checkout@v4
-      - uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
-          otp-version: "27.3"
-          elixir-version: "1.18.4"
-      - uses: actions/cache@v4
+          otp-version: ${{ matrix.otp_version || '29' }}
+          elixir-version: ${{ matrix.elixir_version || '1.20' }}
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: |
             deps
             _build
-          key: mix-${{ runner.os }}-otp27-elixir1.18-${{ hashFiles('mix.lock') }}
+          key: mix-${{ runner.os }}-${{ matrix.mix_env || 'test' }}-otp${{ matrix.otp_version || '29' }}-elixir${{ matrix.elixir_version || '1.20' }}-${{ hashFiles('mix.lock') }}
       - run: mix deps.get
       - run: ${{ matrix.command }}
 
@@ -110,22 +124,22 @@ jobs:
               mix bench.ai.fresh_workflow --requests 20 &&
               JIDO_MEMORY_BENCH_PROFILE=base mix bench
     steps:
-      - uses: actions/checkout@v4
-      - uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
-          otp-version: "27.3"
-          elixir-version: "1.18.4"
-      - uses: actions/cache@v4
+          otp-version: "29"
+          elixir-version: "1.20"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: |
             deps
             _build
-          key: mix-${{ runner.os }}-otp27-elixir1.18-${{ hashFiles('mix.lock') }}
+          key: mix-${{ runner.os }}-test-otp29-elixir1.20-${{ hashFiles('mix.lock') }}
       - run: mix deps.get
       - run: ${{ matrix.command }}
       - name: Upload extended evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: extended-${{ strategy.job-index }}-${{ github.sha }}
           path: tmp/perf
@@ -137,11 +151,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
-          otp-version: "27.3"
-          elixir-version: "1.18.4"
+          otp-version: "29"
+          elixir-version: "1.20"
       - run: mix deps.get
       - run: mix test.services --warnings-as-errors
 
@@ -153,16 +167,16 @@ jobs:
     env:
       JIDO_LIVE_OPENAI_API_KEY: ${{ secrets.JIDO_LIVE_OPENAI_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
-          otp-version: "27.3"
-          elixir-version: "1.18.4"
+          otp-version: "29"
+          elixir-version: "1.20"
       - run: mix deps.get
       - run: mix test.live --warnings-as-errors
       - name: Upload redacted live trace
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: live-trace-${{ github.sha }}
           path: tmp/live

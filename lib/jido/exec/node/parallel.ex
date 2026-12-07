@@ -3,10 +3,10 @@ defmodule Jido.Exec.Node.Parallel do
 
   use Runic.Workflow.SingleOutput, batch_parent: false
 
-  alias Jido.Error
-  alias Jido.Exec.{ActionBoundary, ValueResolver}
+  alias Jido.Exec.ActionBoundary
+  alias Jido.Exec.Node.{Collection, CollectionSupport, Lifecycle, Targets}
   alias Jido.Exec.Result, as: ExecResult
-  alias Jido.Exec.Node.{Collection, Lifecycle, Targets}
+  alias Jido.Exec.ValueResolver
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
@@ -107,31 +107,19 @@ defmodule Jido.Exec.Node.Parallel do
           {%{name: name, status: :ok, value: value}, [effects | groups]}
 
         {:error, name, error}, groups ->
-          {%{name: name, status: :error, error: collected_error(error)}, groups}
+          {%{name: name, status: :error, error: CollectionSupport.collected_error(error)}, groups}
       end)
 
     {:ok, values, effect_groups |> Enum.reverse() |> Enum.concat()}
   end
 
   defp parallel_error(error, node, action, index) do
-    position_error(error, node, %{
+    CollectionSupport.position_error(error, node, %{
       action_index: index,
       action_name: action.name,
       target: action.call.target,
       node_path: node.node_path ++ [action.name]
     })
-  end
-
-  defp position_error(%{details: details} = error, node, extra) when is_map(details) do
-    %{error | details: details |> Map.merge(extra) |> Map.put_new(:node, node.name)}
-  end
-
-  defp position_error(error, _node, _extra), do: error
-
-  defp collected_error(error) do
-    error
-    |> Error.to_map()
-    |> Map.update!(:details, &Map.delete(&1, :stacktrace))
   end
 end
 

@@ -255,15 +255,16 @@ defmodule Jido.AI.ToolResult do
   defp safe_message(_value), do: "tool action failed"
 
   defp truncate(value, max_bytes) when byte_size(value) <= max_bytes, do: value
+  defp truncate(value, max_bytes), do: take_codepoints(value, max_bytes, [])
 
-  defp truncate(value, max_bytes) do
-    value
-    |> String.codepoints()
-    |> Enum.reduce_while("", fn codepoint, output ->
-      if byte_size(output) + byte_size(codepoint) > max_bytes,
-        do: {:halt, output},
-        else: {:cont, output <> codepoint}
-    end)
+  defp take_codepoints(binary, remaining, acc) do
+    case String.next_codepoint(binary) do
+      {codepoint, rest} when byte_size(codepoint) <= remaining ->
+        take_codepoints(rest, remaining - byte_size(codepoint), [codepoint | acc])
+
+      _done ->
+        acc |> Enum.reverse() |> IO.iodata_to_binary()
+    end
   end
 
   defp portable_content_result(result) do

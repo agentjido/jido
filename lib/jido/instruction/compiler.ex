@@ -124,9 +124,10 @@ defmodule Jido.Instruction.Compiler do
     Jido.Joi.to_json_schema(schema)
   rescue
     exception ->
-      raise ArgumentError,
-            "#{inspect(option)} does not have a JSON-safe JSON Schema representation: " <>
-              Exception.message(exception)
+      reraise ArgumentError,
+              "#{inspect(option)} does not have a JSON-safe JSON Schema representation: " <>
+                Exception.message(exception),
+              __STACKTRACE__
   end
 
   defp strict_json_encode!(value) do

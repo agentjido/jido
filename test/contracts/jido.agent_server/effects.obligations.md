@@ -1,16 +1,5 @@
 ---
-modules:
-  - Jido.Agent.Directive.Reply
-  - Jido.Agent.Directive.AgentSend
-  - Jido.Agent.Directive.ParentSend
-  - Jido.Agent.Directive.ServerStop
-  - Jido.AgentServer.Directive
-  - Jido.AgentServer.Directive.AgentStart
-  - Jido.AgentServer.Directive.AgentStop
-  - Jido.AgentServer.Directive.ErrorReport
-  - Jido.AgentServer.Directive.ProcessStart
-  - Jido.AgentServer.Effects
-  - Jido.AgentServer.ReplyGate
+modules: []
 ---
 
 ## Purpose

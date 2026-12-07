@@ -208,7 +208,7 @@ Set the options on one Agent when you start it, or on an instance for all its Ag
 config :jido, Jido.AgentServer, turn_timeout: 120_000
 ```
 
-[Agent Lifecycle](agent-activation-control.md#startup-options) lists every startup option.
+See `Jido.start_agent/3` for the complete list of startup options.
 
 ## Rejection reasons
 

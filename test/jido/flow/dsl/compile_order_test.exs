@@ -1,9 +1,9 @@
 defmodule Jido.Flow.DSL.CompileOrderTest do
   # Global call tracing observes the parallel compiler processes.
-  use Covenant.Case, component: "jido_action.flow", async: false
+  use Covenant.Case, component: "jido.flow", async: false
 
   @moduletag :tmp_dir
-  @moduletag obligation: "jido_action.flow.I7"
+  @moduletag obligation: "jido.flow.I7"
 
   for {form, declaration} <- [
         {"map", ~s|map "each", collection: input(:items), action: TARGET, params: %{item: item()}|},

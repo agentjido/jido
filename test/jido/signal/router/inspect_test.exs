@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Router.InspectTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I4"
 
   alias Jido.Signal.Router
 
@@ -7,6 +9,7 @@ defmodule Jido.Signal.Router.InspectTest do
     defstruct [:id]
   end
 
+  @tag obligation: "jido.signal.routing.I4"
   test "shows a concise route summary for each target shape" do
     matcher = fn _signal -> true end
 

@@ -1,5 +1,7 @@
 defmodule Jido.Signal.PublicBoundaryErrorsTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal", async: true
+
+  @moduletag obligation: "jido.signal.I4"
 
   alias Jido.Signal
   alias Jido.Signal.Context
@@ -8,6 +10,7 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
   alias Jido.Trace
 
   describe "Signal error boundaries" do
+    @tag obligation: "jido.signal.I4"
     test "names only the extension value kinds the check accepts" do
       for value <- [URI.parse("https://example.com"), DateTime.utc_now(), 1.5] do
         assert {:error, message} = Signal.new(%{type: "event", source: "/test", myext: value})

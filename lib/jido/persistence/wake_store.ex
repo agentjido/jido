@@ -22,15 +22,23 @@ defmodule Jido.Persistence.WakeStore do
     with {:ok, index, _condition} <- read_index(config, namespace) do
       index
       |> Enum.sort_by(&elem(&1, 0))
-      |> Enum.reduce_while({:ok, []}, fn {bucket, shards}, {:ok, entries} ->
+      |> Enum.reduce_while({:ok, []}, fn {bucket, shards}, {:ok, chunks} ->
         case read_shards(config, namespace, bucket, shards) do
-          {:ok, found} -> {:cont, {:ok, found ++ entries}}
+          {:ok, found} -> {:cont, {:ok, [found | chunks]}}
           {:error, _reason} = error -> {:halt, error}
         end
       end)
       |> then(fn
-        {:ok, entries} -> {:ok, Enum.sort_by(entries, &{&1.deadline, &1.turn_id, &1.wait_id})}
-        error -> error
+        {:ok, chunks} ->
+          entries =
+            chunks
+            |> Enum.concat()
+            |> Enum.sort_by(&{&1.deadline, &1.turn_id, &1.wait_id})
+
+          {:ok, entries}
+
+        error ->
+          error
       end)
     end
   end
@@ -178,10 +186,11 @@ defmodule Jido.Persistence.WakeStore do
   end
 
   defp read_shards(config, namespace, bucket, shards) do
-    Enum.reduce_while(shards, {:ok, []}, fn {shard, indexed_generation}, {:ok, entries} ->
+    shards
+    |> Enum.reduce_while({:ok, []}, fn {shard, indexed_generation}, {:ok, chunks} ->
       case read_shard(config, namespace, bucket, shard) do
         {:ok, found, generation, _condition} when generation >= indexed_generation ->
-          {:cont, {:ok, found ++ entries}}
+          {:cont, {:ok, [found | chunks]}}
 
         {:ok, _found, generation, _condition} ->
           {:halt, {:error, {:wake_shard_behind_index, bucket, shard, indexed_generation, generation}}}
@@ -189,6 +198,10 @@ defmodule Jido.Persistence.WakeStore do
         {:error, _reason} = error ->
           {:halt, error}
       end
+    end)
+    |> then(fn
+      {:ok, chunks} -> {:ok, Enum.concat(chunks)}
+      error -> error
     end)
   end
 

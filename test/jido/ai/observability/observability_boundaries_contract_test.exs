@@ -1,5 +1,5 @@
 defmodule Jido.AI.Observability.BoundariesContractTest do
-  use Covenant.Case, component: "jido_ai.observability", async: false
+  use Covenant.Case, component: "jido.ai.observability", async: false
 
   import ExUnit.CaptureLog
 
@@ -12,7 +12,7 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     def throw(_key, _value), do: throw(:cleanup_failed)
   end
 
-  @tag obligation: ["jido_ai.observability.I1", "jido_ai.observability.I2"]
+  @tag obligation: ["jido.ai.observability.I1", "jido.ai.observability.I2"]
   test "runtime bridges retain request, tool, and terminal correlation" do
     owner = self()
     handler_id = "contract-runtime-#{System.unique_integer([:positive])}"
@@ -157,7 +157,7 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     assert measurements.input_tokens == 5
   end
 
-  @tag obligation: "jido_ai.observability.I1"
+  @tag obligation: "jido.ai.observability.I1"
   test "ReqLLM request correlation accepts application metadata" do
     assert :ok = Telemetry.attach_default_handlers()
     on_exit(fn -> Telemetry.attach_default_handlers() end)
@@ -180,7 +180,7 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     end
   end
 
-  @tag obligation: ["jido_ai.observability.I1", "jido_ai.observability.I5"]
+  @tag obligation: ["jido.ai.observability.I1", "jido.ai.observability.I5"]
   test "model exception events retain correlation and exclude error content" do
     owner = self()
     handler_id = {__MODULE__, owner}
@@ -220,7 +220,7 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     refute_received {:model_event, :stop, _, _}
   end
 
-  @tag obligation: ["jido_ai.observability.I1", "jido_ai.observability.I5"]
+  @tag obligation: ["jido.ai.observability.I1", "jido.ai.observability.I5"]
   test "reasoning and semantic boundaries keep errors low-cardinality and content safe" do
     owner = self()
     handler_id = "contract-reasoning-#{System.unique_integer([:positive])}"
@@ -321,7 +321,7 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     assert capture_log(fn -> Telemetry.handle_semantic_event([:unrelated], %{}, %{}, nil) end) == ""
   end
 
-  @tag obligation: ["jido_ai.observability.I3", "jido_ai.observability.I4"]
+  @tag obligation: ["jido.ai.observability.I3", "jido.ai.observability.I4"]
   test "OpenTelemetry owns agent, reasoning, and tool span lifecycle without leaking context" do
     previous_tracer = :opentelemetry.get_tracer()
     previous_config = Application.fetch_env(:jido, :ai_opentelemetry)
@@ -417,7 +417,7 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
     assert :ok = Telemetry.attach_open_telemetry()
   end
 
-  @tag obligation: "jido_ai.observability.I5"
+  @tag obligation: "jido.ai.observability.I5"
   test "correlation sweep handles throwing cleanup callbacks and reports a bounded size" do
     key = {:contract_cleanup, System.unique_integer([:positive])}
     assert CorrelationStore.put_new(key, :value, on_expire: {CleanupProbe, :throw})

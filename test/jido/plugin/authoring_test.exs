@@ -122,7 +122,7 @@ defmodule Jido.Plugin.AuthoringTest do
     end
   end
 
-  @tag obligation: ["jido.plugin.I1", "jido.plugin.I3"]
+  @tag obligation: "jido.plugin.I1"
   test "use options reject duplicate and malformed declaration metadata" do
     invalid_options = [
       "id: \"one\", id: \"two\"",
@@ -160,7 +160,7 @@ defmodule Jido.Plugin.AuthoringTest do
              Normalizer.normalize_all([EmptyId])
   end
 
-  @tag obligation: ["jido.plugin.I1", "jido.plugin.I3"]
+  @tag obligation: "jido.plugin.I1"
   test "all supported use options retain their exact metadata" do
     assert SupportedOptions.id() == "contract.supported-options"
     assert SupportedOptions.vsn() == 2

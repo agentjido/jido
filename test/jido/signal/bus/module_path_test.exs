@@ -1,9 +1,13 @@
 defmodule Jido.Signal.Bus.ModulePathTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I1"
 
   alias Jido.Signal.Bus
   alias Jido.Test.Signal.Fixtures.Signals.UserCreated
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "uses a Signal module for publication, replay, and ephemeral removal" do
     bus = start_supervised!({Bus, name: unique_name("module_path")})
     event = UserCreated.new!()

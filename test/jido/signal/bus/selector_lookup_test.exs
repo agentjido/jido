@@ -1,10 +1,14 @@
 defmodule Jido.Signal.Bus.SelectorLookupTest do
   use Jido.Test.Signal.Case, async: false
+  use Covenant.Case, component: "jido.signal.delivery", async: false
+
+  @moduletag obligation: "jido.signal.delivery.I1"
 
   alias Jido.Error
   alias Jido.Signal
   alias Jido.Signal.{Bus, Router}
 
+  @tag obligation: "jido.signal.delivery.I1"
   test "normal observation misses do not construct routing errors" do
     bus = start_supervised!({Bus, name: unique_name("selector_lookup")})
 

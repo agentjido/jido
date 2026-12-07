@@ -1,11 +1,11 @@
 defmodule Jido.Exec.ApiTest do
-  use Covenant.Case, component: "jido_action.boundary", async: true
+  use Covenant.Case, component: "jido.execution.action_boundary", async: true
 
   alias Jido.Exec
   alias Jido.Instruction
   alias Jido.Test.Action.Fixtures.Actions.{Add, BasicAction, ErrorAction, ExtrasAction}
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "compile/2 lowers an Action to its canonical one-step Flow" do
     assert {:ok, %Runic.Workflow{} = workflow} = Exec.compile(Add, [])
 
@@ -13,19 +13,19 @@ defmodule Jido.Exec.ApiTest do
              Runic.Workflow.get_component(workflow, "action")
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "run/4 executes an Action module through Runic" do
     assert Exec.run(Add, %{value: 3, amount: 4}) == {:ok, %{value: 7}}
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "run/4 executes a bound Instruction through the same path" do
     instruction = Instruction.new!(target: Add, params: %{amount: 3})
 
     assert Exec.run(instruction, %{value: 4}) == {:ok, %{value: 7}}
   end
 
-  @tag obligation: "jido_action.boundary.I4"
+  @tag obligation: "jido.execution.action_boundary.I4"
   test "run/4 returns deferred effects" do
     assert Exec.run(ExtrasAction, %{value: 8}, %{trace_id: "trace-1"}) ==
              {:ok, %{value: 8}, [%{trace_id: "trace-1"}]}
@@ -41,7 +41,7 @@ defmodule Jido.Exec.ApiTest do
     def run(%{value: value}, _context), do: {:ok, %{pid: self(), value: value}, [:effect]}
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I2"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I2"]
   test "run/4 validates an Action outside the calling process" do
     assert {:ok, %{pid: pid, value: 8}, [:effect]} =
              Exec.run(CallerProcessAction, %{value: 8})
@@ -55,7 +55,7 @@ defmodule Jido.Exec.ApiTest do
              Exec.run(ErrorAction, %{error_type: :runtime})
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "caller Instruction metadata does not select Flow execution behavior" do
     instruction =
       Instruction.new!(
@@ -67,7 +67,7 @@ defmodule Jido.Exec.ApiTest do
     assert Exec.run(instruction) == {:ok, %{value: 3}}
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "invalid compile options return configuration errors" do
     assert {:error, %Jido.Error.ValidationError{details: %{options: [:name]}}} =
              Exec.compile(Add, name: %{})
@@ -84,7 +84,7 @@ defmodule Jido.Exec.ApiTest do
     end
   end
 
-  @tag obligation: "jido_action.boundary.I1"
+  @tag obligation: "jido.execution.action_boundary.I1"
   test "run/4 projects validation failures" do
     assert {:error, %Jido.Error.ValidationError{}} =
              Exec.run(BasicAction, %{value: "bad"})
@@ -110,7 +110,7 @@ defmodule Jido.Exec.ApiTest do
     def run(%{mode: mode}, _context), do: {:ok, %{mode: mode}}
   end
 
-  @tag obligation: "jido_action.boundary.I5"
+  @tag obligation: "jido.execution.action_boundary.I5"
   test "run/4 executes Actions after Joi projects their schemas" do
     assert %{"input_schema" => %{"type" => "object"}} =
              StructSchemaAction.authoring_contract()
@@ -146,7 +146,7 @@ defmodule Jido.Exec.ApiTest do
     end
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "run/4 rejects waits before Action work starts" do
     flow =
       Jido.Flow.new!(%{
@@ -167,7 +167,7 @@ defmodule Jido.Exec.ApiTest do
     refute_received :wait_probe_ran
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "run/4 rejects nested waits before parent Action work starts" do
     flow =
       Jido.Flow.new!(%{
@@ -190,7 +190,7 @@ defmodule Jido.Exec.ApiTest do
     refute_received :wait_probe_ran
   end
 
-  @tag obligation: "jido_action.boundary.I6"
+  @tag obligation: "jido.execution.action_boundary.I6"
   test "run/4 rejects invalid max_concurrency values" do
     for value <- [0, -1, :bogus, 2.5, nil, "2"] do
       assert {:error, %Jido.Error.ValidationError{details: details}} =
@@ -200,7 +200,7 @@ defmodule Jido.Exec.ApiTest do
     end
   end
 
-  @tag obligation: "jido_action.boundary.I2"
+  @tag obligation: "jido.execution.action_boundary.I2"
   test "run/4 reports the same failure for serial and concurrent execution" do
     flow =
       Jido.Flow.new!(%{
@@ -221,7 +221,7 @@ defmodule Jido.Exec.ApiTest do
     assert [message, message, message] = messages
   end
 
-  @tag obligation: "jido_action.boundary.I2"
+  @tag obligation: "jido.execution.action_boundary.I2"
   test "run/4 projects Action exceptions" do
     assert {:error, %Jido.Error.ExecutionError{phase: :run}} =
              Exec.run(ErrorAction, %{error_type: :runtime})

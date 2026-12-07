@@ -1,5 +1,5 @@
 defmodule Jido.AI.Tools.BoundariesContractTest do
-  use Covenant.Case, component: "jido_ai.tools", async: true
+  use Covenant.Case, component: "jido.ai.tools", async: true
 
   alias Jido.AI.{ToolResult, ToolSource, Toolset}
   alias Jido.Test.AI.Tools
@@ -38,7 +38,7 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
     def run_tool(_call, %{run: :throw}, _context), do: throw(:source_run_failed)
   end
 
-  @tag obligation: "jido_ai.tools.I1"
+  @tag obligation: "jido.ai.tools.I1"
   test "nil entries and improper tool lists return errors" do
     assert {:error, {:invalid_tool, nil}} = Toolset.validate([nil])
     assert {:error, {:invalid_runtime_tool, nil}} = Toolset.select([nil])
@@ -52,7 +52,7 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
              Jido.AI.Agent.Plugin.normalize(%{reasoning: Jido.AI.Reasoning.ReAct, tools: [nil]})
   end
 
-  @tag obligation: "jido_ai.tools.I6"
+  @tag obligation: "jido.ai.tools.I6"
   test "tool result normalization handles content, truncation, and invalid local values" do
     result = %ReqLLM.ToolResult{
       output: %{value: 1},
@@ -119,7 +119,7 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
              ToolResult.normalize(%{status: :ok, value: oversized}, 16)
   end
 
-  @tag obligation: ["jido_ai.tools.I2", "jido_ai.tools.I5"]
+  @tag obligation: ["jido.ai.tools.I2", "jido.ai.tools.I5"]
   test "dynamic source loading and execution reject every invalid boundary shape" do
     assert ToolSource.from_context(%{}) == []
     assert ToolSource.from_context(%{jido_ai_tool_sources: :invalid}) == []
@@ -174,7 +174,7 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
     assert {:error, {:throw, :source_run_failed}} = ToolSource.run(%{executor | config: %{run: :throw}}, call, %{})
   end
 
-  @tag obligation: ["jido_ai.tools.I1", "jido_ai.tools.I3", "jido_ai.tools.I4"]
+  @tag obligation: ["jido.ai.tools.I1", "jido.ai.tools.I3", "jido.ai.tools.I4"]
   test "Toolset policy, definitions, and call resolution share one boundary" do
     assert {:error, :invalid_toolset} = Toolset.validate(:invalid)
     assert {:error, {:invalid_tool, :invalid}} = Toolset.validate([:invalid])

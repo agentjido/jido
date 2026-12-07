@@ -1,6 +1,6 @@
 defmodule Jido.Flow.ValidationTest do
-  use Covenant.Case, component: "jido_action.flow", async: true
-  @moduletag obligation: "jido_action.flow.I8"
+  use Covenant.Case, component: "jido.flow", async: true
+  @moduletag obligation: "jido.flow.I8"
   alias Jido.Expr
   alias Jido.Error
   alias Jido.Flow

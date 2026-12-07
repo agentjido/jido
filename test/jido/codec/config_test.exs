@@ -1,5 +1,5 @@
 defmodule Jido.Instruction.ConfigTest do
-  use Covenant.Case, component: "jido_action.action", async: false
+  use Covenant.Case, component: "jido.action", async: false
 
   alias Jido.Instruction.Config
   alias Jido.Error.ValidationError
@@ -14,7 +14,7 @@ defmodule Jido.Instruction.ConfigTest do
     Jido.Joi.object(%{value: Jido.Joi.integer() |> Jido.Joi.default(1)})
   end
 
-  @tag obligation: "jido_action.action.I1"
+  @tag obligation: "jido.action.I1"
   test "Action and Flow default omitted and nil schemas to maps" do
     for kind <- [:action, :flow],
         options <- [
@@ -39,7 +39,7 @@ defmodule Jido.Instruction.ConfigTest do
     assert Jido.Joi.Schema.kind(config.output_schema) == :map
   end
 
-  @tag obligation: "jido_action.action.I1"
+  @tag obligation: "jido.action.I1"
   test "Action and Flow expose stable authoring identity" do
     for kind <- [:action, :flow] do
       module = compile_module(kind, "id: \"tests/stable-id\", vsn: 3, name: \"stable\"")
@@ -51,7 +51,7 @@ defmodule Jido.Instruction.ConfigTest do
     end
   end
 
-  @tag obligation: "jido_action.action.I2"
+  @tag obligation: "jido.action.I2"
   test "Action and Flow reject invalid authoring identity" do
     for kind <- [:action, :flow],
         options <- [
@@ -64,7 +64,7 @@ defmodule Jido.Instruction.ConfigTest do
     end
   end
 
-  @tag obligation: "jido_action.action.I2"
+  @tag obligation: "jido.action.I2"
   test "module configuration errors keep messages, order, and declaration locations" do
     action_cases = [
       {"[]", "is required, at name"},
@@ -106,7 +106,7 @@ defmodule Jido.Instruction.ConfigTest do
     end
   end
 
-  @tag obligation: "jido_action.action.I2"
+  @tag obligation: "jido.action.I2"
   test "schema failures keep boundary formatting and static errors take Action priority" do
     for field <- [:schema, :output_schema] do
       for {source, reason} <- [
@@ -150,7 +150,7 @@ defmodule Jido.Instruction.ConfigTest do
     assert error.description =~ ":schema must be static module data; anonymous functions"
   end
 
-  @tag obligation: "jido_action.action.I2"
+  @tag obligation: "jido.action.I2"
   test "Flow data retains field details and nil descriptions" do
     assert {:ok, %{description: nil}} = Config.validate_flow(%{name: "valid", description: nil})
 
@@ -168,7 +168,7 @@ defmodule Jido.Instruction.ConfigTest do
     end
   end
 
-  @tag obligation: ["jido_action.action.I2", "jido_action.action.I1"]
+  @tag obligation: ["jido.action.I2", "jido.action.I1"]
   test "option and schema builders run once for both module forms and inline Actions" do
     for kind <- [:action, :flow] do
       module = compile_module(kind, "#{inspect(__MODULE__)}.options()")

@@ -1,8 +1,22 @@
 ---
 modules:
+  - Jido.AgentServer
+  - Jido.AgentServer.Effects
   - Jido.AgentServer.Lifecycle
+  - Jido.AgentServer.RegistrationGuard
+  - Jido.AgentServer.ReplyGate
   - Jido.AgentServer.StateRead
   - Jido.AgentServer.Status
+  - Jido.AgentServer.Supervisor
+  - Jido.AgentServer.Worker
+  - Jido.AgentServer.Worker.Activation
+  - Jido.AgentServer.Worker.Client
+  - Jido.AgentServer.Worker.Control
+  - Jido.AgentServer.Worker.Execution
+  - Jido.AgentServer.Worker.Options
+  - Jido.AgentServer.Worker.Ownership
+  - Jido.AgentServer.Worker.Projection
+  - Jido.AgentServer.Worker.Turns
 ---
 
 ## Purpose
@@ -356,7 +370,7 @@ authoring surface.
 ### jido.agent_server.I98 — Signal resume and retry
 
 - **scope:** durable Flow wait delivery through stable Address input
-- **must:** Resume a waiting durable Flow with a `Jido.Signal`. Save accepted input before downstream work. Return the saved terminal result for an exact retry and reject a conflicting reuse.
+- **must:** Resume a waiting durable Flow with a `Jido.Signal`. Save accepted input before downstream work. Limit a persistence timeout to the operation that started it. Return the saved terminal result for an exact retry and reject a conflicting reuse.
 - **why:** External input must be safe to retry after an uncertain reply.
 - **kind:** ordering
 - **status:** active

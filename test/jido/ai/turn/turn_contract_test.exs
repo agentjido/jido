@@ -1,5 +1,5 @@
 defmodule Jido.AI.Turn.ContractTest do
-  use Covenant.Case, component: "jido_ai.turn", async: true
+  use Covenant.Case, component: "jido.ai.turn", async: true
 
   alias Jido.AI.{Context, Usage}
   alias Jido.Telemetry.AI.CorrelationStore
@@ -43,10 +43,10 @@ defmodule Jido.AI.Turn.ContractTest do
   ]
 
   @tag obligation: [
-         "jido_ai.turn.I1",
-         "jido_ai.turn.I2",
-         "jido_ai.turn.I4",
-         "jido_ai.turn.I5"
+         "jido.ai.turn.I1",
+         "jido.ai.turn.I2",
+         "jido.ai.turn.I4",
+         "jido.ai.turn.I5"
        ]
   test "a blocked turn returns and stores one versioned terminal outcome" do
     session = Session.new(id: "blocked-session", now: 1)
@@ -75,7 +75,7 @@ defmodule Jido.AI.Turn.ContractTest do
     assert {:ok, %{messages: []}} = Projection.project(session, %{})
   end
 
-  @tag obligation: "jido_ai.turn.I2"
+  @tag obligation: "jido.ai.turn.I2"
   test "terminal result constructors use one common shape" do
     for result <- [
           Result.completed("done", %{method: :contract}),
@@ -104,7 +104,7 @@ defmodule Jido.AI.Turn.ContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.turn.I2"
+  @tag obligation: "jido.ai.turn.I2"
   test "input decisions keep the complete turn and terminal result" do
     turn = %{input: "question", request_id: "request-1"}
 
@@ -138,7 +138,7 @@ defmodule Jido.AI.Turn.ContractTest do
              )
   end
 
-  @tag obligation: ["jido_ai.turn.I1", "jido_ai.turn.I2", "jido_ai.turn.I5"]
+  @tag obligation: ["jido.ai.turn.I1", "jido.ai.turn.I2", "jido.ai.turn.I5"]
   test "request setup and finalization preserve the common response fields" do
     session = Session.new(id: "turn-contract-session", now: 1)
     params = request_params()
@@ -354,7 +354,7 @@ defmodule Jido.AI.Turn.ContractTest do
            }
   end
 
-  @tag obligation: ["jido_ai.turn.I1", "jido_ai.turn.I2"]
+  @tag obligation: ["jido.ai.turn.I1", "jido.ai.turn.I2"]
   test "a caller-selected session returns an entry delta without changing Agent state" do
     agent_session = Session.new(id: "agent-session", now: 1)
 
@@ -395,7 +395,7 @@ defmodule Jido.AI.Turn.ContractTest do
     assert outcome_entry.payload["status"] == "completed"
   end
 
-  @tag obligation: "jido_ai.turn.I7"
+  @tag obligation: "jido.ai.turn.I7"
   test "request start requires a valid open Session from either owner" do
     assert {:error, :invalid_session} =
              StartRequest.run(request_params(), %{jido_ai_session: %{id: "invalid"}})
@@ -422,7 +422,7 @@ defmodule Jido.AI.Turn.ContractTest do
              StartRequest.run(request_params(), %{jido_ai_session: invalid_document})
   end
 
-  @tag obligation: "jido_ai.turn.I7"
+  @tag obligation: "jido.ai.turn.I7"
   test "request start rejects Sessions that Runic cannot hash and keeps their storage format" do
     session = Session.new(id: "session", now: 10)
     date = ~D[2026-11-19]
@@ -451,7 +451,7 @@ defmodule Jido.AI.Turn.ContractTest do
     refute Runic.Identity.project(:payload, hashed) == Runic.Identity.project(:payload, session)
   end
 
-  @tag obligation: "jido_ai.turn.I7"
+  @tag obligation: "jido.ai.turn.I7"
   test "an AI Agent command reports a Session identity error before model work" do
     session = Session.new(id: "session", metadata: %{day: ~D[2026-11-19]})
     signal = SimpleAgent.request_signal!(%{input: "question"})
@@ -469,7 +469,7 @@ defmodule Jido.AI.Turn.ContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.turn.I2"
+  @tag obligation: "jido.ai.turn.I2"
   test "request setup applies defaults, generated identities, and review selection" do
     defaults =
       request_params()
@@ -526,7 +526,7 @@ defmodule Jido.AI.Turn.ContractTest do
     assert not_reviewed.review_tools == []
   end
 
-  @tag obligation: "jido_ai.turn.I3"
+  @tag obligation: "jido.ai.turn.I3"
   test "recorded model attempts keep portable facts and accepted assistant content" do
     session = Session.new(id: "attempt-session", now: 1)
 
@@ -684,7 +684,7 @@ defmodule Jido.AI.Turn.ContractTest do
     assert Thread.filter_by_kind(not_persisted_session.thread, :ai_message) |> length() == 1
   end
 
-  @tag obligation: "jido_ai.turn.I3"
+  @tag obligation: "jido.ai.turn.I3"
   test "model attempts preserve error facts and every assistant content form" do
     error_outcome = %{
       status: :error,
@@ -805,7 +805,7 @@ defmodule Jido.AI.Turn.ContractTest do
            ]
   end
 
-  @tag obligation: ["jido_ai.turn.I2", "jido_ai.turn.I4"]
+  @tag obligation: ["jido.ai.turn.I2", "jido.ai.turn.I4"]
   test "conversation projection preserves instruction, repair, source, and call metadata" do
     session = Session.new(id: "projection-session", now: 1)
 
@@ -862,7 +862,7 @@ defmodule Jido.AI.Turn.ContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.turn.I1"
+  @tag obligation: "jido.ai.turn.I1"
   test "input guards accept media references and reject unsafe request shapes" do
     for part <- [%{url: "https://example.test/image"}, %{"data" => "bytes"}, %{file_id: "file-1"}] do
       assert {:ok, %{allowed: true}} = GuardInput.run(%{turn: %{input: [part]}}, %{})
@@ -919,7 +919,7 @@ defmodule Jido.AI.Turn.ContractTest do
              GuardInput.run(%{turn: %{input: over_limit}}, %{})
   end
 
-  @tag obligation: "jido_ai.turn.I4"
+  @tag obligation: "jido.ai.turn.I4"
   test "output guards give one stable reason for each invalid tool response" do
     turn = %{tool_requirement: :optional, tool_rounds: 0, tools: [Add], output_schema: nil}
 
@@ -948,7 +948,7 @@ defmodule Jido.AI.Turn.ContractTest do
     assert reason =~ "invalid tool call"
   end
 
-  @tag obligation: "jido_ai.turn.I6"
+  @tag obligation: "jido.ai.turn.I6"
   test "every core strategy accepts limits.output_chars with one default" do
     strategies = [
       Jido.AI.Reasoning.ReAct,
@@ -969,7 +969,7 @@ defmodule Jido.AI.Turn.ContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.turn.I4"
+  @tag obligation: "jido.ai.turn.I4"
   test "output guards describe every provider stop reason" do
     turn = %{tool_requirement: :optional, tool_rounds: 0, tools: [], output_schema: nil}
 
@@ -994,7 +994,7 @@ defmodule Jido.AI.Turn.ContractTest do
     end
   end
 
-  @tag obligation: "jido_ai.turn.I4"
+  @tag obligation: "jido.ai.turn.I4"
   test "output guards enforce final-answer requirements and exact size limits" do
     optional = %{tool_requirement: :optional, tool_rounds: 0, tools: [], output_schema: nil}
 

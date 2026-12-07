@@ -1,10 +1,13 @@
 defmodule Jido.Signal.Router.PatternTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I2"
 
   alias Jido.Signal
   alias Jido.Signal.Router
 
   describe "matches?/2" do
+    @tag obligation: "jido.signal.routing.I2"
     test "rejects newline characters at segment boundaries" do
       for pattern <- ["event\n", "a\n.b", "a.b\n"] do
         assert {:error, _} = Router.normalize({pattern, :target})

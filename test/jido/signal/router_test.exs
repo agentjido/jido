@@ -1,5 +1,5 @@
 defmodule Jido.Signal.RouterTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
 
   alias Jido.Signal
   alias Jido.Id
@@ -45,6 +45,9 @@ defmodule Jido.Signal.RouterTest do
   end
 
   describe "route/2" do
+    @describetag obligation: "jido.signal.routing.I3"
+
+    @tag obligation: "jido.signal.routing.I3"
     test "routes static path signal", %{router: router} do
       signal = %Signal{
         id: Id.uuid7(),
@@ -163,6 +166,9 @@ defmodule Jido.Signal.RouterTest do
   end
 
   describe "Router management" do
+    @describetag obligation: "jido.signal.routing.I4"
+
+    @tag obligation: "jido.signal.routing.I4"
     test "creates an empty Router" do
       router = Router.new!()
 
@@ -288,6 +294,8 @@ defmodule Jido.Signal.RouterTest do
   end
 
   describe "router edge cases" do
+    @describetag obligation: "jido.signal.routing.I3"
+
     test "handles path pattern edge cases", %{router: _router} do
       # Test empty path segments
       {:error, _error} = Router.new({"user..created", :test_action})

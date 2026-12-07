@@ -105,7 +105,7 @@ defmodule Jido.Signal.Catalog do
   An empty list is valid. All duplicate `{type, dataschema}` pairs are rejected.
   The supplied modules are trusted application configuration.
   """
-  @spec new([module()]) :: {:ok, t()} | {:error, %ValidationError{}}
+  @spec new([module()]) :: {:ok, t()} | {:error, ValidationError.t()}
   def new(modules) when is_list(modules) and is_integer(length(modules)) do
     case Joi.parse(@definitions_schema, modules) do
       {:ok, modules} -> build(modules)
@@ -135,7 +135,7 @@ defmodule Jido.Signal.Catalog do
   Use `validate/2` for an existing Signal.
   """
   @spec decode(t(), map() | binary(), keyword()) ::
-          {:ok, Signal.t()} | {:error, %ValidationError{}}
+          {:ok, Signal.t()} | {:error, ValidationError.t()}
   def decode(catalog, wire_value, opts \\ [])
 
   def decode(%__MODULE__{definitions: definitions} = catalog, wire_value, opts)
@@ -154,7 +154,7 @@ defmodule Jido.Signal.Catalog do
   The selected Joi schema validates data using the same rules as construction.
   Data defaults and transforms can change the returned data value.
   """
-  @spec validate(t(), Signal.t()) :: {:ok, Signal.t()} | {:error, %ValidationError{}}
+  @spec validate(t(), Signal.t()) :: {:ok, Signal.t()} | {:error, ValidationError.t()}
   def validate(%__MODULE__{definitions: definitions} = catalog, %Signal{} = signal)
       when is_map(definitions) do
     with {:ok, signal} <- validate_envelope(signal) do

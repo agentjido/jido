@@ -1,5 +1,5 @@
 defmodule Jido.Durable.IdentityContractTest do
-  use Covenant.Case, component: "jido_action.execution", async: false
+  use Covenant.Case, component: "jido.execution", async: false
 
   import Jido.Test.Case, only: [signal: 2]
 
@@ -13,7 +13,7 @@ defmodule Jido.Durable.IdentityContractTest do
     %{jido: instance}
   end
 
-  @tag obligation: "jido_action.execution.I22"
+  @tag obligation: "jido.execution.I22"
   test "a direct Flow resumes its saved value after display or executable changes", c do
     module = timer_module()
     compile_timer(module, "Original", 1_000)
@@ -31,7 +31,7 @@ defmodule Jido.Durable.IdentityContractTest do
     end
   end
 
-  @tag obligation: "jido_action.execution.I22"
+  @tag obligation: "jido.execution.I22"
   test "a module-backed Flow rejects display and executable edits before resume", c do
     for {description, delay} <- [{"New description", 1_000}, {"Original", 2_000}] do
       module = timer_module()

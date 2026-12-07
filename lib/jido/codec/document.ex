@@ -180,13 +180,13 @@ defmodule Jido.Codec.Document do
           :duplicate_key,
           "JSON object contains a duplicate key",
           %{key: key},
-          path ++ [key]
+          Enum.reverse([key | path])
         )
 
       true ->
         Enum.reduce_while(pairs, {:ok, %{}, remaining - 1}, fn {key, value}, {:ok, result, left} ->
           with {:ok, _key, left} <- plain_json(key, path, depth + 1, left),
-               {:ok, value, left} <- plain_json(value, path ++ [key], depth + 1, left) do
+               {:ok, value, left} <- plain_json(value, [key | path], depth + 1, left) do
             {:cont, {:ok, Map.put(result, key, value), left}}
           else
             {:error, %Error{}} = error -> {:halt, error}
@@ -202,7 +202,7 @@ defmodule Jido.Codec.Document do
       values
       |> Enum.with_index()
       |> Enum.reduce_while({:ok, [], remaining - 1}, fn {value, index}, {:ok, result, left} ->
-        case plain_json(value, path ++ [index], depth + 1, left) do
+        case plain_json(value, [index | path], depth + 1, left) do
           {:ok, value, left} -> {:cont, {:ok, [value | result], left}}
           {:error, %Error{}} = error -> {:halt, error}
         end

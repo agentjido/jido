@@ -1,7 +1,7 @@
 defmodule Jido.Codec.BundledCodecTest do
-  use Covenant.Case, component: "jido_action.authoring", async: false
+  use Covenant.Case, component: "jido.catalog.discovery", async: false
 
-  @moduletag obligation: "jido_action.authoring.I4"
+  @moduletag obligation: "jido.catalog.discovery.I1"
 
   alias Jido.Catalog
   alias Jido.Catalog.Discovery

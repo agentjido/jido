@@ -76,7 +76,7 @@ Use the worker returned by `Jido.start_agent/3` to read the activation status.
   Jido.AgentServer.status(warehouse)
 ```
 
-[Agent Lifecycle](agent-activation-control.md) describes what the activation owns.
+Each activation supervisor owns the AgentServer worker, its Plugin processes, and any declared topology members.
 
 ## Drain work with quiesce
 
@@ -136,7 +136,7 @@ Jido.AgentServer.snapshot(warehouse).agent.state.counted
 # The cell returns ["a1", "a2"]
 ```
 
-`resume/2` returns `{:error, :not_quiescent}` while the server is still draining. It returns `{:error, :unsafe_resume}` after an uncertain hibernation save. See [Hibernate and Thaw](hibernate-thaw-and-activate.md).
+`resume/2` returns `{:error, :not_quiescent}` while the server is still draining. It returns `{:error, :unsafe_resume}` after an uncertain hibernation save.
 
 ## Bound the drain
 
@@ -206,5 +206,5 @@ The worker exits with a shutdown reason, so the activation stops and does not re
 
 ## Next steps
 
-- [Agent Lifecycle](agent-activation-control.md) covers recovery and shutdown reasons.
-- [Shutdown and Recovery](../operations/shutdown-and-recovery.md) applies these controls to a deploy.
+- [Status and Snapshots](status-and-history.md) covers live status and snapshot inspection.
+- [Admission and Deadlines](agent-server-admission.md) covers admission control and queues.

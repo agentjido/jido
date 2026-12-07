@@ -1,5 +1,5 @@
 defmodule Jido.Exec.ValidationContractTest do
-  use Covenant.Case, component: "jido_action.boundary", async: true
+  use Covenant.Case, component: "jido.execution.action_boundary", async: true
 
   alias Jido.Action.Output
   alias Jido.Error
@@ -118,9 +118,9 @@ defmodule Jido.Exec.ValidationContractTest do
   end
 
   @tag obligation: [
-         "jido_action.boundary.I1",
-         "jido_action.boundary.I2",
-         "jido_action.boundary.I3"
+         "jido.execution.action_boundary.I1",
+         "jido.execution.action_boundary.I2",
+         "jido.execution.action_boundary.I3"
        ]
   test "Action and Flow validators protect each execution boundary" do
     for target <- [ActionValidator, FlowValidator], phase <- [:input, :output] do
@@ -176,7 +176,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I3"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I3"]
   test "custom validators reject scalar success at root and nested boundaries" do
     for target <- [ActionValidator, FlowValidator],
         phase <- [:input, :output],
@@ -192,7 +192,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I3", "jido_action.boundary.I4"]
+  @tag obligation: ["jido.execution.action_boundary.I3", "jido.execution.action_boundary.I4"]
   test "custom output validators reject malformed envelopes at root and nested boundaries" do
     invalid = %Output{kind: :stream, value: 42, meta: %{}}
 
@@ -206,7 +206,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: "jido_action.boundary.I1"
+  @tag obligation: "jido.execution.action_boundary.I1"
   test "absent validation targets preserve input and output values" do
     for value <- [%{value: 1}, Output.raw(42)] do
       assert {:ok, ^value} = Validation.input(nil, value)
@@ -214,7 +214,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I3"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I3"]
   test "schema validation retains context when a transformation returns a scalar" do
     details = %{module: Jido.Flow, flow: "scalar", context: "Flow output"}
 
@@ -225,7 +225,7 @@ defmodule Jido.Exec.ValidationContractTest do
     assert error.details == Map.put(details, :value, 42)
   end
 
-  @tag obligation: "jido_action.boundary.I1"
+  @tag obligation: "jido.execution.action_boundary.I1"
   test "a Flow module input error reports Flow context" do
     assert {:error, %Error.ValidationError{details: %{context: "Flow", module: TypedInputFlow}}} =
              Jido.Exec.run(TypedInputFlow, %{count: "not an integer"})
@@ -234,7 +234,7 @@ defmodule Jido.Exec.ValidationContractTest do
              Jido.Exec.run(TypedInputAction, %{count: "not an integer"})
   end
 
-  @tag obligation: "jido_action.boundary.I1"
+  @tag obligation: "jido.execution.action_boundary.I1"
   test "root data Flow input schemas reject scalar transformations" do
     flow = data_flow(%{name: "scalar_input", schema: scalar_schema(), output: %{}})
 
@@ -249,7 +249,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I10"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I10"]
   test "managed Flow input failures preserve the validator error" do
     runner = :"validation_contract_runner_#{System.unique_integer([:positive])}"
     start_supervised!({Runic.Runner, name: runner})
@@ -276,7 +276,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: "jido_action.boundary.I3"
+  @tag obligation: "jido.execution.action_boundary.I3"
   test "root data Flow output schemas reject scalar transformations" do
     flow = data_flow(%{name: "scalar_output", output_schema: scalar_schema(), output: %{}})
 
@@ -291,7 +291,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I3"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I3"]
   test "module validators run once and retain each transformation" do
     for target <- [ActionValidator, FlowValidator, ParentAction, ParentFlow] do
       assert {:ok, %{value: 2}} = Exec.run(target, %{test_pid: self(), value: 0})
@@ -301,7 +301,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I3"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I3"]
   test "preparation and Action schemas run once with explicit key preservation" do
     assert {:ok, %{value: 3, extra: :kept}} =
              Exec.run(PreparedAction, %{test_pid: self(), value: "1", extra: :kept})
@@ -313,7 +313,7 @@ defmodule Jido.Exec.ValidationContractTest do
     refute_received {:transformed, _phase}
   end
 
-  @tag obligation: ["jido_action.boundary.I1", "jido_action.boundary.I3"]
+  @tag obligation: ["jido.execution.action_boundary.I1", "jido.execution.action_boundary.I3"]
   test "data Flow schemas run once at the root boundary" do
     flow =
       data_flow(%{
@@ -333,7 +333,7 @@ defmodule Jido.Exec.ValidationContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.boundary.I3", "jido_action.boundary.I4"]
+  @tag obligation: ["jido.execution.action_boundary.I3", "jido.execution.action_boundary.I4"]
   test "data Flow output validates envelopes without running the output schema" do
     flow =
       data_flow(%{

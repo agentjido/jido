@@ -54,7 +54,7 @@ defmodule Jido.Test.AI.Agent.SchemaDrivenReasoning do
 end
 
 defmodule Jido.AI.AgentTest do
-  use Covenant.Case, component: "jido_ai.agent_authoring", async: false
+  use Covenant.Case, component: "jido.ai.agent_authoring", async: false
 
   import Mimic
 
@@ -67,10 +67,10 @@ defmodule Jido.AI.AgentTest do
 
   @moduletag :stable_smoke
   @moduletag obligation: [
-               "jido_ai.agent_authoring.I1",
-               "jido_ai.agent_authoring.I2",
-               "jido_ai.agent_authoring.I3",
-               "jido_ai.agent_authoring.I4"
+               "jido.ai.agent_authoring.I1",
+               "jido.ai.agent_authoring.I2",
+               "jido.ai.agent_authoring.I3",
+               "jido.ai.agent_authoring.I4"
              ]
 
   setup :set_mimic_global

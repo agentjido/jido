@@ -1,8 +1,11 @@
 defmodule Jido.Signal.Dispatch.ScopeTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.delivery", async: true
+
+  @moduletag obligation: "jido.signal.delivery.I3"
 
   alias Jido.Signal.Dispatch
 
+  @tag obligation: "jido.signal.delivery.I3"
   test "Bus scope inheritance preserves explicit scope, target order and nested lists" do
     targets = [
       {:pid, target: self()},

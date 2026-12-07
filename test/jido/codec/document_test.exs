@@ -1,6 +1,6 @@
 defmodule Jido.Codec.DocumentTest do
-  use Covenant.Case, component: "jido_action.authoring", async: true
-  @moduletag obligation: "jido_action.authoring.I3"
+  use Covenant.Case, component: "jido.codec.compiler", async: true
+  @moduletag obligation: "jido.codec.compiler.I1"
 
   alias Jido.Codec.Document
   alias Jido.Codec.Document.Error

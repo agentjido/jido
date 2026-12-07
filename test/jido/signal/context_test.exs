@@ -1,5 +1,7 @@
 defmodule Jido.Signal.ContextTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal", async: true
+
+  @moduletag obligation: "jido.signal.I2"
 
   alias Jido.Signal
   alias Jido.Signal.Context
@@ -8,6 +10,7 @@ defmodule Jido.Signal.ContextTest do
     %{signal: Signal.new!("test.event", %{}, source: "/test")}
   end
 
+  @tag obligation: "jido.signal.I2"
   test "stores and emits flat scalar attributes", %{signal: signal} do
     assert {:ok, signal} = Signal.put_context(signal, "tenantid", "tenant-123")
     assert {:ok, signal} = Signal.put_context(signal, :attempt, 2)

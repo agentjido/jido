@@ -854,3 +854,138 @@ defmodule Jido.Instance.AddressTest do
     "jido/test/#{label}/#{System.unique_integer([:positive])}"
   end
 end
+
+defmodule Jido.Agent.AddressContractTest do
+  use Covenant.Case, component: "jido.agent_reference", async: true
+
+  alias Jido.Agent.Address
+  alias Jido.Error
+  alias Jido.Error.ValidationError
+
+  @tag obligation: "jido.agent_reference.I1"
+  test "schema, constructors, and validation preserve exact identity without runtime fields" do
+    assert {:ok, Address} = Jido.Joi.Schema.struct_module(Address.schema())
+
+    attrs = %{namespace: " Shop/Primary ", partition: "West/01", id: "Order-A"}
+    assert {:ok, %Address{} = address} = Address.new(attrs)
+    assert {:ok, ^address} = Address.new(Map.to_list(attrs))
+    assert {:ok, ^address} = Address.new(address)
+    assert {:ok, ^address} = Address.validate(address)
+    assert Address.new!(attrs) == address
+
+    assert Map.from_struct(address) == %{
+             namespace: " Shop/Primary ",
+             partition: "West/01",
+             id: "Order-A"
+           }
+
+    assert address |> Map.from_struct() |> Map.keys() |> Enum.sort() == [:id, :namespace, :partition]
+
+    assert {:ok, %Address{namespace: "shop", partition: nil, id: "order-123"}} =
+             Address.new(namespace: "shop", id: "order-123")
+
+    refute address == Address.new!(namespace: "shop/primary", partition: "West/01", id: "Order-A")
+    refute address == Address.new!(namespace: " Shop/Primary ", partition: "west/01", id: "Order-A")
+    refute address == Address.new!(namespace: " Shop/Primary ", partition: "West/01", id: "order-a")
+  end
+
+  @tag obligation: "jido.agent_reference.I1"
+  test "construction, scoped options, namespace checks, and operation options reject invalid inputs" do
+    for invalid <- [
+          %{},
+          %{namespace: "", id: "order-123"},
+          %{namespace: "shop", id: ""},
+          %{namespace: "shop", partition: "", id: "order-123"},
+          %{namespace: "shop", id: "order-123", extra: true},
+          %{"namespace" => "shop", "id" => "order-123"},
+          [{"namespace", "shop"}],
+          :invalid
+        ] do
+      assert {:error, %ValidationError{kind: :input, subject: Address}} = Address.new(invalid)
+    end
+
+    assert {:error, %ValidationError{} = new_error} = Address.new(namespace: "", id: "order-123")
+    raised_new = assert_raise ValidationError, fn -> Address.new!(namespace: "", id: "order-123") end
+
+    assert Map.take(raised_new, [:message, :kind, :subject, :details, :class]) ==
+             Map.take(new_error, [:message, :kind, :subject, :details, :class])
+
+    address = Address.new!(namespace: "shop", partition: "west", id: "order-123")
+    assert {:error, %ValidationError{}} = Address.validate(%{address | namespace: ""})
+    assert {:error, %ValidationError{}} = Address.validate(%{address | partition: ""})
+    assert {:error, %ValidationError{}} = Address.validate(%{address | id: ""})
+    assert {:error, %ValidationError{}} = Address.validate(:invalid)
+
+    assert {:ok, ^address} = Address.new_scoped("shop", "order-123", partition: "west")
+    assert {:error, %ValidationError{} = id_err} = Address.new_scoped("shop", 123, [])
+    assert Error.code(id_err) == :jido_instance_invalid_config
+    assert {:error, %ValidationError{} = key_err} = Address.new_scoped("shop", "order-123", unknown: true)
+    assert Error.code(key_err) == :jido_instance_invalid_config
+
+    assert {:error, %ValidationError{} = dup_err} =
+             Address.new_scoped("shop", "order-123", partition: "west", partition: "east")
+
+    assert Error.code(dup_err) == :jido_instance_invalid_config
+
+    assert {:ok, ^address} = Address.validate_namespace(address, "shop")
+    assert {:error, %ValidationError{} = ns_err} = Address.validate_namespace(address, "other")
+    assert Error.code(ns_err) == :jido_namespace_mismatch
+
+    assert {:ok, opts} = Address.operation_options(address, [timeout: 5_000], "Agent Address options")
+    assert Keyword.get(opts, :id) == "order-123"
+    assert Keyword.get(opts, :partition) == "west"
+
+    assert {:error, %ValidationError{details: %{key: :id, value: "other"}}} =
+             Address.operation_options(address, [id: "other"], "Agent Address options")
+
+    assert {:error, %ValidationError{details: %{key: :partition, value: "east"}}} =
+             Address.operation_options(address, [partition: "east"], "Agent Address options")
+  end
+
+  @tag obligation: "jido.agent_reference.I2"
+  test "version-1 map encoding and decoding round-trip losslessly and reject malformed maps" do
+    for partition <- [nil, "west"] do
+      address = Address.new!(namespace: "shop/primary", partition: partition, id: "order-123")
+
+      encoded = %{
+        "version" => 1,
+        "namespace" => "shop/primary",
+        "partition" => partition,
+        "id" => "order-123"
+      }
+
+      assert {:ok, ^encoded} = Address.to_map(address)
+      assert Address.to_map!(address) == encoded
+      assert {:ok, ^address} = Address.from_map(encoded)
+      assert Address.from_map!(encoded) == address
+    end
+
+    address = Address.new!(namespace: "shop", id: "order-123")
+    assert {:error, %ValidationError{}} = Address.to_map(%{address | id: ""})
+    assert {:error, %ValidationError{}} = Address.to_map(:invalid)
+    assert_raise ValidationError, fn -> Address.to_map!(%{address | id: ""}) end
+
+    valid = %{"version" => 1, "namespace" => "shop", "partition" => nil, "id" => "order-123"}
+
+    for invalid <- [
+          Map.delete(valid, "version"),
+          Map.delete(valid, "namespace"),
+          Map.delete(valid, "partition"),
+          Map.delete(valid, "id"),
+          Map.put(valid, "version", 2),
+          Map.put(valid, "extra", true),
+          Map.put(valid, "partition", ""),
+          %{version: 1, namespace: "shop", partition: nil, id: "order-123"},
+          :invalid
+        ] do
+      assert {:error, %ValidationError{kind: :input, subject: Address}} = Address.from_map(invalid)
+    end
+
+    invalid_map = Map.put(valid, "version", 2)
+    assert {:error, %ValidationError{} = map_error} = Address.from_map(invalid_map)
+    raised_map = assert_raise ValidationError, fn -> Address.from_map!(invalid_map) end
+
+    assert Map.take(raised_map, [:message, :kind, :subject, :details, :class]) ==
+             Map.take(map_error, [:message, :kind, :subject, :details, :class])
+  end
+end

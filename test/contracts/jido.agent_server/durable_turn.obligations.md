@@ -1,7 +1,8 @@
 ---
 modules:
-  - Jido.AgentServer.Lifecycle
+  - Jido.Durable.Continuation
   - Jido.Persistence.ContinuationStore
+  - Jido.Persistence.ContinuationStore.BinaryDictionary
   - Jido.Persistence.ContinuationStore.JoinCompletedRef
   - Jido.Persistence.ContinuationStore.SharedToolPayload
   - Jido.Persistence.ContinuationStore.ToolPayload

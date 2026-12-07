@@ -86,7 +86,7 @@ true = committed.state == candidate.state
 %{state_version: 1} = Jido.AgentServer.snapshot(server)
 ```
 
-[Pure or Live Execution](../core-concepts/pure-or-live-execution.md) compares the two paths. The live path adds Plugin admission and outbound Signal preparation.
+Pure or Live Execution compares the two paths. The live path adds Plugin admission and outbound Signal preparation.
 
 ## What happens in a Turn
 
@@ -121,7 +121,7 @@ bad = Jido.Signal.new!("quote.bad_price", %{}, source: "/sales/api")
 %{state_version: 1} = Jido.AgentServer.snapshot(server)
 ```
 
-This protection covers Agent data. An Action runs ordinary application code, so an HTTP call or a database write it made before the failure stays done. Use a Directive for work that must wait for commit. See [State and Directives](agent-results-and-directives.md).
+This protection covers Agent data. An Action runs ordinary application code, so an HTTP call or a database write it made before the failure stays done. Use a Directive for work that must wait for commit.
 
 ## What the handler sees
 
@@ -173,7 +173,7 @@ ack = TurnGuide.QuoteAgent.acknowledge_signal!(%{ticket: "T-9"})
 true = Jido.Signal.get_context(signal, "jidocausationid") == ack.id
 ```
 
-A generated reply is placed last in the batch, or immediately before a trailing `Jido.Agent.Directive.ServerStop`.
+A generated reply is placed last in the batch.
 
 A reply needs a caller who can receive it. `Jido.AgentServer.cast/3` has none, so a cast that produces a reply fails before commit. `cast/3` itself still returns `:ok`, because it only confirms submission. A durable Turn can outlive its caller, and Jido drops the reply if that caller is gone.
 
@@ -195,6 +195,5 @@ persistence runs the same instruction without durable checkpoints. See
 
 ## Related
 
-- [Turns and Effects](../core-concepts/turns-commits-and-effects.md) explains the commit boundary.
 - [Call, Cast, and Await](../agent-servers/send-signals-to-live-agents.livemd) covers the live request functions.
-- [State and Directives](agent-results-and-directives.md) covers what a handler can return.
+- [Durable Turns and Flows](../durability/durable-turns-and-flows.livemd) covers durable Turn execution.

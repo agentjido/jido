@@ -1,10 +1,13 @@
 defmodule Jido.SignalTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal", async: true
+
+  @moduletag obligation: "jido.signal.I1"
 
   alias Jido.Signal
   alias Jido.Id
 
   describe "new/1" do
+    @tag obligation: "jido.signal.I1"
     test "rejects repeated attributes in both keyword constructor forms" do
       assert {:error, "parse error: duplicate attribute :id"} =
                Signal.new(id: "first", id: "second", type: "test.created", source: "/test")

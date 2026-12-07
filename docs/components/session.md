@@ -148,7 +148,7 @@ request policy. The Session value needs no process. The review kept the
 existing Covenant grouping under `jido_ai.conversation`; obligation I1
 covers portable values. The separate Thread review owns its internal
 design. [Reach layers](../../.reach.exs) ·
-[Conversation obligation](../../test/contracts/jido_ai/conversation.obligations.md) ·
+[Conversation obligation](../../test/contracts/jido/conversation.obligations.md) ·
 [Thread review](thread.md)
 
 ### Verification
@@ -269,5 +269,6 @@ No live AI request is needed to test these value contracts.
 - [Request caller](../../lib/jido/ai/reasoning/actions/start_request.ex)
 - [Session tests](../../test/jido/session_test.exs)
 - [Conversation codec tests](../../test/jido/ai/conversation/conversation_codec_contract_test.exs)
-- [Conversation obligations](../../test/contracts/jido_ai/conversation.obligations.md)
+- [Conversation obligations](../../test/contracts/jido/conversation.obligations.md)
+- [AI conversation projection obligations](../../test/contracts/jido.ai/conversation.obligations.md)
 - [Reach layers](../../.reach.exs)

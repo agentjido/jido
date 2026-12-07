@@ -1,7 +1,7 @@
 defmodule Jido.AI.Agent.AuthoringValidationContractTest do
-  use Covenant.Case, component: "jido_ai.agent_authoring", async: true
+  use Covenant.Case, component: "jido.ai.agent_authoring", async: true
 
-  @tag obligation: "jido_ai.agent_authoring.I2"
+  @tag obligation: "jido.ai.agent_authoring.I2"
   test "the AI DSL rejects invalid block shapes and dynamic configuration" do
     assert_compile_error(~r/An Agent can define only one ai block/, """
     ai do

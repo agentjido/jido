@@ -72,6 +72,6 @@ name and does not match the consolidated namespace.
 
 - [`Jido.Expr`](../../lib/jido/expr.ex)
 - [`Jido.Expr.Error`](../../lib/jido/expr/error.ex)
-- [Expression Covenant obligations](../../test/contracts/jido_action/expression.obligations.md)
+- [Expression Covenant obligations](../../test/contracts/jido/expr.obligations.md)
 - [Reach layers](../../.reach.exs)
 

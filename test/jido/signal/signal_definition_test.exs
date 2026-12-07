@@ -1,5 +1,8 @@
 defmodule Jido.Signal.DefinitionTest do
   use Jido.Test.Signal.Case, async: true
+  use Covenant.Case, component: "jido.signal", async: true
+
+  @moduletag obligation: "jido.signal.I1"
 
   alias Jido.Id
 
@@ -43,6 +46,7 @@ defmodule Jido.Signal.DefinitionTest do
   end
 
   describe "typed Signal construction" do
+    @tag obligation: "jido.signal.I1"
     test "rejects repeated keyword options before applying definition values" do
       assert {:error, "parse error: duplicate attribute :id"} =
                OpaqueMessage.new(nil, id: "first", id: "second")

@@ -796,6 +796,12 @@ Disposition terms:
 | `Jido.AgentServer.Lifecycle` | Keep | Canonical Turn, wait, cancellation, commit, effect, and recovery policy owner |
 | `Jido.AgentServer.StateRead` | Internal | Loads external state for the resident snapshot |
 | `Jido.AgentServer.Status` | Keep | Public typed process-neutral status view for state, active Turn, waits, effects, revision, and last failure |
+| `Jido.AgentServer.Worker` | Keep internal | Runs the state machine and routes events to the Worker modules |
+| `Jido.AgentServer.Worker.Activation` | Added internal | Owns admission state, idle residency, and reconciliation markers |
+| `Jido.AgentServer.Worker.Control` | Added internal | Handles activation control requests and bootstrap |
+| `Jido.AgentServer.Worker.Execution` | Added internal | Starts and stops execution tasks and owns operation timers |
+| `Jido.AgentServer.Worker.Turns` | Added internal | Handles Turn admission, queues, transitions, and outcome recording |
+| `Jido.AgentServer.Worker.Projection` | Added internal | Builds status, snapshots, replies, and effect contexts from Worker state |
 | `Jido.AgentOwnership` | Keep | Public process-neutral fence for one local activation ownership relation |
 | `Jido.Instance.Cluster` | Keep internal | Fixed-home configuration, durable startup record, and native RPC transport |
 | `Jido.Instance.Names` | Keep internal | Canonical per-instance runtime naming and partition-key policy |

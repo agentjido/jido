@@ -1,7 +1,7 @@
 defmodule Jido.Exec.Compile.ChoiceTest do
   use ExUnit.Case, async: true
 
-  @moduletag obligation: "jido_action.execution.I17"
+  @moduletag obligation: "jido.execution.I17"
 
   alias Jido.Error
   alias Jido.Exec

@@ -1,5 +1,7 @@
 defmodule Jido.Signal.Router.RoutingEquivalenceTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.signal.routing", async: true
+
+  @moduletag obligation: "jido.signal.routing.I2"
 
   alias Jido.Signal.Router
 
@@ -40,6 +42,7 @@ defmodule Jido.Signal.Router.RoutingEquivalenceTest do
     ]
 
     for {type, pattern, expected} <- @test_cases do
+      @tag obligation: "jido.signal.routing.I2"
       test "matches?(#{inspect(type)}, #{inspect(pattern)}) == #{expected}" do
         assert Router.matches?(unquote(type), unquote(pattern)) == unquote(expected)
       end

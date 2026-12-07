@@ -156,7 +156,7 @@ defmodule Jido.Session do
   defp encode_thread!(thread) do
     Thread.encode(thread)
   rescue
-    ArgumentError -> raise ArgumentError, "invalid session"
+    ArgumentError -> reraise ArgumentError, "invalid session", __STACKTRACE__
   end
 
   @doc "Decodes and validates a portable Session map."

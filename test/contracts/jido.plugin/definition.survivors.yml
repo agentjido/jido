@@ -1,0 +1,71 @@
+- at: "lib/jido/plugin/spec.ex:30:18"
+  operator: "element_removal"
+  mutation: "`:package` → `(removed)`"
+  sort: unpromised
+  reason: "The runtime facet value is internal and Plugin normalization always supplies package, module, and options. Direct incomplete construction is not supported."
+
+- at: "lib/jido/plugin/spec.ex:30:28"
+  operator: "element_removal"
+  mutation: "`:module` → `(removed)`"
+  sort: unpromised
+  reason: "The runtime facet value is internal and Plugin normalization always supplies package, module, and options. Direct incomplete construction is not supported."
+
+- at: "lib/jido/plugin/spec.ex:30:37"
+  operator: "element_removal"
+  mutation: "`:options` → `(removed)`"
+  sort: unpromised
+  reason: "The runtime facet value is internal and Plugin normalization always supplies package, module, and options. Direct incomplete construction is not supported."
+
+- at: "lib/jido/plugin/manifest.ex:40:28"
+  operator: "string_empty"
+  mutation: "`\"Plugin declaration options must be a keyword list\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:70:45"
+  operator: "string_empty"
+  mutation: "`\"Plugin package module is invalid\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:73:39"
+  operator: "string_empty"
+  mutation: "`\"Plugin package version must be positive\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:85:17"
+  operator: "string_empty"
+  mutation: "`\"Plugin callbacks must belong to the Plugin module\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:121:17"
+  operator: "string_empty"
+  mutation: "`\"Plugin option mapping has an unknown owner\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:132:17"
+  operator: "string_empty"
+  mutation: "`\"Plugin option mapping names an unselected facet\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:137:17"
+  operator: "string_empty"
+  mutation: "`\"Plugin declaration contains unassigned options\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:153:17"
+  operator: "string_empty"
+  mutation: "`\"Plugin declaration options must be static data\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."
+
+- at: "lib/jido/plugin/manifest.ex:168:13"
+  operator: "string_empty"
+  mutation: "`\"Plugin manifest or declaration options are invalid\"` → `\"\"`"
+  sort: log-only
+  reason: "The contract fixes the error type and structured details. It does not fix human-readable error prose."

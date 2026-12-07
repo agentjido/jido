@@ -1,5 +1,5 @@
 defmodule Jido.Expr.SurvivorContractTest do
-  use Covenant.Case, component: "jido_action.expression", async: true
+  use Covenant.Case, component: "jido.expr", async: true
 
   alias Jido.Expr
 
@@ -7,7 +7,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     defstruct [:key]
   end
 
-  @tag obligation: "jido_action.expression.I1"
+  @tag obligation: "jido.expr.I1"
   test "expression literals require both fields before entering the runtime" do
     for ast <- [
           quote(do: %Jido.Expr.Operation{operator: :not}),
@@ -22,7 +22,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     assert expression == Expr.new!(:not, [true])
   end
 
-  @tag obligation: "jido_action.expression.I2"
+  @tag obligation: "jido.expr.I2"
   test "macro pins accept variables but reject calls before application work" do
     variable = Macro.var(:value, nil)
 
@@ -47,7 +47,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     refute_received ^tag
   end
 
-  @tag obligation: ["jido_action.expression.I1", "jido_action.expression.I3"]
+  @tag obligation: ["jido.expr.I1", "jido.expr.I3"]
   test "errors retain safe operator types and useful exception messages" do
     for operator <- [:private_operator, "private", %{secret: "private"}] do
       expected = if is_atom(operator), do: operator
@@ -108,7 +108,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              "invalid expression: unsupported_value at [:operands, 1, \"field\"]"
   end
 
-  @tag obligation: "jido_action.expression.I2"
+  @tag obligation: "jido.expr.I2"
   test "the parser retains wrappers, canonical nodes and literal map data" do
     expression = Expr.new!(:==, [%{1 => [1, 2], "key" => nil}, %{}])
     assert Expr.parse(expression) == {:ok, expression}
@@ -139,7 +139,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              )
   end
 
-  @tag obligation: ["jido_action.expression.I2", "jido_action.expression.I3"]
+  @tag obligation: ["jido.expr.I2", "jido.expr.I3"]
   test "parser failures identify nested list, operand and map locations" do
     for {ast, reason, path} <- [
           {quote(do: 1 == [0, unknown()]), :unsupported_syntax, [:operands, 1, 1]},
@@ -168,7 +168,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.expression.I3", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I3", "jido.expr.I4"]
   test "parser depths and map key budgets report the first failing location" do
     for {ast, options, path} <- [
           {quote(do: 1 == [2]), [max_depth: 1], [:operands, 1, 0]},
@@ -200,7 +200,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              )
   end
 
-  @tag obligation: ["jido_action.expression.I3", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I3", "jido.expr.I4"]
   test "all public walkers validate options and the documented maximum option values" do
     expression = Expr.new!(:not, [true])
 
@@ -255,7 +255,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.expression.I1", "jido_action.expression.I3"]
+  @tag obligation: ["jido.expr.I1", "jido.expr.I3"]
   test "Boolean error and resolver paths retain the exact operand index" do
     reference = %Reference{}
 
@@ -292,7 +292,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.expression.I1", "jido_action.expression.I3"]
+  @tag obligation: ["jido.expr.I1", "jido.expr.I3"]
   test "unary numeric and membership type failures retain operand types" do
     for operator <- [:-, :abs] do
       assert {:error,
@@ -323,7 +323,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     end
   end
 
-  @tag obligation: "jido_action.expression.I4"
+  @tag obligation: "jido.expr.I4"
   test "membership cost reuse neither overcharges nor hides the first failing binary" do
     expression = Expr.new!(:in, [%{items: ["x"]}, List.duplicate(%{items: ["y"]}, 8)])
 
@@ -341,7 +341,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              Expr.evaluate(expression, max_binary_bytes: 17)
   end
 
-  @tag obligation: ["jido_action.expression.I3", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I3", "jido.expr.I4"]
   test "reduction preserves ordered traversal, early errors and every callback failure kind" do
     value = %{outer: [1, 2]}
 
@@ -377,7 +377,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     assert {:ok, nil} = Expr.reduce(value, nil, fn _, acc -> {:cont, acc} end, max_depth: 2)
   end
 
-  @tag obligation: "jido_action.expression.I3"
+  @tag obligation: "jido.expr.I3"
   test "normalizer and validator errors preserve host errors and reject invalid returns" do
     reference = %Reference{}
     value = %{outer: [reference]}
@@ -420,7 +420,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              Expr.evaluate(Expr.new!(:not, [reference]))
   end
 
-  @tag obligation: ["jido_action.expression.I3", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I3", "jido.expr.I4"]
   test "map keys and values have bounded depths through every runtime walk" do
     data = %{outer: [1]}
     expression = Expr.new!(:==, [data, nil])
@@ -462,7 +462,7 @@ defmodule Jido.Expr.SurvivorContractTest do
     end
   end
 
-  @tag obligation: ["jido_action.expression.I1", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I1", "jido.expr.I4"]
   test "resolved tuples and improper lists stay inert but have checked children" do
     reference = %Reference{}
     value = {1, [2 | 3]}
@@ -493,7 +493,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              )
   end
 
-  @tag obligation: ["jido_action.expression.I3", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I3", "jido.expr.I4"]
   test "resolved map failures omit private keys and retain list indexes" do
     reference = %Reference{}
     expression = Expr.new!(:and, [true, reference])
@@ -524,7 +524,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              )
   end
 
-  @tag obligation: "jido_action.expression.I4"
+  @tag obligation: "jido.expr.I4"
   test "Boolean resolution respects depth and concatenation admits its exact byte boundary" do
     reference = %Reference{}
 
@@ -542,7 +542,7 @@ defmodule Jido.Expr.SurvivorContractTest do
              Expr.evaluate(Expr.new!(:<>, ["abc", "def"]), max_binary_bytes: 11)
   end
 
-  @tag obligation: ["jido_action.expression.I2", "jido_action.expression.I4"]
+  @tag obligation: ["jido.expr.I2", "jido.expr.I4"]
   test "scalar roots stay data and do not become standalone expressions" do
     for value <- [nil, true, 0, "value", [], %{}] do
       assert {:error, %Expr.Error{reason: :expected_expression, path: []}} = Expr.evaluate(value)

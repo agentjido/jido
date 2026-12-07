@@ -96,7 +96,7 @@ defmodule Jido.Flow.InlineTest.Owner do
 end
 
 defmodule Jido.Flow.InlineTest do
-  use Covenant.Case, component: "jido_action.inline_flow", async: false
+  use Covenant.Case, component: "jido.flow.inline", async: false
 
   alias Jido.Flow.Inline
   alias Jido.Flow.InlineTest.{LateOwner, Owner}
@@ -117,7 +117,7 @@ defmodule Jido.Flow.InlineTest do
     end)
   end
 
-  @tag obligation: ["jido_action.inline_flow.I1", "jido_action.inline_flow.I2"]
+  @tag obligation: ["jido.flow.inline.I1", "jido.flow.inline.I2"]
   test "a host compiles an embedded body as one normal Flow module" do
     target = Owner.target()
 
@@ -133,7 +133,7 @@ defmodule Jido.Flow.InlineTest do
     assert action.__jido_codec_kind__() == :action
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "the owner rejects a duplicate inline Flow identity" do
     owner = unique_owner("Duplicate")
     path = [host: Jido.Flow.InlineTest.Host, declaration: "same", role: :flow]
@@ -167,7 +167,7 @@ defmodule Jido.Flow.InlineTest do
     purge([owner, generated_target(owner, path)])
   end
 
-  @tag obligation: "jido_action.inline_flow.I2"
+  @tag obligation: "jido.flow.inline.I2"
   test "an owner index includes a Flow emitted by a late compile hook" do
     path = [host: Jido.Flow.InlineTest.Host, declaration: "late", role: :flow]
 
@@ -175,7 +175,7 @@ defmodule Jido.Flow.InlineTest do
     assert {:ok, %{value: 4}} = Jido.Exec.run(LateOwner.late_target(), %{value: 3})
   end
 
-  @tag obligation: "jido_action.inline_flow.I1"
+  @tag obligation: "jido.flow.inline.I1"
   test "the normal Flow compiler reports an invalid embedded body at its source" do
     owner = unique_owner("Invalid")
     path = [host: Jido.Flow.InlineTest.Host, declaration: "invalid", role: :flow]
@@ -204,7 +204,7 @@ defmodule Jido.Flow.InlineTest do
     purge([owner, generated_target(owner, path)])
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "lookup rejects an unknown or malformed identity" do
     assert_raise ArgumentError, ~r/unknown inline Flow identity/, fn ->
       Inline.target!(Owner, host: Jido.Flow.InlineTest.Host, declaration: "missing", role: :flow)
@@ -215,7 +215,7 @@ defmodule Jido.Flow.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline_flow.I1"
+  @tag obligation: "jido.flow.inline.I1"
   test "path and Flow options evaluate once in owner scope" do
     owner = unique_owner("Options")
     path = path("options")
@@ -260,7 +260,7 @@ defmodule Jido.Flow.InlineTest do
     Process.delete(key)
   end
 
-  @tag obligation: "jido_action.inline_flow.I1"
+  @tag obligation: "jido.flow.inline.I1"
   test "the generated Flow body does not capture owner functions or attributes" do
     owner = unique_owner("Scope")
     declaration_path = path("scope")
@@ -324,7 +324,7 @@ defmodule Jido.Flow.InlineTest do
     refute Code.ensure_loaded?(generated_target(attribute_owner, attribute_path))
   end
 
-  @tag obligation: "jido_action.inline_flow.I2"
+  @tag obligation: "jido.flow.inline.I2"
   test "repeated setup installs one hook pair and preserves all declarations" do
     owner = unique_owner("RepeatedSetup")
     first = path("first")
@@ -376,7 +376,7 @@ defmodule Jido.Flow.InlineTest do
     assert owner.targets() == {Inline.target!(owner, first), Inline.target!(owner, second)}
   end
 
-  @tag obligation: "jido_action.inline_flow.I2"
+  @tag obligation: "jido.flow.inline.I2"
   test "the reserved lookup rejects clauses before or after setup and default arguments" do
     definitions = [
       "def __jido_inline_flows__, do: %{}\n  use Jido.Flow.Inline",
@@ -405,7 +405,7 @@ defmodule Jido.Flow.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline_flow.I2"
+  @tag obligation: "jido.flow.inline.I2"
   test "a failed replacement preserves the loaded target and a corrected retry replaces it" do
     owner = unique_owner("Replacement")
     declaration_path = path("replacement")
@@ -453,7 +453,7 @@ defmodule Jido.Flow.InlineTest do
     assert {:ok, %{value: 4}} = Jido.Exec.run(target, %{})
   end
 
-  @tag obligation: "jido_action.inline_flow.I2"
+  @tag obligation: "jido.flow.inline.I2"
   test "recompilation keeps a process that already runs the old Flow alive" do
     owner = unique_owner("LiveReplacement")
     declaration_path = path("live_replacement")
@@ -489,7 +489,7 @@ defmodule Jido.Flow.InlineTest do
     assert {:ok, %{value: 3}} = Jido.Exec.run(target, %{})
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "typed paths reject every value outside the declared grammar" do
     host = Jido.Flow.InlineTest.Host
 
@@ -530,7 +530,7 @@ defmodule Jido.Flow.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "identity uses the owner and complete path, not Flow metadata" do
     paths = [
       [host: Jido.Flow.InlineTest.Host, group: "one", operation: "same", role: :flow],
@@ -571,7 +571,7 @@ defmodule Jido.Flow.InlineTest do
     assert Enum.all?(targets, &(&1.name() == "shared"))
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "a false branch emits no target or index entry" do
     owner = unique_owner("FalseBranch")
     skipped = path("skipped")
@@ -596,7 +596,7 @@ defmodule Jido.Flow.InlineTest do
     refute Code.ensure_loaded?(generated_target(owner, skipped))
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "a foreign generated module fails before replacement" do
     owner = unique_owner("Foreign")
     declaration_path = path("foreign")
@@ -634,7 +634,7 @@ defmodule Jido.Flow.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "lookup is inert and unknown string paths do not create atoms" do
     names = for i <- 1..50, do: "missing_#{i}_#{System.unique_integer([:positive])}"
 
@@ -677,7 +677,7 @@ defmodule Jido.Flow.InlineTest do
     assert_received :inline_flow_work
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "compilation requires an open owner and lookup requires a completed owner" do
     assert_raise CompileError, ~r/requires a compiling owner/, fn ->
       Inline.compile!(
@@ -732,7 +732,7 @@ defmodule Jido.Flow.InlineTest do
     end
   end
 
-  @tag obligation: "jido_action.inline_flow.I3"
+  @tag obligation: "jido.flow.inline.I3"
   test "lookup rejects foreign owner indexes and non-module owners" do
     declaration_path = path("foreign_index")
     foreign = unique_owner("ForeignIndex")

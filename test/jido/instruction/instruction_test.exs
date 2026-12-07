@@ -1,5 +1,5 @@
 defmodule Jido.InstructionTest do
-  use Covenant.Case, component: "jido_action.instruction", async: true
+  use Covenant.Case, component: "jido.instruction", async: true
 
   alias Jido.Instruction
   alias Jido.Test.Flow.Fixtures.MathFlow
@@ -13,7 +13,7 @@ defmodule Jido.InstructionTest do
   }
 
   describe "template/3" do
-    @describetag obligation: "jido_action.instruction.I2"
+    @describetag obligation: "jido.instruction.I2"
 
     test "creates an inert module template without loading the target" do
       target = Module.concat(__MODULE__, "NotLoaded#{System.unique_integer([:positive])}")
@@ -49,7 +49,7 @@ defmodule Jido.InstructionTest do
   end
 
   describe "bind/4" do
-    @describetag obligation: "jido_action.instruction.I2"
+    @describetag obligation: "jido.instruction.I2"
 
     test "binds and validates an Action template" do
       template =
@@ -169,7 +169,7 @@ defmodule Jido.InstructionTest do
   end
 
   describe "new/1" do
-    @describetag obligation: "jido_action.instruction.I3"
+    @describetag obligation: "jido.instruction.I3"
 
     test "exposes the resolved kind and four call-data fields" do
       assert Instruction.new!(target: BasicAction)
@@ -348,7 +348,7 @@ defmodule Jido.InstructionTest do
   end
 
   describe "normalize!/3" do
-    @describetag obligation: ["jido_action.instruction.I4", "jido_action.instruction.I3"]
+    @describetag obligation: ["jido.instruction.I4", "jido.instruction.I3"]
 
     for field <- [:params, :context, :metadata] do
       @field field
@@ -488,7 +488,7 @@ defmodule Jido.InstructionTest do
   end
 
   describe "new!/1" do
-    @describetag obligation: "jido_action.instruction.I3"
+    @describetag obligation: "jido.instruction.I3"
 
     test "returns the instruction on success" do
       instruction = Instruction.new!(target: BasicAction, params: %{value: 7})

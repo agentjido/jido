@@ -1,9 +1,12 @@
 defmodule Jido.IdTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.id", async: true
 
   alias Jido.Id
 
   describe "uuid7/0" do
+    @describetag obligation: "jido.id.I1"
+
+    @tag obligation: "jido.id.I1"
     test "generates a valid UUIDv7 with a timestamp" do
       uuid = Id.uuid7()
 
@@ -20,6 +23,8 @@ defmodule Jido.IdTest do
   end
 
   describe "uuid7?/1" do
+    @describetag obligation: "jido.id.I1"
+
     test "accepts RFC 9562 and mixed-case UUIDv7 values" do
       uuid = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
 
@@ -38,6 +43,8 @@ defmodule Jido.IdTest do
   end
 
   describe "UUIDv7 reading and comparison" do
+    @describetag obligation: "jido.id.I1"
+
     test "extracts the timestamp" do
       uuid = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f"
       assert Id.uuid7_timestamp(uuid) == 1_645_557_742_000
@@ -71,6 +78,9 @@ defmodule Jido.IdTest do
   end
 
   describe "uuid8/1" do
+    @describetag obligation: "jido.id.I2"
+
+    @tag obligation: "jido.id.I2"
     test "formats deterministic bytes with the UUIDv8 version and variant" do
       assert Id.uuid8(<<0::128>>) == "00000000-0000-8000-8000-000000000000"
 

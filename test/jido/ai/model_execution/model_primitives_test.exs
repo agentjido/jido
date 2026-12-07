@@ -1,12 +1,12 @@
 defmodule Jido.AI.ModelExecution.PrimitivesTest do
-  use Covenant.Case, component: "jido_ai.model_execution", async: false
+  use Covenant.Case, component: "jido.ai.model_execution", async: false
 
   @moduletag obligation: [
-               "jido_ai.model_execution.I1",
-               "jido_ai.model_execution.I3",
-               "jido_ai.model_execution.I4",
-               "jido_ai.model_execution.I5",
-               "jido_ai.model_execution.I6"
+               "jido.ai.model_execution.I1",
+               "jido.ai.model_execution.I3",
+               "jido.ai.model_execution.I4",
+               "jido.ai.model_execution.I5",
+               "jido.ai.model_execution.I6"
              ]
 
   import Mimic

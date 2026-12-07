@@ -91,16 +91,9 @@ defmodule Jido.AI.Thread.Projection do
       message_entries = Enum.filter(entries, &message_entry?/1)
       eligible_entries = Enum.filter(message_entries, &context_entry?(&1, outcomes))
 
-      eligible_entries
-      |> Enum.reduce_while({:ok, []}, fn entry, {:ok, messages} ->
-        case decode_message(entry.payload) do
-          {:ok, message} -> {:cont, {:ok, [{entry, message} | messages]}}
-          {:error, _reason} -> {:halt, {:error, :invalid_context}}
-        end
-      end)
-      |> case do
+      case decode_entry_pairs(eligible_entries) do
         {:ok, pairs} ->
-          completed = pairs |> Enum.reverse() |> complete_exchanges()
+          completed = complete_exchanges(pairs)
           selected = select_turns(completed, config)
           completed_sequences = entry_sequences(completed)
           selected_sequences = entry_sequences(selected)
@@ -149,6 +142,13 @@ defmodule Jido.AI.Thread.Projection do
   end
 
   defp complete_exchange_entries(entries) do
+    case decode_entry_pairs(entries) do
+      {:ok, pairs} -> pairs |> complete_exchanges() |> Enum.map(&elem(&1, 0))
+      {:error, _reason} -> []
+    end
+  end
+
+  defp decode_entry_pairs(entries) do
     entries
     |> Enum.reduce_while({:ok, []}, fn entry, {:ok, pairs} ->
       case decode_message(entry.payload) do
@@ -157,8 +157,8 @@ defmodule Jido.AI.Thread.Projection do
       end
     end)
     |> case do
-      {:ok, pairs} -> pairs |> Enum.reverse() |> complete_exchanges() |> Enum.map(&elem(&1, 0))
-      {:error, _reason} -> []
+      {:ok, pairs} -> {:ok, Enum.reverse(pairs)}
+      error -> error
     end
   end
 

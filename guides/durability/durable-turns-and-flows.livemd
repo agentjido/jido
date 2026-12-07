@@ -354,6 +354,6 @@ GenServer.stop(DurableTurnsGuide.Gate)
 
 ## Next steps
 
-- [Recovery Limits](recovery-and-effect-limits.md) covers repeated Actions and post-commit effects.
+- [Durable Agent Activation](durable-agent-activation.livemd) covers creating, stopping, and activating durable Agents.
 - [Continuation Storage](../storage/flow-continuations.md) covers the saved graph.
-- [Revisions and Conflicts](durable-revisions-and-conflicts.md) explains failed writes.
+- [Storage Model](../storage/persistence-storage-model.md) explains checkpoints and storage revisions.

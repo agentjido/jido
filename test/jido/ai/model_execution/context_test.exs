@@ -1,7 +1,7 @@
 defmodule Jido.AI.ModelExecution.ContextTest do
-  use Covenant.Case, component: "jido_ai.model_execution", async: true
+  use Covenant.Case, component: "jido.ai.model_execution", async: true
 
-  @moduletag obligation: ["jido_ai.model_execution.I4", "jido_ai.model_execution.I5"]
+  @moduletag obligation: ["jido.ai.model_execution.I4", "jido.ai.model_execution.I5"]
 
   alias Jido.AI.Context
   alias Jido.AI.Context.Snapshot

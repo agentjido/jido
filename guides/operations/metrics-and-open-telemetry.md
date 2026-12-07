@@ -91,11 +91,11 @@ Tags hold fixed words only, so these metrics are safe for a time series database
 | --- | --- |
 | `jido.agent_server.turn.stop.count` with `status` not `ok` | Turns that did not commit. `timed_out` often points at a slow dependency. |
 | `jido.agent_server.effects.stop.count` with `status` not `ok` | Commits whose delivery failed. The Turn metrics do not show these. |
-| `jido.persistence.operation.stop.count` with `status` `conflict` or `indeterminate` | A second writer or an unknown write result. See [Revisions and Conflicts](../durability/durable-revisions-and-conflicts.md). |
+| `jido.persistence.operation.stop.count` with `status` `conflict` or `indeterminate` | A second writer or an unknown write result. See [Storage Model](../storage/persistence-storage-model.md). |
 | `jido.agent_server.turn.stop.duration` | Compare with `:turn_timeout` and your admission deadline. |
 | `jido.agent_server.lifecycle.start.count` above your expected rate | Crash loops, because each restart counts. |
 
-Queue depth has no metric, because a queue belongs to one Agent. Read it from `Jido.AgentServer.status/2` under `admission`, and poll the Agents you care about. See [Runtime Debugging](runtime-state-and-debugging.md).
+Queue depth has no metric, because a queue belongs to one Agent. Read it from `Jido.AgentServer.status/2` under `admission`, and poll the Agents you care about. See [Status and Snapshots](../agent-servers/status-and-history.md).
 
 ## Add OpenTelemetry spans
 
@@ -149,7 +149,7 @@ A failed event sets the span status to error and adds `error.type`. A `:cancelle
 
 ### Connect traces
 
-A Turn joins the trace on its Signal. If you attach a trace with `Jido.Signal.Context.put_trace/2`, the Turn span's parent is that remote span, and its `trace_id` matches your caller. The Turn's new span context is available to its work, so a commit span is a child of its Turn span. See [Telemetry and Tracing](telemetry-tracing-and-logs.md#trace-context).
+A Turn joins the trace on its Signal. If you attach a trace with `Jido.Signal.Context.put_trace/2`, the Turn span's parent is that remote span, and its `trace_id` matches your caller. The Turn's new span context is available to its work, so a commit span is a child of its Turn span. See [Trace Context](../data/trace-context.md).
 
 Settlement and effects point spans are also children of the Turn span. They retain that parent after the Turn span ends.
 
@@ -162,5 +162,5 @@ AI Agent, reasoning, and tool operations map to OpenTelemetry GenAI spans with s
 ## Next steps
 
 - [Telemetry Events](../reference/telemetry-event-reference.md)
-- [Telemetry and Tracing](telemetry-tracing-and-logs.md)
+- [Telemetry Events](../reference/telemetry-event-reference.md)
 - [Production Setup](production-configuration.md)
