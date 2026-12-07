@@ -173,7 +173,11 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
         ])
       end)
 
-    writer = peer_eventually(fn -> peer_call(c.peer_a, Process, :whereis, [TurnStartGate]) end)
+    writer =
+      peer_eventually(fn -> peer_call(c.peer_a, Process, :whereis, [TurnStartGate]) end,
+        timeout: 1_500
+      )
+
     runner = peer_call(c.peer_a, Process, :whereis, [Names.exec_runner(FixedHome)])
     children = peer_call(c.peer_a, Supervisor, :which_children, [FixedHome])
     assert {runner_id, ^runner, _, _} = List.keyfind(children, runner, 1)
