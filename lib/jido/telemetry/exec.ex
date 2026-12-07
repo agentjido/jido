@@ -32,16 +32,45 @@ defmodule Jido.Telemetry.Exec do
   @spec event_names() :: [[atom()]]
   def event_names, do: @event_names
 
+  @action_scope_key {__MODULE__, :action_scope}
+
   @doc false
   @spec span(kind(), map(), (-> result)) :: result when result: term()
-  def span(kind, metadata, work)
-      when kind in [:action, :flow] and is_map(metadata) and is_function(work, 0) do
-    :telemetry.span([:jido, kind], metadata, fn ->
-      if kind == :action, do: Process.put(@effect_count_key, 0)
+  def span(:action, metadata, work) when is_map(metadata) and is_function(work, 0) do
+    previous = Process.put(@action_scope_key, :pending)
+
+    try do
+      :telemetry.span([:jido, :action], metadata, fn ->
+        Process.put(@effect_count_key, 0)
+        result = invoke_action(work)
+        stop = Map.merge(metadata, result_metadata(:action, result))
+        {result, put_recorded_effect_count(stop)}
+      end)
+    after
+      if previous, do: Process.put(@action_scope_key, previous), else: Process.delete(@action_scope_key)
+    end
+  end
+
+  def span(:flow, metadata, work) when is_map(metadata) and is_function(work, 0) do
+    :telemetry.span([:jido, :flow], metadata, fn ->
       result = work.()
-      stop = Map.merge(metadata, result_metadata(kind, result))
-      {result, if(kind == :action, do: put_recorded_effect_count(stop), else: stop)}
+      {result, Map.merge(metadata, result_metadata(:flow, result))}
     end)
+  end
+
+  # A synchronous start handler can wrap the Action body. The scope exits
+  # in this process even if the handler is gone when the Action returns.
+  @doc false
+  def scope_action(wrapper) when is_function(wrapper, 1) do
+    if Process.get(@action_scope_key) == :pending, do: Process.put(@action_scope_key, wrapper)
+    :ok
+  end
+
+  defp invoke_action(work) do
+    case Process.delete(@action_scope_key) do
+      wrapper when is_function(wrapper, 1) -> wrapper.(work)
+      _other -> work.()
+    end
   end
 
   # A Flow component returns its Action's effects inside the Flow fact, so the

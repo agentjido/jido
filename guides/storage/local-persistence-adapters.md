@@ -44,8 +44,8 @@ ets_store = {Jido.Persistence.ETS, table: :local_stores_guide_tickets}
 ```
 
 - `:table` is an atom that selects the base table name. It defaults to `:jido_persistence`. The actual table is named with a `_records` suffix.
-- When the process that created the table exits, the supervised owner inherits the table.
-- Inherited tables end when that owner stops. All data ends when the BEAM stops.
+- The supervised owner creates the table on first use. Data stays available after a caller exits.
+- The table and its data are lost when the owner or the BEAM stops.
 
 Give each test its own table name so tests can run concurrently:
 

@@ -3,8 +3,8 @@ defmodule Jido.Persistence.ETS do
   In-memory persistence adapter for development and tests.
 
   Add `Jido.Persistence.ETS` to your supervision tree before using the adapter.
-  A table transfers to its supervised owner when its creator exits. Inherited
-  tables are lost when the owner stops. All data is lost when the BEAM stops.
+  The supervised owner creates each table on first use. Data survives caller
+  exits and is lost when the owner or the BEAM stops.
 
   The `:table` option selects the base table name. The default is `:jido_persistence`.
   """
@@ -117,30 +117,7 @@ defmodule Jido.Persistence.ETS do
   end
 
   defp ensure_table(name) do
-    case :ets.whereis(name) do
-      :undefined ->
-        _ =
-          :ets.new(name, [
-            :named_table,
-            :public,
-            :ordered_set,
-            {:heir, table_owner!(), {:jido_persistence_ets, name}},
-            read_concurrency: true
-          ])
-
-        :ok
-
-      _ref ->
-        :ok
-    end
-  rescue
-    error in ArgumentError ->
-      if :ets.whereis(name) == :undefined, do: reraise(error, __STACKTRACE__), else: :ok
-  end
-
-  defp table_owner! do
-    Process.whereis(Owner) ||
-      raise ArgumentError, "add Jido.Persistence.ETS to your supervision tree before using the adapter"
+    if :ets.whereis(name) == :undefined, do: Owner.ensure_table(name)
   end
 
   defp require_ordered_set(table) do

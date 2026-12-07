@@ -6,6 +6,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   alias Jido.Telemetry.{AI, OpenTelemetry}
 
   @table :jido_ai_telemetry_correlations
+  @closing_table :jido_ai_telemetry_correlations_closing
   @default_ttl_ms :timer.hours(1)
   @default_sweep_interval_ms :timer.minutes(1)
   @cleanup_event [:jido, :ai, :telemetry, :correlation, :cleanup]
@@ -65,7 +66,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
         }
       ])
 
-    count = Enum.count(expired, &expire/1)
+    count = Enum.count(expired, &expire(@table, &1))
     emit_cleanup(count)
     count
   rescue
@@ -83,7 +84,13 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     ArgumentError -> 0
   end
 
+  @handler_owner Module.concat(__MODULE__, HandlerOwner)
+
   @impl GenServer
+  def init({:watch_handlers, owner}) do
+    {:ok, %{watch: Process.monitor(owner)}}
+  end
+
   def init(opts) do
     Process.flag(:trap_exit, true)
 
@@ -102,9 +109,17 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
       sweep_interval_ms: positive_option(opts, :sweep_interval_ms, configured_sweep_interval_ms())
     }
 
-    AI.attach_default_handlers()
-    schedule_sweep(state.sweep_interval_ms)
-    {:ok, state}
+    {:ok, owner} = start_handler_owner()
+
+    try do
+      AI.attach_default_handlers()
+      schedule_sweep(state.sweep_interval_ms)
+      {:ok, Map.put(state, :handler_owner, owner)}
+    catch
+      kind, reason ->
+        GenServer.stop(owner)
+        :erlang.raise(kind, reason, __STACKTRACE__)
+    end
   end
 
   @impl GenServer
@@ -114,8 +129,36 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     {:noreply, state}
   end
 
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, %{watch: ref} = state) do
+    {:stop, :normal, state}
+  end
+
   @impl GenServer
-  def terminate(_reason, _state), do: AI.detach_default_handlers()
+  def terminate(_reason, %{watch: _ref}), do: AI.detach_default_handlers()
+
+  def terminate(_reason, %{handler_owner: owner}) do
+    # Remove the live table name before detaching. In-flight handlers can no
+    # longer admit a span once shutdown starts to drain the table.
+    table = :ets.rename(@table, @closing_table)
+    GenServer.stop(owner)
+    Enum.each(:ets.tab2list(table), &expire(table, &1))
+  end
+
+  # A kill skips the correlation store's terminate callback. The monitor
+  # detaches its fixed handler IDs before a new store can attach them.
+  defp start_handler_owner do
+    case GenServer.start(__MODULE__, {:watch_handlers, self()}, name: @handler_owner) do
+      {:error, {:already_started, previous}} ->
+        ref = Process.monitor(previous)
+
+        receive do
+          {:DOWN, ^ref, :process, ^previous, _reason} -> start_handler_owner()
+        end
+
+      result ->
+        result
+    end
+  end
 
   defp entry(key, value, opts) do
     {key, make_ref(), value, System.monotonic_time(:millisecond), cleanup_callback(opts)}
@@ -128,8 +171,8 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     end
   end
 
-  defp expire({key, generation, value, _inserted_at_ms, on_expire}) do
-    case :ets.select_delete(@table, [
+  defp expire(table, {key, generation, value, _inserted_at_ms, on_expire}) do
+    case :ets.select_delete(table, [
            {{key, generation, :_, :_, :_}, [], [true]}
          ]) do
       1 ->

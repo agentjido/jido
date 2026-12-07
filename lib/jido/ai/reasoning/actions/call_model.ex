@@ -50,25 +50,26 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
            prepare_context(model_context, turn, attempt.model, tools, started_at, correlation) do
       :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
 
-      model_call = fn ->
-        if turn.stream do
-          stream(request, turn, correlation, context)
-        else
-          generate(request, context)
-        end
-      end
+      {result, req_llm_request_id} =
+        with_request_id(request, fn request ->
+          model_call = fn ->
+            if turn.stream do
+              stream(request, turn, correlation, context)
+            else
+              generate(request, context)
+            end
+          end
 
-      result =
-        case Map.get(params, :reasoning) do
-          reasoning when is_map(reasoning) ->
-            Telemetry.with_reasoning(context, reasoning, model_call)
+          case Map.get(params, :reasoning) do
+            reasoning when is_map(reasoning) ->
+              Telemetry.with_reasoning(context, reasoning, model_call)
 
-          _other ->
-            Telemetry.with_agent_span(context, model_call)
-        end
+            _other ->
+              Telemetry.with_agent_span(context, model_call)
+          end
+        end)
 
       completed_at = System.system_time(:millisecond)
-      req_llm_request_id = Telemetry.take_model_request_id(attempt.model_attempt_id)
 
       normalize(
         result,
@@ -127,6 +128,29 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
   defp model_tools(turn, true), do: Toolset.definitions(turn.tools)
   defp model_tools(_turn, false), do: {:ok, []}
+
+  # Streaming can emit request start from another process. Give ReqLLM a
+  # one-shot reply address only for the execution, outside the prepared Context.
+  defp with_request_id(request, work) do
+    reply_to = :erlang.alias([:reply])
+    options = put_in(request.options, [:telemetry, :extra_metadata, :jido_request_alias], reply_to)
+
+    try do
+      result = work.(%{request | options: options})
+      {result, receive_request_id(reply_to)}
+    after
+      :erlang.unalias(reply_to)
+      receive_request_id(reply_to)
+    end
+  end
+
+  defp receive_request_id(reply_to) do
+    receive do
+      {^reply_to, id} -> id
+    after
+      0 -> nil
+    end
+  end
 
   defp generate(request, context) do
     with {:ok, client} <- selected_client(context) do

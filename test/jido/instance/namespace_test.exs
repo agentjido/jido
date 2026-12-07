@@ -1,6 +1,8 @@
 defmodule Jido.Instance.NamespaceTest do
   use Covenant.Case, component: "jido.instance", async: false
 
+  import Jido.Test.Eventually
+
   alias Jido.Instance.{Names, RuntimeStore}
 
   @tag obligation: "jido.instance.I3"
@@ -26,6 +28,70 @@ defmodule Jido.Instance.NamespaceTest do
     on_exit(fn -> if Process.alive?(owner_pid), do: Supervisor.stop(owner_pid) end)
     assert :ok = Supervisor.stop(owner_pid)
     assert {:ok, _pid} = start_supervised({Jido, name: other, namespace: namespace})
+  end
+
+  @tag obligation: "jido.instance.I3"
+  test "concurrent starts of the same name wait for failed admission and can retry" do
+    name = __MODULE__.Contender
+    namespace = "test/namespace-concurrent-failure"
+    start_supervised!({Jido, name: __MODULE__.Owner, namespace: namespace})
+
+    :sys.suspend(:global_name_server)
+
+    try do
+      first = Task.async(fn -> Jido.start(name: name, namespace: namespace) end)
+      assert_eventually(is_pid(Process.whereis(name)))
+      second = Task.async(fn -> Jido.start(name: name, namespace: namespace) end)
+      assert Task.yield(second, 50) == nil
+
+      :sys.resume(:global_name_server)
+
+      for task <- [first, second] do
+        assert {:error, error} = Task.await(task)
+        assert Jido.Error.code(error) == :jido_namespace_already_bound
+      end
+    after
+      :sys.resume(:global_name_server)
+    end
+
+    assert {:ok, _pid} = start_supervised({Jido, name: name, namespace: namespace <> "/new"})
+  end
+
+  @tag obligation: "jido.instance.I3"
+  test "startup rejects a name held by an unrelated process" do
+    name = __MODULE__.Unrelated
+    pid = start_supervised!({Agent, fn -> :unrelated end})
+    true = Process.register(pid, name)
+
+    assert {:error, {:already_started, ^pid}} = Jido.start(name: name)
+    assert Agent.get(pid, & &1) == :unrelated
+  end
+
+  @tag obligation: "jido.instance.I3"
+  test "an invalid instance identifier yields an address validation error" do
+    assert {:error, error} = Jido.agent_address("NotAnAtom", "agent")
+    assert Jido.Error.code(error) == :jido_namespace_required
+  end
+
+  @tag obligation: "jido.instance.I3"
+  test "a failed manifest check releases the name and namespace before an immediate retry" do
+    name = __MODULE__.Manifest
+    namespace = "test/namespace-invalid-manifest"
+    key = "jido:namespace:v3:" <> Base.url_encode64(namespace, padding: false)
+    table_opts = [table: :jido_namespace_invalid_manifest]
+    store = Jido.Persistence.ETS
+    opts = [name: name, namespace: namespace, persistence: {store, table_opts}]
+
+    assert :ok = store.put(key, "invalid manifest", table_opts)
+    on_exit(fn -> store.delete(key, table_opts) end)
+
+    for _attempt <- 1..10 do
+      assert {:error, :invalid_persistence_namespace_manifest} = Jido.start_link(opts)
+      assert Process.whereis(name) == nil
+    end
+
+    assert :ok = store.delete(key, table_opts)
+    assert {:ok, _pid} = start_supervised({Jido, opts})
   end
 
   @tag obligation: "jido.instance.I3"

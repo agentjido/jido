@@ -17,8 +17,9 @@ Jido.Catalog.Discovery task. The host supervises its named Jido Instances.
 | 3 | Put Blackboard names in the Instance Registry. Use an Instance-scoped lifetime lock to protect retirement through Registry replacement. | Same-name boards in separate Instances, retirement during recovery, and cross-node read and patch. |
 | 4 | Start only the shared services. Let the host supervise optional services directly. | Plain application boot, committed Agent Turn, ETS owner restart, and AI handler cleanup. |
 
-The root Registry stores bounded Agent startup errors. An Agent can report a
-failed activation without the ETS persistence adapter.
+The root supervisor owns the bounded table of Agent startup errors. An
+Agent can report a failed activation after a Registry restart and without
+the ETS persistence adapter.
 
 ## Verification
 

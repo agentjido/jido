@@ -65,6 +65,8 @@ defmodule Jido.ApplicationTest do
     exec = Process.whereis(Jido.Exec.TaskSupervisor)
     ref = Process.monitor(registry)
     bus_ref = Process.monitor(bus)
+    lifecycle = Jido.AgentServer.Lifecycle
+    assert :ok = lifecycle.record_start_failure(:not_found, [bus])
 
     assert :ok = :sys.suspend(root)
 
@@ -78,5 +80,6 @@ defmodule Jido.ApplicationTest do
 
     assert_eventually(match?({:ok, pid} when pid != bus, Bus.whereis("restart-bus")), timeout: 2_000)
     assert Process.whereis(Jido.Exec.TaskSupervisor) == exec
+    assert {:error, :not_found} = Jido.AgentServer.await_ready(bus)
   end
 end

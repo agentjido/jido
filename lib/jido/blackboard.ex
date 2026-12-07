@@ -14,7 +14,7 @@ defmodule Jido.Blackboard do
   alias Jido.Agent.Address
   alias Jido.Blackboard.Record
   alias Jido.Codec.Term
-  alias Jido.Instance.Names
+  alias Jido.Instance.{Names, RuntimeStore}
 
   @default_timeout 500
   @max_timeout 4_294_967_295
@@ -61,10 +61,12 @@ defmodule Jido.Blackboard do
   @spec delete(atom(), Address.t(), String.t()) :: :ok | {:error, error() | :running | :not_found}
   def delete(instance, %Address{} = address, name)
       when is_atom(instance) and not is_nil(instance) and is_binary(name) and byte_size(name) > 0 do
-    with :ok <- validate_owner_address(instance, address),
+    with owner when is_pid(owner) <- Process.whereis(instance),
+         :ok <- validate_owner_address(instance, address),
          {:ok, record} <- Record.configure(instance, address, name) do
-      retire(instance, name, record)
+      retire(instance, owner, name, record)
     else
+      nil -> {:error, :invalid_request}
       {:error, :invalid_request} = error -> error
       {:error, _reason} -> {:error, :unavailable}
     end
@@ -72,17 +74,17 @@ defmodule Jido.Blackboard do
 
   def delete(_instance, _address, _name), do: {:error, :invalid_request}
 
-  defp retire(instance, name, record) do
-    if Process.whereis(Names.registry(instance)) do
-      with {:ok, lock} <- claim(instance, name) do
-        try do
-          Record.delete(record)
-        after
-          :global.del_lock(lock, [node()])
-        end
+  defp retire(instance, owner, name, record) do
+    with registry when is_pid(registry) <- Process.whereis(Names.registry(instance)),
+         :ok <- claim(instance, name, :retiring) do
+      try do
+        Record.delete(record, fn -> Process.whereis(instance) == owner end)
+      after
+        RuntimeStore.release(instance, {:blackboard, name})
       end
     else
-      {:error, :unavailable}
+      nil -> {:error, :unavailable}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -108,13 +110,15 @@ defmodule Jido.Blackboard do
   def validate_changes(_put, _delete), do: {:error, :invalid_request}
 
   @doc false
-  def via(instance, name), do: {:via, Registry, {Names.registry(instance), {:blackboard, name}}}
+  def via(instance, name), do: {:via, Registry, {Names.registry(instance), {:blackboard, :owner, name}}}
 
   @doc false
-  def claim(instance, name) do
-    # The board holds this lock until it exits. Registry replacement cannot release it.
-    lock = {{__MODULE__, instance, name}, self()}
-    if :global.set_lock(lock, [node()], 0), do: {:ok, lock}, else: {:error, :running}
+  def claim(instance, name, role) do
+    case RuntimeStore.claim(instance, {:blackboard, name}, role) do
+      :ok -> :ok
+      {:error, :owner} -> {:error, :running}
+      {:error, _reason} -> {:error, :unavailable}
+    end
   end
 
   defp request({owner_node, instance}, name, message, timeout)

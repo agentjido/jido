@@ -96,7 +96,8 @@ defmodule Jido.Telemetry.AI do
     [:jido, :action, :exception]
   ]
 
-  @model_correlation_events [[:req_llm, :request, :start]]
+  @model_request_start [:req_llm, :request, :start]
+  @model_request_handler_id {__MODULE__, :model_request_id}
 
   @typedoc "A telemetry event name."
   @type event_name :: [atom(), ...]
@@ -251,11 +252,34 @@ defmodule Jido.Telemetry.AI do
   def attach_open_telemetry(opts \\ []), do: OpenTelemetry.attach(@owned_events, opts)
 
   @doc false
+  def attach_model_request_handler do
+    attach_once(@model_request_handler_id, [@model_request_start], &__MODULE__.handle_model_request_id/4)
+  end
+
+  @doc false
+  def detach_model_request_handler, do: :telemetry.detach(@model_request_handler_id)
+
+  @doc false
+  def handle_model_request_id(_event, _measurements, metadata, _config) do
+    case metadata do
+      %{extra_metadata: %{jido_request_alias: reply_to}, request_id: id}
+      when is_reference(reply_to) and is_binary(id) ->
+        send(reply_to, {reply_to, id})
+        :ok
+
+      _other ->
+        :ok
+    end
+  rescue
+    ArgumentError -> :ok
+  end
+
+  @doc false
   @spec attach_default_handlers() :: :ok
   def attach_default_handlers do
     attach_once(
       @runtime_handler_id,
-      @runtime_events ++ @model_correlation_events,
+      [@model_request_start | @runtime_events],
       &__MODULE__.handle_runtime_event/4
     )
 
@@ -456,20 +480,6 @@ defmodule Jido.Telemetry.AI do
   def handle_runtime_event([:req_llm, :request, :start], _measurements, metadata, _config) do
     conversation_id = req_llm_conversation_id(metadata)
 
-    model_request_key =
-      case metadata do
-        %{extra_metadata: %{jido_model_attempt: %{model_attempt_id: id}}}
-        when is_binary(id) and byte_size(id) > 0 ->
-          id
-
-        _other ->
-          conversation_id
-      end
-
-    if is_binary(model_request_key) and is_binary(metadata[:request_id]) do
-      CorrelationStore.put({:model_request, model_request_key}, metadata[:request_id])
-    end
-
     if is_binary(conversation_id) and is_binary(metadata[:request_id]) do
       case CorrelationStore.get({:reasoning_conversation, conversation_id}) do
         operation_id when is_binary(operation_id) ->
@@ -490,14 +500,6 @@ defmodule Jido.Telemetry.AI do
   end
 
   def handle_runtime_event(_event, _measurements, _metadata, _config), do: :ok
-
-  @doc false
-  @spec take_model_request_id(String.t()) :: String.t() | nil
-  def take_model_request_id(key) when is_binary(key) do
-    CorrelationStore.take({:model_request, key})
-  end
-
-  def take_model_request_id(_key), do: nil
 
   @doc false
   def handle_semantic_event(event, measurements, metadata, _config) do

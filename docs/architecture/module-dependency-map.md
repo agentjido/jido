@@ -75,9 +75,10 @@ Jido.Supervisor
 └── Jido.Catalog.Discovery (startup task)
 ```
 
-`Jido.Application` is the only composition root. Catalog Discovery and AI
-telemetry now use their target namespace owners. They do not create new
-application roots.
+`Jido.Application` is the composition root. The root supervisor owns the
+bounded table of Agent startup errors. Each named Instance has its own
+Registry and runtime table. A host can supervise optional AI telemetry
+and ETS persistence.
 
 ### Current enforced layer model
 
@@ -110,8 +111,9 @@ startup entry. See
 
 `Jido.Blackboard` and `Jido.Plugin.Blackboard.*` are capabilities. They use
 the existing Plugin lifecycle, post-commit dispatch, and optional instance
-Store. The application supervises the board registry. Each board belongs to
-its owning activation and owns its saved record and revision.
+Store. Each Instance registers its boards and holds their ownership and
+retirement claims. Each board belongs to its owning activation and owns its
+saved record and revision.
 See [ADR 0021](../adr/0021-shared-blackboard-ownership.md).
 
 ### Covenant ownership rule

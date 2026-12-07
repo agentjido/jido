@@ -133,7 +133,7 @@ One namespace can bind to one live instance per node. A second instance gets an 
   Jido.start_link(name: TenantGuide.BillingCopy, namespace: "tenant-guide/billing")
 ```
 
-This check is local to the node. Two nodes can bind one namespace to one store, and they then share its records. See [Deployment and Sizing](deployment-and-performance.md#run-more-than-one-node).
+The check uses the local Kernel global name service. A named Instance with a namespace returns `:jido_namespace_lock_unavailable` if that service is unavailable. The node can run without connecting to other nodes. Two nodes can bind one namespace to one store, and they then share its records. See [Deployment and Sizing](deployment-and-performance.md#run-more-than-one-node).
 
 An instance with no namespace can run Agents, but `Jido.agent_address/3` returns an error with code `:jido_namespace_required`, and a persistent Agent cannot start.
 

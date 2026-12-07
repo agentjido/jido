@@ -22,7 +22,7 @@ defmodule Jido.Blackboard.Server do
   def init({instance, name, values, record}) do
     initial = %{values: values, generation: Id.uuid7(), version: 0}
 
-    with {:ok, _lock} <- Blackboard.claim(instance, name),
+    with :ok <- Blackboard.claim(instance, name, :owner),
          {:ok, data} <- Record.open(record, initial) do
       {:ok, %{record: record, generation: data.generation, data: data}}
     else

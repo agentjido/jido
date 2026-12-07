@@ -219,10 +219,55 @@ defmodule Jido do
         do: Keyword.put_new(opts, :name, @default_instance),
         else: opts
 
+    start_or_await(opts, true)
+  end
+
+  defp start_or_await(opts, retry?) do
     case start_link(opts) do
-      {:ok, pid} -> {:ok, pid}
-      {:error, {:already_started, pid}} -> {:ok, pid}
-      other -> other
+      {:error, {:already_started, pid}} ->
+        name = Keyword.fetch!(opts, :name)
+
+        case await_existing_instance(name, pid) do
+          :ok -> {:ok, pid}
+          {:error, :instance_stopped} when retry? -> start_or_await(opts, false)
+          {:error, _reason} = error -> error
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp await_existing_instance(name, pid) do
+    with {:supervisor, __MODULE__, _arity} <- :proc_lib.translate_initial_call(pid),
+         %{workers: _} <- Supervisor.count_children(pid),
+         ^pid <- Process.whereis(name),
+         :ok <- await_existing_wake(name, pid),
+         ^pid <- Process.whereis(name) do
+      :ok
+    else
+      {:error, _reason} = error ->
+        error
+
+      _other ->
+        if Process.whereis(name) == pid,
+          do: {:error, {:already_started, pid}},
+          else: {:error, :instance_stopped}
+    end
+  catch
+    :exit, _reason -> {:error, :instance_stopped}
+  end
+
+  defp await_existing_wake(name, pid) do
+    case RuntimeStore.instance_cluster(name) do
+      {^pid, cluster} ->
+        if Cluster.ingress?(cluster), do: :ok, else: Jido.Instance.Wake.await_ready(name)
+
+      false ->
+        Jido.Instance.Wake.await_ready(name)
+
+      _unavailable ->
+        {:error, :instance_stopped}
     end
   end
 
@@ -351,33 +396,58 @@ defmodule Jido do
     namespace = opts[:namespace]
     store = Names.runtime_store(name)
 
-    with :ok <- claim_namespace(namespace),
-         :ok <- RuntimeStore.ensure_table(store),
-         :ok <- RuntimeStore.put_instance_namespace(store, namespace),
-         {:ok, children} <- instance_children(opts, cluster, store) do
-      Jido.Telemetry.configure_debug(name, opts[:debug])
-      Supervisor.init(children, strategy: :one_for_one)
-    else
+    with {:ok, lock} <- claim_namespace(namespace) do
+      case prepare_instance(opts, cluster, store) do
+        {:ok, children} ->
+          Jido.Telemetry.configure_debug(name, opts[:debug])
+          Supervisor.init(children, strategy: :one_for_one)
+
+        {:error, _reason} = error ->
+          if lock, do: :global.del_lock(lock, [node()])
+          error
+      end
+    end
+    |> case do
       {:error, _reason} = error -> :proc_lib.init_fail(error, {:exit, :normal})
+      result -> result
     end
   end
 
-  defp claim_namespace(nil), do: :ok
+  defp prepare_instance(opts, cluster, store) do
+    with :ok <- RuntimeStore.ensure_table(store),
+         {:ok, children} <- instance_children(opts, cluster, store),
+         :ok <- RuntimeStore.put_instance_namespace(store, opts[:namespace]) do
+      {:ok, children}
+    end
+  end
+
+  defp claim_namespace(nil), do: {:ok, nil}
 
   defp claim_namespace(namespace) do
-    # The Instance holds this node-local lock until it exits, even if the Jido app restarts.
+    # The Instance holds this node-local lock until it exits, across Jido app restarts.
     lock = {{__MODULE__, :namespace, namespace}, self()}
+    server = Process.whereis(:global_name_server)
+    claimed? = is_pid(server) and :global.set_lock(lock, [node()], 0)
 
-    if :global.set_lock(lock, [node()], 0) do
-      :ok
-    else
-      {:error,
-       Jido.Error.validation_error("Jido instance namespace is already bound",
-         kind: :config,
-         subject: namespace,
-         details: %{code: :jido_namespace_already_bound, namespace: namespace}
-       )}
+    cond do
+      is_nil(server) or server != Process.whereis(:global_name_server) ->
+        namespace_error(namespace, :jido_namespace_lock_unavailable, "Jido instance namespace locking is unavailable")
+
+      claimed? ->
+        {:ok, lock}
+
+      true ->
+        namespace_error(namespace, :jido_namespace_already_bound, "Jido instance namespace is already bound")
     end
+  end
+
+  defp namespace_error(namespace, code, message) do
+    {:error,
+     Jido.Error.validation_error(message,
+       kind: :config,
+       subject: namespace,
+       details: %{code: code, namespace: namespace}
+     )}
   end
 
   defp instance_children(opts, cluster, store) do

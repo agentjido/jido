@@ -12,7 +12,7 @@ defmodule Jido.AI.Observability.OpenTelemetryTest do
   import Mimic
 
   alias Jido.Telemetry.AI, as: Telemetry
-  alias Jido.Telemetry.AI.CorrelationStore
+  alias Jido.Telemetry.AI.{CorrelationStore, OpenTelemetry}
   alias Jido.Test.Telemetry.OpenTelemetryTracer, as: TestTracer
 
   defmodule TracedTool do
@@ -174,8 +174,9 @@ defmodule Jido.AI.Observability.OpenTelemetryTest do
       start_metadata
     )
 
-    active = :otel_tracer.current_span_ctx()
-    refute active == before
+    OpenTelemetry.with_tool_span(start_metadata, fn ->
+      refute :otel_tracer.current_span_ctx() == before
+    end)
 
     :telemetry.execute(
       [:jido, :ai, :tool, :stop],
@@ -199,18 +200,18 @@ defmodule Jido.AI.Observability.OpenTelemetryTest do
     assert {:otel_status, ids, :error, "tool_execution_failed"} in events
   end
 
-  test "expired span correlations close the span and restore a local context" do
+  test "expired span correlations close the span and the tool restores its context" do
     before = :otel_tracer.current_span_ctx()
     attempt_id = "expired-tool-#{System.unique_integer([:positive])}"
 
-    :telemetry.execute(
-      [:jido, :ai, :tool, :start],
-      %{monotonic_time: System.monotonic_time()},
-      %{attempt_id: attempt_id, tool_name: "expired_tool", turn_id: "turn-expired"}
-    )
+    metadata = %{attempt_id: attempt_id, tool_name: "expired_tool", turn_id: "turn-expired"}
+    :telemetry.execute([:jido, :ai, :tool, :start], %{monotonic_time: System.monotonic_time()}, metadata)
 
-    refute :otel_tracer.current_span_ctx() == before
-    assert CorrelationStore.prune_stale(0) >= 1
+    OpenTelemetry.with_tool_span(metadata, fn ->
+      refute :otel_tracer.current_span_ctx() == before
+      assert CorrelationStore.prune_stale(0) >= 1
+    end)
+
     assert :otel_tracer.current_span_ctx() == before
 
     events = receive_otel([])
@@ -222,6 +223,50 @@ defmodule Jido.AI.Observability.OpenTelemetryTest do
 
     assert {:otel_status, ids, :error, "jido.ai.telemetry.correlation_expired"} in events
     assert Enum.any?(events, &match?({:otel_end, ^ids, _timestamp}, &1))
+  end
+
+  test "stopping AI telemetry ends the active tool span and the caller restores its context" do
+    before = :otel_tracer.current_span_ctx()
+    metadata = %{attempt_id: "shutdown-tool", tool_name: "shutdown_tool", turn_id: "turn-shutdown"}
+    :telemetry.execute([:jido, :ai, :tool, :start], %{monotonic_time: System.monotonic_time()}, metadata)
+
+    try do
+      OpenTelemetry.with_tool_span(metadata, fn ->
+        refute :otel_tracer.current_span_ctx() == before
+        assert :ok = Supervisor.terminate_child(Jido.Test.Host, Telemetry)
+      end)
+
+      assert :otel_tracer.current_span_ctx() == before
+      events = receive_otel([])
+      {span, _parent, _opts} = find_start(events, "execute_tool shutdown_tool")
+      ids = TestTracer.ids(span)
+      assert [_once] = Enum.filter(events, &match?({:otel_end, ^ids, _timestamp}, &1))
+    after
+      {:ok, _pid} = Supervisor.restart_child(Jido.Test.Host, Telemetry)
+    end
+  end
+
+  test "a failed ReqLLM bridge setup removes all partially attached handlers" do
+    assert :ok = Supervisor.terminate_child(Jido.Test.Host, Telemetry)
+    Application.put_env(:jido, :ai_opentelemetry, options: [req_llm: :invalid])
+
+    try do
+      assert {:error, _reason} = Supervisor.restart_child(Jido.Test.Host, Telemetry)
+
+      ids = Enum.map(:telemetry.list_handlers([]), & &1.id)
+
+      for id <- [
+            "jido-ai-runtime-telemetry",
+            "jido-ai-semantic-logger",
+            "jido-ai-open-telemetry",
+            "jido-ai-req-llm-open-telemetry"
+          ] do
+        refute id in ids
+      end
+    after
+      Application.delete_env(:jido, :ai_opentelemetry)
+      {:ok, _pid} = Supervisor.restart_child(Jido.Test.Host, Telemetry)
+    end
   end
 
   defp receive_otel(events) do

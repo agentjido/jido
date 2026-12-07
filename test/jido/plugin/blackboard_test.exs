@@ -253,12 +253,35 @@ defmodule Jido.Plugin.BlackboardTest do
     end)
 
     registry = Jido.Instance.Names.registry(instance)
+    store = Jido.Instance.Names.runtime_store(instance)
+    assert :ok = Supervisor.terminate_child(instance, store)
+    assert {:ok, _pid} = Supervisor.restart_child(instance, store)
+
+    bus = Jido.Signal.Bus
+    bus_opts = [name: "inventory", jido: :blackboard, registry: registry]
+    assert {:error, :not_found} = bus.whereis("inventory", bus_opts)
+    bus_pid = start_supervised!({bus, bus_opts})
+    assert {:ok, ^bus_pid} = bus.whereis("inventory", bus_opts)
+    assert :ok = stop_supervised(bus.child_spec(bus_opts).id)
+
     assert :ok = Supervisor.terminate_child(instance, registry)
     assert {:error, :unavailable} = Blackboard.delete(instance, address, "inventory")
     assert {:ok, _pid} = Supervisor.restart_child(instance, registry)
     assert Process.alive?(board)
     assert {:error, :running} = Blackboard.delete(instance, address, "inventory")
     assert {:ok, ^other_snapshot} = Blackboard.read(c.jido, "inventory")
+
+    :ok = stop_supervised(Blackboard.Server)
+    assert :ok = Blackboard.claim(instance, "inventory", :retiring)
+
+    try do
+      assert {:error, :unavailable} =
+               Task.await(Task.async(fn -> Blackboard.delete(instance, address, "inventory") end))
+    after
+      Jido.Instance.RuntimeStore.release(instance, {:blackboard, "inventory"})
+    end
+
+    assert :ok = Blackboard.delete(instance, address, "inventory")
   end
 
   @tag obligation: "jido.plugin.blackboard.I6"

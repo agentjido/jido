@@ -5,6 +5,7 @@ defmodule Jido.Instance.RuntimeStore do
 
   @call_timeout Application.compile_env(:jido, :runtime_store_timeout, 5_000)
   @instance_config_hive :jido_instance_config
+  @claim_hive :jido_process_claim
 
   @type hive :: term()
   @type key :: term()
@@ -57,7 +58,7 @@ defmodule Jido.Instance.RuntimeStore do
   end
 
   @doc false
-  @spec instance_namespace(atom()) :: String.t() | nil
+  @spec instance_namespace(term()) :: String.t() | nil
   def instance_namespace(instance) when is_atom(instance) do
     table = :ets.whereis(Jido.Instance.Names.runtime_store(instance))
 
@@ -71,6 +72,8 @@ defmodule Jido.Instance.RuntimeStore do
   rescue
     ArgumentError -> nil
   end
+
+  def instance_namespace(_instance), do: nil
 
   @doc false
   @spec put_instance_config(atom(), term(), keyword(), false | map()) :: :ok
@@ -215,13 +218,33 @@ defmodule Jido.Instance.RuntimeStore do
     end
   end
 
+  @doc false
+  def claim(instance, key, role), do: claim_call(instance, {:claim, key, role})
+
+  @doc false
+  def release(instance, key), do: claim_call(instance, {:release, key})
+
+  defp claim_call(instance, request) do
+    GenServer.call(Jido.Instance.Names.runtime_store(instance), request, :infinity)
+  catch
+    :exit, _reason -> {:error, :unavailable}
+  end
+
   @impl true
   def init(opts) do
     table = Keyword.fetch!(opts, :name)
 
     case :ets.whereis(table) do
-      :undefined -> {:stop, {:runtime_store_table_missing, table}}
-      _tid -> {:ok, %{table: table}}
+      :undefined ->
+        {:stop, {:runtime_store_table_missing, table}}
+
+      _tid ->
+        # The Instance owns the table. Rebuild monitors if this worker restarts.
+        for {key, {role, pid, _ref}} <- :ets.match_object(table, {{@claim_hive, :_}, :_}) do
+          monitor_claim(table, key, role, pid)
+        end
+
+        {:ok, %{table: table}}
     end
   end
 
@@ -275,6 +298,49 @@ defmodule Jido.Instance.RuntimeStore do
       ])
 
     {:reply, entries, state}
+  end
+
+  def handle_call({:claim, key, role}, {pid, _tag}, %{table: table} = state) do
+    key = {@claim_hive, key}
+
+    reply =
+      case :ets.lookup(table, key) do
+        [{^key, {current_role, owner, ref}}] ->
+          if Process.alive?(owner) do
+            {:error, current_role}
+          else
+            Process.demonitor(ref, [:flush])
+            monitor_claim(table, key, role, pid)
+          end
+
+        [] ->
+          monitor_claim(table, key, role, pid)
+      end
+
+    {:reply, reply, state}
+  end
+
+  def handle_call({:release, key}, {pid, _tag}, %{table: table} = state) do
+    key = {@claim_hive, key}
+
+    with [{^key, {_role, ^pid, ref}}] <- :ets.lookup(table, key) do
+      Process.demonitor(ref, [:flush])
+      :ets.delete(table, key)
+    end
+
+    {:reply, :ok, state}
+  end
+
+  @impl true
+  def handle_info({{@claim_hive, key}, ref, :process, pid, _reason}, %{table: table} = state) do
+    :ets.match_delete(table, {key, {:_, pid, ref}})
+    {:noreply, state}
+  end
+
+  defp monitor_claim(table, key, role, owner) do
+    ref = :erlang.monitor(:process, owner, [{:tag, {@claim_hive, key}}])
+    true = :ets.insert(table, {key, {role, owner, ref}})
+    :ok
   end
 
   defp call(instance, request, fallback, timeout_fallback) do

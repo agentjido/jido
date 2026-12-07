@@ -134,7 +134,7 @@ Stop the Agent and the instance. The next section starts a new instance with the
 Supervisor.stop(AdaptersGuide.EtsJido)
 ```
 
-ETS data survives a stopped instance because the supervised ETS owner inherits the table. It does not survive a BEAM restart.
+ETS data survives a stopped Instance because the supervised ETS owner holds the table from first use. The data is lost when the owner or the BEAM stops.
 
 ## Swap to files
 

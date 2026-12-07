@@ -50,12 +50,19 @@ defmodule Jido.Blackboard.Record do
     end
   end
 
-  def delete(record) do
+  def delete(record, still_owns_instance?) do
     case read(record) do
-      {:ok, _snapshot, condition} -> swap(record, condition, @deleted)
-      {:error, :deleted} -> :ok
-      {:error, :not_found} = error -> error
-      {:error, _reason} -> {:error, :unavailable}
+      {:ok, _snapshot, condition} ->
+        if still_owns_instance?.(), do: swap(record, condition, @deleted), else: {:error, :unavailable}
+
+      {:error, :deleted} ->
+        :ok
+
+      {:error, :not_found} = error ->
+        error
+
+      {:error, _reason} ->
+        {:error, :unavailable}
     end
   end
 

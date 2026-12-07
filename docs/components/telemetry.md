@@ -92,7 +92,7 @@ files contain 3,136 lines. Elixir support is `~> 1.18`; the checks used 1.20.4.
 | Persistence and Signal | Persistence spans report storage operations. Signal `execute/2,3,4` adds bounded trace metadata to routing, Bus, and dispatch events. | Store and delivery call sites, success/error tests traced. |
 | AI | `events/0`, `owned_events/0`, `metrics/0`, `attach/2,3`, `open_telemetry?/0`, `attach_open_telemetry/0,1`, default handlers, and runtime instrumentation helpers. ReqLLM owns model request events. | Agent, reasoning, tool, and model bridge tests traced. |
 | OpenTelemetry | Core and AI adapters map events to host-managed spans. Neither starts an SDK or exporter. Normal work restores context tokens. AI expiry has a cleanup defect (F4). AI also correlates asynchronous operations. | Optional-dependency and context tests traced; no live collector used. |
-| CorrelationStore | One supervised GenServer owns a public ETS table and expiry timer. Direct reads/writes tolerate a missing table. Sweeps remove the matching generation and end expired spans. | Startup, cleanup, expiry, and bridge tests traced. |
+| CorrelationStore | A host-supervised GenServer owns the ETS table and expiry timer. A monitor removes its handlers on exit. Sweeps and shutdown end active spans. The Action body restores its own trace context when it exits. | Startup, cleanup, expiry, and bridge tests traced. |
 
 These rows close source coverage. A test result does not prove every possible
 reporter or collector. Trace values and propagation belong to `Jido.Trace`,

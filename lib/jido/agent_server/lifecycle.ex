@@ -37,6 +37,7 @@ defmodule Jido.AgentServer.Lifecycle do
     on_persistence_error: 3,
     transform_runnables: 2
   ]
+  @start_failures Module.concat(__MODULE__, StartFailures)
   @start_failure_slots 1_024
 
   require Logger
@@ -306,13 +307,19 @@ defmodule Jido.AgentServer.Lifecycle do
   end
 
   @doc false
+  def init_start_failures do
+    :ets.new(@start_failures, [:named_table, :set, :public, read_concurrency: true])
+    :ok
+  end
+
+  @doc false
   # A failed start can stop the worker and its root before the caller reaches
   # them. Keep the reason by pid in a fixed set of slots, so it stays readable
   # after both exit and the storage stays bounded. A later failure in the same
   # slot replaces it.
   def start_failure(pid) when is_pid(pid) do
-    case Registry.meta(Jido.GlobalRegistry, start_failure_slot(pid)) do
-      {:ok, {^pid, reason}} -> {:ok, reason}
+    case :ets.lookup(@start_failures, start_failure_slot(pid)) do
+      [{_slot, ^pid, reason}] -> {:ok, reason}
       _other -> :error
     end
   rescue
@@ -337,7 +344,7 @@ defmodule Jido.AgentServer.Lifecycle do
   @spec record_start_failure(term(), [term()]) :: :ok
   def record_start_failure(reason, pids) when is_list(pids) do
     for pid <- pids, is_pid(pid) do
-      :ok = Registry.put_meta(Jido.GlobalRegistry, start_failure_slot(pid), {pid, reason})
+      true = :ets.insert(@start_failures, {start_failure_slot(pid), pid, reason})
     end
 
     :ok
@@ -345,7 +352,7 @@ defmodule Jido.AgentServer.Lifecycle do
     ArgumentError -> :ok
   end
 
-  defp start_failure_slot(pid), do: {:agent_start_failure, :erlang.phash2(pid, @start_failure_slots)}
+  defp start_failure_slot(pid), do: :erlang.phash2(pid, @start_failure_slots)
 
   # Bootstrap runs in a Task, so the first caller is the worker.
   defp remember_start_failure({:error, reason} = error, data) do

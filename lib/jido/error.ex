@@ -141,6 +141,7 @@ defmodule Jido.Error do
           | :invalid_config
           | :jido_instance_invalid_config
           | :jido_namespace_already_bound
+          | :jido_namespace_lock_unavailable
           | :jido_namespace_required
           | :jido_namespace_mismatch
 
@@ -186,6 +187,7 @@ defmodule Jido.Error do
     :invalid_config,
     :jido_instance_invalid_config,
     :jido_namespace_already_bound,
+    :jido_namespace_lock_unavailable,
     :jido_namespace_required,
     :jido_namespace_mismatch
   ]
