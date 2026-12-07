@@ -48,6 +48,19 @@ defmodule Jido.Trace.ContextTest do
     assert trace.parent_span_id == nil
   end
 
+  test "incoming valid Signal with invalid jidocausationid drops causation instead of raising" do
+    parent = Trace.new()
+    signal = Signal.new!("test.trace.bad_cause", %{}, source: "/test")
+    assert {:ok, signal} = SignalContext.put_trace(signal, parent)
+    assert {:ok, signal} = Signal.put_context(signal, "jidocausationid", "")
+
+    child = Context.begin_turn(signal)
+
+    assert child.trace_id == parent.trace_id
+    assert child.parent_span_id == parent.span_id
+    assert child.causation_id == nil
+  end
+
   test "propagation carries the active Turn span and cause" do
     active = Trace.new()
     Context.put(active)
@@ -66,6 +79,24 @@ defmodule Jido.Trace.ContextTest do
 
     assert Context.propagate_to(signal, "source-1") == {:error, :no_trace_context}
     assert Context.propagate_to(signal, :bad) == {:error, :invalid_args}
+    assert Context.propagate_to(signal, "") == {:error, :invalid_args}
+    assert Context.propagate_to(signal, <<255>>) == {:error, :invalid_args}
+    assert Context.propagate_to(signal, "bad\nid") == {:error, :invalid_args}
+
+    Context.put(Trace.new())
+    assert Context.propagate_to(signal, "") == {:error, :invalid_args}
+    assert Context.propagate_to(signal, <<255>>) == {:error, :invalid_args}
+    assert Context.propagate_to(signal, "bad\nid") == {:error, :invalid_args}
+
+    invalid_trace = %Trace{
+      trace_id: String.duplicate("0", 32),
+      span_id: "00f067aa0ba902b7",
+      trace_flags: "00"
+    }
+
+    Context.put(invalid_trace)
+    assert Context.propagate_to(signal, "source-1") == {:error, :invalid_trace_context}
+
     assert_raise FunctionClauseError, fn -> apply(Context, :put, [%{trace_id: "bad"}]) end
   end
 

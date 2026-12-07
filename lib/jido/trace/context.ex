@@ -81,9 +81,22 @@ defmodule Jido.Trace.Context do
           {:ok, Signal.t()}
           | {:error, :no_trace_context | :invalid_trace_context | :invalid_args}
   def propagate_to(%Signal{} = signal, causation_id) when is_binary(causation_id) do
-    case get() do
-      nil -> {:error, :no_trace_context}
-      %Trace{} = trace -> SignalContext.put_trace(signal, Trace.with_causation(trace, causation_id))
+    case Trace.validate_causation_id(causation_id, []) do
+      :ok ->
+        case get() do
+          nil ->
+            {:error, :no_trace_context}
+
+          %Trace{} = trace ->
+            if Trace.valid?(trace) do
+              SignalContext.put_trace(signal, Trace.with_causation(trace, causation_id))
+            else
+              {:error, :invalid_trace_context}
+            end
+        end
+
+      {:error, _reason} ->
+        {:error, :invalid_args}
     end
   end
 
