@@ -10,14 +10,16 @@ modules:
   - Jido.Flow.Component
   - Jido.Flow.DSL
   - Jido.Flow.DSL.Authoring
+  - Jido.Flow.DSL.Await
+  - Jido.Flow.DSL.AwaitOption
   - Jido.Flow.DSL.Choice
   - Jido.Flow.DSL.ChoiceMacros
   - Jido.Flow.DSL.ChoiceOption
-  - Jido.Flow.DSL.Handoff
-  - Jido.Flow.DSL.Invoke
   - Jido.Flow.DSL.Entity
   - Jido.Flow.DSL.Extension
+  - Jido.Flow.DSL.Handoff
   - Jido.Flow.DSL.InlineStep
+  - Jido.Flow.DSL.Invoke
   - Jido.Flow.DSL.Iterate
   - Jido.Flow.DSL.IterateMacros
   - Jido.Flow.DSL.IterateState
@@ -27,19 +29,27 @@ modules:
   - Jido.Flow.DSL.ModuleCompiler
   - Jido.Flow.DSL.Otherwise
   - Jido.Flow.DSL.Output
+  - Jido.Flow.DSL.Parallel
+  - Jido.Flow.DSL.ParallelAction
+  - Jido.Flow.DSL.ParallelMacros
   - Jido.Flow.DSL.Reduce
   - Jido.Flow.DSL.Schema
+  - Jido.Flow.DSL.Selection
+  - Jido.Flow.DSL.SelectionMacros
   - Jido.Flow.DSL.SourceMap
   - Jido.Flow.DSL.Step
+  - Jido.Flow.DSL.Timer
+  - Jido.Flow.DSL.TimerOption
   - Jido.Flow.DSL.ValueParser
-  - Jido.Flow.Definition
   - Jido.Flow.Defaults
+  - Jido.Flow.Definition
   - Jido.Flow.Extension
   - Jido.Flow.Graph
-  - Jido.Flow.Validation
   - Jido.Flow.Identity
   - Jido.Flow.Inspection
+  - Jido.Flow.Preparation
   - Jido.Flow.Ref
+  - Jido.Flow.Validation
   - Jido.Flow.Value
 ---
 # Flow public promise obligations

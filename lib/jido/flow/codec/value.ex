@@ -176,7 +176,21 @@ defmodule Jido.Flow.Codec.Value do
             end
           end)
 
-        if errors == [], do: {:ok, map, paths}, else: {:error, Enum.reverse(errors)}
+        cond do
+          errors != [] ->
+            {:error, Enum.reverse(errors)}
+
+          is_struct(map) ->
+            {:error,
+             [
+               Error.validation_error("flow data contains an unsupported value", %{
+                 path: stored
+               })
+             ]}
+
+          true ->
+            {:ok, map, paths}
+        end
 
       _ ->
         {:error,

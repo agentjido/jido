@@ -78,11 +78,14 @@ defmodule Jido.Flow.Ref do
   @spec result(atom() | String.t(), term()) :: t()
   def result(component, path \\ nil), do: ref(:result, normalize_component(component), path)
 
-  @doc "Appends a path to a reference after validating its source."
+  @doc "Appends a path to a reference and validates the resulting reference."
   @spec select(t(), term()) :: t() | no_return()
   def select(%__MODULE__{} = source, path) do
-    case validate(source, :any) do
-      :ok -> %{source | path: source.path ++ normalize_path(path)}
+    with :ok <- validate(source, :any),
+         result = %{source | path: source.path ++ normalize_path(path)},
+         :ok <- validate(result, :any) do
+      result
+    else
       {:error, error} -> raise error
     end
   end
@@ -148,6 +151,11 @@ defmodule Jido.Flow.Ref do
     do: Atom.to_string(component)
 
   defp normalize_component(component) when is_binary(component), do: component
+
+  defp normalize_component(component) do
+    raise ArgumentError,
+          "expected a non-nil atom or string component name, got: #{inspect(component)}"
+  end
 
   defp validate_shape(:result, component, _path) when is_binary(component) do
     case Config.validate_name(component) do

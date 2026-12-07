@@ -127,5 +127,106 @@ defmodule Jido.Flow.DSL.LiteralAuthoringTest do
     end
   end
 
+  test "inline Step binding sources expand aliases consistently with lowering" do
+    module = unique_module("InlineAliasBinding")
+
+    Code.compile_string("""
+    defmodule #{inspect(module)} do
+      use Jido.Flow, name: "inline_alias_binding"
+      alias String, as: Text
+
+      flow do
+        step "bare", mod <- Text do
+          {:ok, %{mod: mod}}
+        end
+
+        step "mapped", data <- %{Text => 1} do
+          {:ok, %{data: data}}
+        end
+
+        output %{bare: result("bare"), mapped: result("mapped")}
+      end
+    end
+    """)
+
+    flow = module.flow()
+    assert flow.components["bare"].call.params == %{mod: String}
+    assert flow.components["mapped"].call.params == %{data: %{String => 1}}
+
+    assert {:ok, %{bare: %{mod: String}, mapped: %{data: %{String => 1}}}} =
+             Jido.Exec.run(module)
+
+    dup_module = unique_module("InlineAliasDuplicate")
+
+    error =
+      assert_raise CompileError, ~r/inline Step binding source: duplicate Flow map key/, fn ->
+        Code.compile_string(
+          """
+          defmodule #{inspect(dup_module)} do
+            use Jido.Flow, name: "inline_alias_duplicate"
+            alias String, as: Text
+
+            flow do
+              step "dup", data <- %{Text => 1, String => 2} do
+                {:ok, %{data: data}}
+              end
+
+              output result("dup")
+            end
+          end
+          """,
+          "inline_alias_duplicate.ex"
+        )
+      end
+
+    assert error.file == "inline_alias_duplicate.ex"
+    assert error.line == 6
+  end
+
+  test "map-authored action iterate omitting state.update matches DSL lowering" do
+    module = unique_module("IterateDefaultUpdate")
+
+    Code.compile_string("""
+    defmodule #{inspect(module)} do
+      use Jido.Flow, name: "iterate_default_update"
+
+      flow do
+        iterate "loop" do
+          state Jido.Joi.map() do
+            initial %{count: 0}
+          end
+
+          action Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+          params %{count: state(:count)}
+          repeat 1
+        end
+
+        output result("loop")
+      end
+    end
+    """)
+
+    map_flow =
+      Jido.Flow.new!(%{
+        name: "iterate_default_update",
+        components: [
+          %{
+            kind: :iterate,
+            name: "loop",
+            action: Jido.Test.Action.Fixtures.Actions.EchoParamsAction,
+            params: %{count: Jido.Flow.Ref.state(:count)},
+            state: %{schema: Jido.Joi.map(), initial: %{count: 0}},
+            completion: Jido.Expr.new!(:>=, [Jido.Flow.Ref.iteration_index(), 1]),
+            max_iterations: 1
+          }
+        ],
+        output: Jido.Flow.Ref.result("loop")
+      })
+
+    assert map_flow == module.flow()
+    assert map_flow.components["loop"].state.update == Jido.Flow.Ref.body_result()
+    assert Jido.Flow.semantic_identity(map_flow) == Jido.Flow.semantic_identity(module.flow())
+  end
+
   defp unique_module(prefix), do: Module.concat(__MODULE__, "#{prefix}#{System.unique_integer([:positive])}")
 end

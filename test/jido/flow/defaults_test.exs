@@ -41,6 +41,53 @@ defmodule Jido.Flow.DefaultsTest do
     end
   end
 
+  defmodule AdvancedSchemaFlow do
+    use Jido.Flow,
+      name: "advanced_schema_flow",
+      schema:
+        Jido.Joi.object(
+          %{
+            choice:
+              Jido.Joi.discriminated_union(:kind, [
+                Jido.Joi.object(
+                  %{
+                    kind: Jido.Joi.literal(:fast),
+                    mode: Jido.Joi.enum([:fast, :safe])
+                  },
+                  unrecognized_keys: :error
+                ),
+                Jido.Joi.object(
+                  %{
+                    kind: Jido.Joi.literal("slow"),
+                    level: Jido.Joi.enum([:low, :high])
+                  },
+                  unrecognized_keys: :error
+                )
+              ]),
+            combined:
+              Jido.Joi.intersection([
+                Jido.Joi.object(%{mode: Jido.Joi.enum([:fast, :safe])}),
+                Jido.Joi.object(%{level: Jido.Joi.enum([:low, :high])})
+              ]),
+            pair:
+              Jido.Joi.tuple({
+                Jido.Joi.enum([:fast, :safe]),
+                Jido.Joi.object(%{mode: Jido.Joi.enum([:fast, :safe])})
+              }),
+            open_nested: Jido.Joi.map()
+          },
+          unrecognized_keys: :error
+        )
+
+    flow do
+      step "done", params <- input() do
+        {:ok, params}
+      end
+
+      output result("done")
+    end
+  end
+
   defmodule OpenFlow do
     use Jido.Flow, name: "open_flow", schema: Jido.Joi.map()
 
@@ -148,5 +195,83 @@ defmodule Jido.Flow.DefaultsTest do
 
     assert {:error, %Jido.Error.ValidationError{}} =
              Jido.Flow.normalize_defaults(%{}, String)
+  end
+
+  test "decode_defaults rejects atom/string key collisions inside nested maps" do
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{code: :duplicate_field, path: [:nested, "mode"]}
+            }} =
+             Jido.Flow.decode_defaults(
+               %{nested: %{:enabled => true, :mode => :fast, "mode" => "safe"}},
+               ConfiguredFlow
+             )
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{code: :duplicate_field, path: [:open_nested, "key"]}
+            }} =
+             Jido.Flow.decode_defaults(
+               %{open_nested: %{:key => 1, "key" => 2}},
+               AdvancedSchemaFlow
+             )
+  end
+
+  test "decode_defaults restores atoms across discriminated_union, intersection, and tuple schemas" do
+    assert {:ok, %{"choice" => %{"kind" => "fast", "mode" => "safe"}} = encoded_atom_disc} =
+             Jido.Flow.encode_defaults(%{choice: %{kind: :fast, mode: :safe}}, AdvancedSchemaFlow)
+
+    assert {:ok, %{choice: %{kind: :fast, mode: :safe}}} =
+             Jido.Flow.decode_defaults(encoded_atom_disc, AdvancedSchemaFlow)
+
+    assert {:ok, %{"choice" => %{"kind" => "slow", "level" => "high"}} = encoded_str_disc} =
+             Jido.Flow.encode_defaults(%{choice: %{kind: "slow", level: :high}}, AdvancedSchemaFlow)
+
+    assert {:ok, %{choice: %{kind: "slow", level: :high}}} =
+             Jido.Flow.decode_defaults(encoded_str_disc, AdvancedSchemaFlow)
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{code: :duplicate_field, path: [:choice, "kind"]}
+            }} =
+             Jido.Flow.decode_defaults(
+               %{choice: %{:kind => :fast, "kind" => "slow", mode: "safe"}},
+               AdvancedSchemaFlow
+             )
+
+    assert {:ok, %{"combined" => %{"mode" => "safe", "level" => "high"}} = encoded_inter} =
+             Jido.Flow.encode_defaults(%{combined: %{mode: :safe, level: :high}}, AdvancedSchemaFlow)
+
+    assert {:ok, %{combined: %{mode: :safe, level: :high}}} =
+             Jido.Flow.decode_defaults(encoded_inter, AdvancedSchemaFlow)
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{code: :duplicate_field, path: [:combined, "mode"]}
+            }} =
+             Jido.Flow.decode_defaults(
+               %{combined: %{:mode => :fast, "mode" => "safe", level: "high"}},
+               AdvancedSchemaFlow
+             )
+
+    # Tuple elements traverse nested maps and reject key collisions before portability checks.
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{code: :duplicate_field, path: [:pair, 1, "mode"]}
+            }} =
+             Jido.Flow.decode_defaults(
+               %{pair: {"safe", %{:mode => :fast, "mode" => "safe"}}},
+               AdvancedSchemaFlow
+             )
+
+    # Valid tuple with string enum restores atoms so schema parsing succeeds and portability is the only boundary.
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{code: :non_portable_default, path: [:pair]}
+            }} =
+             Jido.Flow.decode_defaults(
+               %{pair: {"safe", %{"mode" => "fast"}}},
+               AdvancedSchemaFlow
+             )
   end
 end

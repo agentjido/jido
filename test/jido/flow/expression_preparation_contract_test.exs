@@ -69,6 +69,18 @@ defmodule Jido.Flow.ValuePreparationContractTest do
                max_iterations: 1
              })
 
+    expected_update = Ref.body_result()
+
+    assert {:ok, {"iterate", %{state: %{initial: nil, update: ^expected_update}}}} =
+             Definition.component(%{
+               kind: :iterate,
+               name: "iterate",
+               action: Add,
+               state: %{initial: nil},
+               completion: true,
+               max_iterations: 1
+             })
+
     for {attrs, message, field} <- [
           {%{kind: :map, name: "map", action: Add}, "Flow field is required", :collection},
           {%{kind: :reduce, name: "reduce", collection: [], action: Add}, "Flow field is required", :initial},
@@ -76,10 +88,10 @@ defmodule Jido.Flow.ValuePreparationContractTest do
              kind: :iterate,
              name: "iterate",
              action: Add,
-             state: %{initial: nil},
+             state: %{update: nil},
              completion: true,
              max_iterations: 1
-           }, "Flow field is required", :update}
+           }, "Flow field is required", :initial}
         ] do
       assert {:error, error} = Definition.component(attrs)
       assert error.message == message

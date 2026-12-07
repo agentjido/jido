@@ -1,7 +1,7 @@
 ---
 title: Jido.Flow component
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-12-07
 ---
 
 # Jido.Flow component
@@ -12,12 +12,11 @@ the Flow fixes. F1 through F5 are applied locally; see the R8 checks below.
 
 ## Source state and boundary
 
-Reviewed HEAD `8525ec43f71656d8c9c9e5a428388aa87d159ac8` on
-`migration/consolidated-v3`, on 2026-11-10. The only initial local change was
-the existing `components.md` update. R7 changed documentation only.
-One read-only reviewer traced module and inline authoring. The primary
-reviewer traced values, graph validation, preparation, defaults, identity,
-codecs, and execution seams, and reproduced the retained defects.
+Originally reviewed on `migration/consolidated-v3` (R7/R8) and reconciled with
+Layer 2 hardening on 2026-12-07. All Flow and inline Flow modules belong to
+Reach `definitions` and are owned by Covenant components `jido.flow`
+(`jido.flow.I7`–`I15`, including the Flow domain codec) and `jido.flow.inline`
+(`jido.flow.inline.I1`–`I3`).
 
 Flow is one component. Graph, Component, Definition, Ref, Value, Defaults,
 Validation, Preparation, Identity, DSL, inline authoring, and domain codecs
@@ -294,12 +293,13 @@ mix test test/jido/action test/jido/flow test/jido/codec/flow_test.exs \
 - No full CI, full quality gate, full Covenant command, benchmark, live
   provider call, or other Elixir/OTP version was run. Passing focused tests
   do not verify these findings as fixed or establish release readiness.
-- Covenant module metadata needed alignment at R7. R8 adds Defaults. The Flow
-  list still omits Preparation, Parallel entities/macros, and
-  Timer/Await/Selection support.
-  Flow domain codec proof stays under `jido_action.codec`; inline Flow has
-  its own proof ID. These are proof gaps inside one Flow component. They do
-  not create sub-components. Test tags prove named facets, not every branch.
+- Covenant module metadata is aligned under `jido.flow` (including
+  `Jido.Flow.Defaults`, `Jido.Flow.Preparation`, Parallel entities/macros,
+  Timer/Await/Selection entities/macros, and Flow domain codec obligations
+  `jido.flow.I13`–`I15`) and `jido.flow.inline` (`Jido.Flow.Inline`,
+  `Jido.Flow.Inline.Compiler`, and `Jido.Flow.Inline.Owner`, obligations
+  `jido.flow.inline.I1`–`I3`), enforced by `mix jido.covenant.align`.
+  Test tags prove named facets, not every branch.
 - External public consumers were not surveyed. The local isolated consumer,
   current guides, tests, and production source bound the compatibility claims.
 

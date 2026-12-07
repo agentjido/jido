@@ -26,9 +26,7 @@ defmodule Jido.Flow.Preparation do
 
   defp validate_output(%{output: value, output_schema: schema}, module?)
        when is_number(value) or is_binary(value) or is_atom(value) or is_list(value) do
-    plain_map? = Jido.Joi.Schema.kind(schema) == :map and Map.get(schema, :coerce) != true
-
-    if module? or plain_map? do
+    if module? or not can_transform_non_map_to_map?(schema) do
       {:error,
        Error.validation_error("Flow output must be a map", %{
          path: [:output],
@@ -40,6 +38,39 @@ defmodule Jido.Flow.Preparation do
   end
 
   defp validate_output(_attrs, _module?), do: :ok
+
+  defp can_transform_non_map_to_map?(schema) do
+    case Jido.Joi.Schema.kind(schema) do
+      kind when kind in [:codec, :lazy] ->
+        true
+
+      :any ->
+        has_transform_effect?(schema)
+
+      kind when kind in [:union, :intersection] ->
+        has_transform_effect?(schema) or branch_can_transform_non_map?(schema)
+
+      _ ->
+        false
+    end
+  end
+
+  defp branch_can_transform_non_map?(schema) do
+    case Jido.Joi.Schema.branches(schema) do
+      {:ok, branches} when is_list(branches) ->
+        Enum.any?(branches, &can_transform_non_map_to_map?/1)
+
+      _ ->
+        false
+    end
+  end
+
+  defp has_transform_effect?(schema) do
+    effects = Jido.Joi.Schema.effects(schema)
+
+    is_list(effects) and not List.improper?(effects) and
+      Enum.any?(effects, &Jido.Joi.Schema.transform_effect?/1)
+  end
 
   @doc false
   @spec from_instruction(Instruction.t()) :: {:ok, map()} | {:error, Exception.t()}

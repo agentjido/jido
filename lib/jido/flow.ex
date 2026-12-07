@@ -156,6 +156,8 @@ defmodule Jido.Flow do
   alias Jido.Flow.Identity
   alias Jido.Flow.Inspection
 
+  @max_flow_name_bytes 256
+
   @schema Joi.struct(
             __MODULE__,
             %{
@@ -273,7 +275,7 @@ defmodule Jido.Flow do
     with {:ok, %Jido.Instruction{kind: :action} = instruction} <- Jido.Instruction.resolve(action),
          :ok <- Jido.Instruction.validate_resolved(instruction) do
       new(%{
-        name: "one_step_#{action_name(action)}",
+        name: one_step_name(action),
         output_schema: Jido.Joi.any(),
         components: [
           %{
@@ -301,7 +303,22 @@ defmodule Jido.Flow do
          })}
     end
   rescue
-    error -> {:error, error}
+    error in [
+      Error.ValidationError,
+      Error.ExecutionError,
+      Error.RoutingError,
+      Error.TimeoutError,
+      Error.InternalError
+    ] ->
+      {:error, error}
+
+    error ->
+      {:error,
+       Error.validation_error("one-step Flow requires an Action module", %{
+         target: action,
+         exception: error.__struct__,
+         reason: Exception.message(error)
+       })}
   end
 
   def from_action(action) do
@@ -311,8 +328,47 @@ defmodule Jido.Flow do
      })}
   end
 
+  defp one_step_name(action) do
+    raw = "one_step_#{action_name(action)}"
+
+    if byte_size(raw) <= @max_flow_name_bytes do
+      raw
+    else
+      digest = :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) |> binary_part(0, 16)
+      suffix = "_" <> digest
+      truncate_utf8_bytes(raw, @max_flow_name_bytes - byte_size(suffix)) <> suffix
+    end
+  end
+
+  defp truncate_utf8_bytes(string, max_bytes), do: take_graphemes(string, max_bytes, [])
+
+  defp take_graphemes(binary, remaining, acc) when remaining > 0 do
+    case String.next_grapheme(binary) do
+      {grapheme, rest} when byte_size(grapheme) <= remaining ->
+        take_graphemes(rest, remaining - byte_size(grapheme), [grapheme | acc])
+
+      _done ->
+        acc |> Enum.reverse() |> IO.iodata_to_binary()
+    end
+  end
+
+  defp take_graphemes(_binary, _remaining, acc),
+    do: acc |> Enum.reverse() |> IO.iodata_to_binary()
+
   defp action_name(action) do
-    if function_exported?(action, :name, 0), do: action.name(), else: Atom.to_string(action)
+    if function_exported?(action, :name, 0) do
+      case action.name() do
+        name when is_binary(name) ->
+          if String.valid?(name) and String.trim(name) != "",
+            do: name,
+            else: Atom.to_string(action)
+
+        _other ->
+          Atom.to_string(action)
+      end
+    else
+      Atom.to_string(action)
+    end
   end
 
   @doc "Builds the canonical one-step Flow for an Action module, or raises."

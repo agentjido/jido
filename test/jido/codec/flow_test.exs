@@ -99,6 +99,31 @@ defmodule Jido.Flow.CodecTest do
             }} = Codec.decode(replace_component(document, 0, invalid), registry)
   end
 
+  test "Flow.Codec.Value.decode rejects a stored map that would materialize a struct" do
+    registry =
+      Catalog.from_targets!(__MODULE__, :jido, %{
+        {"atoms/struct", 1} => :__struct__,
+        {"atoms/uri", 1} => URI
+      })
+
+    encoded_struct_map = %{
+      "$type" => "map",
+      "entries" => [
+        %{
+          "key" => %{"$type" => "atom", "id" => "atoms/struct", "vsn" => 1},
+          "value" => %{"$type" => "atom", "id" => "atoms/uri", "vsn" => 1}
+        }
+      ]
+    }
+
+    assert {:error,
+            [%ValidationError{message: "flow data contains an unsupported value", details: %{path: ["output"]}}]} =
+             Jido.Flow.Codec.Value.decode(encoded_struct_map, registry, ["output"], [:output], :expression)
+
+    assert {:error, [%ValidationError{message: "flow data contains an unsupported value", details: %{path: ["data"]}}]} =
+             Jido.Flow.Codec.Value.decode(encoded_struct_map, registry, ["data"], [:data], :data)
+  end
+
   @tag :inline_probe
   test "stored inline Steps reject body, code, callable, and run fields without work" do
     registry = inline_probe_registry()

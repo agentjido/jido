@@ -294,8 +294,9 @@ defmodule Jido.Flow.Component do
 
   defp wait_option(other), do: other
 
-  defp default_iterate_update(%{state: %{} = state} = attrs, :flow) when not is_struct(state),
-    do: %{attrs | state: Map.put_new(state, :update, Jido.Flow.Ref.body_result())}
+  defp default_iterate_update(%{state: %{} = state} = attrs, kind)
+       when kind in [:action, :flow] and not is_struct(state),
+       do: %{attrs | state: Map.put_new(state, :update, Jido.Flow.Ref.body_result())}
 
   defp default_iterate_update(attrs, _kind), do: attrs
 

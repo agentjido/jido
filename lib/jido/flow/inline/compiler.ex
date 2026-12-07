@@ -95,7 +95,14 @@ defmodule Jido.Flow.Inline.Compiler do
         def __jido_inline_flow__(), do: unquote(Macro.escape({owner, path}))
       end
 
-    env = %{caller | file: caller.file, line: caller.line}
+    env = %{
+      caller
+      | functions: __ENV__.functions,
+        macros: __ENV__.macros,
+        requires: __ENV__.requires,
+        versioned_vars: %{}
+    }
+
     Module.create(target, definition, env)
   end
 
