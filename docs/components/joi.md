@@ -21,7 +21,7 @@ and `null/0,1` because Jido does not use them.
 | Schema constructors | Scalar, collection, object, struct, union, intersection, enum, literal, lazy, codec, and refinement constructors |
 | External input | `parse/2,3` and `parse!/2,3` |
 | Stored-state creation | `initialize/2` |
-| Stored-state checks | `validate/2`, `validate_stored_schema/1` |
+| Stored-state checks | `validate/2`, `validate_stored_schema/1`, `prepare_stored/1`, `prepare_stored!/1` |
 | Static authoring checks | `validate_static/1` |
 | Struct support | `enforce_keys/1`, `struct_fields/1`, `type_spec/1,2` |
 | Error access | `error_code/1`, `error_path/1`, `error_message/1`, `changed_value?/1` |
@@ -33,6 +33,11 @@ The data lifecycle has three different operations:
 1. `parse/3` accepts external input and can convert it.
 2. `initialize/2` can add checked defaults but cannot change supplied values.
 3. `validate/2` checks stored values without adding defaults or changing data.
+
+`prepare_stored/1` and `prepare_stored!/1` pre-validate and pre-wrap a stored
+schema once (`prepared_stored`) so repeated `initialize/2` and `validate/2`
+calls avoid re-walking the schema AST, while both functions remain compatible
+with plain Zoi schemas.
 
 Map and keyword schemas are open by default. Stored Agent state uses a closed
 boundary. Jido does not use the Zoi `:strip` policy because stripping changes
@@ -72,20 +77,25 @@ all definition, Agent, Plugin, persistence, and AI namespaces consume Joi.
 
 ## Covenant and evidence
 
-There is no focused active Covenant component for `Jido.Joi`. Unit tests in
-`test/jido/joi_test.exs` and Agent runtime tests cover the current lifecycle.
-`test/jido/joi_rebuild_test.exs` compiles the same schema-based Action in two
-independent VMs with different atom creation order, restores its checkpoint,
-and confirms that a real executable body change still rejects recovery.
+The active Covenant component is `jido.joi`. Its four active obligations
+(`jido.joi.I1` through `jido.joi.I4`) cover the curated schema facade and
+parse/initialize/validate lifecycle, stored-schema safety and unchanged-value
+validation, static schema purity and path diagnostics, and JSON Schema
+required-field projection.
 
-The lack of a focused Covenant owner is a proof gap. Joi behavior also appears
-inside broad legacy authoring proof, but that proof does not define a complete
-Joi component boundary.
+Primary evidence:
+
+- `test/jido/joi_test.exs`
+- `test/jido/joi_rebuild_test.exs` (compiles the same schema-based Action in two
+  independent VMs with different atom creation order, restores its checkpoint,
+  and confirms that a real executable body change still rejects recovery)
+- `test/contracts/jido/joi.obligations.md`
 
 ## Boundary review
 
 Joi is one utility component. `Jido.Joi.Schema` and `Jido.Joi.Runtime` are
-internal parts, not sub-components.
+internal parts, not sub-components. The source, Reach layer (`primitives`), and
+Covenant owner (`jido.joi`) agree.
 
 ## Sources
 
@@ -93,5 +103,6 @@ internal parts, not sub-components.
 - [`Jido.Joi.Schema`](../../lib/jido/joi/schema.ex)
 - [`Jido.Joi.Runtime`](../../lib/jido/joi/runtime.ex)
 - [Joi tests](../../test/jido/joi_test.exs)
+- [Joi Covenant obligations](../../test/contracts/jido/joi.obligations.md)
 - [Reach layers](../../.reach.exs)
 

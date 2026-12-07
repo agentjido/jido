@@ -97,9 +97,9 @@ primitives <- value_model <- definitions <- execution <- agent_domain <- live_ru
 | `primitives` | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | None |
 | `value_model` | Signal, Session, Thread, immutable Catalog values, and common Codec contracts and portable values | `primitives` |
 | `definitions` | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Config`, `Jido.Plugin.Manifest`, `Jido.Plugin.Spec`, Signal catalogs and routers, and definition codecs | `primitives`, `value_model` |
-| `execution` | `Jido.Exec` and Jido-owned Runic implementations | `primitives`, `value_model`, `definitions` |
+| `execution` | `Jido.Exec`, `Jido.Trace.Context`, `Jido.Telemetry.Exec`, `Jido.Telemetry.OpenTelemetry`, and Jido-owned Runic implementations | `primitives`, `value_model`, `definitions` |
 | `agent_domain` | `Jido.Agent`, `Jido.Agent.Codec`, the generic Plugin behavior, callback contexts, input, and normalizer | All lower layers through `execution` |
-| `live_runtime` | AgentServer, Persistence and its inspection Mix tasks, Instance, Signal Bus and Dispatch, telemetry, tracing, and root runtime services | All lower layers through `agent_domain` |
+| `live_runtime` | AgentServer, Persistence and its inspection Mix tasks, Instance, Signal Bus and Dispatch, telemetry, and root runtime services | All lower layers through `agent_domain` |
 | `capabilities` | `Jido.AI` and bundled Plugin implementations | All lower layers through `live_runtime` |
 | `composition` | `Jido.Application`, `Jido.Catalog.Discovery` | All lower layers |
 
@@ -486,9 +486,9 @@ primitives
 | `primitives` | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | General policies and tools that do not know the Jido domain model |
 | `value_model` | `Jido.Signal`, `Jido.Session`, `Jido.Thread`, immutable Catalog values, and common Codec contracts and portable values | Process-free Jido values, inventories, references, and serialization contracts |
 | `definitions` | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Spec`, `Jido.Plugin.Config`, Signal routing, and definition codecs | Declarative behavior and capability definitions that use only lower values and validation |
-| `execution` | `Jido.Exec`, Wait, compiler, and runtime policy | Executes definitions but does not commit Agent state |
+| `execution` | `Jido.Exec`, `Jido.Trace.Context`, Wait, compiler, and runtime policy | Executes definitions and carries execution trace context without committing Agent state |
 | `agent_domain` | `Jido.Agent`, routes, Turns, Directives, validation, and pure Plugin reduction | Defines candidate transitions without process ownership |
-| `live_runtime` | `Jido.Durable`, `Jido.AgentServer`, `Jido.Instance`, Persistence stores and adapters, Signal delivery, and runtime context | Owns processes, commit, effects, continuation lifecycle, and recovery |
+| `live_runtime` | `Jido.Durable`, `Jido.AgentServer`, `Jido.Instance`, Persistence stores and adapters, Signal delivery, and runtime telemetry | Owns processes, commit, effects, continuation lifecycle, and recovery |
 | `capabilities` | `Jido.AI` and bundled or external Plugin implementations | Uses the common lower contracts; core cannot depend on a capability |
 | `composition` | `Jido.Application`, `Jido.Catalog.Discovery` | Starts and publishes the complete application runtime |
 

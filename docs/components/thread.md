@@ -17,7 +17,7 @@ Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentji
 | --- | --- |
 | Construction | `Thread.new/0,1` creates a Thread with an optional `id`, `now`, and `metadata`. `Entry.new/1` accepts a map or keyword list and gives omitted fields their defaults. Invalid field values can raise `ArgumentError`. |
 | Append and reads | `append/2` accepts one Entry or map, a list of them, or nil. Nil and an empty list return the original value. The Thread assigns contiguous sequences from zero. Its revision and stats count the entries. `updated_at` is nondecreasing. Supplied Entry timestamps can go backward. `to_list/1`, `filter_by_kind/2`, and inclusive `slice/3` use append order. `last/1` and `get_entry/2` return nil for missing entries. A nil Thread gives an empty kind filter result. |
-| Portable maps | Thread encode writes `jido.thread` version 1. Entry encode tags atom and string kinds. Thread decode rebuilds stats, and both decoders accept struct or map input. Thread decode returns `{:ok, thread}`, `{:error, :invalid_thread}`, or `{:error, :unsupported_version}`. Entry decode returns `{:ok, entry}` or `{:error, :invalid_entry}`. Atom tags require an existing atom. Payload, refs, and metadata use the BEAM storage policy in `Jido.Codec.Term`. |
+| Portable maps | Thread encode writes `jido.thread` version 1. Entry encode tags atom and string kinds. Thread decode validates optional `"stats"` (absent or `nil` defaults to `%{entry_count: count}`; non-nil maps must match `entry_count` with no extra keys or conflicts). Both decoders accept struct or plain-map input, reject foreign structs and `:__struct__`/`"__struct__"` markers, accept strictly equal (`===`) duplicate atom+string keys, and reject conflicting (`!==`) atom+string keys (matched by `Entry.new/1` and `Entry.normalize/3` via `Jido.Thread.Document`). Thread decode returns `{:ok, thread}`, `{:error, :invalid_thread}`, or `{:error, :unsupported_version}`. Entry decode returns `{:ok, entry}` or `{:error, :invalid_entry}`. Atom tags require an existing atom. Payload, refs, and metadata use the BEAM storage policy in `Jido.Codec.Term`. |
 | Validation and identity | `schema/0` in both modules exposes the Joi shape. The full validators also check domain and portability rules. `Entry.normalize/3` is Thread's internal builder for append. Both Runic identity implementations return their encode documents. |
 
 ### Callers and test evidence
@@ -31,7 +31,7 @@ Reviewed [`6fdc009a1edd6261f3e26509fa2905bb9192faa5`](https://github.com/agentji
 
 Thread and Entry form one immutable component in Reach `value_model`. Session owns lifecycle and uses Thread in one direction. AI consumes the ordered history. AgentServer and Persistence own runtime and storage. Keep the list, the version 1 form, and the current public struct fields for this release. The list supports an ordered read without a copy. Append copies the existing list prefix. A queue or a different representation needs a separate compatibility decision.
 
-The Joi shape and domain checks have different roles. A probe showed that Joi accepts a Thread with a wrong revision, while the full validator returns `{:error, :invalid_thread}`. Keep domain checks at the value boundary. The review covers Entry with Thread and checks how AI projection uses the history. At the review commit, `jido_ai.conversation` covered Session, Thread, and projection. [Reach layers](../../.reach.exs) · [Conversation decisions](../../test/contracts/jido.ai/conversation.decisions.yml)
+The Joi shape and domain checks have different roles. A probe showed that Joi accepts a Thread with a wrong revision, while the full validator returns `{:error, :invalid_thread}`. Keep domain checks at the value boundary. The review covers Entry and the internal `Jido.Thread.Document` helper with Thread and checks how AI projection uses the history. Active Covenant ownership separates `jido.thread` (Thread and Entry), `jido.conversation` (portable Session revision and lifecycle), and `jido.ai.conversation` (AI model-message projection). [Reach layers](../../.reach.exs) · [Thread obligations](../../test/contracts/jido/thread.obligations.md) · [Conversation obligations](../../test/contracts/jido/conversation.obligations.md) · [AI conversation decisions](../../test/contracts/jido.ai/conversation.decisions.yml)
 
 ### Defects
 
@@ -60,8 +60,10 @@ The earlier unchecked Entry encode defect was fixed at this commit. A modified E
   `Thread.to_list/1` in append order.
   [#507](https://github.com/agentjido/jido/issues/507)
 - Each Thread operation checks entry contents once. A single history scan
-  checks order and counts entries. The same Joi schema checks the remaining
-  Thread fields. The public value shape and version 1 output stay compatible.
+  checks order and counts entries. `Thread.append/2` retains strict
+  stored-history validation before appending to satisfy `jido.thread.I2`.
+  The same Joi schema checks the remaining Thread fields. The public value
+  shape and version 1 output stay compatible.
   [#509](https://github.com/agentjido/jido/issues/509)
 
 ### Reduction measurements
@@ -79,11 +81,13 @@ entry has one payload field and one ref field.
 
 ### Covenant ownership
 
-`jido.thread` owns the append order and portable format proof for Thread and
-Entry. A narrow Covenant run passed both obligations across 10 tests. Session
-revision and AI projection keep their current proof in
-`jido_ai.conversation`. Their separate ownership decisions remain open.
-[ADR 0014](../adr/0014-thread-proof-ownership.md) · [Thread obligations](../../test/contracts/jido/thread.obligations.md)
+`jido.thread` (`value_model`, obligations `jido.thread.I1` and `jido.thread.I2`)
+owns the append order, portable format, and invalid-history rejection proof for
+`Jido.Thread`, `Jido.Thread.Entry`, and `Jido.Thread.Document`. Session
+revision and lifecycle proof lives in `jido.conversation` (`value_model`),
+while AI model-message projection stays in `jido.ai.conversation`
+(`capabilities`).
+[ADR 0014](../adr/0014-thread-proof-ownership.md) · [Thread obligations](../../test/contracts/jido/thread.obligations.md) · [Conversation obligations](../../test/contracts/jido/conversation.obligations.md)
 
 ## Review history for 2026-11-10
 
@@ -119,10 +123,11 @@ does not support. Thread reconstructs stats on decode and omits them on encode.
 
 ### Ownership, dependencies, and usage
 
-Both files belong to Reach `value_model`. They use Joi, Id, Term, and Runic
-identity. Entry is an internal value of the Thread component, not a separate
-sub-component. There is no process, persistence, model schema, or context
-window policy here.
+The implementation files (`lib/jido/thread.ex`, `lib/jido/thread/entry.ex`, and
+internal helper `lib/jido/thread/document.ex`) belong to Reach `value_model`.
+They use Joi, Id, Term, and Runic identity. Entry is an internal value of the
+Thread component, not a separate sub-component. There is no process,
+persistence, model schema, or context window policy here.
 
 Session consumes Thread creation, append, validation, and encoding. AI
 Projection creates Entries, appends through Session, and reads the stored list
@@ -171,17 +176,18 @@ Session and AI callers, unit tests, and conversation codec tests. The first
 focused R5 run passed 184 tests, including Thread tests. The 14 additional conversation
 tests passed. Final limits are recorded in R5.
 
-`jido_ai.conversation.I1` covers these values under a legacy AI proof owner.
-Tests cover normalization, query operations, round-trip, stats/revision
-invariants, existing-atom decoding, versions, unknown fields, and local-value
-rejection. Long-history performance, mixed-key collisions, ignored stats, and
-modified Entry encode need direct proof before a fix. These gaps do not
-prevent completion of the design review.
+At R5, `jido_ai.conversation.I1` covered these values under a legacy AI proof
+owner; Thread and Entry proof now lives in active `jido.thread`
+(`jido.thread.I1` and `jido.thread.I2`), Session proof lives in
+`jido.conversation`, and AI projection stays in `jido.ai.conversation`. Tests
+cover normalization, query operations, round-trip, stats/revision invariants,
+existing-atom decoding, versions, unknown fields, and local-value rejection.
 
 ### Sources
 
 - [Thread source](../../lib/jido/thread.ex)
 - [Entry source](../../lib/jido/thread/entry.ex)
+- [Thread document helper](../../lib/jido/thread/document.ex)
 - [Thread tests](../../test/jido/thread_test.exs)
 - [Conversation codec tests](../../test/jido/ai/conversation/conversation_codec_contract_test.exs)
 - [AI Projection](../../lib/jido/ai/thread/projection.ex)
