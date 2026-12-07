@@ -97,7 +97,13 @@ defmodule Jido.Session do
     |> validate!(:thread)
   end
 
-  @doc "Replaces the portable Session metadata."
+  @doc """
+  Replaces the portable Session metadata.
+
+  Metadata updates are permitted on both `:open` and `:closed` Sessions; closing
+  a Session only prevents appending new Thread entries. Updating metadata
+  advances `rev`, preserves `status`, and keeps `updated_at` nondecreasing.
+  """
   @spec put_metadata(t(), map()) :: t()
   def put_metadata(%__MODULE__{} = session, metadata) when is_map(metadata) do
     case Jido.Codec.Term.validate(metadata, :session_metadata) do
@@ -162,6 +168,9 @@ defmodule Jido.Session do
   @doc "Decodes and validates a portable Session map."
   @spec decode(t() | map()) :: {:ok, t()} | {:error, :invalid_session | :unsupported_version}
   def decode(%__MODULE__{} = session), do: validate(session)
+
+  def decode(map) when is_map(map) and (is_map_key(map, :__struct__) or is_map_key(map, "__struct__")),
+    do: {:error, :invalid_session}
 
   def decode(map) when is_map(map) do
     with {:ok, fields} <- document_fields(map),
