@@ -1,6 +1,9 @@
 defmodule Jido.Codec.CompilerTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.codec.compiler", async: true
 
+  @moduletag obligation: "jido.codec.compiler.I2"
+
+  alias Jido.Codec.Document
   alias Jido.Test.Codec.Fixtures.{Address, NamedMap, Person}
 
   test "compiles nested struct decoding from one Joi schema" do
@@ -138,5 +141,39 @@ defmodule Jido.Codec.CompilerTest do
     assert %{"postalCode" => _} = properties.leaves.items.properties
     assert [%{type: :null}, %{properties: %{"postalCode" => _}}] = properties.maybe.anyOf
     assert %{cell: _} = properties.rows.items.properties
+  end
+
+  test "enforces Document bounds and duplicate-key rejection in compiled decoders" do
+    duplicate_json = ~s({"state":"ready","state":"stopped","count":2})
+
+    assert {:error,
+            %Document.Error{
+              reason: :duplicate_key,
+              path: ["state"],
+              details: %{key: "state"}
+            }} = NamedMap.decode(duplicate_json)
+
+    assert_raise Document.Error, fn -> NamedMap.decode!(duplicate_json) end
+
+    improper = %{"state" => ["ready" | :tail], "count" => 2}
+    assert {:error, %Document.Error{reason: :list}} = NamedMap.from_map(improper)
+    assert_raise Document.Error, fn -> NamedMap.from_map!(improper) end
+
+    deep = Enum.reduce(1..102, "leaf", fn _index, acc -> %{"nested" => acc} end)
+    assert {:error, %Document.Error{reason: :depth}} = NamedMap.from_map(deep)
+
+    name = String.duplicate("a", 128)
+
+    padded_json =
+      JSON.encode!(%{
+        "name" => name,
+        "address" => %{"street" => "Main", "postalCode" => "60601"},
+        "state" => "active",
+        "tag" => String.duplicate("x", 1_000_000)
+      })
+
+    assert {:ok, %Person{name: decoded_name}} = Person.decode(padded_json)
+    assert decoded_name == name
+    assert :binary.referenced_byte_size(decoded_name) == byte_size(decoded_name)
   end
 end

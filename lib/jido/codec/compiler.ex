@@ -1,6 +1,7 @@
 defmodule Jido.Codec.Compiler do
   @moduledoc false
 
+  alias Jido.Codec.Document
   alias Jido.Joi
   alias Jido.Joi.Schema
 
@@ -65,18 +66,23 @@ defmodule Jido.Codec.Compiler do
 
   defp functions_ast(schema, plan, json_schema) do
     quote do
-      @doc "Decodes a JSON object with this module's Joi schema."
+      @doc "Decodes a bounded JSON object with this module's Joi schema."
       @spec decode(binary()) :: {:ok, term()} | {:error, term()}
       def decode(json) when is_binary(json) do
-        with {:ok, value} <- JSON.decode(json),
+        with {:ok, value} <- Jido.Codec.Compiler.decode_json(json),
              do: from_map(value)
       end
 
       def decode(_value), do: {:error, [Joi.invalid_type_issue(:string)]}
 
-      @doc "Decodes a JSON object or raises on invalid input."
+      @doc "Decodes a bounded JSON object or raises on invalid input."
       @spec decode!(binary()) :: term()
-      def decode!(json) when is_binary(json), do: json |> JSON.decode!() |> from_map!()
+      def decode!(json) when is_binary(json) do
+        case Jido.Codec.Compiler.decode_json(json) do
+          {:ok, value} -> from_map!(value)
+          {:error, error} -> raise error
+        end
+      end
 
       @doc "Converts a decoded JSON object with this module's Joi schema."
       @spec from_map(map()) :: {:ok, term()} | {:error, term()}
@@ -172,8 +178,15 @@ defmodule Jido.Codec.Compiler do
   end
 
   @doc false
+  @spec decode_json(binary()) :: {:ok, term()} | {:error, Document.Error.t()}
+  def decode_json(json) when is_binary(json) do
+    Document.decode_json(json, Document.default_maximum_json_bytes())
+  end
+
+  @doc false
   def from_map(value, schema, plan, owner) do
-    with {:ok, decoded} <- decode_value(value, plan, owner, []),
+    with :ok <- Document.check(value),
+         {:ok, decoded} <- decode_value(value, plan, owner, []),
          do: Joi.parse(schema, decoded)
   rescue
     error -> {:error, error}
@@ -181,8 +194,10 @@ defmodule Jido.Codec.Compiler do
 
   @doc false
   def from_map!(value, schema, plan, owner) do
-    case decode_value(value, plan, owner, []) do
-      {:ok, decoded} -> Joi.parse!(schema, decoded)
+    with :ok <- Document.check(value),
+         {:ok, decoded} <- decode_value(value, plan, owner, []) do
+      Joi.parse!(schema, decoded)
+    else
       {:error, errors} when is_list(errors) -> raise Jido.Joi.ParseError, errors: errors
       {:error, error} -> raise error
     end

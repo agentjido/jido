@@ -10,6 +10,7 @@ defmodule Jido.Codec.Document do
   values.
   """
 
+  @default_maximum_json_bytes 8_388_608
   @maximum_depth 100
   @maximum_collection_size 10_000
   @maximum_document_nodes 100_000
@@ -35,6 +36,9 @@ defmodule Jido.Codec.Document do
             details: map()
           }
   end
+
+  @doc false
+  def default_maximum_json_bytes, do: @default_maximum_json_bytes
 
   @doc false
   def maximum_depth, do: @maximum_depth

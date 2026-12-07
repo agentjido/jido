@@ -298,4 +298,34 @@ defmodule Jido.Catalog.DiscoveryTest do
     :persistent_term.put({:jido, :catalog}, {:error, :scan_failed})
     assert_publication_issue.(:catalog_build_failed)
   end
+
+  test "included_plugins/0 lists every bundled first-party plugin module" do
+    plugins = Discovery.included_plugins()
+
+    expected = [
+      Jido.AI.Agent.Plugin,
+      Jido.Plugin.Timer,
+      Jido.Plugin.SensorManager,
+      Jido.Plugin.Statechart,
+      Jido.Plugin.Bus.Manager,
+      Jido.Plugin.Bus.Client,
+      Jido.Plugin.Audit,
+      Jido.Plugin.FSM,
+      Jido.Plugin.BehaviorTree,
+      Jido.Plugin.Blackboard.Server,
+      Jido.Plugin.Blackboard.Client
+    ]
+
+    for plugin <- expected do
+      assert plugin in plugins
+    end
+
+    if Code.ensure_loaded?(Jido.Plugin.EctoState) do
+      assert Jido.Plugin.EctoState in plugins
+    else
+      refute Jido.Plugin.EctoState in plugins
+    end
+
+    assert Enum.all?(plugins, &Code.ensure_loaded?/1)
+  end
 end

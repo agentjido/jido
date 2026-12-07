@@ -2,10 +2,17 @@ defmodule Jido.Codec do
   @moduledoc """
   Compiles Joi-backed JSON codecs and routes trusted versioned documents.
 
+  `Jido.Codec` exposes two distinct surfaces:
+
+  ## Compile-time schema codecs (`use Jido.Codec`)
+
   Use `Jido.Codec` in a struct or named-map module after its Joi schema is
-  defined. The compiler generates `from_map/1`, `from_map!/1`, `decode/1`,
-  `decode!/1`, `dump/1`, and `json_schema/0`. Struct codecs also implement the
-  Elixir `JSON.Encoder` protocol.
+  defined. Backed by `Jido.Codec.Compiler` (Reach layer `primitives`), the
+  compiler generates `from_map/1`, `from_map!/1`, `decode/1`, `decode!/1`,
+  `dump/1`, and `json_schema/0`. Struct codecs also implement the Elixir
+  `JSON.Encoder` protocol. Generated decoders enforce `Jido.Codec.Document`
+  bounds (byte length, duplicate JSON keys, depth, collection size, node count,
+  and proper lists) before Joi validation.
 
       @schema Jido.Joi.struct(__MODULE__, %{name: Jido.Joi.string()})
       use Jido.Codec, schema: @schema
@@ -16,18 +23,23 @@ defmodule Jido.Codec do
   Joi is the only type and validation source. Use `codec/2` only for JSON field
   names, encode or decode callbacks, and nil omission.
 
-  ## Supported features
+  ## Runtime versioned document routing
 
-  `Jido.Codec` owns the public encode and decode workflow:
+  The runtime document router (`encode/2`, `encode_json/2`, `decode/2`,
+  `decode_json/2`, Reach layer `value_model`) coordinates domain codecs such as
+  `Jido.Agent.Codec` and `Jido.Flow.Codec`:
 
   * route documents by their required string `type` and positive integer `vsn`;
-  * select the current writer through `Jido.Codec.Encoder`, with a trusted
-    private codec-index fallback for external codecs;
-  * contain codec callback failures and return stable ordered issues;
+  * select the current writer through an explicit `:codec` or
+    `Jido.Codec.Encoder`, with a trusted private codec-index fallback for
+    external codecs;
+  * contain codec callback failures and return classified `Jido.Codec.Error`
+    values on encode or stable ordered `Jido.Codec.Issue` lists on decode;
   * enforce complete-document, JSON byte, duplicate-key, and nesting limits;
-  * read the atomically published codec index only when document routing needs
-    it;
-  * resolve stable references through an explicit or published `Jido.Catalog`.
+  * read the atomically published codec index and `Jido.Catalog` only when
+    routing or `:current` reference resolution needs them;
+  * resolve stable references through an explicit `:catalog` or the published
+    `Jido.Catalog`.
 
   Domain codecs implement `Jido.Codec.Contract` and own their document fields
   and semantic validation. Catalog Discovery owns module scanning and atomic
@@ -49,25 +61,38 @@ defmodule Jido.Codec do
     Jido.Codec.Compiler.using(opts, __CALLER__)
   end
 
-  @default_maximum_json_bytes 8_388_608
   @catalog_publication_key {:jido, :catalog}
   @option_keys [:catalog, :codec, :maximum_json_bytes]
 
   @typedoc "A JSON object produced or consumed by a document codec."
   @type document :: Contract.document()
 
-  @doc "Encodes one supported runtime value."
+  @doc """
+  Encodes one supported runtime value.
+
+  Selects a codec from `:codec`, `Jido.Codec.Encoder`, or the published codec
+  index, and reads the published Catalog only when `:catalog` is omitted and
+  the codec resolves a `:current` reference. Returns
+  `{:error, %Jido.Codec.Error.InternalError{}}` when a required published
+  Catalog or codec index is not ready or failed to build.
+  """
   @spec encode(term(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def encode(value, opts \\ []) do
     opts = options!(opts)
-    catalog = catalog!(opts)
+    catalog = catalog_source!(opts)
     maximum_bytes = maximum_json_bytes!(opts)
 
+    encode_published(value, opts, catalog, maximum_bytes)
+  end
+
+  defp encode_published(value, opts, catalog, maximum_bytes) do
     with {:ok, codec} <- encoder(value, opts),
          {:ok, document} <- safe_encode(codec, value, catalog),
          :ok <- encoded_document(document, codec, maximum_bytes) do
       {:ok, document}
     end
+  rescue
+    error in Error.InternalError -> {:error, error}
   end
 
   @doc "Encodes one supported runtime value as JSON."
@@ -402,13 +427,12 @@ defmodule Jido.Codec do
   defp configured_maximum_json_bytes do
     :jido
     |> Application.get_env(__MODULE__, [])
-    |> Keyword.get(:maximum_json_bytes, @default_maximum_json_bytes)
+    |> Keyword.get(:maximum_json_bytes, Document.default_maximum_json_bytes())
   end
 
-  defp catalog!(opts) do
+  defp catalog_source!(opts) do
     case Keyword.get(opts, :catalog) do
       nil ->
-        _catalog = current_catalog!()
         :current
 
       %Catalog{} = catalog ->
@@ -416,6 +440,17 @@ defmodule Jido.Codec do
 
       value ->
         raise ArgumentError, "Catalog is invalid: #{inspect(value)}"
+    end
+  end
+
+  defp catalog!(opts) do
+    case catalog_source!(opts) do
+      :current ->
+        _catalog = current_catalog!()
+        :current
+
+      %Catalog{} = catalog ->
+        catalog
     end
   end
 
