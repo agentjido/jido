@@ -186,7 +186,7 @@ defmodule Jido.AI.Browser do
   defp validate_query(_query), do: {:error, :invalid_query}
 
   defp validate_provider_query(:context_dev, query) do
-    if String.length(query) <= 500, do: :ok, else: {:error, :invalid_query}
+    if length(String.to_charlist(query)) <= 500, do: :ok, else: {:error, :invalid_query}
   end
 
   defp validate_provider_query(:brave, _query), do: :ok
