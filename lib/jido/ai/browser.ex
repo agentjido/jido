@@ -22,6 +22,7 @@ defmodule Jido.AI.Browser do
   @max_text 6_000
   @max_redirects 3
   @brave_url "https://api.search.brave.com/res/v1/web/search"
+  @context_url "https://api.context.dev/v1/web/search"
 
   @doc "Resolves the policy-approved hostname to one public IP address."
   @callback resolve(String.t()) :: {:ok, :inet.ip_address()} | {:error, term()}
@@ -58,17 +59,16 @@ defmodule Jido.AI.Browser do
   def search(query, context) do
     with :ok <- validate_query(query),
          {:ok, agent_rules, host_rules, config} <- policies(context, "search"),
-         {:ok, key} <- brave_key(config) do
+         {:ok, provider, key} <- search_key(config),
+         :ok <- validate_provider_query(provider, query) do
       bounded(fn deadline ->
-        url = @brave_url <> "?" <> URI.encode_query(q: query, count: 10, text_decorations: false)
         # This fixed provider endpoint has a separate trust policy. Never follow a provider redirect.
-        uri = URI.parse(url)
-
         with {:ok, %{body: body, status: 200} = response} <-
-               request(uri, [{"x-subscription-token", key}, {"accept", "application/json"}], deadline),
+               search_request(provider, query, key, deadline),
              :ok <- unencoded(response),
-             {:ok, %{} = payload} <- Jason.decode(body) do
-          {:ok, %{results: normalize_results(payload, agent_rules, host_rules)}}
+             {:ok, %{} = payload} <- Jason.decode(body),
+             {:ok, results} <- search_results(payload, provider) do
+          {:ok, %{results: normalize_results(results, provider, agent_rules, host_rules)}}
         else
           _error -> {:error, :search_failed}
         end
@@ -134,6 +134,27 @@ defmodule Jido.AI.Browser do
     end
   end
 
+  defp search_request(:brave, query, key, deadline) do
+    url = @brave_url <> "?" <> URI.encode_query(q: query, count: 10, text_decorations: false)
+    request(URI.parse(url), [{"x-subscription-token", key}, {"accept", "application/json"}], deadline)
+  end
+
+  defp search_request(:context_dev, query, key, deadline) do
+    uri = URI.parse(@context_url)
+
+    headers = [
+      {"authorization", "Bearer " <> key},
+      {"content-type", "application/json"},
+      {"accept", "application/json"}
+    ]
+
+    body = Jason.encode!(%{query: query, numResults: 10, highlightsOptions: %{enabled: true, maxCharacters: 350}})
+
+    with {:ok, address} <- Address.resolve(uri.host) do
+      Transport.post(uri, address, headers, body, deadline, @max_body)
+    end
+  end
+
   defp bounded(fun) do
     deadline = System.monotonic_time(:millisecond) + @timeout
     task = Task.async(fn -> fun.(deadline) end)
@@ -164,39 +185,61 @@ defmodule Jido.AI.Browser do
 
   defp validate_query(_query), do: {:error, :invalid_query}
 
-  defp brave_key(config) do
-    with :brave <- config[:search],
-         key when is_binary(key) and byte_size(key) > 0 <- config[:brave_api_key] do
-      {:ok, key}
+  defp validate_provider_query(:context_dev, query) do
+    if String.length(query) <= 500, do: :ok, else: {:error, :invalid_query}
+  end
+
+  defp validate_provider_query(:brave, _query), do: :ok
+
+  defp search_key(config) do
+    key =
+      case config[:search] do
+        :brave -> config[:brave_api_key]
+        :context_dev -> config[:context_dev_api_key]
+        _ -> nil
+      end
+
+    if is_binary(key) and byte_size(key) > 0 do
+      {:ok, config[:search], key}
     else
-      _ -> {:error, :search_not_configured}
+      {:error, :search_not_configured}
     end
   end
 
-  defp normalize_results(payload, agent_rules, host_rules) do
-    case payload do
-      %{"web" => %{"results" => results}} when is_list(results) ->
-        results
-        |> Enum.flat_map(&normalize_result(&1, agent_rules, host_rules))
-        |> Enum.uniq_by(& &1.url)
-        |> Enum.take(5)
+  defp search_results(%{"web" => %{"results" => results}}, :brave) when is_list(results), do: {:ok, results}
+  defp search_results(_payload, :brave), do: {:ok, []}
+  defp search_results(%{"results" => results}, :context_dev) when is_list(results), do: {:ok, results}
+  defp search_results(_payload, :context_dev), do: {:error, :invalid_search_response}
 
-      _ ->
-        []
-    end
+  defp normalize_results(results, provider, agent_rules, host_rules) do
+    results
+    |> Enum.flat_map(&normalize_result(&1, provider, agent_rules, host_rules))
+    |> Enum.uniq_by(& &1.url)
+    |> Enum.take(5)
   end
 
-  defp normalize_result(%{"url" => url, "title" => title} = result, agent_rules, host_rules)
+  defp normalize_result(%{"url" => url, "title" => title} = result, provider, agent_rules, host_rules)
        when is_binary(title) do
     with {:ok, uri} <- Policy.parse(url),
          true <- Policy.allowed?(uri, agent_rules, host_rules) do
-      [%{title: compact_text(title, 160), url: URI.to_string(uri), snippet: compact_text(result["description"], 350)}]
+      snippet = if provider == :context_dev, do: context_snippet(result), else: result["description"]
+      [%{title: compact_text(title, 160), url: URI.to_string(uri), snippet: compact_text(snippet, 350)}]
     else
       _ -> []
     end
   end
 
-  defp normalize_result(_result, _agent_rules, _host_rules), do: []
+  defp normalize_result(_result, _provider, _agent_rules, _host_rules), do: []
+
+  defp context_snippet(%{"highlights" => %{"code" => "SUCCESS", "highlights" => passages}} = result)
+       when is_list(passages) do
+    case passages |> Enum.filter(&is_binary/1) |> Enum.join(" ") |> compact_text(350) do
+      "" -> result["description"]
+      text -> text
+    end
+  end
+
+  defp context_snippet(result), do: result["description"]
 
   defp unencoded(%{headers: headers}) do
     if header(headers, "content-encoding") in [nil, "identity"], do: :ok, else: {:error, :unsupported_encoding}

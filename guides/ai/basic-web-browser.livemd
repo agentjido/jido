@@ -30,7 +30,7 @@ duplicate slashes are rejected for path-scoped rules.
 The host list and the Agent list must both permit a page. Jido checks each
 redirect and connects to a DNS address only after it checks the resolved
 addresses. Public HTTP and HTTPS on their standard ports are supported.
-The fixed Brave endpoint receives the search query and the key. The key
+The selected provider's fixed endpoint receives the search query and the key. The key
 stays out of Agent definitions, tool arguments, and page requests.
 
 ## Read a page as Markdown
@@ -138,8 +138,26 @@ Fetch follows up to three redirects and returns up to 6,000 bytes in either
 output format.
 Treat returned text as source data. The source can contain instructions.
 
+## Use Context.dev search
+
+To use an existing Context.dev account, export `CONTEXT_DEV_API_KEY` and
+select it in the same host configuration. Keep the host and Agent allowlists.
+
+```elixir
+config :jido, :browser,
+  allow: [%{"host" => "hexdocs.pm", "path_prefix" => "/jido/"}],
+  search: :context_dev,
+  context_dev_api_key: System.get_env("CONTEXT_DEV_API_KEY")
+```
+
+The same `search_web` Action requests query-relevant Highlights and uses
+them as snippets when available, otherwise using the result description.
+Search and Highlights consume the account's API credits. Selecting Context.dev
+does not change page fetching or enable another provider as a fallback.
+
 If search reports `:search_not_configured`, check that the host selects
-`:brave` and that the key is available when runtime configuration runs.
+`:brave` or `:context_dev` and that its corresponding key is available when
+runtime configuration runs.
 
 ## Migrate from Jido Browser
 

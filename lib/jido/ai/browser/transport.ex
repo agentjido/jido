@@ -11,6 +11,14 @@ defmodule Jido.AI.Browser.Transport do
 
   @impl true
   def get(uri, address, headers, deadline, max_bytes) do
+    request("GET", uri, address, headers, nil, deadline, max_bytes)
+  end
+
+  def post(uri, address, headers, body, deadline, max_bytes) do
+    request("POST", uri, address, headers, body, deadline, max_bytes)
+  end
+
+  defp request(method, uri, address, headers, body, deadline, max_bytes) do
     with {:ok, timeout} <- remaining(deadline),
          {:ok, conn} <-
            HTTP1.connect(scheme(uri), address, uri.port,
@@ -20,7 +28,7 @@ defmodule Jido.AI.Browser.Transport do
              transport_opts: transport_options(address, timeout)
            ) do
       try do
-        case HTTP1.request(conn, "GET", target(uri), [{"accept-encoding", "identity"} | headers], nil) do
+        case HTTP1.request(conn, method, target(uri), [{"accept-encoding", "identity"} | headers], body) do
           {:ok, conn, ref} ->
             receive_response(conn, ref, deadline, max_bytes, %{status: nil, headers: [], chunks: [], bytes: 0})
 

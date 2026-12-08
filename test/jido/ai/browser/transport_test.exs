@@ -23,6 +23,32 @@ defmodule Jido.AI.Browser.TransportTest do
     assert is_binary(Task.await(server))
   end
 
+  test "POST preserves the pinned address, original host, JSON body, and supplied headers" do
+    {uri, server} = serve("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\npage")
+    headers = [{"authorization", "Bearer fixture-key"}, {"content-type", "application/json"}]
+    body = ~s({"query":"jido"})
+    deadline = System.monotonic_time(:millisecond) + 1_000
+
+    assert {:ok, %{status: 200, body: "page"}} = Transport.post(uri, {127, 0, 0, 1}, headers, body, deadline, 4)
+    request = Task.await(server)
+    assert request =~ "post /page http/1.1"
+    assert request =~ "host: source.invalid:"
+    assert request =~ "authorization: bearer fixture-key"
+    assert request =~ body
+  end
+
+  test "POST retains streamed body limits and deadlines" do
+    {uri, server} = serve("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\npage\r\n2\r\n!!\r\n0\r\n\r\n")
+    deadline = System.monotonic_time(:millisecond) + 1_000
+    assert {:error, :response_too_large} = Transport.post(uri, {127, 0, 0, 1}, [], "{}", deadline, 5)
+    Task.await(server)
+
+    {uri, server} = serve(nil)
+    deadline = System.monotonic_time(:millisecond) + 200
+    assert {:error, :timeout} = Transport.post(uri, {127, 0, 0, 1}, [], "{}", deadline, 5)
+    assert is_binary(Task.await(server))
+  end
+
   defp serve(response) do
     {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
     {:ok, port} = :inet.port(listener)
