@@ -45,6 +45,8 @@ defmodule Jido.Trace do
                 |> Joi.optional(),
               causation_id:
                 Joi.string()
+                |> Joi.min(1)
+                |> Joi.refine({__MODULE__, :validate_causation_id, []})
                 |> Joi.nullable()
                 |> Joi.optional()
             }
@@ -176,6 +178,16 @@ defmodule Jido.Trace do
     else
       _invalid ->
         {:error, "tracestate must contain at most 32 unique, valid W3C list-members and 512 bytes"}
+    end
+  end
+
+  @doc false
+  def validate_causation_id(value, _opts) do
+    if is_binary(value) and byte_size(value) > 0 and String.valid?(value) and
+         not Regex.match?(~r/\p{Cc}/u, value) do
+      :ok
+    else
+      {:error, "causation ID must be a non-empty valid UTF-8 string without control characters"}
     end
   end
 

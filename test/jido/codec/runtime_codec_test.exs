@@ -1,5 +1,7 @@
 defmodule Jido.Codec.RuntimeCodecTest do
-  use ExUnit.Case, async: false
+  use Covenant.Case, component: "jido.codec", async: false
+
+  @moduletag obligation: "jido.codec.I2"
 
   alias Jido.Codec.Issue
   alias Jido.Flow
@@ -109,10 +111,44 @@ defmodule Jido.Codec.RuntimeCodecTest do
     snapshot = :persistent_term.get({:jido, :catalog})
     :persistent_term.erase({:jido, :catalog})
     assert {:ok, _document} = Jido.Codec.encode(flow(), catalog: catalog)
+
+    assert {:ok, %{"type" => "tests.external", "vsn" => 1, "value" => "explicit"}} =
+             Jido.Codec.encode(%ExternalValue{value: "explicit"}, codec: ExternalCodec)
+
+    assert {:ok, %{"type" => "jido.flow", "vsn" => 2, "name" => "offline_timer"}} =
+             Jido.Codec.encode(catalog_free_flow())
+
     assert {:error, [%Issue{code: :invalid_json}]} = Jido.Codec.decode_json("{")
     assert {:error, [%Issue{code: :invalid_document}]} = Jido.Codec.decode([])
 
-    assert_raise Jido.Codec.Error.InternalError, fn -> Jido.Codec.encode(flow()) end
+    assert {:error, %Jido.Codec.Error.InternalError{code: :catalog_not_ready}} =
+             Jido.Codec.encode(flow())
+
+    assert {:error, %Jido.Codec.Error.InternalError{code: :catalog_not_ready}} =
+             Jido.Codec.encode_json(flow())
+
+    assert {:error, %Jido.Codec.Error.InternalError{code: :catalog_not_ready}} =
+             Jido.Codec.encode(%ExternalValue{value: "indexed"})
+
+    :persistent_term.put({:jido, :catalog}, {:error, :scan_failed})
+
+    assert {:ok, %{"type" => "tests.external", "vsn" => 1, "value" => "explicit"}} =
+             Jido.Codec.encode(%ExternalValue{value: "explicit"}, codec: ExternalCodec)
+
+    assert {:ok, %{"type" => "jido.flow", "vsn" => 2, "name" => "offline_timer"}} =
+             Jido.Codec.encode(catalog_free_flow())
+
+    assert {:error,
+            %Jido.Codec.Error.InternalError{
+              code: :catalog_build_failed,
+              details: %{reason: :scan_failed}
+            }} = Jido.Codec.encode(flow())
+
+    assert {:error,
+            %Jido.Codec.Error.InternalError{
+              code: :catalog_build_failed,
+              details: %{reason: :scan_failed}
+            }} = Jido.Codec.encode(%ExternalValue{value: "indexed"})
 
     :persistent_term.put({:jido, :catalog}, snapshot)
     assert {:ok, document} = Jido.Codec.encode(flow())
@@ -317,6 +353,14 @@ defmodule Jido.Codec.RuntimeCodecTest do
       name: "runtime_json",
       components: [%{name: "echo", kind: :step, action: Echo, params: %{"message" => "hello"}}],
       output: Ref.result("echo")
+    })
+  end
+
+  defp catalog_free_flow do
+    Flow.new!(%{
+      name: "offline_timer",
+      components: [%{name: "pause", kind: :timer, after_ms: 100}],
+      output: Ref.result("pause")
     })
   end
 end

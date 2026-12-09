@@ -44,9 +44,13 @@ defmodule Jido.Error do
 
   ## Stable Program Codes
 
-  Jido-owned conversions store a stable atom in `error.details.code`. Use
-  `code/1` to read the code. Do not use a human-readable message as a program
-  key. `stable_codes/0` returns the closed registry for this release.
+  Jido-owned conversions store a stable atom in `error.details.code` (or
+  `error.code` for `ValidationError`). Use `code/1` to read a registered
+  cross-domain code. Do not use a human-readable message as a program key.
+  `stable_codes/0` returns the closed cross-domain registry for this release;
+  domain-local codes (such as `Jido.Joi`, `Jido.Codec`, `Jido.Expr`, and
+  `Jido.Signal.Catalog` codes) remain owned by their components and are
+  preserved in `to_map/1` details.
   """
 
   # Splode error classes (internal - do not use directly)
@@ -378,10 +382,16 @@ defmodule Jido.Error do
 
   @doc "Prefixes a structured error path. A missing or malformed existing path uses the prefix."
   @spec prefix_path(term(), list()) :: term()
+  def prefix_path(%ValidationError{details: details} = error, path)
+      when is_map(details) and is_list(path) and is_integer(length(path)) do
+    prefixed = path ++ existing_validation_path(error)
+    %{error | path: prefixed, details: Map.put(details, :path, prefixed)}
+  end
+
   def prefix_path(%{details: details} = error, path)
       when is_map(details) and is_list(path) and is_integer(length(path)) do
     existing = Map.get(details, :path)
-    path = if is_list(existing) and not List.improper?(existing), do: path ++ existing, else: path
+    path = if proper_list?(existing), do: path ++ existing, else: path
     %{error | details: Map.put(details, :path, path)}
   end
 
@@ -394,7 +404,7 @@ defmodule Jido.Error do
      struct!(ValidationError,
        message: message,
        code: code,
-       path: List.wrap(path),
+       path: normalize_validation_path(path),
        details: normalize_details(details)
      )}
   end
@@ -402,7 +412,14 @@ defmodule Jido.Error do
   @doc "Prefixes the field path in a validation error result."
   @spec prefix_result_path(term(), term()) :: term()
   def prefix_result_path({:error, %ValidationError{} = error}, path) do
-    {:error, %{error | path: List.wrap(path) ++ List.wrap(error.path)}}
+    prefixed = normalize_validation_path(path) ++ existing_validation_path(error)
+
+    details =
+      if is_map(error.details) and Map.has_key?(error.details, :path),
+        do: Map.put(error.details, :path, prefixed),
+        else: error.details
+
+    {:error, %{error | path: prefixed, details: details}}
   end
 
   def prefix_result_path(result, _path), do: result
@@ -429,12 +446,15 @@ defmodule Jido.Error do
     kind = if explicit_kind in @validation_kinds, do: explicit_kind
     subject = opts[:subject]
     reserved_keys = if kind, do: [:kind, :subject], else: [:subject]
+    details = merge_extra_details(opts, reserved_keys)
 
     ValidationError.exception(
       message: message,
       kind: kind,
       subject: subject,
-      details: merge_extra_details(opts, reserved_keys)
+      code: validation_code(details),
+      path: validation_path(details),
+      details: details
     )
   end
 
@@ -539,6 +559,28 @@ defmodule Jido.Error do
 
   defp normalize_constructor_details(_details), do: %{}
 
+  defp validation_code(%{code: code}) when is_atom(code) and not is_nil(code), do: code
+  defp validation_code(_details), do: nil
+
+  defp validation_path(%{path: path}), do: if(proper_list?(path), do: path, else: [])
+  defp validation_path(_details), do: []
+
+  defp existing_validation_path(%ValidationError{path: path, details: details}) do
+    cond do
+      proper_list?(path) and path != [] -> path
+      is_map(details) and proper_list?(Map.get(details, :path)) -> Map.get(details, :path)
+      true -> []
+    end
+  end
+
+  defp normalize_validation_path(path) when is_list(path),
+    do: if(proper_list?(path), do: path, else: [])
+
+  defp normalize_validation_path(nil), do: []
+  defp normalize_validation_path(segment), do: [segment]
+
+  defp proper_list?(value), do: is_list(value) and not List.improper?(value)
+
   # ============================================================================
   # Utilities
   # ============================================================================
@@ -547,7 +589,12 @@ defmodule Jido.Error do
   @spec type(term()) :: public_type()
   def type(error), do: unified_type(error)
 
-  @doc "Returns the registered Jido program code carried by an error."
+  @doc """
+  Returns the registered Jido program code carried by an error.
+
+  Only codes in `stable_codes/0` are returned. Domain-local validation codes
+  remain on the error's `code`/`details` fields and in `to_map/1` details.
+  """
   @spec code(term()) :: code() | nil
   def code({:error, reason, _effects}), do: code(reason)
   def code({:error, reason}), do: code(reason)
@@ -555,7 +602,7 @@ defmodule Jido.Error do
   def code(%{code: code}) when code in @stable_codes, do: code
   def code(_error), do: nil
 
-  @doc "Returns the closed set of Jido-owned program codes."
+  @doc "Returns the closed set of cross-domain Jido-owned program codes."
   @spec stable_codes() :: [code()]
   def stable_codes, do: @stable_codes
 
@@ -579,14 +626,30 @@ defmodule Jido.Error do
   @sensitive_key_fragments ~w[
     apikey
     authorization
+    cookie
     credential
     credentials
+    passphrase
     password
     privatekey
     query
     secret
+    signature
     token
   ]
+
+  @doc """
+  Returns whether a map or keyword key is treated as sensitive for public redaction.
+
+  Keys are normalized by stripping non-alphanumeric separators and comparing
+  case-insensitively against the shared sensitive-key fragment list.
+  """
+  @spec sensitive_key?(term()) :: boolean()
+  def sensitive_key?(key) when is_atom(key) or is_binary(key) do
+    key |> sanitize_key() |> compact_key() |> sensitive_compact_key?()
+  end
+
+  def sensitive_key?(_key), do: false
 
   @doc """
   Converts an error into a stable, public map.
@@ -641,7 +704,7 @@ defmodule Jido.Error do
       kind: error.kind,
       subject: error.subject,
       code: error.code,
-      path: if(error.path in [nil, []], do: nil, else: error.path)
+      path: non_empty_path(error.path)
     })
   end
 
@@ -663,14 +726,48 @@ defmodule Jido.Error do
     |> merge_public_fields(%{timeout: error.timeout})
   end
 
+  defp public_details(%Jido.Joi.ParseError{errors: errors}, _remaining_causes)
+       when is_list(errors) do
+    %{errors: project_group(errors, &project_joi_issue/1)}
+  end
+
   defp public_details(%struct{errors: errors}, remaining_causes)
        when struct in [Invalid, Execution, Routing, Timeout, Internal] and is_list(errors) do
     %{errors: project_group(errors, &maybe_error_map(&1, remaining_causes))}
   end
 
+  defp public_details(%Jido.Expr.Error{} = error, _remaining_causes) do
+    error.details
+    |> sanitize_details()
+    |> merge_public_fields(%{
+      reason: error.reason,
+      operator: error.operator,
+      path: non_empty_path(error.path)
+    })
+  end
+
+  defp public_details(%Jido.Codec.Document.Error{} = error, _remaining_causes) do
+    error.details
+    |> sanitize_details()
+    |> merge_public_fields(%{reason: error.reason, path: non_empty_path(error.path)})
+  end
+
   defp public_details(%{details: details}, _remaining_causes), do: sanitize_details(details)
   defp public_details(%{"details" => details}, _remaining_causes), do: sanitize_details(details)
   defp public_details(_error, _remaining_causes), do: %{}
+
+  defp non_empty_path(path) when path in [nil, []], do: nil
+  defp non_empty_path(path), do: path
+
+  defp project_joi_issue(%{code: code, path: path, message: message}) do
+    %{
+      code: sanitize_transport(code, @transport_max_depth - 1),
+      path: sanitize_transport(path, @transport_max_depth - 1),
+      message: transport_string(message)
+    }
+  end
+
+  defp project_joi_issue(issue), do: sanitize_transport(issue, @transport_max_depth - 1)
 
   defp maybe_error_map(nil, _remaining_causes), do: nil
   defp maybe_error_map(_error, 0), do: @depth_limit
@@ -770,7 +867,7 @@ defmodule Jido.Error do
 
       nested_value =
         cond do
-          Enum.any?(@sensitive_key_fragments, &String.contains?(compact_key, &1)) -> @redacted
+          sensitive_compact_key?(compact_key) -> @redacted
           String.contains?(compact_key, "stacktrace") -> @omitted
           true -> sanitize_transport(nested_value, depth - 1)
         end
@@ -796,6 +893,10 @@ defmodule Jido.Error do
   defp transport_list_kind(_tail, _kind), do: :improper
 
   defp compact_key(key), do: key |> to_string() |> String.downcase() |> String.replace(~r/[^a-z0-9]+/, "")
+
+  defp sensitive_compact_key?(compact_key) do
+    Enum.any?(@sensitive_key_fragments, &String.contains?(compact_key, &1))
+  end
 
   defp transport_string(value), do: transport_string(value, @transport_max_depth)
 
@@ -926,6 +1027,8 @@ defmodule Jido.Error do
   defp unified_type(%TimeoutError{}), do: :timeout
   defp unified_type(%InternalError{}), do: :internal
   defp unified_type(%Internal.UnknownError{}), do: :internal
+  defp unified_type(%Jido.Joi.ParseError{}), do: :validation_error
+  defp unified_type(%Jido.Expr.Error{}), do: :validation_error
 
   defp unified_type(%{code: :unmatched_input, path: path}) when is_list(path),
     do: :routing_error

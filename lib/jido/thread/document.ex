@@ -8,7 +8,7 @@ defmodule Jido.Thread.Document do
   def normalize_fields(map, aliases) do
     Enum.reduce_while(Map.to_list(map), {:ok, %{}}, fn {name, value}, {:ok, fields} ->
       with {:ok, key} <- Map.fetch(aliases, name),
-           false <- Map.has_key?(fields, key) do
+           :ok <- check_collision(fields, key, value) do
         {:cont, {:ok, Map.put(fields, key, value)}}
       else
         _ -> {:halt, :error}
@@ -16,8 +16,33 @@ defmodule Jido.Thread.Document do
     end)
   end
 
-  def field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
+  def fetch_field(map, key) when is_map(map) and is_atom(key) do
+    case {Map.fetch(map, key), Map.fetch(map, Atom.to_string(key))} do
+      {{:ok, value}, {:ok, other}} when value === other -> {:ok, value}
+      {{:ok, _value}, {:ok, _other}} -> :error
+      {{:ok, value}, :error} -> {:ok, value}
+      {:error, {:ok, value}} -> {:ok, value}
+      {:error, :error} -> {:ok, nil}
+    end
+  end
+
+  def extract_fields(map, keys) when is_map(map) and is_list(keys) do
+    Enum.reduce_while(keys, {:ok, %{}}, fn key, {:ok, fields} ->
+      case fetch_field(map, key) do
+        {:ok, value} -> {:cont, {:ok, Map.put(fields, key, value)}}
+        :error -> {:halt, :error}
+      end
+    end)
+  end
 
   def default(nil, fallback), do: fallback
   def default(value, _fallback), do: value
+
+  defp check_collision(fields, key, value) do
+    case Map.fetch(fields, key) do
+      :error -> :ok
+      {:ok, existing} when existing === value -> :ok
+      {:ok, _existing} -> :error
+    end
+  end
 end

@@ -54,6 +54,20 @@ defmodule Jido.JoiTest do
   end
 
   @tag obligation: "jido.joi.I2"
+  test "stored initialization preserves tuple elements with nested defaults" do
+    schema =
+      Joi.tuple({
+        Joi.string() |> Joi.default("ok"),
+        Joi.object(%{count: Joi.integer() |> Joi.default(1)})
+      })
+
+    assert {:ok, {"ok", %{count: 1}}} = Joi.initialize(schema, {nil, %{}})
+    assert {:ok, {"kept", %{count: 1}}} = Joi.initialize(schema, {"kept", %{}})
+    assert :ok = Joi.validate(schema, {"kept", %{count: 1}})
+    assert {:error, [%{code: :required}]} = Joi.validate(schema, {"kept", %{}})
+  end
+
+  @tag obligation: "jido.joi.I2"
   test "stored schemas reject key stripping" do
     schema = Joi.object(%{count: Joi.integer()}, unrecognized_keys: :strip)
 

@@ -15,13 +15,7 @@ defmodule Jido.Expr.Limits do
   def new(options, callbacks) do
     if valid_options?(options, callbacks) do
       limits = Map.new(Keyword.merge(@defaults, options))
-
-      {:ok,
-       Map.merge(limits, %{
-         nodes: 0,
-         bytes: 0,
-         integer_bound: Bitwise.bsl(1, limits.max_integer_bits)
-       })}
+      {:ok, Map.merge(limits, %{nodes: 0, bytes: 0})}
     else
       {:error, %Error{reason: :invalid_options}}
     end
@@ -44,7 +38,7 @@ defmodule Jido.Expr.Limits do
       state.bytes > state.max_binary_bytes ->
         fail(:max_binary_bytes, path, operator)
 
-      is_integer(value) and (value >= state.integer_bound or value <= -state.integer_bound) ->
+      exceeds_integer_bits?(value, state.max_integer_bits) ->
         fail(:max_integer_bits, path, operator)
 
       true ->
@@ -71,19 +65,26 @@ defmodule Jido.Expr.Limits do
   def type(_value), do: :other
 
   @doc false
-  @spec callback(function(), term(), list()) :: term()
+  @spec callback(function(), term(), list()) :: {:ok, term()} | {:error, Error.t()}
   def callback(callback, value, path) do
-    if is_function(callback, 2), do: callback.(value, path), else: callback.(value)
+    result = if is_function(callback, 2), do: callback.(value, path), else: callback.(value)
+    {:ok, result}
   rescue
-    _ -> fail(:callback_failure, [])
+    _ -> fail(:callback_failure, path)
   catch
-    _, _ -> fail(:callback_failure, [])
+    _, _ -> fail(:callback_failure, path)
   end
 
   @doc false
   @spec callback_error(term(), list()) :: {:error, term()}
   def callback_error(%Error{} = error, path), do: {:error, %{error | path: path ++ error.path}}
   def callback_error(error, _path), do: {:error, error}
+
+  defp exceeds_integer_bits?(value, max_bits) when is_integer(value) do
+    Bitwise.bsr(abs(value), max_bits) > 0
+  end
+
+  defp exceeds_integer_bits?(_value, _max_bits), do: false
 
   defp valid_options?(options, callbacks) do
     Keyword.keyword?(options) and

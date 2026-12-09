@@ -23,14 +23,17 @@ The component has two proof surfaces.
 | Projection | `telemetry_context/1`, `metadata/1` |
 
 The value contains trace and span IDs, trace flags, optional tracestate,
-optional parent span, and optional application causation ID.
+optional parent span, and optional application causation ID (when non-nil, a
+non-empty valid UTF-8 string without control characters).
 
 ### Trace context
 
 `Jido.Trace.Context` starts a Turn context, stores process-local context,
 captures it for task transfer, restores it around work, propagates it to a
-Signal, and clears local context. Its exports are runtime-facing. Most are
-marked `@doc false`.
+Signal, and clears local context. `propagate_to/2` rejects empty, invalid
+UTF-8, or control-character causation IDs (`{:error, :invalid_args}`) and
+invalid active trace contexts (`{:error, :invalid_trace_context}`). Its exports
+are runtime-facing. Most are marked `@doc false`.
 
 ## Architectural boundary
 
@@ -51,36 +54,40 @@ marked `@doc false`.
 
 ### Dependency position
 
-The current component crosses two Reach layers:
+The component spans two Reach layers, with a separate single-layer Covenant
+owner for each proof surface (see [ADR 0013](../adr/0013-telemetry-proof-ownership.md)):
 
-- `Jido.Trace` is in `primitives`.
-- `Jido.Trace.Context` is in `live_runtime` because it uses Signal and
-  OpenTelemetry runtime context.
-
-This split is intentional in current code, but it conflicts with a rule that
-requires every Covenant component to own modules from only one Reach layer.
+- `Jido.Trace` is in `primitives` (Covenant owner `jido.trace`).
+- `Jido.Trace.Context` and `Jido.Trace.Context.Captured` are in `execution`
+  because context propagation coordinates with Signal carriers and
+  `Jido.Telemetry.OpenTelemetry` (Covenant owner `jido.trace.context`).
 
 ## Covenant and evidence
 
-Trace has no focused active Covenant component. `jido.telemetry` currently owns
-the Trace modules and includes two Trace obligations:
+Trace has two active, single-layer Covenant components:
 
-- W3C Signal trace values.
-- Process and task trace context.
+- `jido.trace` (`primitives`, obligation `jido.trace.I1`): W3C Trace values
+  and their use by `Jido.Signal.Context`.
+- `jido.trace.context` (`execution`, obligation `jido.trace.context.I1`):
+  process-local Turn context, task capture/restoration, outbound Signal
+  propagation, and cleanup.
 
 Tests exist in `test/jido/trace_test.exs`, telemetry trace tests, AgentServer
 effect tests, scheduler tests, and Signal property tests.
 
 ## Boundary review
 
-Trace is one component with value and context proof surfaces. It is not part of
-Telemetry. The current Covenant owner must eventually represent the Trace
-component without violating the Reach ownership rule.
+Trace is one product component with value (`jido.trace`) and context
+(`jido.trace.context`) proof surfaces, separate from `jido.telemetry`. Each
+Covenant profile owns modules from one Reach layer, matching `.reach.exs` and
+[ADR 0013](../adr/0013-telemetry-proof-ownership.md).
 
 ## Sources
 
 - [`Jido.Trace`](../../lib/jido/trace.ex)
 - [`Jido.Trace.Context`](../../lib/jido/trace/context.ex)
-- [Telemetry Covenant obligations](../../test/contracts/jido/telemetry.obligations.md)
+- [Trace Covenant obligations](../../test/contracts/jido/trace.obligations.md)
+- [Trace context Covenant obligations](../../test/contracts/jido.trace/context.obligations.md)
+- [ADR 0013: Telemetry and Trace proof ownership](../adr/0013-telemetry-proof-ownership.md)
 - [Reach layers](../../.reach.exs)
 

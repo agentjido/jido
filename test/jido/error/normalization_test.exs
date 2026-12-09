@@ -104,4 +104,56 @@ defmodule Jido.Error.NormalizationTest do
     assert Error.to_map(unmatched).type == :routing_error
     assert Error.to_map(invalid).type == :validation_error
   end
+
+  @tag obligation: ["jido.error.I3", "jido.error.I4", "jido.error.I5"]
+  test "classifies Layer 1 Joi, Expr, and Codec validation exceptions as non-retryable validation errors" do
+    {:error, joi_issues} = Jido.Joi.parse(Jido.Joi.object(%{age: Jido.Joi.integer()}), %{age: "bad"})
+    joi_error = %Jido.Joi.ParseError{errors: joi_issues}
+
+    expr_error = %Jido.Expr.Error{
+      reason: :division_by_zero,
+      operator: :/,
+      path: [:operands, 1],
+      details: %{types: [:integer, :integer], password: "secret-value"}
+    }
+
+    document_error = %Jido.Codec.Document.Error{
+      message: "codec document exceeds its nesting limit",
+      reason: :depth,
+      path: ["steps", 0],
+      details: %{maximum_depth: 100}
+    }
+
+    assert {:error, %Jido.Codec.Value.Error{} = value_error} =
+             Jido.Codec.Value.encode(%{"items" => [1, {}]}, Jido.Catalog.new!([]))
+
+    for error <- [joi_error, expr_error, document_error, value_error] do
+      assert Error.type(error) == :validation_error
+      refute Error.retryable?(error)
+      projection = Error.to_map(error)
+      assert projection.type == :validation_error
+      refute projection.retryable?
+      assert Map.keys(projection) |> Enum.sort() == [:details, :message, :retryable?, :type]
+      encoded = Jason.encode!(projection)
+      refute encoded =~ "secret-value"
+      refute encoded =~ "secret-token"
+    end
+
+    joi_map = Error.to_map(joi_error)
+    assert [%{code: :invalid_type, path: [:age], message: message}] = joi_map.details.errors
+    assert is_binary(message)
+
+    expr_map = Error.to_map(expr_error)
+    assert expr_map.details.reason == :division_by_zero
+    assert expr_map.details.operator == :/
+    assert expr_map.details.path == [:operands, 1]
+    assert expr_map.details.types == [:integer, :integer]
+    assert expr_map.details.password == "[REDACTED]"
+
+    doc_map = Error.to_map(document_error)
+    assert doc_map.details == %{reason: :depth, path: ["steps", 0], maximum_depth: 100}
+
+    val_map = Error.to_map(value_error)
+    assert val_map.details == %{reason: :value, path: ["items", 1]}
+  end
 end

@@ -15,25 +15,33 @@ defmodule Jido.Catalog do
   @type source :: t() | :current
 
   @doc "Builds a Catalog from registered Entries or package Manifests."
+  @spec new(term()) :: {:ok, t()} | {:error, Error.t()}
   def new(values) when is_list(values) do
     if List.improper?(values) do
-      {:error, {:invalid_catalog, :improper_list}}
+      wrap_error({:invalid_catalog, :improper_list})
     else
-      with {:ok, entries} <- flatten(values), do: build(entries)
+      with {:ok, entries} <- flatten(values),
+           {:ok, catalog} <- build(entries) do
+        {:ok, catalog}
+      else
+        {:error, reason} -> wrap_error(reason)
+      end
     end
   end
 
-  def new(_), do: {:error, {:invalid_catalog, :list}}
+  def new(_), do: wrap_error({:invalid_catalog, :list})
 
   @doc "Builds a Catalog or raises."
+  @spec new!(term()) :: t()
   def new!(values) do
     case new(values) do
       {:ok, catalog} -> catalog
-      {:error, reason} -> raise ArgumentError, "invalid Catalog: #{inspect(reason)}"
+      {:error, %Error{} = error} -> raise ArgumentError, "invalid Catalog: #{Exception.message(error)}"
     end
   end
 
   @doc "Builds an explicit Catalog from a map of {ID, version} to value."
+  @spec from_targets(module(), atom(), term()) :: {:ok, t()} | {:error, Error.t()}
   def from_targets(provider, application, targets) when is_map(targets) and not is_struct(targets) do
     entries =
       Enum.map(targets, fn
@@ -41,26 +49,34 @@ defmodule Jido.Catalog do
         {reference, _} -> %{invalid_reference: reference}
       end)
 
-    with {:ok, manifest} <- Manifest.new(provider, application, entries), do: new([manifest])
+    case Manifest.new(provider, application, entries) do
+      {:ok, manifest} -> new([manifest])
+      {:error, reason} -> wrap_error(reason)
+    end
   end
 
-  def from_targets(_, _, _), do: error("Catalog targets must be a map")
+  def from_targets(_, _, _),
+    do: error("Catalog targets must be a map", %{reason: {:invalid_catalog_targets, :map}})
 
   @doc "Builds an explicit Catalog from targets or raises."
+  @spec from_targets!(module(), atom(), term()) :: t()
   def from_targets!(provider, application, targets) do
     case from_targets(provider, application, targets) do
       {:ok, catalog} -> catalog
-      {:error, reason} -> raise ArgumentError, "invalid Catalog targets: #{inspect(reason)}"
+      {:error, %Error{} = error} -> raise ArgumentError, "invalid Catalog targets: #{Exception.message(error)}"
     end
   end
 
   @doc "Returns the Entry for an exact ID and version."
+  @spec get(t(), String.t(), pos_integer()) :: Entry.t() | nil
   def get(%__MODULE__{entries: entries}, id, vsn), do: Map.get(entries, {id, vsn})
 
   @doc "Returns a registered Entry for a value. Aliases use the first sorted reference."
+  @spec get_by_target(t(), term()) :: Entry.t() | nil
   def get_by_target(%__MODULE__{targets: targets}, target), do: Map.get(targets, target)
 
   @doc "Resolves an exact registered reference. The consumer validates its role."
+  @spec resolve(t(), term()) :: {:ok, term()} | {:error, Error.t()}
   def resolve(%__MODULE__{entries: entries}, reference) do
     with {:ok, {id, vsn} = key} <- validate_reference(reference) do
       case Map.fetch(entries, key) do
@@ -71,6 +87,7 @@ defmodule Jido.Catalog do
   end
 
   @doc "Returns a registered reference for a value."
+  @spec reference(t(), term()) :: {:ok, key()} | {:error, Error.t()}
   def reference(%__MODULE__{} = catalog, target) do
     case get_by_target(catalog, target) do
       nil -> error("Catalog has no reference for the required target")
@@ -79,6 +96,7 @@ defmodule Jido.Catalog do
   end
 
   @doc "Lists registrations in ID and version order."
+  @spec list(t()) :: [Entry.t()]
   def list(%__MODULE__{entries: entries}), do: entries |> Map.values() |> Enum.sort_by(&Entry.reference/1)
 
   @doc false
@@ -130,6 +148,30 @@ defmodule Jido.Catalog do
 
   defp error(message, details \\ %{}),
     do: {:error, Error.exception(message: message, details: details)}
+
+  defp wrap_error({:invalid_catalog, :improper_list} = reason),
+    do: error("Catalog values must be a proper list", %{reason: reason})
+
+  defp wrap_error({:invalid_catalog, :list} = reason),
+    do: error("Catalog values must be a list", %{reason: reason})
+
+  defp wrap_error({:invalid_catalog_manifest, provider, _detail} = reason),
+    do: error("invalid Catalog manifest", %{reason: reason, provider: provider})
+
+  defp wrap_error({:invalid_catalog_value, _value} = reason),
+    do: error("invalid Catalog value", %{reason: reason})
+
+  defp wrap_error({:invalid_catalog_entry, _field, _detail} = reason),
+    do: error("invalid Catalog entry", %{reason: reason})
+
+  defp wrap_error({:catalog_limit, count, maximum} = reason),
+    do: error("Catalog exceeds maximum entry count", %{reason: reason, count: count, maximum: maximum})
+
+  defp wrap_error({:catalog_conflict, ref, sources} = reason),
+    do: error("Catalog contains duplicate registration", %{reason: reason, reference: ref, sources: sources})
+
+  defp wrap_error(reason),
+    do: error("invalid Catalog", %{reason: reason})
 
   defp flatten(values) do
     Enum.reduce_while(values, {:ok, []}, fn

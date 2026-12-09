@@ -26,8 +26,8 @@ The root module provides these public operation groups:
 | Construction | `validation_error/1,2`, `config_error/1,2`, `execution_error/1,2`, `routing_error/1,2`, `timeout_error/1,2`, `internal_error/1,2` |
 | Normalization | `normalize_details/1`, `validation_result/3,4` |
 | Stable classification | `stable_codes/0`, `code/1`, `type/1`, `retryable?/1` |
-| Public projection | `to_map/1` |
-| Path handling | `set_path/2`, `prefix_path/2`, `prefix_result_path/2` |
+| Public projection | `to_map/1`, `sensitive_key?/1` |
+| Path handling | `prefix_path/2`, `prefix_result_path/2` |
 
 Splode also generates shared conversion and traversal functions on
 `Jido.Error`. These include `to_class/1,2`, `to_error/1,2`, `traverse_errors/2`,
@@ -38,8 +38,13 @@ and `unwrap!/1,2`.
 - Program logic uses stable codes. It does not match human-readable messages.
 - `to_map/1` returns the version-1 projection with exactly `type`, `message`,
   `details`, and `retryable?`.
+- `type/1`, `retryable?/1`, and `to_map/1` classify `Jido.Joi.ParseError`,
+  `Jido.Expr.Error`, `Jido.Codec.Document.Error`, and `Jido.Codec.Value.Error`
+  as non-retryable `:validation_error` while preserving bounded, sanitized
+  structured details (`errors`, `reason`, `operator`, `code`, `path`).
 - Transport projection bounds depth, collection size, text, and keys.
-- Transport projection redacts sensitive values and repairs invalid UTF-8.
+- Transport projection redacts sensitive values (shared via `sensitive_key?/1`)
+  and repairs invalid UTF-8.
 - Unknown values cannot make projection raise, throw, or exit.
 - Domain components can add their own codes. They do not add shared error
   classes without changing this component contract.

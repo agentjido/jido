@@ -1,5 +1,7 @@
 defmodule Jido.Codec.IssueTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.codec.compiler", async: true
+
+  @moduletag obligation: "jido.codec.compiler.I3"
 
   alias Jido.Codec.Issue
 

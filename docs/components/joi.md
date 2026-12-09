@@ -72,20 +72,25 @@ all definition, Agent, Plugin, persistence, and AI namespaces consume Joi.
 
 ## Covenant and evidence
 
-There is no focused active Covenant component for `Jido.Joi`. Unit tests in
-`test/jido/joi_test.exs` and Agent runtime tests cover the current lifecycle.
-`test/jido/joi_rebuild_test.exs` compiles the same schema-based Action in two
-independent VMs with different atom creation order, restores its checkpoint,
-and confirms that a real executable body change still rejects recovery.
+The active Covenant component is `jido.joi`. Its four active obligations
+(`jido.joi.I1` through `jido.joi.I4`) cover the curated schema facade and
+parse/initialize/validate lifecycle, stored-schema safety and unchanged-value
+validation, static schema purity and path diagnostics, and JSON Schema
+required-field projection.
 
-The lack of a focused Covenant owner is a proof gap. Joi behavior also appears
-inside broad legacy authoring proof, but that proof does not define a complete
-Joi component boundary.
+Primary evidence:
+
+- `test/jido/joi_test.exs`
+- `test/jido/joi_rebuild_test.exs` (compiles the same schema-based Action in two
+  independent VMs with different atom creation order, restores its checkpoint,
+  and confirms that a real executable body change still rejects recovery)
+- `test/contracts/jido/joi.obligations.md`
 
 ## Boundary review
 
 Joi is one utility component. `Jido.Joi.Schema` and `Jido.Joi.Runtime` are
-internal parts, not sub-components.
+internal parts, not sub-components. The source, Reach layer (`primitives`), and
+Covenant owner (`jido.joi`) agree.
 
 ## Sources
 
@@ -93,5 +98,6 @@ internal parts, not sub-components.
 - [`Jido.Joi.Schema`](../../lib/jido/joi/schema.ex)
 - [`Jido.Joi.Runtime`](../../lib/jido/joi/runtime.ex)
 - [Joi tests](../../test/jido/joi_test.exs)
+- [Joi Covenant obligations](../../test/contracts/jido/joi.obligations.md)
 - [Reach layers](../../.reach.exs)
 

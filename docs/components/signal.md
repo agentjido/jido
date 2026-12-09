@@ -23,7 +23,7 @@ records the pinned review. The R5 records below describe the earlier review.
 | Public surface | `Signal.new/1,2,3` returns a Signal or an envelope error string. The bang forms raise. `use Jido.Signal` exposes static metadata, schema, data validation, and typed constructors. Typed constructors fix `type`, `dataschema`, and validated `data`. Joi data errors stay distinct from envelope errors. Construction generates UUIDv7 only for a missing ID and defaults specversion to `"1.0"`. The sender supplies source and optional time. Context helpers read and update flat extensions and attach W3C Trace data. Codec handles the canonical map, JSON, and trusted Erlang terms, including batches and a byte limit. Catalog checks one Signal against an exact `{type, dataschema}` registration and reports structured validation errors. Boundary supplies bounded diagnostic views. [Envelope](../../lib/jido/signal.ex) · [Context](../../lib/jido/signal/context.ex) · [Codec](../../lib/jido/signal/codec.ex) · [Catalog](../../lib/jido/signal/catalog.ex) · [Boundary](../../lib/jido/signal/boundary.ex) |
 | API contract usage | Agent admission and Directives check existing Signals. AgentServer Plugin callbacks use the struct schema for outbound Signals. Router reads the type from a recognized Signal module. Bus checks a Signal and uses the canonical map for records. HTTP Dispatch sends codec JSON. Timer uses the canonical map as input to its fingerprint. Trace.Context and telemetry use the Signal carrier. The public examples exercise construction, context, serialization, and causation. [Agent validation](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/agent/validation.ex#L180) · [Directive](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/agent/directive.ex#L75) · [Plugin callback](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/agent_server/plugin/callbacks.ex#L198) · [Router](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/signal/router.ex#L115) · [Bus record](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/signal/bus/recorded_signal.ex#L110) · [HTTP Dispatch](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/signal/dispatch/http.ex#L212) · [Timer](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/plugin/timer/runtime.ex#L525) · [Trace carrier](../../lib/jido/trace/context.ex) · [Examples](../../examples/08_signals_and_messaging/README.md) |
 | Duplication and code quality | The constructor and wire decoder repeat key, version, time, payload, and struct validation rules. Typed and positional constructors normalize keys twice. Catalog repeats envelope work after a data transform. Consumers of existing structs use different combinations of schema and context checks. The guides use both sets of extension helpers. The hidden Codec transport diagnostic forwarders and Context name forwarder have direct test coverage. Keep those compatibility surfaces in this review. [Constructor path](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/signal.ex#L509) · [Wire path](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/signal/codec.ex#L101) · [Catalog data path](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/lib/jido/signal/catalog.ex#L249) · [Context guide](../../guides/signals/cloudevents-envelope-and-context.md) · [Boundary tests](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/test/jido/codec/signal/boundary_test.exs#L23) · [Error tests](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/test/jido/signal/public_boundary_errors_test.exs#L66) |
-| Elixir and OTP design | Keep Signal an immutable value and Catalog an immutable index of trusted definitions. Joi, ID generation, Trace values, and JSON or term conversion can run in the caller. Signal needs no process, registry, or supervision. Keep these responsibilities distinct from routing, delivery, and process-local trace propagation. Reach places the envelope, Codec, Context, and Boundary in `value_model`, and Catalog in `definitions`. Telemetry proof covers the Trace carrier. The core has direct tests and no dedicated active Covenant record. [Reach](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/.reach.exs#L24) · [Telemetry proof](https://github.com/agentjido/jido/blob/6fdc009a1edd6261f3e26509fa2905bb9192faa5/test/contracts/jido/telemetry.obligations.md#L56) · [Generated checks](../../test/property/jido_signal) |
+| Elixir and OTP design | Keep Signal an immutable value and Catalog an immutable index of trusted definitions. Joi, ID generation, Trace values, and JSON or term conversion can run in the caller. Signal needs no process, registry, or supervision. Keep these responsibilities distinct from routing, delivery, and process-local trace propagation. Reach places the envelope, Codec, Context, and Boundary in `value_model`, Catalog and Router in `definitions`, and Bus and Dispatch in `live_runtime`. Active single-layer Covenant proof covers `jido.signal` (`value_model`), `jido.signal.routing` (`definitions`), and `jido.signal.delivery` (`live_runtime`), while `jido.trace` / `jido.trace.context` cover the Trace carrier. [Reach](../../.reach.exs) · [Signal proof](../../test/contracts/jido/signal.obligations.md) · [Routing proof](../../test/contracts/jido.signal/routing.obligations.md) · [Delivery proof](../../test/contracts/jido.signal/delivery.obligations.md) · [Generated checks](../../test/property/jido_signal) |
 
 Event identity uses `{source, id}`. Codec and Catalog preserve both. Bus
 records have their own IDs, and Durable uses its own operation identity.
@@ -134,11 +134,16 @@ that the broader portable BEAM term contract does not share.
 
 Codec exposes `serialize/1,2`, `serialize!/1,2`, and `deserialize/1,2`.
 Its options choose format and maximum input size. Result tuples carry parse,
-format, or option errors; the serialization bang form raises. Context also
-exposes trace get/put/delete/ensure and extension wrappers. Catalog exposes
-`new/1`, `new!/1`, `decode/2,3`, and `validate/2`; unknown identities and invalid
-typed data return stable catalog errors. Boundary exposes `sanitize/2` and
-`preview/1,2,3` for telemetry and transport profiles.
+format, or option errors; the serialization bang form raises (`Signal.new!/1`
+and `Signal.new!/3` both raise `ArgumentError`, matching `use Jido.Signal`).
+Context also exposes trace get/put/delete/ensure and extension wrappers:
+`Context.get_trace/1` normalizes invalid `jidocausationid` values to `nil`
+without raising, and `Context.put_trace/2` validates extension attributes
+through `Signal.normalize_extensions/1`. Catalog exposes `new/1`, `new!/1`,
+`decode/2,3`, and `validate/2`; unknown identities and invalid typed data
+return stable catalog errors. Boundary is a documented public diagnostic
+surface exposing `sanitize/2` and `preview/1,2,3` for telemetry and transport
+profiles, with sensitive-key redaction aligned to `Jido.Error.sensitive_key?/1`.
 
 Signal Catalog resolves exact `{type, dataschema}` pairs from a trusted module
 set. It preserves envelope identity while typed decoding can change data.
@@ -173,14 +178,12 @@ Bus uses Index for subscription lookup. Agent routes and Plugin preparation
 use the public normalization and route forms. Dispatch validation remains a
 separate caller obligation. Tests include lookup/matching properties.
 
-- **F2 — Design decision, P3, high confidence.** `new/2` ignores options.
-  Keeping an option parameter with no supported option adds caller uncertainty.
-  Either document the empty set or deprecate this arity. Removal affects public
-  callers; do not replace it with a new configuration layer.
-- **F3 — Design decision, P2, high confidence.** Targets are documented as
-  generic terms, but Index expands list targets as target collections. A list
-  cannot also be an opaque single target. Specify this exception and add a
-  public example before changing representation.
+- **F2 — Resolved.** `Router.new/2` accepts only `[]` and rejects non-empty or
+  invalid option arguments with `Jido.Error.ValidationError`. `merge/2` and
+  `validate/1` also return consistent `Jido.Error.ValidationError` structs.
+- **F3 — Resolved.** `Router` and `Route` document one-level proper-list target
+  expansion (`[]` yields zero targets); callers needing an opaque single list
+  target wrap it in a tuple or struct.
 
 Keep Index and Route validation distinct. Indexed lookup and standalone path
 matching serve different workloads; property equivalence is a useful guard.
@@ -246,16 +249,25 @@ be removed on the assumption that the tuple came from a prior validation.
 Keep the small adapter behaviour. It supplies a real extension point without
 moving host supervision or retry policy into Signal.
 
-## Checks and proof gaps
+## Covenant and proof coverage
 
-The second focused R5 run passed 675 tests, with three excluded. It included
-Signal, codec, Persistence and durable AgentServer paths. Tests use local
-processes and a local HTTP server; they do not establish external delivery.
-Broad CI stopped in Action build tests; see [R5](../../components.md).
+Active single-layer Covenant components cover all Signal layers:
 
-No focused active Covenant owner was found for the Signal core, Router, Bus,
-or Dispatch. Plugin Bus proof is partial evidence for Bus, not proof of the
-whole Signal namespace. Keep all four checklist rows distinct.
+- `jido.signal` (`value_model`, obligations `jido.signal.I1`–`I4`): CloudEvents
+  1.0 envelope construction and typed definitions, flat extension context
+  validation, canonical wire codec and legacy normalization, and bounded
+  boundary sanitization (`Jido.Signal.Boundary`).
+- `jido.signal.routing` (`definitions`, obligations `jido.signal.routing.I1`–`I4`):
+  immutable `Jido.Signal.Catalog` registration/validation/decode, route
+  validation and compiled DSL, deterministic route precedence, and Router state
+  management and safe inspection.
+- `jido.signal.delivery` (`live_runtime`, obligations
+  `jido.signal.delivery.I1`–`I4`): ordered local Bus publication and durable
+  subscriptions, synchronous Dispatch adapter validation and delivery, and
+  transport boundary hygiene.
+
+The focused Signal test suites use local processes and a local HTTP server;
+they do not establish external broker or remote network delivery guarantees.
 
 ## Sources
 
@@ -270,5 +282,8 @@ whole Signal namespace. Keep all four checklist rows distinct.
 - [Store](../../lib/jido/signal/bus/store.ex)
 - [Dispatch](../../lib/jido/signal/dispatch.ex)
 - [Adapter](../../lib/jido/signal/dispatch/adapter.ex)
+- [Signal Covenant obligations](../../test/contracts/jido/signal.obligations.md)
+- [Signal routing Covenant obligations](../../test/contracts/jido.signal/routing.obligations.md)
+- [Signal delivery Covenant obligations](../../test/contracts/jido.signal/delivery.obligations.md)
 - [Signal tests](../../test/jido/signal)
 - [Codec tests](../../test/jido/codec/signal)

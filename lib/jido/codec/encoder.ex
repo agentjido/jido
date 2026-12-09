@@ -2,8 +2,9 @@ defprotocol Jido.Codec.Encoder do
   @moduledoc """
   Selects the current write codec for a runtime value.
 
-  Historical document versions do not implement this protocol. The Registry
-  remains a fallback for codecs that are loaded after protocol consolidation.
+  Historical document versions do not implement this protocol. The published
+  Codec Index remains a fallback for codecs that are loaded after protocol
+  consolidation.
   """
 
   @fallback_to_any true

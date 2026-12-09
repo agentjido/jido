@@ -1,5 +1,7 @@
 defmodule Jido.Codec.ReferenceTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.codec", async: true
+
+  @moduletag obligation: "jido.codec.I2"
 
   alias Jido.Catalog
   alias Jido.Catalog.Error

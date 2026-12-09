@@ -4,11 +4,13 @@ defmodule Jido.Signal.Router.Route do
   @moduledoc """
   A validated Signal routing rule.
 
-  `path` selects Signal types. `target` is any value returned by the Router.
-  `priority` orders routes with equal path specificity. An optional `match`
-  predicate can inspect the full Signal after the path matches. Runtime
-  routers accept a unary function. Compiled routers accept only a
-  `{module, function, args}` MFA.
+  `path` selects Signal types. `target` is any term returned by the Router,
+  except that a proper list target expands one level as a target collection
+  during lookup (`[]` contributes no targets). Wrap a list in a tuple or struct
+  when it should remain a single opaque target. `priority` orders routes with
+  equal path specificity. An optional `match` predicate can inspect the full
+  Signal after the path matches. Runtime routers accept a unary function.
+  Compiled routers accept only a `{module, function, args}` MFA.
   """
 
   alias Jido.Signal

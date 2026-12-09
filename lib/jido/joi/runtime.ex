@@ -179,8 +179,20 @@ defmodule Jido.Joi.Runtime do
   defp preserves?([left | rest], [right | tail]),
     do: preserves?(left, right) and preserves?(rest, tail)
 
+  defp preserves?(left, right)
+       when is_tuple(left) and is_tuple(right) and tuple_size(left) == tuple_size(right) do
+    preserves_tuple?(left, right, 0, tuple_size(left))
+  end
+
   defp preserves?(nil, _output), do: true
   defp preserves?(input, output), do: input === output
+
+  defp preserves_tuple?(_left, _right, size, size), do: true
+
+  defp preserves_tuple?(left, right, index, size) do
+    preserves?(elem(left, index), elem(right, index)) and
+      preserves_tuple?(left, right, index + 1, size)
+  end
 
   defp invalid(message), do: {:error, [Zoi.Error.custom_error(issue: {message, []})]}
 

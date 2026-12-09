@@ -21,10 +21,10 @@ layers below it. The tables describe product ownership.
 | [`Jido.Error`](docs/components/error.md)     | Shared error values and stable error codes.                                                                                                                                                |
 | [`Jido.Joi`](docs/components/joi.md)         | Jido validation rules, schema inspection, and struct projection over Zoi.                                                                                                                  |
 | [`Jido.Expr`](docs/components/expr.md)       | Portable expressions, parsing, evaluation, and limits.                                                                                                                                     |
-| [`Jido.Trace`](docs/components/trace.md)     | Portable W3C trace values and causation. Its runtime context support is in Layer 2.                                                                                                        |
+| [`Jido.Trace`](docs/components/trace.md)     | Portable W3C trace values and causation (`primitives`). Its runtime context support (`Jido.Trace.Context`, Reach `execution`) is in Layer 2. |
 | [`Jido.Codec`](docs/components/codec.md)     | Portable terms, values, references, and document codec contracts. Domain components supply their document codecs.                                                                          |
 | [`Jido.Catalog`](docs/components/catalog.md) | Passive lookup of registered values by ID and version. Consumers check domain roles.                                                                                                       |
-| [`Jido.Signal`](docs/components/signal.md)   | The portable Signal envelope, its context, and its wire format. [Router](docs/components/signal.md#router) owns matching, selectors, and precedence here. Bus and Dispatch are in Layer 2. |
+| [`Jido.Signal`](docs/components/signal.md)   | The portable Signal envelope, its context, and its wire format (`value_model`). [Router](docs/components/signal.md#router) and `Jido.Signal.Catalog` own matching, selectors, precedence, and exact `{type, dataschema}` definition lookup here (Reach `definitions`). Bus and Dispatch are in Layer 2. |
 | [`Jido.Session`](docs/components/session.md) | Interaction identity, revision, and lifecycle. A Session contains a Thread.                                                                                                                |
 | [`Jido.Thread`](docs/components/thread.md)   | Ordered, append-only history and its portable format.                                                                                                                                      |
 
@@ -50,7 +50,8 @@ Layer 2 also contains these parts of Layer 1 components:
   and delivery state. [`Jido.Signal.Dispatch`](docs/components/signal.md#dispatch)
   owns delivery adapters. Both remain Signal sub-components.
 - [`Jido.Trace.Context`](lib/jido/trace/context.ex) carries trace context
-  across processes and tasks. It is a Trace proof surface.
+  across processes and tasks (Reach `execution`). It is a Trace proof surface
+  (`jido.trace.context`).
 - [`Jido.Catalog.Discovery`](lib/jido/catalog/discovery.ex) collects static
   registrations and publishes the Catalog and private Codec index together.
   Discovery runs at the source composition boundary.

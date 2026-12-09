@@ -69,10 +69,11 @@ The review evidence below describes the pinned release before these changes.
   the first `close/1` add one to the revision and retain a nondecreasing
   timestamp. Metadata changes remain valid after close. Repeated close
   returns the same value. `open?/1` checks the status.
-- `schema/0` and `state_schema/0` return the same closed Joi struct schema.
-  The hidden `validate/1` also checks version, revision, time order, Thread
-  invariants, and portable metadata. The stored-state schema and full value
-  checks differ on the pinned commit. See issue #487 below.
+- `schema/0` returns the closed Joi struct shape schema (with `Thread.schema()`).
+  `state_schema/0` wraps the Session struct schema with the `validate_state/2`
+  refinement so Agent state validation enforces full portable Session
+  invariants (version, revision, time order, Thread invariants, and portable
+  metadata), matching the hidden `validate/1` checks (implemented by #487).
 - `encode/1` checks the Session and returns the `jido.session` document with
   `version: 1` under string keys. The document includes the complete Thread.
   `decode/1` accepts the Session struct or a document. It returns a result
@@ -144,11 +145,13 @@ Keep Session and Thread as separate immutable values in Reach
 revision. Thread owns entries, sequence assignment, and Thread invariants.
 An Agent or caller owns the Session value. AgentServer owns serialized
 Turns, and Persistence owns storage and recovery. AI owns projection and
-request policy. The Session value needs no process. The review kept the
-existing Covenant grouping under `jido_ai.conversation`; obligation I1
-covers portable values. The separate Thread review owns its internal
-design. [Reach layers](../../.reach.exs) ·
-[Conversation obligation](../../test/contracts/jido/conversation.obligations.md) ·
+request policy. The Session value needs no process. Active Covenant ownership
+for portable revisioned Session values and Agent state validation is
+`jido.conversation` (`jido.conversation.I1` and `jido.conversation.I2`), while
+AI model-message projection stays in `jido.ai.conversation`. The separate
+Thread review owns its internal design (`jido.thread`). [Reach layers](../../.reach.exs) ·
+[Conversation obligations](../../test/contracts/jido/conversation.obligations.md) ·
+[AI conversation projection obligations](../../test/contracts/jido.ai/conversation.obligations.md) ·
 [Thread review](thread.md)
 
 ### Verification
@@ -175,7 +178,7 @@ recommendations remain open.
 
 | Surface | Operations and results |
 | --- | --- |
-| Schema | `schema/0`, `state_schema/0` return the same strict Joi struct schema. |
+| Schema | `schema/0` returns the closed Joi struct shape schema; `state_schema/0` (updated by #487, previously an alias at R5) adds the `validate_state/2` refinement for Agent state validation. |
 | Construction | `new/0,1` creates an open Session. Options are `id`, `now`, `thread`, and `metadata`. `from_thread/1,2` wraps a Thread; options are `id`, `created_at`, `updated_at`, and `metadata`. Invalid values raise `ArgumentError`. |
 | Change | `append/2`, `put_metadata/2`, `close/1` return a complete new value. `open?/1` checks status. |
 | Portable form | `encode/1` returns a map with type `jido.session` and version 1. `decode/1` accepts a struct or map and returns `{:ok, session}`, `{:error, :invalid_session}`, or `{:error, :unsupported_version}`. `decode!/1` raises `ArgumentError`. |
@@ -212,14 +215,16 @@ direct contract tests but no production caller found in `lib/`.
 
 - Retain immutable values and explicit owner-driven changes. A process or a
   storage abstraction here would duplicate AgentServer and Persistence.
-- **F1 — Design decision, P3, high confidence:** `state_schema/0` is an alias of `schema/0` with no
-  distinct rule. Keep it until its public naming decision is made. Do not
-  claim that its implementation adds stricter checks.
-- **F2 — Design decision, P3, high confidence:** `field/2` silently selects atom keys over string
-  keys when both exist. `known_keys?/1` also permits `__struct__`. Define a
-  collision and marker policy before changing decode. Session and Thread
-  repeat field lookup, version, key, and portable metadata checks. A small
-  shared helper can reduce repetition only after those policies agree.
+- **F1 — Resolved by #487:** At R5, `state_schema/0` was an alias of `schema/0`
+  with no distinct rule. It now wraps the struct schema with `validate_state/2`
+  so Agent state admission and transitions enforce full portable Session
+  invariants.
+- **F2 — Resolved:** `Session.decode/1`, `Thread.decode/1`, `Entry.decode/1`,
+  `Entry.new/1`, and `Entry.normalize/3` now share aligned key-collision and
+  marker rules via `Jido.Thread.Document`: foreign structs and
+  `:__struct__`/`"__struct__"` markers are rejected, strictly equal (`===`)
+  duplicate atom+string keys are accepted, and conflicting (`!==`) atom+string
+  keys are rejected.
 - Session validation checks the Thread again after Joi checks its schema.
   Retain domain invariants, but measure repeat traversal before changing it.
   This matters when AI appends many entries.
@@ -254,12 +259,11 @@ tests, and the conversation codec contract tests. The first focused command
 in R5 passed 184 tests. It includes `test/jido/session_test.exs`. The 14 additional
 conversation tests passed. Final limits are recorded in the checklist R5 entry.
 
-`jido_ai.conversation.I1` currently owns the portable values. It proves revision,
-round-trip, lifecycle, invalid version, unknown field, and unsafe metadata
-behavior. It mixes AI projection ownership with feature-neutral values.
-Separate proof ownership is still needed. The current tests do not settle
-conflicting key forms or whether close must prohibit metadata changes.
-No live AI request is needed to test these value contracts.
+At R5, `jido_ai.conversation.I1` covered these values under an AI proof owner;
+portable Session ownership has since moved to active `jido.conversation`
+(`jido.conversation.I1` and `jido.conversation.I2`), leaving AI projection in
+`jido.ai.conversation`. No live AI request is needed to test these value
+contracts.
 
 ## Sources
 

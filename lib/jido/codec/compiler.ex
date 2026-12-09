@@ -1,6 +1,7 @@
 defmodule Jido.Codec.Compiler do
   @moduledoc false
 
+  alias Jido.Codec.Document
   alias Jido.Joi
   alias Jido.Joi.Schema
 
@@ -65,35 +66,35 @@ defmodule Jido.Codec.Compiler do
 
   defp functions_ast(schema, plan, json_schema) do
     quote do
-      @doc "Decodes a JSON object with this module's Joi schema."
+      @doc "Decodes a bounded JSON object with this module's Joi schema."
       @spec decode(binary()) :: {:ok, term()} | {:error, term()}
-      def decode(json) when is_binary(json) do
-        with {:ok, value} <- JSON.decode(json),
-             do: from_map(value)
-      end
-
+      def decode(json) when is_binary(json), do: try_load_codec_document(:json, json)
       def decode(_value), do: {:error, [Joi.invalid_type_issue(:string)]}
 
-      @doc "Decodes a JSON object or raises on invalid input."
+      @doc "Decodes a bounded JSON object or raises on invalid input."
       @spec decode!(binary()) :: term()
-      def decode!(json) when is_binary(json), do: json |> JSON.decode!() |> from_map!()
+      def decode!(json) when is_binary(json) do
+        Jido.Codec.Compiler.unwrap!(load_codec_document(:json, json))
+      end
 
       @doc "Converts a decoded JSON object with this module's Joi schema."
       @spec from_map(map()) :: {:ok, term()} | {:error, term()}
-      def from_map(value) do
-        Jido.Codec.Compiler.from_map(
-          value,
-          unquote(Macro.escape(schema)),
-          unquote(Macro.escape(plan)),
-          __MODULE__
-        )
-      end
+      def from_map(value), do: try_load_codec_document(:map, value)
 
       @doc "Converts a decoded JSON object or raises on invalid input."
       @spec from_map!(map()) :: term()
-      def from_map!(value) do
-        Jido.Codec.Compiler.from_map!(
-          value,
+      def from_map!(value), do: Jido.Codec.Compiler.unwrap!(load_codec_document(:map, value))
+
+      defp try_load_codec_document(format, input) do
+        load_codec_document(format, input)
+      rescue
+        error -> {:error, error}
+      end
+
+      defp load_codec_document(format, input) do
+        Jido.Codec.Compiler.load(
+          format,
+          input,
           unquote(Macro.escape(schema)),
           unquote(Macro.escape(plan)),
           __MODULE__
@@ -172,21 +173,23 @@ defmodule Jido.Codec.Compiler do
   end
 
   @doc false
-  def from_map(value, schema, plan, owner) do
-    with {:ok, decoded} <- decode_value(value, plan, owner, []),
+  def load(format, input, schema, plan, owner) do
+    with {:ok, value} <- check_document(format, input),
+         {:ok, decoded} <- decode_value(value, plan, owner, []),
          do: Joi.parse(schema, decoded)
-  rescue
-    error -> {:error, error}
+  end
+
+  defp check_document(:json, json),
+    do: Document.decode_json(json, Document.default_maximum_json_bytes())
+
+  defp check_document(:map, value) do
+    with :ok <- Document.check(value), do: {:ok, value}
   end
 
   @doc false
-  def from_map!(value, schema, plan, owner) do
-    case decode_value(value, plan, owner, []) do
-      {:ok, decoded} -> Joi.parse!(schema, decoded)
-      {:error, errors} when is_list(errors) -> raise Jido.Joi.ParseError, errors: errors
-      {:error, error} -> raise error
-    end
-  end
+  def unwrap!({:ok, value}), do: value
+  def unwrap!({:error, errors}) when is_list(errors), do: raise(Jido.Joi.ParseError, errors: errors)
+  def unwrap!({:error, error}), do: raise(error)
 
   @doc false
   def dump(value, plan, owner), do: encode_value(value, plan, owner)

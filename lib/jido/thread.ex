@@ -20,9 +20,9 @@ defmodule Jido.Thread do
                    :created_at,
                    :updated_at,
                    :metadata,
-                   :stats,
-                   :__struct__
+                   :stats
                  ])
+  @stats_aliases Document.aliases([:entry_count])
   @schema Joi.struct(
             __MODULE__,
             %{
@@ -147,10 +147,14 @@ defmodule Jido.Thread do
   @spec decode(t() | map()) :: {:ok, t()} | {:error, :invalid_thread | :unsupported_version}
   def decode(%__MODULE__{} = thread), do: validate(thread)
 
+  def decode(map) when is_map(map) and (is_map_key(map, :__struct__) or is_map_key(map, "__struct__")),
+    do: {:error, :invalid_thread}
+
   def decode(map) when is_map(map) do
     with :ok <- document_version(map),
          {:ok, fields} <- Document.normalize_fields(map, @field_aliases),
          {:ok, entries, count} <- scan_entries(Document.default(fields[:entries], []), &decode_entry/3),
+         {:ok, stats} <- decode_stats(fields[:stats], count),
          thread = %__MODULE__{
            version: @version,
            id: fields[:id],
@@ -159,7 +163,7 @@ defmodule Jido.Thread do
            created_at: fields[:created_at],
            updated_at: fields[:updated_at],
            metadata: Document.default(fields[:metadata], %{}),
-           stats: %{entry_count: count}
+           stats: stats
          } do
       validate_header(thread, count)
     else
@@ -230,14 +234,23 @@ defmodule Jido.Thread do
     end
   end
 
-  defp document_version(map)
-       when (is_map_key(map, :type) and is_map_key(map, "type")) or
-              (is_map_key(map, :version) and is_map_key(map, "version")),
-       do: {:error, :invalid_thread}
+  defp decode_stats(nil, count), do: {:ok, %{entry_count: count}}
+
+  defp decode_stats(stats, count)
+       when is_map(stats) and not is_map_key(stats, :__struct__) and not is_map_key(stats, "__struct__") do
+    case Document.normalize_fields(stats, @stats_aliases) do
+      {:ok, %{entry_count: ^count}} -> {:ok, %{entry_count: count}}
+      _other -> :error
+    end
+  end
+
+  defp decode_stats(_stats, _count), do: :error
 
   defp document_version(map) do
-    case {Document.field(map, :type), Document.field(map, :version)} do
-      {"jido.thread", @version} -> :ok
+    case {Document.fetch_field(map, :type), Document.fetch_field(map, :version)} do
+      {{:ok, "jido.thread"}, {:ok, @version}} -> :ok
+      {:error, _version} -> {:error, :invalid_thread}
+      {_type, :error} -> {:error, :invalid_thread}
       _other -> {:error, :unsupported_version}
     end
   end
