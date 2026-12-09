@@ -319,27 +319,42 @@ defmodule Jido do
         Names.agent_supervisor(name)
       ]
 
-      monitors =
-        for child_name <- names,
-            pid = Process.whereis(child_name),
-            is_pid(pid),
-            do: {pid, Process.monitor(pid)}
+      await_named_children(names, :previous_instance_still_stopping)
+    end
+  end
 
-      deadline = System.monotonic_time(:millisecond) + @shutdown_timeout_ms
+  defp await_named_children(names, timeout_reason) do
+    monitors =
+      for name <- names,
+          pid = Process.whereis(name),
+          is_pid(pid),
+          do: {pid, Process.monitor(pid)}
 
-      result =
-        Enum.reduce_while(monitors, :ok, fn {pid, monitor_ref}, :ok ->
-          remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+    deadline = System.monotonic_time(:millisecond) + @shutdown_timeout_ms
 
-          receive do
-            {:DOWN, ^monitor_ref, :process, ^pid, _reason} -> {:cont, :ok}
-          after
-            remaining -> {:halt, {:error, {:previous_instance_still_stopping, pid}}}
-          end
-        end)
+    result =
+      Enum.reduce_while(monitors, :ok, fn {pid, monitor_ref}, :ok ->
+        remaining = max(deadline - System.monotonic_time(:millisecond), 0)
 
-      for {_pid, monitor_ref} <- monitors, do: Process.demonitor(monitor_ref, [:flush])
-      result
+        receive do
+          {:DOWN, ^monitor_ref, :process, ^pid, _reason} -> {:cont, :ok}
+        after
+          remaining -> {:halt, {:error, {timeout_reason, pid}}}
+        end
+      end)
+
+    for {_pid, monitor_ref} <- monitors, do: Process.demonitor(monitor_ref, [:flush])
+    result
+  end
+
+  @doc false
+  @spec start_exec_runner(keyword()) :: Supervisor.on_start()
+  def start_exec_runner(opts) do
+    children = opts |> Keyword.fetch!(:name) |> Names.exec_runner_children()
+
+    # A killed runner's children can hold their names until they process its exit.
+    with :ok <- await_named_children(children, :previous_runner_still_stopping) do
+      Runic.Runner.start_link(opts)
     end
   end
 
@@ -399,8 +414,7 @@ defmodule Jido do
 
       {:ok,
        [
-         {Runic.Runner,
-          name: Names.exec_runner(name), store: Jido.Persistence.ContinuationStore, store_opts: [jido: name]},
+         exec_runner_child_spec(name),
          {Task.Supervisor, name: Names.task_supervisor(name), max_children: opts[:max_tasks]},
          {Jido.AgentServer.RegistrationGuard, jido: name},
          Jido.AgentServer.RegistrationGuard.registry_child_spec(keys: :unique, name: Names.registry(name)),
@@ -410,6 +424,11 @@ defmodule Jido do
          {Jido.Instance.Wake, instance: name, name: Names.wake(name)}
        ]}
     end
+  end
+
+  defp exec_runner_child_spec(name) do
+    opts = [name: Names.exec_runner(name), store: Jido.Persistence.ContinuationStore, store_opts: [jido: name]]
+    Supervisor.child_spec({Runic.Runner, opts}, start: {__MODULE__, :start_exec_runner, [opts]})
   end
 
   @doc """

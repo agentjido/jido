@@ -151,11 +151,14 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
     assert {:ok, server} = Jido.start_agent(jido, ValidatedCounter, id: "validator")
     assert :ok = AgentServer.await_ready(server)
 
+    # Let the durable writes and commit hook use their own time budgets before checking their result.
+    call_opts = [timeout: 20_000]
+
     assert {:ok, %TurnResult{status: :committed, durability: :durable, agent_revision: 1}} =
-             AgentServer.call(server, signal("validation.set", %{count: 2}))
+             AgentServer.call(server, signal("validation.set", %{count: 2}), call_opts)
 
     assert {:ok, %TurnResult{status: :failed, durability: :durable, error: :count_above_limit, turn_id: failed_id}} =
-             AgentServer.call(server, signal("validation.set", %{count: 9}))
+             AgentServer.call(server, signal("validation.set", %{count: 9}), call_opts)
 
     assert %{agent: %{state: %{count: 2}}, agent_revision: 1} = AgentServer.snapshot(server)
 

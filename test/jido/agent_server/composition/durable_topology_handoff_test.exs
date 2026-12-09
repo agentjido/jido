@@ -240,7 +240,7 @@ defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
       dependency = Process.whereis(name)
       root_monitor = Process.monitor(c.root)
       member_monitor = Process.monitor(c.child)
-      Process.exit(dependency, :kill)
+      kill_dependency(dependency, name, c.instance, unquote(dependency))
 
       assert_receive {:DOWN, ^root_monitor, :process, _, _}, 5_000
       assert_receive {:DOWN, ^member_monitor, :process, _, _}, 5_000
@@ -513,6 +513,26 @@ defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
       end
     end)
   end
+
+  defp kill_dependency(pid, name, instance, :exec_runner) do
+    registry = Process.whereis(Module.concat(name, Registry))
+    supervisor = Process.whereis(instance)
+    true = :erlang.suspend_process(registry)
+
+    try do
+      Process.exit(pid, :kill)
+
+      eventually(fn ->
+        with {:monitored_by, monitors} <- Process.info(registry, :monitored_by) do
+          supervisor in monitors
+        end
+      end)
+    after
+      :erlang.resume_process(registry)
+    end
+  end
+
+  defp kill_dependency(pid, _name, _instance, :registry), do: Process.exit(pid, :kill)
 
   defp eventually(fun, attempts \\ 200)
   defp eventually(fun, 0), do: flunk("Condition did not become true: #{inspect(fun.())}")
