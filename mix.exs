@@ -96,6 +96,9 @@ defmodule Jido.MixProject do
 
   defp skip_internal_doc_link?(reference)
        when reference in [
+              "Jido.Agent.Codec",
+              "Jido.Codec.Compiler",
+              "Jido.Flow.Codec",
               "Jido.Exec.Runtime",
               "Jido.Exec.Fact",
               "Jido.Exec.Frame",

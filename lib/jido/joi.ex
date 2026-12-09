@@ -23,7 +23,8 @@ defmodule Jido.Joi do
   """
 
   @type schema :: Zoi.schema()
-  @type prepared_stored :: Jido.Joi.Runtime.t()
+  @typedoc "A prepared schema for repeated initialization and stored-value validation."
+  @opaque prepared_stored :: Jido.Joi.Runtime.t()
   @type input :: Zoi.input()
   @type result :: Zoi.result()
   @type options :: Zoi.options()
