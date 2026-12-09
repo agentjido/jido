@@ -4,6 +4,10 @@ defmodule Jido.Error.TransportTest do
   @moduletag obligation: ["jido.error.I4", "jido.error.I6"]
   alias Jido.Error
 
+  defmodule ExternalError do
+    defexception [:message, :details, :reason]
+  end
+
   defmodule BadInspect do
     defstruct [:token]
   end
@@ -42,6 +46,16 @@ defmodule Jido.Error.TransportTest do
         })
 
     def run(params, _context), do: {:ok, params}
+  end
+
+  test "projects only explicit details from unrelated exceptions" do
+    error = %ExternalError{
+      message: "External error",
+      details: %{reason: :public_reason},
+      reason: :internal_reason
+    }
+
+    assert Error.to_map(error).details == %{reason: :public_reason}
   end
 
   test "bounds projected groups and the child messages they render" do

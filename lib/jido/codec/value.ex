@@ -282,6 +282,10 @@ defmodule Jido.Codec.Value do
   defp reverse_ok({:ok, values}), do: {:ok, Enum.reverse(values)}
   defp reverse_ok(error), do: error
 
-  defp error(reason, message, path, details \\ %{}),
-    do: {:error, Error.exception(reason: reason, message: message, path: Enum.reverse(path), details: details)}
+  defp error(reason, message, path, details \\ %{}) do
+    path = Enum.reverse(path)
+    details = Map.put(details, :reason, reason)
+    details = if path == [], do: details, else: Map.put(details, :path, path)
+    {:error, Error.exception(reason: reason, message: message, path: path, details: details)}
+  end
 end

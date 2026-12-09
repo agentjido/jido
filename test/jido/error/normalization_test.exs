@@ -124,12 +124,8 @@ defmodule Jido.Error.NormalizationTest do
       details: %{maximum_depth: 100}
     }
 
-    value_error = %Jido.Codec.Value.Error{
-      message: "codec data contains an unsupported value",
-      reason: :value,
-      path: [:payload, :items, 1],
-      details: %{token: "secret-token"}
-    }
+    assert {:error, %Jido.Codec.Value.Error{} = value_error} =
+             Jido.Codec.Value.encode(%{"items" => [1, {}]}, Jido.Catalog.new!([]))
 
     for error <- [joi_error, expr_error, document_error, value_error] do
       assert Error.type(error) == :validation_error
@@ -158,6 +154,6 @@ defmodule Jido.Error.NormalizationTest do
     assert doc_map.details == %{reason: :depth, path: ["steps", 0], maximum_depth: 100}
 
     val_map = Error.to_map(value_error)
-    assert val_map.details == %{reason: :value, path: [:payload, :items, 1], token: "[REDACTED]"}
+    assert val_map.details == %{reason: :value, path: ["items", 1]}
   end
 end

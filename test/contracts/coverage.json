@@ -3943,12 +3943,13 @@
         "jido.error.I4": {
           "failing": 0,
           "kind": "security",
-          "passing": 47,
+          "passing": 48,
           "status": "active",
           "testable": true,
           "tests": [
             "test bounds projected groups and the child messages they render",
             "test classifies Layer 1 Joi, Expr, and Codec validation exceptions as non-retryable validation errors",
+            "test projects only explicit details from unrelated exceptions",
             "test to_map/1 converts execution error to map with type execution_error",
             "test to_map/1 converts execution error with phase: :planning to map with type planning_error",
             "test to_map/1 converts internal error to map with type internal",
@@ -4027,7 +4028,7 @@
         "jido.error.I6": {
           "failing": 0,
           "kind": "functional",
-          "passing": 35,
+          "passing": 36,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4038,6 +4039,7 @@
             "test Splode interop to_error/1 preserves unknown error message for plain values",
             "test Splode interop to_map/1 keeps stack frames out of class error messages",
             "test bounds projected groups and the child messages they render",
+            "test projects only explicit details from unrelated exceptions",
             "test transport boundaries bounds and contains malformed Joi.ParseError payloads",
             "test transport boundaries bounds long invalid binaries and redacts them under sensitive keys",
             "test transport boundaries bounds nested public messages before rendering them",
@@ -5274,11 +5276,10 @@
         "jido.joi.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 6,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
-            "test prepare_stored pre-validates and pre-wraps stored schemas for initialize and validate",
             "test static validation reports an improper schema effects list",
             "test stored initialization preserves tuple elements with nested defaults",
             "test stored schemas reject key stripping",

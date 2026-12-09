@@ -21,7 +21,7 @@ and `null/0,1` because Jido does not use them.
 | Schema constructors | Scalar, collection, object, struct, union, intersection, enum, literal, lazy, codec, and refinement constructors |
 | External input | `parse/2,3` and `parse!/2,3` |
 | Stored-state creation | `initialize/2` |
-| Stored-state checks | `validate/2`, `validate_stored_schema/1`, `prepare_stored/1`, `prepare_stored!/1` |
+| Stored-state checks | `validate/2`, `validate_stored_schema/1` |
 | Static authoring checks | `validate_static/1` |
 | Struct support | `enforce_keys/1`, `struct_fields/1`, `type_spec/1,2` |
 | Error access | `error_code/1`, `error_path/1`, `error_message/1`, `changed_value?/1` |
@@ -33,11 +33,6 @@ The data lifecycle has three different operations:
 1. `parse/3` accepts external input and can convert it.
 2. `initialize/2` can add checked defaults but cannot change supplied values.
 3. `validate/2` checks stored values without adding defaults or changing data.
-
-`prepare_stored/1` and `prepare_stored!/1` pre-validate and pre-wrap a stored
-schema once (`prepared_stored`) so repeated `initialize/2` and `validate/2`
-calls avoid re-walking the schema AST, while both functions remain compatible
-with plain Zoi schemas.
 
 Map and keyword schemas are open by default. Stored Agent state uses a closed
 boundary. Jido does not use the Zoi `:strip` policy because stripping changes

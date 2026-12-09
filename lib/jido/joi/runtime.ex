@@ -3,76 +3,19 @@ defmodule Jido.Joi.Runtime do
 
   alias Zoi.Types.Meta
 
-  defstruct [:schema, :initialize_node, :stored_node]
-
-  @type t :: %__MODULE__{
-          schema: Zoi.schema(),
-          initialize_node: Jido.Joi.Runtime.PolicyNode.t(),
-          stored_node: Jido.Joi.Runtime.PolicyNode.t()
-        }
-
   defmodule PolicyNode do
     @moduledoc false
-    defstruct [
-      :schema,
-      :prepared,
-      :mode,
-      :meta,
-      :field_defaults,
-      :keyword?,
-      :intersection_nodes
-    ]
-
-    @type t :: %__MODULE__{
-            schema: Zoi.schema(),
-            prepared: Zoi.schema() | nil,
-            mode: :initialize | :stored,
-            meta: Meta.t(),
-            field_defaults: [{term(), term()}],
-            keyword?: boolean(),
-            intersection_nodes: [t()] | nil
-          }
+    defstruct [:schema, :mode, :meta]
   end
 
   defimpl Zoi.Type, for: Jido.Joi.Runtime.PolicyNode do
     def parse(node, input, _opts) do
-      Jido.Joi.Runtime.parse_node(node, input)
+      Jido.Joi.Runtime.parse(node.schema, input, node.mode)
     end
   end
 
-  @spec prepare(Zoi.schema()) :: t()
-  def prepare(schema) do
-    %__MODULE__{
-      schema: schema,
-      initialize_node: build_node(schema, :initialize),
-      stored_node: build_node(schema, :stored)
-    }
-  end
-
-  def initialize(%__MODULE__{initialize_node: node}, input), do: initialize_node(node, input)
-  def initialize(schema, input), do: schema |> build_node(:initialize) |> initialize_node(input)
-
-  def validate(%__MODULE__{stored_node: node}, input), do: validate_node(node, input)
-  def validate(schema, input), do: schema |> build_node(:stored) |> validate_node(input)
-
-  def parse(schema, input, mode), do: schema |> build_node(mode) |> parse_node(input)
-
-  def parse_node(%PolicyNode{mode: :initialize, schema: schema} = node, nil) do
-    case parse_value(node, nil) do
-      {:error, _} = error ->
-        if Meta.default?(schema.meta),
-          do: parse_value(node, Meta.default(schema.meta)),
-          else: error
-
-      valid ->
-        valid
-    end
-  end
-
-  def parse_node(%PolicyNode{} = node, input), do: parse_value(node, input)
-
-  defp initialize_node(node, input) do
-    case parse_node(node, input) do
+  def initialize(schema, input) do
+    case parse(schema, input, :initialize) do
       {:ok, initialized} ->
         if preserves?(input, initialized), do: {:ok, initialized}, else: changed_value()
 
@@ -81,32 +24,65 @@ defmodule Jido.Joi.Runtime do
     end
   end
 
-  defp validate_node(node, input) do
-    case parse_node(node, input) do
+  def validate(schema, input) do
+    case parse(schema, input, :stored) do
       {:ok, ^input} -> :ok
       {:ok, _changed} -> changed_value()
       {:error, _} = error -> error
     end
   end
 
-  defp parse_value(%PolicyNode{schema: schema} = node, input) do
-    with {:ok, value} <- parse_type(node, input),
-         do: refine(schema, value)
-  end
+  def parse(schema, nil, :initialize) do
+    case parse_value(schema, nil, :initialize) do
+      {:error, _} = error ->
+        if Meta.default?(schema.meta),
+          do: parse_value(schema, Meta.default(schema.meta), :initialize),
+          else: error
 
-  defp parse_type(%PolicyNode{intersection_nodes: [first | rest]}, input) do
-    with {:ok, first_value} <- parse_node(first, input) do
-      intersect(rest, first_value, input)
+      valid ->
+        valid
     end
   end
 
-  defp parse_type(%PolicyNode{prepared: prepared} = node, input) do
-    Zoi.parse(prepared, apply_defaults(node, input))
+  def parse(schema, input, mode), do: parse_value(schema, input, mode)
+
+  defp parse_value(schema, input, mode) do
+    with {:ok, value} <- parse_type(schema, input, mode),
+         do: refine(schema, value)
   end
 
-  defp intersect(nodes, first, input) do
-    Enum.reduce_while(nodes, {:ok, first}, fn node, {:ok, previous} ->
-      with {:ok, value} <- parse_node(node, input),
+  defp parse_type(%Zoi.Types.Intersection{schemas: [first | rest]}, input, mode) do
+    with {:ok, first} <- parse(first, input, mode) do
+      intersect(rest, first, input, mode)
+    end
+  end
+
+  defp parse_type(schema, input, mode) do
+    prepared =
+      schema
+      |> Map.from_struct()
+      |> Map.new(fn
+        {:meta, meta} ->
+          {:meta, %{meta | default: nil, effects: []}}
+
+        {:empty_values, _} ->
+          {:empty_values, []}
+
+        {key, value}
+        when key in [:fields, :key_type, :value_type, :inner, :schemas, :unrecognized_keys] ->
+          {key, children(value, mode)}
+
+        entry ->
+          entry
+      end)
+      |> then(&struct!(schema.__struct__, &1))
+
+    Zoi.parse(prepared, defaults(schema, input, mode))
+  end
+
+  defp intersect(schemas, first, input, mode) do
+    Enum.reduce_while(schemas, {:ok, first}, fn schema, {:ok, previous} ->
+      with {:ok, value} <- parse(schema, input, mode),
            {:ok, merged} <- merge(previous, value) do
         {:cont, {:ok, merged}}
       else
@@ -115,57 +91,15 @@ defmodule Jido.Joi.Runtime do
     end)
   end
 
-  defp build_node(schema, mode) do
+  defp children(%{meta: %Meta{}} = schema, mode) do
     required =
       if Meta.default?(schema.meta) and schema.meta.required != false,
         do: true,
         else: schema.meta.required
 
-    case schema do
-      %Zoi.Types.Intersection{schemas: [_first | _rest] = schemas} ->
-        %PolicyNode{
-          schema: schema,
-          prepared: nil,
-          mode: mode,
-          meta: %Meta{required: required},
-          field_defaults: [],
-          keyword?: false,
-          intersection_nodes: Enum.map(schemas, &build_node(&1, mode))
-        }
-
-      _other ->
-        prepared =
-          schema
-          |> Map.from_struct()
-          |> Map.new(fn
-            {:meta, meta} ->
-              {:meta, %{meta | default: nil, effects: []}}
-
-            {:empty_values, _} ->
-              {:empty_values, []}
-
-            {key, value}
-            when key in [:fields, :key_type, :value_type, :inner, :schemas, :unrecognized_keys] ->
-              {key, children(value, mode)}
-
-            entry ->
-              entry
-          end)
-          |> then(&struct!(schema.__struct__, &1))
-
-        %PolicyNode{
-          schema: schema,
-          prepared: prepared,
-          mode: mode,
-          meta: %Meta{required: required},
-          field_defaults: extract_field_defaults(schema, mode),
-          keyword?: match?(%Zoi.Types.Keyword{}, schema),
-          intersection_nodes: nil
-        }
-    end
+    %PolicyNode{schema: schema, mode: mode, meta: %Meta{required: required}}
   end
 
-  defp children(%{meta: %Meta{}} = schema, mode), do: build_node(schema, mode)
   defp children(list, mode) when is_list(list), do: Enum.map(list, &children(&1, mode))
 
   defp children(tuple, mode) when is_tuple(tuple),
@@ -176,42 +110,24 @@ defmodule Jido.Joi.Runtime do
 
   defp children(value, _mode), do: value
 
-  defp extract_field_defaults(%{fields: fields}, :initialize) when is_list(fields) do
-    Enum.flat_map(fields, fn
-      {key, %{meta: %Meta{} = meta}} ->
-        if meta.required != false and Meta.default?(meta),
-          do: [{key, Meta.default(meta)}],
-          else: []
-
-      _other ->
-        []
+  defp defaults(%{fields: fields}, input, :initialize)
+       when is_list(fields) and is_map(input) do
+    Enum.reduce(fields, input, fn {key, child}, acc ->
+      if not Map.has_key?(acc, key) and child.meta.required != false and
+           Meta.default?(child.meta),
+         do: Map.put(acc, key, Meta.default(child.meta)),
+         else: acc
     end)
   end
 
-  defp extract_field_defaults(_schema, _mode), do: []
-
-  defp apply_defaults(%PolicyNode{field_defaults: []}, input), do: input
-
-  defp apply_defaults(%PolicyNode{field_defaults: defaults}, input) when is_map(input) do
-    put_missing_defaults(defaults, input)
-  end
-
-  defp apply_defaults(%PolicyNode{keyword?: true, field_defaults: defaults}, input)
-       when is_list(input) do
+  defp defaults(%Zoi.Types.Keyword{fields: fields} = schema, input, :initialize)
+       when is_list(fields) and is_list(input) do
     if Keyword.keyword?(input),
-      do: defaults |> put_missing_defaults(Map.new(input)) |> Map.to_list(),
+      do: schema |> defaults(Map.new(input), :initialize) |> Map.to_list(),
       else: input
   end
 
-  defp apply_defaults(_node, input), do: input
-
-  defp put_missing_defaults(defaults, map) do
-    Enum.reduce(defaults, map, fn {key, default}, acc ->
-      if Map.has_key?(acc, key), do: acc, else: Map.put(acc, key, default)
-    end)
-  end
-
-  defp refine(%{meta: %{effects: []}}, value), do: {:ok, value}
+  defp defaults(_schema, input, _mode), do: input
 
   defp refine(schema, value) do
     Enum.reduce_while(schema.meta.effects, {:ok, value}, fn effect, {:ok, value} ->

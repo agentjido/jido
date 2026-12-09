@@ -736,15 +736,20 @@ defmodule Jido.Error do
     %{errors: project_group(errors, &maybe_error_map(&1, remaining_causes))}
   end
 
-  defp public_details(%{details: details} = error, _remaining_causes) when is_exception(error) do
-    details
+  defp public_details(%Jido.Expr.Error{} = error, _remaining_causes) do
+    error.details
     |> sanitize_details()
     |> merge_public_fields(%{
-      code: Map.get(error, :code),
-      reason: Map.get(error, :reason),
-      operator: Map.get(error, :operator),
-      path: non_empty_path(Map.get(error, :path))
+      reason: error.reason,
+      operator: error.operator,
+      path: non_empty_path(error.path)
     })
+  end
+
+  defp public_details(%Jido.Codec.Document.Error{} = error, _remaining_causes) do
+    error.details
+    |> sanitize_details()
+    |> merge_public_fields(%{reason: error.reason, path: non_empty_path(error.path)})
   end
 
   defp public_details(%{details: details}, _remaining_causes), do: sanitize_details(details)
