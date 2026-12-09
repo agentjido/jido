@@ -174,7 +174,9 @@ defmodule Jido.Flow.DSL.ModuleCompiler do
   end
 
   defp compile_flow!(env, config) do
-    case Lowerer.lower(env.module, config, env.file) do
+    dsl = Module.get_attribute(env.module, :spark_dsl_config)
+
+    case Lowerer.lower(dsl, env.module, config, env.file) do
       {:ok, attrs, source_map} ->
         case Preparation.prepare(attrs, [env.module], %{}) do
           {:ok, attrs, _analysis, _children} ->

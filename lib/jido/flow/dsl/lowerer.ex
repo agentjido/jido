@@ -26,10 +26,10 @@ defmodule Jido.Flow.DSL.Lowerer do
   }
 
   @doc "Lowers Spark entities into canonical Flow attributes and source locations."
-  @spec lower(module(), map(), String.t()) ::
+  @spec lower(map(), module(), map(), String.t()) ::
           {:ok, map(), map()} | {:error, Exception.t()}
-  def lower(module, config, file) do
-    entities = Spark.Dsl.Extension.get_entities(module, [:flow])
+  def lower(dsl, module, config, file) do
+    entities = Spark.Dsl.Extension.get_entities(dsl, [:flow])
 
     with {:ok, entities, output_entity} <- split_output(entities),
          {:ok, components, sources} <- lower_components(entities, module, file),
