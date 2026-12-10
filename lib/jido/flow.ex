@@ -132,6 +132,14 @@ defmodule Jido.Flow do
   order, runs the first matching target, and uses a required routing fallback
   when no option matches.
 
+  A Scope runs one or more nested Flow values with the same `params`. With
+  multiple branches, the first successful branch supplies the result and
+  effects. Exec cancels the remaining owned work and uses the host concurrency
+  limit. If every branch fails, the first declared branch supplies the error.
+  An optional `on_failure` Flow receives `%{"input" => params, "error" => error}`.
+  Its result and effects become the Scope result. A false `condition` returns
+  an empty map. Scope branches and their failure Flow cannot suspend or hand off.
+
   Flow collects the optional effect list from every successful executed
   component and returns it with its final output. The third success element
   must be a proper list. Failed execution returns no effect list. Effect order
@@ -235,7 +243,7 @@ defmodule Jido.Flow do
   Builds and validates one canonical Flow value from a data definition.
 
   Components use a `kind` of `:step`, `:subflow`, `:choice`, `:map`,
-  `:parallel`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
+  `:parallel`, `:scope`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
   `:selection`. Action targets use `action` and `params`; Subflow targets use
   `flow` and `params`. Parallel uses an ordered `actions` list of named Action
   calls. Invoke uses module targets in `decision` and `expander`, with

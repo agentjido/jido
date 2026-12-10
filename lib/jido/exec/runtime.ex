@@ -369,6 +369,46 @@ defmodule Jido.Exec.Runtime do
     Enum.reverse(results)
   end
 
+  @doc false
+  def first_success(items, work) do
+    limit = max_concurrency()
+    trace = Jido.Trace.Context.capture()
+    winner = make_ref()
+    {:ok, scope} = TaskScope.start(owner: self())
+
+    try do
+      {_index, error} =
+        TaskScope.within(scope, fn ->
+          TaskScope.async_reduce(
+            Enum.with_index(items),
+            fn {item, index} ->
+              Jido.Trace.Context.with_context(trace, fn -> {index, work.(item)} end)
+            end,
+            {length(items), nil},
+            fn
+              {:ok, {_index, {:ok, _value, _effects} = result}}, _first -> throw({winner, result})
+              {:ok, {index, {:error, error}}}, first -> earlier_failure(first, index, error)
+              {:exit, {{_item, index}, reason}}, first -> earlier_failure(first, index, execution_task_error(reason))
+            end,
+            ordered: false,
+            max_concurrency: limit,
+            timeout: :infinity,
+            zip_input_on_exit: true
+          )
+        end)
+
+      {:error, error}
+    catch
+      {^winner, result} -> result
+    after
+      TaskScope.close(scope)
+    end
+  end
+
+  defp earlier_failure({first_index, _} = first, index, error) do
+    if index < first_index, do: {index, error}, else: first
+  end
+
   defp execution_task_error(reason) do
     Jido.Error.execution_error("Exec task exited", %{
       phase: :execution_task,

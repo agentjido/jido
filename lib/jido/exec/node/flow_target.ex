@@ -10,27 +10,29 @@ defmodule Jido.Exec.Node.FlowTarget do
   @spec run(Instruction.t(), map(), struct(), Workflow.t() | nil) ::
           {:ok, term(), [term()]} | {:error, Exception.t()}
   def run(%Instruction{} = instruction, runtime, node, workflow \\ nil) do
-    with {:ok, workflow} <- workflow(instruction, workflow),
-         :ok <- reject_wait(workflow, node) do
-      execute(workflow, instruction, runtime, node)
+    with {:ok, workflow} <- workflow(instruction, workflow) do
+      run_context = instruction.context |> Runtime.caller_context() |> Map.merge(runtime)
+      run_prepared(workflow, instruction.params, run_context, node)
+    end
+  end
+
+  @doc false
+  def run_prepared(workflow, params, run_context, node) do
+    with :ok <- reject_wait(workflow, node) do
+      execute(workflow, params, run_context, node)
     end
   end
 
   defp workflow(_instruction, %Workflow{} = workflow), do: {:ok, workflow}
   defp workflow(instruction, nil), do: Compiler.compile(%{instruction | context: %{}}, [])
 
-  defp execute(workflow, instruction, runtime, node) do
-    run_context =
-      instruction.context
-      |> Runtime.caller_context()
-      |> Map.merge(runtime)
-
+  defp execute(workflow, params, run_context, node) do
     {workflow, observation} =
       Runtime.with_quiet_failure_logging(fn ->
         workflow
         |> Workflow.enable_event_emission()
         |> Workflow.put_run_context(%{_global: run_context})
-        |> Workflow.execute(Jido.Exec.Fact.local_value(instruction.params),
+        |> Workflow.execute(Jido.Exec.Fact.local_value(params),
           runnable_order: &Result.runnable_order/1
         )
       end)

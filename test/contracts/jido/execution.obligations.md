@@ -17,6 +17,7 @@ modules:
   - Jido.Exec.Node.Output
   - Jido.Exec.Node.Parallel
   - Jido.Exec.Node.Reduce
+  - Jido.Exec.Node.Scope
   - Jido.Exec.Node.Subflow
   - Jido.Exec.Node.Targets
   - Jido.Exec.Node.Wait
@@ -76,4 +77,10 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 - **scope:** `Jido.Exec.supports?/2, Jido.Exec.Runtime`
 - **must:** Report only capabilities that the execution host gives to an Action callback. Ordinary execution reports no wait capability. Wait hosts report the wait capability, including through nested Flow and Invoke calls. Strip caller and bound values for the reserved `:jido_exec_capabilities` key and internal wait-host key. Return false for missing, unknown, or malformed capability lists. Require a map Action context.
 - **kind:** security
+- **status:** active
+
+### jido.execution.I26 — Scope selects one completed branch
+- **scope:** `Jido.Exec.run/4, Jido.Exec.Node.Scope`
+- **must:** Validate the input and output of each nested Flow. Return the first successful branch value and effects. Cancel other owned branch work before publishing the result. If all branches fail, use the first declared branch's error. A configured failure Flow receives the original input and that error.
+- **kind:** functional
 - **status:** active

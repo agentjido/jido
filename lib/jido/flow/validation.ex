@@ -88,6 +88,23 @@ defmodule Jido.Flow.Validation do
 
   defp validate_component_target(
          name,
+         %{kind: :scope} = component,
+         module_stack,
+         children,
+         prepare_child
+       ) do
+    component
+    |> Component.flow_targets()
+    |> Enum.reduce_while({:ok, children}, fn target, {:ok, acc} ->
+      case prepare_child.(target, module_stack, acc) do
+        {:ok, prepared} -> {:cont, {:ok, prepared}}
+        {:error, error} -> {:halt, {:error, target_error(error, name, :scope)}}
+      end
+    end)
+  end
+
+  defp validate_component_target(
+         name,
          component,
          _module_stack,
          children,

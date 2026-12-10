@@ -17,6 +17,12 @@ defmodule Jido.Flow.Component do
       on_error: :on_error
     ],
     parallel: [actions: :parallel_actions, on_error: :on_error],
+    scope: [
+      branches: :scope_branches,
+      on_failure: :optional_flow,
+      condition: {:condition, :flow},
+      params: {:params, :flow}
+    ],
     reduce: [
       collection: {:value, :reduce_collection},
       initial: {:value, :reduce_initial},
@@ -90,6 +96,7 @@ defmodule Jido.Flow.Component do
   @doc false
   @spec calls(component_node()) :: [{atom() | String.t(), target(), Value.t() | nil}]
   def calls(%{kind: :wait}), do: []
+  def calls(%{kind: :scope}), do: []
 
   def calls(%{kind: :call, call: call}), do: [{:call, call, call.params}]
 
@@ -116,6 +123,8 @@ defmodule Jido.Flow.Component do
 
   def values(%{kind: :call, call: call}), do: [call.params]
 
+  def values(%{kind: :scope, condition: condition, params: params}), do: [condition, params]
+
   def values(%{kind: :choice, options: options, fallback: fallback}),
     do: Enum.flat_map(options, &[&1.condition, &1.call.params]) ++ [fallback.params]
 
@@ -131,6 +140,16 @@ defmodule Jido.Flow.Component do
 
   def values(%{kind: :invoke, decision: decision}), do: [decision.params]
   def values(%{kind: :handoff, selector: selector}), do: [selector.params]
+
+  @doc false
+  def flow_targets(%{call: %{kind: :flow, target: target}}), do: [target]
+  def flow_targets(component), do: inline_flows(component)
+
+  @doc false
+  def inline_flows(%{kind: :scope, branches: branches, on_failure: on_failure}),
+    do: branches ++ List.wrap(on_failure)
+
+  def inline_flows(_component), do: []
 
   @doc false
   @spec diagnose(term(), mode()) :: {:ok, {String.t(), map()}} | {:error, [Exception.t()]}
@@ -244,6 +263,8 @@ defmodule Jido.Flow.Component do
     end)
     |> Map.update(:fallback, nil, &authoring_target_call/1)
   end
+
+  def authoring(%{kind: :scope} = attrs), do: Map.put_new(attrs, :condition, true)
 
   def authoring(%{kind: :invoke} = attrs) do
     attrs
@@ -386,6 +407,7 @@ defmodule Jido.Flow.Component do
   defp default(:needs, :lowered), do: []
   defp default(:schema, :lowered), do: Jido.Joi.map()
   defp default(:on_error, :lowered), do: :fail_fast
+  defp default(:on_failure, :lowered), do: nil
   defp default(_field, :lowered), do: {:__missing_flow_field__}
 
   defp validate(
@@ -516,6 +538,19 @@ defmodule Jido.Flow.Component do
 
   defp validate(:parallel_actions, _value, _mode),
     do: failure("parallel actions must be a list")
+
+  defp validate(:scope_branches, [_ | _] = branches, mode) do
+    if List.improper?(branches),
+      do: failure("scope branches must be a proper list"),
+      else: sequence(branches, &validate(:inline_flow, &1, mode))
+  end
+
+  defp validate(:scope_branches, _value, _mode), do: failure("scope requires at least one branch Flow")
+  defp validate(:optional_flow, nil, _mode), do: {:ok, nil}
+  defp validate(:optional_flow, flow, mode), do: validate(:inline_flow, flow, mode)
+
+  defp validate(:inline_flow, flow, _mode) when is_struct(flow, Jido.Flow), do: {:ok, flow}
+  defp validate(:inline_flow, _value, _mode), do: failure("scope target must be a Jido.Flow value")
 
   defp validate(:maximum_iterations, value, _mode)
        when is_integer(value) and value in 1..@maximum_iterations,

@@ -29,6 +29,7 @@ modules:
   - Jido.Flow.DSL.Output
   - Jido.Flow.DSL.Reduce
   - Jido.Flow.DSL.Schema
+  - Jido.Flow.DSL.Scope
   - Jido.Flow.DSL.SourceMap
   - Jido.Flow.DSL.Step
   - Jido.Flow.DSL.ValueParser

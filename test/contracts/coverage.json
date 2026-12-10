@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 150,
+      "active": 151,
       "coverage": 1.0,
-      "covered": 150
+      "covered": 151
     },
     "jido.action": {
       "active": 8,
@@ -41,9 +41,9 @@
       "covered": 3
     },
     "jido.plugin": {
-      "active": 51,
+      "active": 54,
       "coverage": 1.0,
-      "covered": 51
+      "covered": 54
     },
     "jido.signal": {
       "active": 8,
@@ -4073,10 +4073,10 @@
       }
     },
     "jido.execution": {
-      "active": 8,
+      "active": 9,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 8,
+      "covered": 9,
       "form": "light",
       "obligations": {
         "jido.execution.I17": {
@@ -4208,6 +4208,18 @@
           "testable": true,
           "tests": [
             "test supports?/2 accepts only host-supplied capabilities"
+          ]
+        },
+        "jido.execution.I26": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test reports the first declared failure if every branch fails",
+            "test returns only the first successful value and effects, then leaves no losing branch",
+            "test validates the input and output of nested Flow values"
           ]
         }
       }
@@ -6160,6 +6172,53 @@
         }
       }
     },
+    "jido.plugin.open_workflow": {
+      "active": 3,
+      "app": "jido.plugin",
+      "coverage": 1.0,
+      "covered": 3,
+      "form": "light",
+      "obligations": {
+        "jido.plugin.open_workflow.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test YAML, JSON and maps produce the same canonical artifact",
+            "test malformed map data returns an import error at the source path",
+            "test rejects duplicate YAML keys, dangling and cross-scope targets, unsupported tasks, and cycles",
+            "test stores the imported artifact with a normal trusted Flow Catalog"
+          ]
+        },
+        "jido.plugin.open_workflow.I2": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test catch-all matches a jq expression fault and propagates host configuration errors",
+            "test emit returns a Signal directive and a later fault discards it",
+            "test filters input, skips task work, exports context, and exits only the nested scope",
+            "test multiple jq outputs become a list and an error after a value faults",
+            "test the canonical Flow completes through the standalone durable entry point"
+          ]
+        },
+        "jido.plugin.open_workflow.I3": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Agent routes run stored scope semantics and discard effects from a caught fault",
+            "test the Plugin contributes a Flow route and a successful reply"
+          ]
+        }
+      }
+    },
     "jido.plugin.sensor_manager": {
       "active": 8,
       "app": "jido.plugin",
@@ -7377,8 +7436,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 304,
+    "active": 308,
     "coverage": 1.0,
-    "covered": 304
+    "covered": 308
   }
 }

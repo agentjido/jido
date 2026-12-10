@@ -245,6 +245,7 @@ defmodule Jido.MixProject do
          {"Shared Blackboard", "guides/built-in-plugins/shared-blackboard.md"},
          {"Signal Bus Plugin", "guides/built-in-plugins/signal-bus-plugin.livemd"},
          {"Statecharts", "guides/built-in-plugins/statecharts.md"},
+         {"Open Workflow", "guides/built-in-plugins/open-workflow.md"},
          {"Timers", "guides/built-in-plugins/timers.livemd"},
          {"Periodic Timer Signals", "guides/built-in-plugins/heartbeats.livemd"},
          {"Managed Sensors", "guides/built-in-plugins/managed-sensors.livemd"}

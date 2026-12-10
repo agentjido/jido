@@ -3,6 +3,7 @@ defmodule Jido.Flow.Codec.Writer do
 
   alias Jido.Error
   alias Jido.Flow.{Component, Graph}
+  alias Jido.Flow.Codec
   alias Jido.Catalog
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.Reference
@@ -74,7 +75,7 @@ defmodule Jido.Flow.Codec.Writer do
     end)
   end
 
-  defp field({type, _}, value, registry) when type in [:value, :condition],
+  defp field({type, _}, value, registry) when type in [:value, :condition, :params],
     do: Value.encode_expression(value, registry, 0)
 
   defp field(:meta, value, registry), do: Value.encode_data(value, registry, 0)
@@ -100,6 +101,10 @@ defmodule Jido.Flow.Codec.Writer do
 
   defp field(:parallel_actions, actions, registry),
     do: sequence(actions, &record(&1, Component.parallel_action_fields(), registry))
+
+  defp field(:scope_branches, branches, registry), do: sequence(branches, &Codec.encode(&1, registry))
+  defp field(:optional_flow, nil, _registry), do: {:ok, nil}
+  defp field(:optional_flow, flow, registry), do: Codec.encode(flow, registry)
 
   defp field(:state, state, registry), do: record(state, Component.state_fields(), registry)
   defp field(:on_error, value, _registry), do: {:ok, Atom.to_string(value)}

@@ -43,6 +43,7 @@ defmodule Jido.Catalog.Discovery do
     Jido.Plugin.Timer,
     Jido.Plugin.SensorManager,
     Jido.Plugin.Statechart,
+    Jido.Plugin.OpenWorkflow,
     Jido.Plugin.Bus.Manager,
     Jido.Plugin.Bus.Client,
     Jido.Plugin.Audit,

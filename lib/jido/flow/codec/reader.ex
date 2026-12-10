@@ -3,6 +3,7 @@ defmodule Jido.Flow.Codec.Reader do
 
   alias Jido.Error
   alias Jido.Flow.Component
+  alias Jido.Flow.Codec
   alias Jido.Catalog
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.Reference
@@ -99,7 +100,7 @@ defmodule Jido.Flow.Codec.Reader do
   end
 
   defp field({type, _}, value, registry, stored, canonical)
-       when type in [:value, :condition],
+       when type in [:value, :condition, :params],
        do: Value.decode(value, registry, stored, canonical)
 
   defp field(:meta, value, registry, stored, canonical),
@@ -132,6 +133,18 @@ defmodule Jido.Flow.Codec.Reader do
   defp field(:components, values, registry, stored, canonical),
     do: sequence(values, &component(&1, registry, &2, &3), stored, canonical)
 
+  defp field(:scope_branches, values, registry, stored, canonical),
+    do: sequence(values, &field(:inline_flow, &1, registry, &2, &3), stored, canonical)
+
+  defp field(:optional_flow, nil, _registry, stored, canonical), do: {:ok, nil, %{canonical => stored}}
+
+  defp field(type, document, registry, stored, canonical) when type in [:optional_flow, :inline_flow] do
+    case Codec.diagnose(document, registry) do
+      {:ok, flow} -> {:ok, flow, %{canonical => stored}}
+      {:error, %Error.Invalid{errors: errors}} -> {:error, Enum.map(errors, &Error.prefix_path(&1, stored))}
+    end
+  end
+
   defp field(:on_error, value, _registry, stored, canonical),
     do: closed(@on_error, value, "on_error", stored, canonical)
 
@@ -149,7 +162,7 @@ defmodule Jido.Flow.Codec.Reader do
   defp component(%{"kind" => kind} = value, registry, stored, canonical) do
     kind =
       Enum.find(
-        [:call, :choice, :map, :parallel, :reduce, :iterate, :invoke, :handoff, :wait],
+        [:call, :choice, :map, :parallel, :scope, :reduce, :iterate, :invoke, :handoff, :wait],
         &(Atom.to_string(&1) == kind)
       )
 
