@@ -1,6 +1,23 @@
 defmodule Mix.Tasks.Jido.Persistence.Inspect do
   use Mix.Task
 
+  @moduledoc """
+  Prints one stored Jido record as JSON.
+
+  Pass `--instance MyApp.Jido` to read the configured Store and codec. The
+  task loads the configuration without starting the instance. To open a
+  File Store directly, pass `--adapter Jido.Persistence.File` and `--path`.
+  Pass `--codec json` if it uses the JSON codec. The default is `term`.
+
+  Select a record with `--key`, or select an Agent record with `--namespace`
+  and `--id`. Add `--partition` when the Agent has a named partition.
+
+  The output includes metadata and value shapes. `--full` prints the
+  complete stored value and sends a warning to standard error.
+
+  See [Inspect and export records](persistence-storage-model.html#inspect-and-export-records).
+  """
+
   @shortdoc "Inspects one Jido persistence record"
   @requirements ["app.config"]
 
