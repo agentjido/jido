@@ -10,6 +10,8 @@ defmodule Jido.Exec.Node.Invoke do
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
+  @max_invoke_depth 32
+
   @derive {Inspect, only: [:id, :name, :node_path]}
   @enforce_keys [:id, :name, :hash, :definition, :target_versions, :node_path, :terminal?]
   defstruct [:id, :name, :hash, :definition, :target_versions, :node_path, :location, :terminal?]
@@ -105,7 +107,8 @@ defmodule Jido.Exec.Node.Invoke do
   end
 
   defp continue(input, target, prior, node, context) do
-    with {:ok, instruction} <- Instruction.resolve(target, input) do
+    with {:ok, instruction} <- Instruction.resolve(target, input),
+         :ok <- Instruction.validate_resolved(instruction) do
       run_target(instruction, prior, node, context)
     else
       {:error, error} -> {:error, invoke_error(error, node)}
@@ -120,9 +123,26 @@ defmodule Jido.Exec.Node.Invoke do
   end
 
   defp run_target(%Instruction{kind: :flow} = instruction, prior, node, context) do
-    case FlowTarget.run(instruction, context.runtime, node) do
-      {:ok, value, effects} -> {:ok, value, prior ++ effects}
-      {:error, error} -> {:error, invoke_error(error, node)}
+    depth = Map.get(context.runtime, :__jido_exec_invoke_depth__, 0)
+
+    if depth >= @max_invoke_depth do
+      {:error,
+       invoke_error(
+         Error.execution_error("dynamic Invoke continuation exceeded maximum recursion depth", %{
+           reason: :invoke_depth_exceeded,
+           max_depth: @max_invoke_depth,
+           depth: depth,
+           retry: false
+         }),
+         node
+       )}
+    else
+      runtime = Map.put(context.runtime, :__jido_exec_invoke_depth__, depth + 1)
+
+      case FlowTarget.run(instruction, runtime, node) do
+        {:ok, value, effects} -> {:ok, value, prior ++ effects}
+        {:error, error} -> {:error, invoke_error(error, node)}
+      end
     end
   end
 

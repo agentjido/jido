@@ -142,6 +142,57 @@ defmodule Jido.Exec.Compile.InvokeTest do
     assert Exec.result(rebuilt, observation) == {:ok, %{value: 3}, [:decision, :finish]}
   end
 
+  defmodule SelfContinueExpander do
+    use Jido.Action, name: "compiled_invoke_self_continue"
+
+    def run(params, _context) do
+      {:continue, params, Jido.Exec.Compile.InvokeTest.SelfInvokingFlow}
+    end
+  end
+
+  defmodule SelfInvokingFlow do
+    use Jido.Flow, name: "compiled_invoke_self_invoking"
+
+    flow do
+      invoke "loop",
+        decision: Decide,
+        expander: SelfContinueExpander,
+        params: %{value: input(:value)}
+
+      output result("loop")
+    end
+  end
+
+  defmodule InvalidInstructionExpander do
+    use Jido.Action, name: "compiled_invoke_invalid_instruction"
+
+    def run(_params, _context) do
+      forged = %Instruction{target: Enum, kind: :action, params: %{}, context: %{}, metadata: %{}}
+      {:continue, %{}, forged}
+    end
+  end
+
+  @tag obligation: "jido.execution.action_boundary.I8"
+  test "dynamic Invoke continuation enforces a recursion depth bound" do
+    assert {:error, %Jido.Error.ExecutionError{details: details}} =
+             Exec.run(SelfInvokingFlow, %{value: 1})
+
+    assert details.reason == :invoke_depth_exceeded
+    assert details.max_depth == 32
+    assert details.depth == 32
+    assert details.node == "loop"
+    assert details.retry == false
+  end
+
+  @tag obligation: "jido.execution.action_boundary.I8"
+  test "Invoke validates resolved target instructions before executing" do
+    flow = invoke_flow("compiled_invoke_invalid_target", InvalidInstructionExpander)
+
+    assert {:error, %Jido.Error.ValidationError{details: details}} = Exec.run(flow, %{value: 1})
+    assert details.node == "next"
+    assert details.phase == :invoke
+  end
+
   defp invoke_flow(name, expander) do
     Flow.new!(%{
       name: name,

@@ -87,6 +87,17 @@ defmodule Jido.Exec.FactTest do
     end
   end
 
+  test "Projectable structs containing non-canonical values round-trip cleanly in local facts and run/4" do
+    non_canonical_instruction =
+      Jido.Instruction.new!(target: Echo, params: %{pid: self(), list: [1 | :tail]})
+
+    root = local_root(%{instruction: non_canonical_instruction})
+    assert JidoFact.value(root) === %{instruction: non_canonical_instruction}
+
+    assert {:ok, %{instruction: ^non_canonical_instruction}} =
+             Jido.Exec.run(Echo, %{instruction: non_canonical_instruction})
+  end
+
   defp local_root(value) do
     RunicFact.new(
       value: JidoFact.localize(value),

@@ -48,10 +48,12 @@ defmodule Jido.Instruction do
   runtime Flow values do not have one general JSON form.
   """
 
+  alias Jido.Codec.Term
   alias Jido.Error
 
   @flow_module Module.concat(["Jido", "Flow"])
 
+  @allowed_fields [:kind, :target, :params, :context, :metadata]
   @removed_fields [:id, :action, :flow, :opts]
 
   @schema Joi.struct(
@@ -111,8 +113,12 @@ defmodule Jido.Instruction do
       raise ArgumentError, "expected Instruction template target to be a module atom"
     end
 
-    unless is_map(metadata) do
+    unless is_map(metadata) and not is_struct(metadata) do
       raise ArgumentError, "expected Instruction template metadata to be a map"
+    end
+
+    unless Term.valid?(metadata) do
+      raise ArgumentError, "expected Instruction template metadata to be portable data"
     end
 
     %__MODULE__{
@@ -245,9 +251,11 @@ defmodule Jido.Instruction do
     end
   end
 
-  def new(%{} = attrs) do
+  def new(%{} = attrs) when not is_struct(attrs) do
     with :ok <- reject_removed_fields(attrs),
+         :ok <- reject_unknown_fields(attrs),
          {:ok, target} <- fetch_target(attrs),
+         :ok <- validate_kind(Map.get(attrs, :kind)),
          {:ok, params} <- normalize_map_field(Map.get(attrs, :params, %{}), :params),
          {:ok, context} <- normalize_map_field(Map.get(attrs, :context, %{}), :context),
          {:ok, metadata} <- normalize_map_field(Map.get(attrs, :metadata, %{}), :metadata),
@@ -351,13 +359,13 @@ defmodule Jido.Instruction do
       not (is_atom(target) and not is_nil(target)) ->
         invalid_template(template, :invalid_target)
 
-      not (is_map(params) and map_size(params) == 0) ->
+      not (is_map(params) and not is_struct(params) and map_size(params) == 0) ->
         invalid_template(template, :bound_params)
 
-      not (is_map(context) and map_size(context) == 0) ->
+      not (is_map(context) and not is_struct(context) and map_size(context) == 0) ->
         invalid_template(template, :bound_context)
 
-      not is_map(metadata) ->
+      not (is_map(metadata) and not is_struct(metadata) and Term.valid?(metadata)) ->
         invalid_template(template, :invalid_metadata)
 
       true ->
@@ -399,6 +407,19 @@ defmodule Jido.Instruction do
     else
       :action
     end
+  end
+
+  defp validate_kind(kind) when kind in [nil, :action, :flow], do: :ok
+
+  defp validate_kind(kind) do
+    {:error,
+     Error.validation_error("Instruction kind must be :action or :flow", %{
+       kind: :input,
+       subject: :kind,
+       field: :kind,
+       value: kind,
+       reason: :invalid_kind
+     })}
   end
 
   defp validate_declared_kind(nil, _actual), do: :ok
@@ -453,6 +474,26 @@ defmodule Jido.Instruction do
     end
   end
 
+  defp reject_unknown_fields(attrs) do
+    fields =
+      attrs
+      |> Map.keys()
+      |> Enum.reject(&(&1 in @allowed_fields))
+      |> Enum.sort_by(&{&1, :erlang.term_to_binary(&1)})
+
+    case fields do
+      [] ->
+        :ok
+
+      fields ->
+        {:error,
+         Error.validation_error("Unknown Instruction fields are not supported", %{
+           fields: fields,
+           reason: :unknown_instruction_fields
+         })}
+    end
+  end
+
   defp normalize_map!(value, field) do
     case normalize_map_field(value, field) do
       {:ok, map} -> map
@@ -461,7 +502,7 @@ defmodule Jido.Instruction do
   end
 
   defp normalize_map_field(nil, _field), do: {:ok, %{}}
-  defp normalize_map_field(value, _field) when is_map(value), do: {:ok, value}
+  defp normalize_map_field(value, _field) when is_map(value) and not is_struct(value), do: {:ok, value}
 
   defp normalize_map_field(value, field) when is_list(value) do
     if Keyword.keyword?(value), do: {:ok, Map.new(value)}, else: invalid_map_field(field, value)
@@ -469,7 +510,7 @@ defmodule Jido.Instruction do
 
   defp normalize_map_field(value, field), do: invalid_map_field(field, value)
 
-  defp require_map_field(value, _field) when is_map(value), do: {:ok, value}
+  defp require_map_field(value, _field) when is_map(value) and not is_struct(value), do: {:ok, value}
 
   defp require_map_field(value, field) do
     {:error,

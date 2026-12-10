@@ -46,9 +46,38 @@ defmodule Jido.Exec.Compiler do
       compiled_children = compile_children(analysis, children, %{})
       workflow = compile_flow(flow, analysis, compiled_children, sources, validator)
       {:ok, workflow, parallel?(analysis.levels)}
+    else
+      {:error, error} -> {:error, normalize_compile_error(error)}
     end
   rescue
-    error -> {:error, error}
+    error -> {:error, normalize_compile_error(error)}
+  end
+
+  defp normalize_compile_error(%mod{} = error)
+       when mod in [
+              Error.ValidationError,
+              Error.ExecutionError,
+              Error.RoutingError,
+              Error.TimeoutError,
+              Error.InternalError,
+              Error.Invalid,
+              Error.Execution,
+              Error.Routing,
+              Error.Timeout,
+              Error.Internal,
+              Error.Internal.UnknownError
+            ],
+       do: error
+
+  defp normalize_compile_error(exception) when is_exception(exception) do
+    Error.config_error("Exec compilation failed", %{
+      exception: exception.__struct__,
+      reason: Exception.message(exception)
+    })
+  end
+
+  defp normalize_compile_error(reason) do
+    Error.config_error("Exec compilation failed", %{reason: reason})
   end
 
   # A DAG is a chain if each longest-path level contains exactly one node.

@@ -1,7 +1,7 @@
 ---
 title: Jido.Exec component
 status: current
-last-reviewed: 2026-11-11
+last-reviewed: 2026-12-07
 ---
 
 # Jido.Exec component
@@ -36,10 +36,10 @@ cover Step, Choice, Parallel, Map, Reduce, Iterate, Invoke, Subflow, Wait, and
 Handoff mappings. Execution tests cover task failure, timeout, policy,
 concurrency, context, stored Flows, source paths, observations, and effects.
 
-The current Covenant IDs retain the earlier package ownership names. The
-important proof is split between execution, boundary, Agent evaluation,
-Durable, and AgentServer obligations. That split is a proof-layout concern;
-it does not create more Exec components.
+The active Covenant components use the `jido.*` namespace (`jido.execution` and
+`jido.execution.action_boundary` in the `execution` Reach layer, with consumer
+proof in `jido.agent_evaluation`, `jido.durable`, and `jido.agent_server.*`).
+That split is a proof-layout concern; it does not create more Exec components.
 
 ## Duplication and Elixir design
 
@@ -58,6 +58,18 @@ sub-components.
 Runic owns runnable preparation, graph state, execution policy, history, and
 checkpoint mechanics. Jido owns Flow semantics, input and output validation,
 effect terms, source-aware errors, waits, and the Jido result contract.
+
+Nested Flows in Subflow, Iterate, Invoke, and Scope use the active scheduler
+policy and the same call deadline. When the child uses all its attempts, the
+parent returns the error. Action callbacks and `Ref.context` see only the caller
+context.
+
+Concurrency enforcement uses one shared budget across graph and component
+levels: when a Flow DAG has parallel branches and `max_concurrency > 1`, Exec
+runs the graph with `async: true, max_concurrency: limit` and caps nested
+component and nested-Flow concurrency to `1` so independent branches cannot
+multiply concurrency beyond `limit`. Serial chains pass the limit to components such as Map and Parallel. Dynamic `Invoke` `{:continue, input, Flow}` chains are
+bounded at runtime (maximum depth 32) to prevent unbounded recursion.
 
 ## Findings and limits
 

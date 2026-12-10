@@ -34,6 +34,15 @@ tests with its obligation tags.
 | `jido.signal.delivery` | Local Signal Bus publication, durable subscriptions, and synchronous Dispatch | `test/contracts/jido.signal/delivery.*` |
 | `jido.conversation` | Portable revisioned Session lifecycle and Agent state validation | `test/contracts/jido/conversation.*` |
 | `jido.thread` | Thread and Entry sequence rules and portable maps | `test/contracts/jido/thread.*` |
+| `jido.action` | Compile-time `use Jido.Action` metadata, validation helpers, and authoring contracts | `test/contracts/jido/action.*` |
+| `jido.action.inline` | Embedded inline Action header parsing, target compilation, and inert owner lookup | `test/contracts/jido.action/inline.*` |
+| `jido.action.output` | Explicit non-map `Jido.Action.Output` envelopes (`raw` and `preserve`) | `test/contracts/jido.action/output.*` |
+| `jido.action.validation` | Action parameter/output validation, defaults, and shape preservation | `test/contracts/jido.action/validation.*` |
+| `jido.instruction` | Portable Action/Flow invocation structs, templates, and shared compile-time config | `test/contracts/jido/instruction.*` |
+| `jido.flow` | Portable Flow graphs, DSL/Map authoring, codecs, defaults, refs, and preparation | `test/contracts/jido/flow.*` |
+| `jido.flow.inline` | Embedded inline Flow host compilation, clean lexical scope, and inert owner lookup | `test/contracts/jido.flow/inline.*` |
+| `jido.execution` | Flow compilation to Runic, in-memory execution, waits, handoffs, and result projection | `test/contracts/jido/execution.*` |
+| `jido.execution.action_boundary` | Action execution boundary, callback containment, and shared input/output validation | `test/contracts/jido.execution/action_boundary.*` |
 | `jido.instance` | Jido instance supervision, namespace, options, and Address routing | `test/contracts/jido/instance.*` |
 | `jido.agent` | Agent model, authoring, validation, logical topology, and edits | `test/contracts/jido/agent.*` |
 | `jido.agent_evaluation` | Pure Agent evaluation and candidate production | `test/contracts/jido/agent_evaluation.*` |
@@ -219,6 +228,28 @@ encoding, and Agent state validation in `value_model`. `jido.thread` owns
 ordered append-only `Jido.Thread` and `Jido.Thread.Entry` history and portable
 maps in `value_model`. AI model-message projection stays in
 `jido.ai.conversation`.
+
+`jido.action` owns `use Jido.Action` authoring, metadata, and generated
+validation helpers in `definitions`. `jido.action.output` owns explicit
+non-map `Jido.Action.Output` envelopes (`raw` and `preserve`),
+`jido.action.validation` owns parameter and output schema validation, and
+`jido.action.inline` owns embedded inline Action parsing, compilation, and
+inert owner lookup, all in `definitions`.
+
+`jido.instruction` owns portable `Jido.Instruction` invocation values,
+templates, resolution, and the shared compile-time `Jido.Instruction.Config`
+and `Jido.Instruction.Compiler` support in `definitions`.
+
+`jido.flow` owns portable `Jido.Flow` work graphs, DSL and Map authoring,
+value codecs, defaults, refs, and static preparation in `definitions`.
+`jido.flow.inline` owns embedded inline Flow compilation and inert owner
+lookup in `definitions`.
+
+`jido.execution` owns Runic compilation, in-memory Flow and Action execution,
+scheduler policy/deadline/concurrency propagation, waits, handoffs, and result
+projection in `execution`. `jido.execution.action_boundary` owns the Action
+callback execution boundary, failure containment, and shared runtime
+input/output validation in `execution`.
 
 `jido.plugin` owns only the generic Plugin interface. Each bundled Plugin has
 its own `jido.plugin.*` component. Agent evaluation and AgentServer runtime

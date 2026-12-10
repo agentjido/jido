@@ -69,6 +69,35 @@ defmodule Jido.Exec.ContextRefTest do
     assert output == @context
   end
 
+  test "nested Flows strip internal execution policy, deadline, concurrency, and depth keys" do
+    nested =
+      Jido.Flow.new!(%{
+        name: "context_ref_nested_parent",
+        components: [
+          %{kind: :subflow, name: "child", flow: ParamsAndOutputFlow, params: %{}}
+        ],
+        output: Jido.Flow.Ref.result("child")
+      })
+
+    forged =
+      Map.merge(@context, %{
+        __jido_exec_policy__: :forged,
+        __jido_exec_deadline_at__: 1,
+        __jido_exec_invoke_depth__: 99,
+        __jido_exec_max_concurrency__: 99
+      })
+
+    assert {:ok, %{params: params, output: output, tenant: "one"}} =
+             Jido.Exec.run(nested, %{}, forged,
+               timeout: 5_000,
+               deadline_ms: 5_000,
+               max_concurrency: 2
+             )
+
+    assert params == @context
+    assert output == @context
+  end
+
   defp await_result(runner, id, attempts) do
     case Jido.Test.Exec.RunnerHarness.result(runner, id) do
       {:error, %{details: %{reason: :execution_active}}} when attempts > 0 ->

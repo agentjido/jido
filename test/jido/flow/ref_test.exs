@@ -109,6 +109,31 @@ defmodule Jido.Flow.RefTest do
         assert {:error, %ValidationError{details: %{reason: :shape}}} =
                  Ref.validate(%{ref | path: path}, :any)
       end
+
+      assert Ref.select(ref, []) == ref
+      assert Ref.select(ref, nil) == ref
+
+      error = assert_raise ValidationError, "invalid flow ref", fn -> Ref.select(ref, :foo) end
+      assert error.details.reason == :shape
+    end
+  end
+
+  test "Ref.select validates appended paths on construction" do
+    for bad_path <- [-1, {:bad}, [:ok | :tail], <<255>>, [nil]] do
+      error =
+        assert_raise ValidationError, "invalid flow ref", fn ->
+          Ref.select(Ref.input(:payload), bad_path)
+        end
+
+      assert error.details.reason == :path
+    end
+  end
+
+  test "Ref.result raises ArgumentError on invalid component names" do
+    for invalid <- [nil, 123, %{}, []] do
+      assert_raise ArgumentError, ~r/expected a non-nil atom or string component name/, fn ->
+        Ref.result(invalid)
+      end
     end
   end
 

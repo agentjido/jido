@@ -137,7 +137,16 @@ defmodule Jido.Exec.Fact do
   defp contains_local_value?(_value), do: false
 
   defp portable_struct?(value) do
-    Runic.Identity.Projectable.impl_for(value) != Runic.Identity.Projectable.Any
+    if Runic.Identity.Projectable.impl_for(value) != Runic.Identity.Projectable.Any do
+      try do
+        _ = Runic.Identity.project(:fact_content, value)
+        true
+      rescue
+        _error -> false
+      end
+    else
+      false
+    end
   end
 
   @doc false

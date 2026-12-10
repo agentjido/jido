@@ -108,7 +108,7 @@ defmodule Jido.Flow.DSL.Macros do
 
       unquote(declaration)
       import unquote(macros_module)
-      import unquote(extension)
+      import unquote(extension), except: [flow: 1]
       Module.delete_attribute(__MODULE__, :__jido_flow_parallel_name__)
     end
   end

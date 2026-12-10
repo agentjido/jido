@@ -8,18 +8,18 @@ modules: [Jido.Instruction, Jido.Instruction.Compiler, Jido.Instruction.Config]
 
 Check the public Instruction contract with the existing unit and property
 tests. The API source remains `Jido.Instruction` module documentation and
-`guides/instructions.md`. These obligations refine the existing `INS-001`
+`guides/actions/instructions.md`. These obligations refine the existing `INS-001`
 and `TARGET-001` contract IDs.
 
 ### jido.instruction.I2 — Binding validates templates and keeps raw parameters
 - **scope:** `Jido.Instruction.bind/4`, `Jido.Instruction.validate_template/1`
-- **must:** Build inert templates with the declared kind, module, metadata, and empty params/context without loading the target. Reject invalid templates, nonempty template parameters or context, and invalid template metadata. Require map context and runtime metadata. Keep parameters unchanged until target validation. Check the current target kind and callbacks. Merge runtime metadata over equal template keys and preserve other template metadata. Return structured errors for rejected input.
+- **must:** Build inert templates with the declared kind, module, portable plain-map metadata, and empty params/context without loading the target. Reject invalid templates, nonempty or struct template parameters or context, and non-map, struct, or non-portable template metadata. Require plain-map context and runtime metadata. Keep parameters unchanged until target validation. Check the current target kind and callbacks. Merge runtime metadata over equal template keys and preserve other template metadata. Return structured errors for rejected input.
 - **kind:** functional
 - **status:** active
 
-### jido.instruction.I3 — Construction normalizes call data and rejects removed fields
+### jido.instruction.I3 — Construction normalizes call data and rejects removed and unknown fields
 - **scope:** `Jido.Instruction.new/1`
-- **must:** Accept atom-keyed maps and keyword lists. Require a supported target and return a resolved Instruction with kind, target, params, context, and metadata. Normalize keyword call data and nil fields to maps. Reject invalid call data and removed id, action, flow, or opts fields with structured errors. Report removed fields in stable order and reject a declared kind that disagrees with the current target. new!/1 returns the same resolved Instruction or raises the underlying construction error.
+- **must:** Accept plain atom-keyed maps and keyword lists (rejecting structs). Require a supported target and return a resolved Instruction with kind, target, params, context, and metadata. Normalize keyword call data and nil fields to plain maps and reject struct call data. Reject invalid call data, invalid declared kinds, removed id, action, flow, or opts fields, and unknown fields with structured errors. Report removed fields in stable order ahead of unknown fields, report unknown fields in deterministic order, and reject a valid declared kind that disagrees with the current target. new!/1 returns the same resolved Instruction or raises the underlying construction error.
 - **kind:** functional
 - **status:** active
 

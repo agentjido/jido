@@ -94,8 +94,8 @@ defmodule Jido.Exec.ValueResolver do
   end
 
   def resolve(%Ref{source: :item} = ref, state), do: resolve_state_path(ref, state, :item)
-  def resolve(%Ref{source: :item_index}, state), do: {:ok, Map.get(state, :item_index)}
-  def resolve(%Ref{source: :item_id}, state), do: {:ok, Map.get(state, :item_id)}
+  def resolve(%Ref{source: :item_index} = ref, state), do: resolve_state_value(ref, state, :item_index)
+  def resolve(%Ref{source: :item_id} = ref, state), do: resolve_state_value(ref, state, :item_id)
 
   def resolve(%Ref{source: :accumulator} = ref, state),
     do: resolve_state_path(ref, state, :accumulator)
@@ -103,8 +103,8 @@ defmodule Jido.Exec.ValueResolver do
   def resolve(%Ref{source: :state} = ref, state),
     do: resolve_state_path(ref, state, :iterate_state)
 
-  def resolve(%Ref{source: :iteration_index}, state),
-    do: {:ok, Map.get(state, :iteration_index)}
+  def resolve(%Ref{source: :iteration_index} = ref, state),
+    do: resolve_state_value(ref, state, :iteration_index)
 
   def resolve(%Ref{source: :body_result} = ref, state),
     do: resolve_state_path(ref, state, :body_result)
@@ -113,7 +113,7 @@ defmodule Jido.Exec.ValueResolver do
     {:error, Error.validation_error("unsupported flow ref source: #{inspect(source)}", %{source: source})}
   end
 
-  def resolve(%{} = map, state) do
+  def resolve(%{} = map, state) when not is_struct(map) do
     Enum.reduce_while(map, {:ok, %{}}, fn {key, value}, {:ok, acc} ->
       case resolve(value, state) do
         {:ok, resolved} -> {:cont, {:ok, Map.put(acc, key, resolved)}}
@@ -122,22 +122,28 @@ defmodule Jido.Exec.ValueResolver do
     end)
   end
 
-  def resolve(list, state) when is_list(list) do
-    list
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, []}, fn {value, index}, {:ok, acc} ->
-      case resolve(value, state) do
-        {:ok, resolved} -> {:cont, {:ok, [resolved | acc]}}
-        {:error, error} -> {:halt, {:error, prefix_expression_path(error, index)}}
-      end
-    end)
-    |> case do
-      {:ok, values} -> {:ok, Enum.reverse(values)}
-      {:error, error} -> {:error, error}
+  def resolve(list, state) when is_list(list), do: resolve_list(list, state, 0, [])
+
+  def resolve(value, _state), do: {:ok, value}
+
+  defp resolve_list([], _state, _index, acc), do: {:ok, Enum.reverse(acc)}
+
+  defp resolve_list([head | tail], state, index, acc) do
+    case resolve(head, state) do
+      {:ok, resolved} -> resolve_list(tail, state, index + 1, [resolved | acc])
+      {:error, error} -> {:error, prefix_expression_path(error, index)}
     end
   end
 
-  def resolve(value, _state), do: {:ok, value}
+  defp resolve_list(improper_tail, state, _index, acc) do
+    case resolve(improper_tail, state) do
+      {:ok, resolved_tail} -> {:ok, prepend_reversed(acc, resolved_tail)}
+      {:error, error} -> {:error, prefix_expression_path(error, :tail)}
+    end
+  end
+
+  defp prepend_reversed([], tail), do: tail
+  defp prepend_reversed([head | rest], tail), do: prepend_reversed(rest, [head | tail])
 
   defp put_expression_path(%{details: details} = error, path),
     do: %{error | details: Map.put(details, :expression_path, path)}
@@ -156,6 +162,13 @@ defmodule Jido.Exec.ValueResolver do
   defp value_type(value) when is_atom(value), do: :atom
   defp value_type(value) when is_tuple(value), do: :tuple
   defp value_type(_value), do: :other
+
+  defp resolve_state_value(ref, state, key) do
+    case Map.fetch(state, key) do
+      {:ok, value} -> {:ok, value}
+      :error -> missing_source(ref)
+    end
+  end
 
   defp resolve_state_path(ref, state, key) do
     case Map.fetch(state, key) do

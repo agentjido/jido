@@ -151,12 +151,9 @@ defmodule Jido.Flow.RefPathAuthoringTest do
                  name: "invalid_paths"
                })
 
-      assert {:error, %ValidationError{}} =
-               Jido.Test.Flow.Builder.new(%{
-                 output: %{nested: [Jido.Flow.Ref.select(Jido.Flow.Ref.input([]), path)]},
-                 components: [%{kind: :step, name: "echo", action: EchoParamsAction, params: %{}}],
-                 name: "invalid_paths"
-               })
+      assert_raise ValidationError, "invalid flow ref", fn ->
+        Jido.Flow.Ref.select(Jido.Flow.Ref.input([]), path)
+      end
 
       invalid_flow = %{valid | output: ref}
       assert {:error, %ValidationError{}} = Codec.encode(invalid_flow, registry)

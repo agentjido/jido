@@ -7,6 +7,7 @@ modules:
   - Jido.Exec.Node.Action
   - Jido.Exec.Node.Choice
   - Jido.Exec.Node.Collection
+  - Jido.Exec.Node.CollectionSupport
   - Jido.Exec.Node.FlowTarget
   - Jido.Exec.Node.Handoff
   - Jido.Exec.Node.Input
@@ -21,9 +22,11 @@ modules:
   - Jido.Exec.Node.Subflow
   - Jido.Exec.Node.Targets
   - Jido.Exec.Node.Wait
+  - Jido.Exec.Result
   - Jido.Exec.Runtime
   - Jido.Telemetry.Exec
   - Jido.Exec.ValueResolver
+  - Jido.Exec.Wait
 ---
 # Execution public promise obligations
 
@@ -39,7 +42,7 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 
 ### jido.execution.I18 — Policy bounds attempts and preserves outcome order
 - **scope:** `Jido.Exec.run/4, Jido.Durable, Runic.Runner`
-- **must:** Timeout applies to each authored component attempt. An optional immediate-call deadline covers admission, resolution, execution, and retries and cancels owned work on expiry. Max attempts counts the first attempt and retries only eligible errors. Map and Parallel can use bounded concurrency inside one component while Reduce and Iterate remain serial. In fail-fast mode, Map and Parallel let started items finish and stop admitting new work after a failure. Collect-errors mode reports abnormal item exits as item errors. A composite retry repeats the complete component. Defined result and failure order do not depend on completion order.
+- **must:** Timeout applies to each authored component attempt. An optional immediate-call deadline covers admission, resolution, execution, and retries and cancels owned work on expiry. Max attempts counts the first attempt and retries only eligible errors. Map and Parallel can use bounded concurrency inside one component while Reduce and Iterate remain serial. In fail-fast mode, Map and Parallel let started items finish and stop admitting new work after a failure. Collect-errors mode reports abnormal item exits as item errors. A composite retry repeats the complete component. In immediate execution, a nested Flow uses the caller’s policy for its own steps. After the nested Flow exhausts its attempts, the parent returns its error. Defined result and failure order do not depend on completion order.
 - **kind:** ordering
 - **status:** active
 
