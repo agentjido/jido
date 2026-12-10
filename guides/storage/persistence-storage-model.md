@@ -263,43 +263,102 @@ Storage lists the Flow records.
 
 ## Inspect and export records
 
-`mix jido.persistence.inspect` reads one exact key. The command writes a JSON
-metadata and shape projection. Pass `--full` only when the terminal is safe for
-all saved values:
+Two read-only Mix tasks read stored records:
+[`mix jido.persistence.inspect`](`Mix.Tasks.Jido.Persistence.Inspect`) and
+[`mix jido.persistence.export`](`Mix.Tasks.Jido.Persistence.Export`).
+Each task writes JSON objects with the fields `"key"` and `"record"`.
+
+### Select the Store
+
+Give one Store source. Give `--instance` or `--adapter`. Do not give both.
+
+- `--instance MyApp.Jido` uses the persistence profile of a configured Jido
+  instance. It works with all Store adapters. The task loads application
+  configuration. It does not start the application, the instance, or its
+  Agents. Do not add `--codec`, `--path`, or `--table` with `--instance`.
+- `--adapter` opens a Store directly. It accepts only `Jido.Persistence.File`
+  and `Jido.Persistence.ETS`. The File adapter requires `--path`. The ETS
+  adapter accepts an optional `--table`. The default table is
+  `:jido_persistence`. `--codec` is `term` or `json`. The default is `term`.
+  For other adapters, use `--instance`.
+
+Each option can occur one time. The tasks do not accept positional arguments.
+
+### Inspect one record
+
+`mix jido.persistence.inspect` reads one exact key. It does not scan. Select
+the key in one of two ways:
+
+- `--key KEY` gives the full Store key.
+- `--namespace NAMESPACE --id ID` gives an Agent Address. Add `--partition
+  PARTITION` when the Agent uses a partition. The task builds the Agent record
+  key from this Address.
+
+The task reads namespace manifest, Agent, execution, tool payload, and wake
+records. Other keys fail with `:unsupported_persistence_record`.
+
+This command inspects one Agent record:
 
 ```sh
-mix jido.persistence.inspect \
-  --adapter Jido.Persistence.File \
-  --path data/jido \
-  --codec json \
-  --namespace billing \
-  --id inv-1001
+mix jido.persistence.inspect --instance MyApp.Jido --namespace billing --id inv-1001
 ```
 
-`mix jido.persistence.export` writes scanned records as JSONL. ETS and File
-support the optional paged scan. Runtime durability never needs this scan.
-Other adapters return `:scan_not_supported` unless they implement it.
+### Export records
 
-Pass `--instance MyApp.Jido` instead of `--adapter` to use the configured
-profile of any Store. This loads application configuration but does not start
-the application, the Jido instance, or its Agents.
+`mix jido.persistence.export` writes one JSONL line for each record under a
+key prefix.
+
+- `--prefix` selects the key prefix. The default is `jido:`, which selects all
+  Jido records. Use `jido:agent:v3:` to select only Agent records.
+- `--output` selects the file. The default is `-`, which writes only JSONL to
+  standard output. With a file, the task writes `exported N records` when it
+  completes.
+- The task does not replace an existing file. Add `--force` to replace it.
+- `--limit` sets the scan page size. The default is `100`. The value must be a
+  positive integer. It does not limit the total count of records. The task
+  reads all pages until the scan ends.
+
+Export requires a Store adapter that implements the optional `scan/4`
+callback. `Jido.Persistence.ETS` and `Jido.Persistence.File` implement it.
+Other adapters fail with `:scan_not_supported`. Runtime durability does not
+use this scan.
+
+This command exports only Agent records to a new file:
 
 ```sh
 mix jido.persistence.export \
   --adapter Jido.Persistence.File \
   --path data/jido \
   --codec json \
-  --prefix 'jido:' \
-  --output jido-records.jsonl
+  --prefix 'jido:agent:v3:' \
+  --output agent-records.jsonl
 ```
 
-Default inspection and export show Agent record metadata, including identity,
-revision, and Turn status. Agent definition values, state, Turn payloads, and
-topology handoff data require explicit output options.
+### Redaction and full output
 
-The export refuses to replace an existing file. Pass `--force` to replace it.
-Use `--include-state` only when the output location is safe for full Agent
-records. Exports still use metadata and shape for execution values.
+By default, both tasks redact saved values:
+
+- Agent records show metadata such as identity, revision, and status. The
+  checkpoint shows only its format fields and `agent.state` as
+  `"[REDACTED]"`. Other Agent values do not show. A server Turn shows only `id`, `status`,
+  `expires_at`, and `completed_at`. Topology handoff data becomes
+  `"[REDACTED]"`.
+- Execution checkpoints, facts, and batches show only their shape: kind, field
+  names, and sizes.
+- Tool payloads show only their byte count. Tool receipts show only their
+  version.
+
+Two options remove redaction. Each option writes a warning to standard error.
+
+- `inspect --full` shows all saved values of the record, including execution
+  values. The warning is `WARNING: output includes full persisted data`.
+- `export --include-state` shows full Agent records. Execution values still
+  show only their shape. The warning is
+  `WARNING: output includes full persisted Agent state`. `export` does not
+  accept `--full`.
+
+Use these options only when the terminal or the output file is safe for the
+saved data.
 
 ## Telemetry
 

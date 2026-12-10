@@ -188,11 +188,12 @@ defmodule Jido.Expr.Parser do
         Limits.fail(:unsupported_syntax, path)
 
       callback ->
-        case Limits.callback(callback, ast, []) do
-          {:ok, value} -> {:ok, value, state}
-          :error -> Limits.fail(:unsupported_syntax, path)
-          {:error, error} -> Limits.callback_error(error, path)
-          _ -> Limits.fail(:invalid_callback_return, path)
+        case Limits.callback(callback, ast, path) do
+          {:ok, {:ok, value}} -> {:ok, value, state}
+          {:ok, :error} -> Limits.fail(:unsupported_syntax, path)
+          {:ok, {:error, error}} -> Limits.callback_error(error, path)
+          {:ok, _other} -> Limits.fail(:invalid_callback_return, path)
+          {:error, _error} = error -> error
         end
     end
   end

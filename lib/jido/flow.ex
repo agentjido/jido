@@ -132,6 +132,14 @@ defmodule Jido.Flow do
   order, runs the first matching target, and uses a required routing fallback
   when no option matches.
 
+  A Scope runs one or more nested Flow values with the same `params`. With
+  multiple branches, the first successful branch supplies the result and
+  effects. Exec cancels the remaining owned work and uses the host concurrency
+  limit. If every branch fails, the first declared branch supplies the error.
+  An optional `on_failure` Flow receives `%{"input" => params, "error" => error}`.
+  Its result and effects become the Scope result. A false `condition` returns
+  an empty map. Scope branches and their failure Flow cannot suspend or hand off.
+
   Flow collects the optional effect list from every successful executed
   component and returns it with its final output. The third success element
   must be a proper list. Failed execution returns no effect list. Effect order
@@ -155,6 +163,8 @@ defmodule Jido.Flow do
   alias Jido.Flow.Definition
   alias Jido.Flow.Identity
   alias Jido.Flow.Inspection
+
+  @max_flow_name_bytes 256
 
   @schema Joi.struct(
             __MODULE__,
@@ -235,7 +245,7 @@ defmodule Jido.Flow do
   Builds and validates one canonical Flow value from a data definition.
 
   Components use a `kind` of `:step`, `:subflow`, `:choice`, `:map`,
-  `:parallel`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
+  `:parallel`, `:scope`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
   `:selection`. Action targets use `action` and `params`; Subflow targets use
   `flow` and `params`. Parallel uses an ordered `actions` list of named Action
   calls. Invoke uses module targets in `decision` and `expander`, with
@@ -273,7 +283,7 @@ defmodule Jido.Flow do
     with {:ok, %Jido.Instruction{kind: :action} = instruction} <- Jido.Instruction.resolve(action),
          :ok <- Jido.Instruction.validate_resolved(instruction) do
       new(%{
-        name: "one_step_#{action_name(action)}",
+        name: one_step_name(action),
         output_schema: Jido.Joi.any(),
         components: [
           %{
@@ -301,7 +311,22 @@ defmodule Jido.Flow do
          })}
     end
   rescue
-    error -> {:error, error}
+    error in [
+      Error.ValidationError,
+      Error.ExecutionError,
+      Error.RoutingError,
+      Error.TimeoutError,
+      Error.InternalError
+    ] ->
+      {:error, error}
+
+    error ->
+      {:error,
+       Error.validation_error("one-step Flow requires an Action module", %{
+         target: action,
+         exception: error.__struct__,
+         reason: Exception.message(error)
+       })}
   end
 
   def from_action(action) do
@@ -311,8 +336,31 @@ defmodule Jido.Flow do
      })}
   end
 
+  defp one_step_name(action) do
+    raw = "one_step_#{action_name(action)}"
+
+    if byte_size(raw) <= @max_flow_name_bytes do
+      raw
+    else
+      digest = :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) |> binary_part(0, 16)
+      "one_step_" <> digest
+    end
+  end
+
   defp action_name(action) do
-    if function_exported?(action, :name, 0), do: action.name(), else: Atom.to_string(action)
+    if function_exported?(action, :name, 0) do
+      case action.name() do
+        name when is_binary(name) ->
+          if String.valid?(name) and String.trim(name) != "",
+            do: name,
+            else: Atom.to_string(action)
+
+        _other ->
+          Atom.to_string(action)
+      end
+    else
+      Atom.to_string(action)
+    end
   end
 
   @doc "Builds the canonical one-step Flow for an Action module, or raises."

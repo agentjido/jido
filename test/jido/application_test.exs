@@ -57,6 +57,24 @@ defmodule Jido.ApplicationTest do
     assert %{agent: %{state: %{count: 1}}} = Jido.AgentServer.snapshot(worker)
   end
 
+  @tag obligation: "jido.application.I3"
+  test "a host-owned Runner supports a standalone AgentServer" do
+    runner = __MODULE__.Runner
+    worker = __MODULE__.Standalone
+    agent = Jido.Agent.instantiate!(Agent, id: "standalone")
+
+    assert {:error, {%Jido.Error.ValidationError{message: "expected a named Runic Runner in :runner"}, _child}} =
+             start_supervised({Jido.AgentServer, agent: agent, name: worker})
+
+    start_supervised!({Runic.Runner, name: runner, store: Jido.Persistence.ContinuationStore})
+    start_supervised!({Jido.AgentServer, agent: agent, runner: runner, name: worker})
+
+    assert :ok = Jido.AgentServer.await_ready(worker)
+    signal = Jido.Signal.new!("startup.ready", %{}, source: "/test/startup")
+    assert {:ok, %{status: :committed}} = Jido.AgentServer.call(worker, signal)
+    assert %{agent: %{state: %{count: 1}}} = Jido.AgentServer.snapshot(worker)
+  end
+
   @tag obligation: "jido.application.I1"
   test "restarts the shared Registry and its Bus without replacing the Exec TaskSupervisor" do
     bus = start_supervised!({Bus, name: "restart-bus"})

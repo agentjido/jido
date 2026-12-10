@@ -24,6 +24,13 @@ defmodule Jido.Persistence.Config do
   @type t :: %__MODULE__{store: Store.config(), codec: module(), execution_compression: boolean()}
   @profile_keys [:store, :codec, :execution_compression]
 
+  @doc """
+  Opens the Store and validates the codec and compression options.
+
+  Accepts a Store declaration, a profile keyword list, or an existing config.
+  Pass `nil` or `false` to return `{:ok, nil}` for an instance without
+  persistence. An invalid declaration returns `{:error, reason}`.
+  """
   @spec open(term()) :: {:ok, t() | nil} | {:error, term()}
   def open(nil), do: {:ok, nil}
   def open(false), do: {:ok, nil}
@@ -46,6 +53,7 @@ defmodule Jido.Persistence.Config do
 
   def open(declaration), do: validate(%__MODULE__{store: declaration, codec: Term})
 
+  @doc "Opens a profile like `open/1` and raises `ArgumentError` on error."
   @spec normalize(term()) :: t() | nil
   def normalize(declaration) do
     case open(declaration) do
@@ -54,9 +62,11 @@ defmodule Jido.Persistence.Config do
     end
   end
 
+  @doc "Encodes a value with the profile's codec."
   @spec encode(t(), term()) :: {:ok, binary()} | {:error, term()}
   def encode(%__MODULE__{codec: codec}, value), do: codec.encode(value)
 
+  @doc "Decodes stored bytes with the profile's codec and the supplied codec options."
   @spec decode(t(), binary(), keyword()) :: {:ok, term()} | {:error, term()}
   def decode(%__MODULE__{codec: codec}, bytes, opts \\ []), do: codec.decode(bytes, opts)
 

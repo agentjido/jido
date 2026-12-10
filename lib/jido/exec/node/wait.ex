@@ -38,19 +38,19 @@ defmodule Jido.Exec.Node.Wait do
         bindings = Jido.Exec.Fact.value(runnable.input_fact)
 
         with {:ok, now} <- read_clock(clock),
+             {:ok, id} <- wait_id(execution_id, runnable.activation_id),
              {:ok, options} <-
-               resolve_options(node.options, ValueResolver.resolver_state(bindings, runtime), now) do
-          {:ok, request} =
-            WaitValue.record(%{
-              id: to_string(Runic.Identity.derive(:activation, [execution_id, runnable.activation_id])),
-              execution_id: execution_id,
-              node_hash: node.hash,
-              input_id: runnable.input_fact.hash,
-              path: node.node_path,
-              options: options,
-              opened_at: now
-            })
-
+               resolve_options(node.options, ValueResolver.resolver_state(bindings, runtime), now),
+             {:ok, request} <-
+               WaitValue.record(%{
+                 id: id,
+                 execution_id: execution_id,
+                 node_hash: node.hash,
+                 input_id: runnable.input_fact.hash,
+                 path: node.node_path,
+                 options: options,
+                 opened_at: now
+               }) do
           fact =
             Fact.new(
               value: request,
@@ -84,7 +84,7 @@ defmodule Jido.Exec.Node.Wait do
   defp resolve_options(options, state, now) do
     Jido.Flow.Component.sequence(options, fn option ->
       with {:ok, match} <- ValueResolver.resolve(option.match, state),
-           true <- is_map(match) and not is_struct(match) do
+           :ok <- validate_match(match) do
         {:ok,
          %{
            name: option.name,
@@ -92,11 +92,36 @@ defmodule Jido.Exec.Node.Wait do
            match: match,
            deadline: if(is_integer(option.after_ms), do: now + option.after_ms)
          }}
-      else
-        false -> {:error, Jido.Error.validation_error("wait match must resolve to a map")}
-        error -> error
       end
     end)
+  end
+
+  defp validate_match(match) when is_map(match) and not is_struct(match) do
+    case Jido.Codec.Term.validate(match, :match) do
+      :ok ->
+        :ok
+
+      {:error, path} ->
+        {:error,
+         Jido.Error.validation_error("wait match must be a portable term", %{
+           path: path,
+           reason: :non_portable_wait_match
+         })}
+    end
+  end
+
+  defp validate_match(_match),
+    do: {:error, Jido.Error.validation_error("wait match must resolve to a map")}
+
+  defp wait_id(execution_id, activation_id) do
+    if Jido.Codec.Term.valid?(execution_id) do
+      {:ok, to_string(Runic.Identity.derive(:activation, [execution_id, activation_id]))}
+    else
+      {:error, Jido.Error.config_error("wait operation rejected", %{reason: :invalid_wait})}
+    end
+  rescue
+    Runic.Identity.CanonicalError ->
+      {:error, Jido.Error.config_error("wait operation rejected", %{reason: :invalid_wait})}
   end
 
   defp read_clock(clock) when is_function(clock, 0), do: read_clock(clock.())

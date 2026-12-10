@@ -245,9 +245,7 @@ defmodule Jido.AgentServer.Worker.Options do
   defp live_runner_children?(runner, pid) do
     children = Supervisor.which_children(pid)
 
-    Enum.all?([Registry, TaskSupervisor, WorkerSupervisor], fn suffix ->
-      name = Module.concat(runner, suffix)
-
+    Enum.all?(Jido.Instance.Names.exec_runner_children(runner), fn name ->
       Enum.any?(children, fn
         {^name, child, :supervisor, _modules} when is_pid(child) ->
           Process.whereis(name) == child

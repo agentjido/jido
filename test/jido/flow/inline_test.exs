@@ -820,6 +820,71 @@ defmodule Jido.Flow.InlineTest do
     end
   end
 
+  defmodule LeakedOwnerDSL do
+    @moduledoc false
+    def owner_imported_fun, do: :leaked
+    defmacro owner_imported_macro, do: quote(do: :leaked)
+  end
+
+  @tag obligation: "jido.flow.inline.I1"
+  test "the generated Flow keeps owner aliases while stripping owner imported functions and macros" do
+    alias_owner = unique_owner("AliasScope")
+    alias_path = path("alias_scope")
+
+    alias_source = """
+    defmodule #{inspect(alias_owner)} do
+      require Jido.Flow.InlineTest.Host
+      alias Jido.Test.Action.Fixtures.Actions.Add, as: LocalAdd
+
+      @target (Jido.Flow.InlineTest.Host.define #{inspect(alias_path)}, [name: "alias_scope"] do
+        step "inc", action: LocalAdd, params: %{value: input(:value), amount: 2}
+        output result("inc")
+      end)
+
+      def target, do: @target
+    end
+    """
+
+    {_modules, diagnostics} =
+      Code.with_diagnostics(fn ->
+        Code.compile_string(alias_source, "inline_flow_alias_scope.ex")
+      end)
+
+    assert diagnostics == []
+    assert {:ok, %{value: 5}} = Jido.Exec.run(alias_owner.target(), %{value: 3})
+
+    for {label, body} <- [
+          {"function", "owner_imported_fun()"},
+          {"macro", "owner_imported_macro()"}
+        ] do
+      leak_owner = unique_owner("LeakScope#{String.capitalize(label)}")
+      leak_path = path("leak_#{label}")
+
+      leak_source = """
+      defmodule #{inspect(leak_owner)} do
+        require Jido.Flow.InlineTest.Host
+        import Jido.Flow.InlineTest.LeakedOwnerDSL
+
+        Jido.Flow.InlineTest.Host.define #{inspect(leak_path)}, [name: "leak_#{label}"] do
+          step "work", [] do
+            {:ok, %{value: #{body}}}
+          end
+
+          output result("work")
+        end
+      end
+      """
+
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        assert_raise CompileError, fn ->
+          Code.compile_string(leak_source, "inline_flow_leak_#{label}.ex")
+        end
+      end)
+
+      refute Code.ensure_loaded?(generated_target(leak_owner, leak_path))
+    end
+  end
+
   defp unique_owner(label) do
     Module.concat(__MODULE__, "#{label}#{System.unique_integer([:positive])}")
   end

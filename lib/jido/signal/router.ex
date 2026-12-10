@@ -38,8 +38,19 @@ defmodule Jido.Signal.Router do
       {:ok, router} = Router.add(router, {"job.completed", important?, :notify})
       {:ok, router} = Router.add(router, {"job.completed", {MyApp.Filter, :important?, []}, :notify})
 
-  Router targets are generic terms. Dispatch target validation belongs to
+  Router targets are generic terms with one collection exception: a proper list
+  target expands one level into the returned target list (an empty list `[]`
+  contributes no targets). Wrap a list in a tuple or struct if you want it
+  returned as one opaque target. Dispatch target validation belongs to
   `Jido.Signal.Dispatch`.
+
+      router = Router.new!({"order.placed", [:reserve_stock, :send_receipt]})
+      {:ok, [:reserve_stock, :send_receipt]} =
+        Router.route(router, Signal.new!("order.placed", %{}, source: "/shop"))
+
+      opaque = Router.new!({"order.placed", {:batch, [:reserve_stock, :send_receipt]}})
+      {:ok, [{:batch, [:reserve_stock, :send_receipt]}]} =
+        Router.route(opaque, Signal.new!("order.placed", %{}, source: "/shop"))
 
   A route path may be a string pattern or a module defined with
   `use Jido.Signal`. A Signal module becomes its `type/0` value, which is
@@ -157,17 +168,30 @@ defmodule Jido.Signal.Router do
   def normalize(route_spec) when is_tuple(route_spec), do: normalize([route_spec])
   def normalize(invalid), do: invalid_route_spec(invalid)
 
-  @doc "Creates a Router from route specifications."
+  @doc """
+  Creates a Router from route specifications.
+
+  `opts` currently supports no options and must be `[]`. Unknown or invalid
+  options return a `Jido.Error.ValidationError`.
+  """
   @spec new(route_spec() | [route_spec()] | [Route.t()] | nil, new_opts()) ::
-          {:ok, t()} | {:error, term()}
+          {:ok, t()} | {:error, Error.ValidationError.t()}
   def new(routes \\ nil, opts \\ [])
 
-  def new(nil, _opts), do: {:ok, %State{}}
+  def new(nil, []), do: {:ok, %State{}}
 
-  def new(routes, _opts) do
+  def new(routes, []) do
     with {:ok, routes} <- normalize(routes) do
       {:ok, Index.new(routes)}
     end
+  end
+
+  def new(_routes, opts) do
+    {:error,
+     Error.validation_error(
+       "Jido.Signal.Router.new/2 does not accept options",
+       %{kind: :input, subject: "opts", field: "opts", value: opts}
+     )}
   end
 
   @doc "Creates a Router and raises for an invalid route specification."
@@ -208,13 +232,21 @@ defmodule Jido.Signal.Router do
   def remove(%State{}, invalid), do: invalid_path(invalid)
 
   @doc "Appends routes or another Router to a Router."
-  @spec merge(t(), t() | [Route.t()]) :: {:ok, t()} | {:error, term()}
+  @spec merge(t(), t() | [Route.t()] | [route_spec()]) ::
+          {:ok, t()} | {:error, Error.ValidationError.t()}
   def merge(%State{} = router, %State{} = other) do
     with {:ok, routes} <- list(other), do: add(router, routes)
   end
 
   def merge(%State{} = router, routes) when is_list(routes), do: add(router, routes)
-  def merge(%State{}, invalid), do: {:error, {:invalid_routes, invalid}}
+
+  def merge(%State{}, invalid) do
+    {:error,
+     Error.validation_error(
+       "Expected a Router or list of routes",
+       %{kind: :input, subject: "routes", field: "routes", value: invalid}
+     )}
+  end
 
   @doc "Lists Routes in registration order."
   @spec list(t()) :: {:ok, [Route.t()]}
@@ -267,13 +299,17 @@ defmodule Jido.Signal.Router do
     {:error,
      Error.validation_error(
        "Expected Route struct or list of Route structs",
-       %{field: "routes", value: invalid}
+       %{kind: :input, subject: "routes", field: "routes", value: invalid}
      )}
   end
 
   @doc """
   Returns all targets whose route path and optional `Route.match` predicate
   match a Signal.
+
+  Proper list targets expand one level into the returned target list, while
+  empty lists contribute no targets. Non-list terms (and improper lists) are
+  returned as single targets.
 
   Returns the existing structured routing error when no target matches.
   """
@@ -478,11 +514,21 @@ defmodule Jido.Signal.Router do
   defp reverse_normalized_routes({:error, _error} = error), do: error
 
   defp route_validation_error([%{message: message} | _errors], route) do
-    Error.routing_error(message, %{route: route.path})
+    Error.validation_error(message, %{
+      kind: :input,
+      subject: "route",
+      field: "route",
+      route: route.path
+    })
   end
 
   defp route_validation_error(_errors, route) do
-    Error.routing_error("Invalid route", %{route: route.path})
+    Error.validation_error("Invalid route", %{
+      kind: :input,
+      subject: "route",
+      field: "route",
+      route: route.path
+    })
   end
 
   defp no_match(signal) do

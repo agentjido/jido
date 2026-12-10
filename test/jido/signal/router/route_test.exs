@@ -136,29 +136,29 @@ defmodule Jido.Signal.Router.RouteTest do
     end
 
     test "returns the path validation messages" do
-      assert {:error, error} =
+      assert {:error, %Jido.Error.ValidationError{} = error} =
                Router.validate(%Route{path: "invalid..path", target: :target})
 
       assert error.message == "Path cannot contain consecutive dots"
 
-      assert {:error, error} =
+      assert {:error, %Jido.Error.ValidationError{} = error} =
                Router.validate(%Route{path: "invalid**path", target: :target})
 
       assert error.message == "Path cannot contain '**' sequence"
 
-      assert {:error, error} =
+      assert {:error, %Jido.Error.ValidationError{} = error} =
                Router.validate(%Route{path: "invalid@path", target: :target})
 
       assert error.message == "Path contains invalid characters"
     end
 
     test "returns priority and match validation messages" do
-      assert {:error, error} =
+      assert {:error, %Jido.Error.ValidationError{} = error} =
                Router.validate(%Route{path: "test", target: :target, priority: 101})
 
       assert error.message == "Priority value exceeds maximum allowed"
 
-      assert {:error, error} =
+      assert {:error, %Jido.Error.ValidationError{} = error} =
                Router.validate(%Route{path: "test", target: :target, match: "invalid"})
 
       assert error.message == "Match must be a unary function or a {module, function, args} MFA"

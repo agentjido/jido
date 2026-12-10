@@ -376,16 +376,16 @@ defmodule Jido.Signal do
     end
   end
 
-  @doc "Creates a Signal and raises when its envelope is invalid."
+  @doc "Creates a Signal and raises `ArgumentError` when its envelope is invalid."
   @spec new!(map() | keyword()) :: t() | no_return()
   def new!(attrs) do
     case new(attrs) do
       {:ok, signal} -> signal
-      {:error, reason} -> raise RuntimeError, reason
+      {:error, reason} -> raise ArgumentError, "invalid signal: #{reason}"
     end
   end
 
-  @doc "Creates a Signal with explicit type and data, or raises when it is invalid."
+  @doc "Creates a Signal with explicit type and data, or raises `ArgumentError` when it is invalid."
   @spec new!(String.t(), term(), map() | keyword()) :: t() | no_return()
   def new!(type, data, attrs \\ %{}) do
     case new(type, data, attrs) do

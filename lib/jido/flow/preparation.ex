@@ -11,8 +11,12 @@ defmodule Jido.Flow.Preparation do
   @spec prepare(map(), list(), map()) ::
           {:ok, map(), Graph.analysis(), map()} | {:error, Exception.t()}
   def prepare(flow, module_stack, children) when is_map(flow) do
+    prepare(flow, module_stack, children, module_stack != [])
+  end
+
+  defp prepare(flow, module_stack, children, module?) do
     with {:ok, attrs, analysis} <- Definition.prepare_canonical(flow_attrs(flow)),
-         :ok <- validate_output(attrs, module_stack != []),
+         :ok <- validate_output(attrs, module?),
          {:ok, children} <-
            Validation.validate_component_targets(
              analysis.ordered,
@@ -73,19 +77,22 @@ defmodule Jido.Flow.Preparation do
     end
   end
 
-  defp prepare_child(module, module_stack, children) when is_atom(module) do
-    case Map.fetch(children, module) do
+  defp prepare_child(target, module_stack, children) do
+    case Map.fetch(children, target) do
       {:ok, _child} ->
         {:ok, children}
 
       :error ->
-        with {:ok, child} <- from_instruction(%Instruction{target: module, kind: :flow}),
+        with {:ok, child} <- from_instruction(%Instruction{target: target, kind: :flow}),
              {:ok, attrs, analysis, children} <-
-               prepare(child, [module | module_stack], children) do
-          {:ok, Map.put(children, module, {attrs, analysis})}
+               prepare(child, child_stack(target, module_stack), children, is_atom(target)) do
+          {:ok, Map.put(children, target, {attrs, analysis})}
         end
     end
   end
+
+  defp child_stack(target, stack) when is_atom(target), do: [target | stack]
+  defp child_stack(_target, stack), do: stack
 
   defp flow?(value), do: Map.get(value, :__struct__) == @flow_module
 

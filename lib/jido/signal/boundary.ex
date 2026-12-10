@@ -1,5 +1,21 @@
 defmodule Jido.Signal.Boundary do
-  @moduledoc false
+  @moduledoc """
+  Sanitizes and previews arbitrary values at Signal telemetry and transport boundaries.
+
+  Supports two bounded profiles:
+
+  - `:telemetry` - compact summaries (`max_depth: 3`, `max_items: 10`,
+    `max_binary: 160`, `preview: 240`) that retain atoms and omit Signal `data`.
+  - `:transport` - JSON-friendly summaries (`max_depth: 6`, `max_items: 50`,
+    `max_binary: 1024`, `preview: 512`) that stringify atoms and redact Signal `data`.
+
+  Map keys, keyword keys, and key-value tuples whose normalized names contain a
+  sensitive fragment (`api_key`, `authorization`, `cookie`, `credential`,
+  `passphrase`, `password`, `private_key`, `query`, `secret`, `signature`,
+  `token`) are replaced with `"[REDACTED]"`. Malformed structs, invalid UTF-8
+  binaries, improper lists, and deep or wide containers are summarized without
+  raising.
+  """
 
   alias Jido.Signal
 
@@ -11,11 +27,19 @@ defmodule Jido.Signal.Boundary do
   }
 
   @redacted "[REDACTED]"
-  @sensitive_keys MapSet.new(~w[
-    access_token api_key authorization client_secret cookie credential passphrase password
-    private_key proxy_authorization refresh_token secret set_cookie signature token
-    webhook_secret webhook_signature x_api_key x_webhook_signature
-  ])
+  @sensitive_key_fragments ~w[
+    apikey
+    authorization
+    cookie
+    credential
+    passphrase
+    password
+    privatekey
+    query
+    secret
+    signature
+    token
+  ]
 
   @doc "Sanitizes a value for a telemetry or transport boundary."
   @spec sanitize(term(), profile()) :: term()
@@ -303,10 +327,14 @@ defmodule Jido.Signal.Boundary do
   end
 
   defp sensitive_key?(key) when is_atom(key) or is_binary(key) do
-    key = key |> key_token() |> truncate(160) |> String.downcase() |> String.replace("-", "_")
+    compact =
+      key
+      |> key_token()
+      |> truncate(160)
+      |> String.downcase()
+      |> String.replace(~r/[^a-z0-9]+/, "")
 
-    MapSet.member?(@sensitive_keys, key) or
-      MapSet.member?(@sensitive_keys, String.trim_leading(key, "x_"))
+    Enum.any?(@sensitive_key_fragments, &String.contains?(compact, &1))
   end
 
   defp sensitive_key?(_key), do: false

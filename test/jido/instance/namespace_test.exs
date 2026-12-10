@@ -36,25 +36,48 @@ defmodule Jido.Instance.NamespaceTest do
     namespace = "test/namespace-concurrent-failure"
     start_supervised!({Jido, name: __MODULE__.Owner, namespace: namespace})
 
-    :sys.suspend(:global_name_server)
+    lock = Module.concat(RuntimeStore, NamespaceAdmission)
+    :ets.new(lock, [:named_table, :private])
 
-    try do
-      first = Task.async(fn -> Jido.start(name: name, namespace: namespace) end)
-      assert_eventually(is_pid(Process.whereis(name)))
-      second = Task.async(fn -> Jido.start(name: name, namespace: namespace) end)
-      assert Task.yield(second, 50) == nil
+    first = Task.async(fn -> Jido.start(name: name, namespace: namespace) end)
+    assert_eventually(is_pid(Process.whereis(name)))
+    second = Task.async(fn -> Jido.start(name: name, namespace: namespace) end)
+    assert Task.yield(second, 50) == nil
 
-      :sys.resume(:global_name_server)
+    :ets.delete(lock)
 
-      for task <- [first, second] do
-        assert {:error, error} = Task.await(task)
-        assert Jido.Error.code(error) == :jido_namespace_already_bound
-      end
-    after
-      :sys.resume(:global_name_server)
+    for task <- [first, second] do
+      assert {:error, error} = Task.await(task)
+      assert Jido.Error.code(error) == :jido_namespace_already_bound
     end
 
     assert {:ok, _pid} = start_supervised({Jido, name: name, namespace: namespace <> "/new"})
+  end
+
+  @tag obligation: "jido.instance.I3"
+  test "namespace admission works without Kernel distribution services" do
+    {:ok, peer, _node} =
+      :peer.start(%{
+        connection: :standard_io,
+        args: [~c"+S", ~c"2", ~c"-kernel", ~c"start_distribution", ~c"false"]
+      })
+
+    on_exit(fn -> :peer.stop(peer) end)
+
+    assert :ok = :peer.call(peer, :code, :add_paths, [:code.get_path()])
+    assert nil == :peer.call(peer, Process, :whereis, [:global_name_server])
+    assert {:ok, _apps} = :peer.call(peer, Application, :ensure_all_started, [:jido])
+
+    namespace = "test/namespace-no-distribution"
+    first = {Jido, name: __MODULE__.First, namespace: namespace}
+    second = {Jido, name: __MODULE__.Second, namespace: namespace}
+
+    assert {:ok, _pid} = :peer.call(peer, Supervisor, :start_child, [Jido.Supervisor, first])
+    assert {:error, {error, _child}} = :peer.call(peer, Supervisor, :start_child, [Jido.Supervisor, second])
+    assert Jido.Error.code(error) == :jido_namespace_already_bound
+
+    assert :ok = :peer.call(peer, Supervisor, :terminate_child, [Jido.Supervisor, __MODULE__.First])
+    assert {:ok, _pid} = :peer.call(peer, Supervisor, :start_child, [Jido.Supervisor, second])
   end
 
   @tag obligation: "jido.instance.I3"
@@ -121,6 +144,15 @@ defmodule Jido.Instance.NamespaceTest do
     name = __MODULE__.SurvivesRestart
     namespace = "test/namespace-application-restart"
     owner = start_supervised!({Jido, name: name, namespace: namespace})
+    assert :ok = Supervisor.terminate_child(Jido.Supervisor, Jido.GlobalRegistry)
+
+    try do
+      assert {:error, error} = Jido.start_link(name: __MODULE__.Duplicate, namespace: namespace)
+      assert Jido.Error.code(error) == :jido_namespace_already_bound
+    after
+      {:ok, _pid} = Supervisor.restart_child(Jido.Supervisor, Jido.GlobalRegistry)
+    end
+
     assert :ok = Application.stop(:jido)
 
     try do

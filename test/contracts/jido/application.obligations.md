@@ -26,3 +26,10 @@ telemetry handler attachment at startup.
 - **must:** Attach the core Jido telemetry handler on successful application startup. Detach it when the application stops.
 - **kind:** functional
 - **status:** active
+
+### jido.application.I3 — Host-owned standalone Runner
+
+- **scope:** standalone `Jido.AgentServer` child spec
+- **must:** Require an explicit compatible named Runner and allow a host to supervise that Runner and commit standalone Agent Turns.
+- **kind:** functional
+- **status:** active

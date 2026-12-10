@@ -49,20 +49,21 @@ AI request context, topology, and audit code consume it.
 
 ## Covenant and evidence
 
-There is no focused active Covenant component for `Jido.Id`. Unit tests cover
-the current API in `test/jido/id_test.exs`.
-
-The missing focused Covenant owner is a proof gap. It does not mean that the
-public contract is undefined.
+The active Covenant component is `jido.id`. Its two active obligations
+(`jido.id.I1` and `jido.id.I2`) cover RFC 9562 UUIDv7 generation, validation,
+timestamp extraction, and byte-order comparison, plus deterministic UUIDv8
+formatting. Unit and contract tests cover the current API in
+`test/jido/id_test.exs`.
 
 ## Boundary review
 
-The source and Reach boundary are small and coherent. The required follow-up is
-proof ownership, not a source split.
+The source, Reach layer (`primitives`), and Covenant owner (`jido.id`) agree.
+No module ownership conflict exists for this component.
 
 ## Sources
 
 - [`Jido.Id`](../../lib/jido/id.ex)
 - [ID tests](../../test/jido/id_test.exs)
+- [ID Covenant obligations](../../test/contracts/jido/id.obligations.md)
 - [Reach layers](../../.reach.exs)
 

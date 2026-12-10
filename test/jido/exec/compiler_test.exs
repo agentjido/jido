@@ -224,6 +224,57 @@ defmodule Jido.Exec.CompilerTest do
     assert error.details.module_stack == [MixedRecursiveParent, MixedRecursiveChild, MixedRecursiveParent]
   end
 
+  defmodule CrashingFlow do
+    @behaviour Jido.Flow
+
+    @impl true
+    def flow, do: raise("boom during flow materialization")
+
+    @impl true
+    def validate_params(params), do: {:ok, params}
+
+    @impl true
+    def validate_output(output), do: {:ok, output}
+  end
+
+  defmodule CrashingSourceMapFlow do
+    @behaviour Jido.Flow
+
+    @impl true
+    def flow do
+      Flow.new!(%{
+        name: "crashing_source_map",
+        components: [%{kind: :step, name: "pass", action: EchoParamsAction, params: %{value: 1}}],
+        output: Ref.result("pass")
+      })
+    end
+
+    @impl true
+    def validate_params(params), do: {:ok, params}
+
+    @impl true
+    def validate_output(output), do: {:ok, output}
+
+    def __jido_flow_source_map__, do: raise("boom during source map")
+  end
+
+  test "compile_for_run wraps raw rescued exceptions in Jido.Error" do
+    for {target, expected_reason} <- [
+          {CrashingFlow, "boom during flow materialization"},
+          {CrashingSourceMapFlow, "boom during source map"}
+        ] do
+      assert {:error,
+              %Jido.Error.ValidationError{
+                kind: :config,
+                message: "Exec compilation failed",
+                details: details
+              }} = Exec.compile(target, [])
+
+      assert details.exception == RuntimeError
+      assert details.reason == expected_reason
+    end
+  end
+
   defp flow!(name, components, output) do
     Flow.new!(%{name: name, components: components, output: output})
   end

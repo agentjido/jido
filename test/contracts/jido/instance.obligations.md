@@ -37,7 +37,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I3 — Namespace ownership
 
 - **scope:** `Jido.start_link/1`, `Jido.Instance.RuntimeStore.instance_namespace/1`
-- **must:** Bind an optional nonempty namespace to at most one live local instance. Keep the exact binding while that instance is live, release the claim after failed startup or owner exit, and preserve it across application or RuntimeStore worker restart.
+- **must:** Bind an optional nonempty namespace to at most one live local instance. Keep the exact binding while that instance is live, release the claim after failed startup or owner exit, and preserve it across application, shared Registry, or RuntimeStore worker restart. Admission works without Kernel distribution services.
 - **why:** A stable Address namespace must identify one current local instance without becoming stuck after failure.
 - **kind:** functional
 - **status:** active

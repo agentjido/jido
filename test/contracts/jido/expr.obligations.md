@@ -1,5 +1,5 @@
 ---
-modules: [Jido.Expr, Jido.Expr.Parser, Jido.Expr.Runtime, Jido.Expr.Limits, Jido.Expr.Error]
+modules: [Jido.Expr, Jido.Expr.Operation, Jido.Expr.Parser, Jido.Expr.Runtime, Jido.Expr.Limits, Jido.Expr.Error]
 ---
 # Expression obligations
 

@@ -76,6 +76,9 @@ defmodule Jido.Exec do
     end
   end
 
+  # Run the flow body in a nested scoped task (reusing the outer admission slot
+  # since TaskScope.current/0 is already active) so untrappable exits inside
+  # serial Flow Actions cannot terminate the span process before `:flow, :stop`.
   defp span(%Instruction{kind: :flow} = instruction, supervisor, deadline, work) do
     Telemetry.span(:flow, Telemetry.flow_metadata(instruction), fn ->
       Runtime.run(supervisor, deadline, work)
@@ -89,8 +92,7 @@ defmodule Jido.Exec do
   defp do_run_instruction(%Instruction{} = instruction, policy, limit, deadline) do
     with {:ok, workflow, parallel?} <- Compiler.compile_for_run(instruction, []),
          :ok <- reject_waits(workflow) do
-      concurrency = if parallel? and limit > 1, do: {:graph, limit}, else: {:component, limit}
-      {workflow, observation} = run_workflow(workflow, instruction, policy, concurrency, deadline)
+      {workflow, observation} = run_workflow(workflow, instruction, policy, limit, parallel?, deadline)
       result(workflow, observation)
     else
       {:error, error} -> {:error, Result.normalize(error)}
@@ -109,34 +111,27 @@ defmodule Jido.Exec do
   def result(%Workflow{} = workflow, %Execution{} = observation),
     do: Result.project(workflow, observation)
 
-  defp run_workflow(workflow, instruction, policy, concurrency, deadline) do
-    {react_opts, component_limit} =
-      case concurrency do
-        {:graph, limit} -> {[async: true, max_concurrency: limit], 1}
-        {:component, limit} -> {[], limit}
-      end
-
-    context =
+  defp run_workflow(workflow, instruction, policy, limit, parallel?, deadline) do
+    runtime =
       instruction.context
       |> Runtime.caller_context()
       |> Runtime.inherit_tool_recorder()
-      |> Map.put(:__jido_exec_max_concurrency__, component_limit)
+      |> Map.put(:__jido_exec_max_concurrency__, limit)
+      |> Map.put(:__jido_exec_policy__, [{:default, Map.from_struct(policy)}])
+      |> put_deadline(deadline)
 
-    opts = [
-      runnable_order: &Result.runnable_order/1,
-      scheduler_policies: [{:default, Map.from_struct(policy)}]
-    ]
+    {context, opts} = Runtime.workflow_execution(runtime, parallel?)
 
     Runtime.quiet_failure_log()
 
     workflow
     |> Workflow.enable_event_emission()
     |> Workflow.put_run_context(%{_global: context})
-    |> Workflow.execute(
-      Jido.Exec.Fact.local_value(instruction.params),
-      opts ++ react_opts ++ Runtime.deadline_options(deadline)
-    )
+    |> Workflow.execute(Jido.Exec.Fact.local_value(instruction.params), opts)
   end
+
+  defp put_deadline(context, :infinity), do: context
+  defp put_deadline(context, {at, _ms}), do: Map.put(context, :__jido_exec_deadline_at__, at)
 
   defp default_max_concurrency do
     Application.get_env(

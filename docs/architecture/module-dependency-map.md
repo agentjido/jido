@@ -93,9 +93,9 @@ primitives <- value_model <- definitions <- execution <- agent_domain <- live_ru
 | `primitives` | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | None |
 | `value_model` | Signal, Session, Thread, immutable Catalog values, and common Codec contracts and portable values | `primitives` |
 | `definitions` | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Config`, `Jido.Plugin.Manifest`, `Jido.Plugin.Spec`, Signal catalogs and routers, and definition codecs | `primitives`, `value_model` |
-| `execution` | `Jido.Exec` and Jido-owned Runic implementations | `primitives`, `value_model`, `definitions` |
+| `execution` | `Jido.Exec`, `Jido.Trace.Context`, `Jido.Telemetry.Exec`, `Jido.Telemetry.OpenTelemetry`, and Jido-owned Runic implementations | `primitives`, `value_model`, `definitions` |
 | `agent_domain` | `Jido.Agent`, `Jido.Agent.Codec`, the generic Plugin behavior, callback contexts, input, and normalizer | All lower layers through `execution` |
-| `live_runtime` | AgentServer, Persistence and its inspection Mix tasks, Instance, Signal Bus and Dispatch, telemetry, tracing, and root runtime services | All lower layers through `agent_domain` |
+| `live_runtime` | AgentServer, Persistence and its inspection Mix tasks, Instance, Signal Bus and Dispatch, telemetry, and root runtime services | All lower layers through `agent_domain` |
 | `capabilities` | `Jido.AI` and bundled Plugin implementations | All lower layers through `live_runtime` |
 | `composition` | `Jido.Application`, `Jido.Catalog.Discovery` | All lower layers |
 
@@ -374,7 +374,7 @@ Jido is a configurable actor runtime on OTP:
 - `Jido.AgentServer.Lifecycle` owns live Turn, wait, cancellation, commit, effect, and recovery transitions.
 - `Jido.AgentServer.Status` is the public, process-neutral runtime view used by inspection tools.
 
-Use `Jido.Catalog.Discovery.included_plugins/0` for the list of bundled Plugins in the current release. The list includes `Jido.Plugin.FSM` and `Jido.Plugin.Statechart`.
+Use `Jido.Catalog.Discovery.included_plugins/0` for the list of bundled Plugins in the current release. The list includes `Jido.Plugin.FSM`, `Jido.Plugin.Statechart`, and `Jido.Plugin.OpenWorkflow`.
 
 ### Catalog
 
@@ -483,9 +483,9 @@ primitives
 | `primitives` | `Jido.Id`, `Jido.Joi`, `Jido.Expr`, `Jido.Error`, `Jido.Trace`, and standalone Codec mechanics | General policies and tools that do not know the Jido domain model |
 | `value_model` | `Jido.Signal`, `Jido.Session`, `Jido.Thread`, immutable Catalog values, and common Codec contracts and portable values | Process-free Jido values, inventories, references, and serialization contracts |
 | `definitions` | `Jido.Action`, `Jido.Flow`, `Jido.Instruction`, `Jido.Plugin.Spec`, `Jido.Plugin.Config`, Signal routing, and definition codecs | Declarative behavior and capability definitions that use only lower values and validation |
-| `execution` | `Jido.Exec`, Wait, compiler, and runtime policy | Executes definitions but does not commit Agent state |
+| `execution` | `Jido.Exec`, `Jido.Trace.Context`, Wait, compiler, and runtime policy | Executes definitions and carries execution trace context without committing Agent state |
 | `agent_domain` | `Jido.Agent`, routes, Turns, Directives, validation, and pure Plugin reduction | Defines candidate transitions without process ownership |
-| `live_runtime` | `Jido.Durable`, `Jido.AgentServer`, `Jido.Instance`, Persistence stores and adapters, Signal delivery, and runtime context | Owns processes, commit, effects, continuation lifecycle, and recovery |
+| `live_runtime` | `Jido.Durable`, `Jido.AgentServer`, `Jido.Instance`, Persistence stores and adapters, Signal delivery, and runtime telemetry | Owns processes, commit, effects, continuation lifecycle, and recovery |
 | `capabilities` | `Jido.AI` and bundled or external Plugin implementations | Uses the common lower contracts; core cannot depend on a capability |
 | `composition` | `Jido.Application`, `Jido.Catalog.Discovery` | Starts and publishes the complete application runtime |
 
@@ -730,6 +730,7 @@ Disposition terms:
 | `Jido.Plugin.Input` | Keep | Separate portable prepared and transient runtime inputs |
 | `Jido.Plugin.Manifest` | Keep | Static callback ownership and option assignment metadata in the definitions layer |
 | `Jido.Plugin.Normalizer` | Keep | Real normalization boundary; split internally before adding more behavior |
+| `Jido.OpenWorkflow` and `Jido.Plugin.OpenWorkflow` | Keep | Import OWS into canonical Flow components and expose an Agent route. |
 | `Jido.Statechart` and `Jido.Plugin.Statechart` | Keep | Bundled chart capability. Compiles SCXML, uses Flow to stabilize each turn, and dispatches effects after AgentServer commits the chart session. |
 | `Jido.Plugin.Timer` | Keep | Included timer Plugin; the root owns delayed timers, static and dynamic fixed-delay interval definitions, cron definitions, interval pause and resume state, Plugin runtime callbacks, and public scheduling algorithms, with no Agent or Server delegate modules; `Occurrence.from_signal/1` is the only occurrence parser |
 | `Jido.Plugin.SensorManager` | Keep | Included sensor supervision Plugin; the root owns Agent state and Plugin runtime callbacks, with no Agent or Server delegate modules |

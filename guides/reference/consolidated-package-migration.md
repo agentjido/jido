@@ -40,8 +40,10 @@ These remain optional. Add one only if you use it: `ecto_sql`, `opentelemetry_ap
 The package has one OTP application, `:jido`, and one application module. It starts the shared Registry, the direct execution Task Supervisor, and Catalog Discovery. Remove any reference to `:jido_action`, `:jido_signal`, or `:jido_ai` from your `extra_applications` or `included_applications`.
 
 Add `Jido.Telemetry.AI` to your supervision tree if you use AI telemetry
-correlation, semantic logs, or spans. See the
-[process tree](module-and-namespace-map.md#process-trees).
+correlation, semantic logs, or spans. Add `Jido.Persistence.ETS` before any
+child that uses that adapter. Start a named Runner before a standalone
+AgentServer and pass its name as `:runner`. See
+[Application startup](../operations/configuration-and-tenant-isolation.md#application-startup).
 
 ## Move your configuration
 

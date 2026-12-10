@@ -1,4 +1,4 @@
-# ADR 0025 — Scope startup services by lifetime
+# ADR 0026 — Scope startup services by lifetime
 
 - Status: Accepted
 - Date: 2026-12-06
@@ -17,9 +17,9 @@ resource type in the shared Registry. Keep standalone execution support
 through the public Bus and Exec APIs.
 
 Keep Agent and Blackboard names in the Instance Registry. An Instance
-supervisor holds its namespace lock until it exits and stores its namespace
-in its own runtime table. Startup with a namespace fails if the Kernel global
-name service is unavailable. An Instance without a namespace can still start.
+supervisor owns its namespace claim until it exits and stores its namespace
+in its own runtime table. An ETS lock protects admission on the local node.
+Admission works when the Kernel distribution services are disabled.
 The Instance runtime table holds board ownership and retirement claims. The
 runtime-store worker monitors the owner of each claim and restores its
 monitors after a restart. The board keeps its claim through Registry replacement.

@@ -10,6 +10,7 @@ defmodule Jido.Flow.DSL.Schema do
     Output,
     Parallel,
     Reduce,
+    Scope,
     Step
   }
 
@@ -24,6 +25,7 @@ defmodule Jido.Flow.DSL.Schema do
       Choice.entity(),
       MapNode.entity(),
       Parallel.entity(),
+      Scope.entity(),
       Reduce.entity(),
       Iterate.entity(),
       Invoke.entity(),

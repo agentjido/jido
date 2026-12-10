@@ -41,6 +41,21 @@ defmodule Jido.Exec.BoundaryRulesTest do
 
       assert {:error, %{details: %{reason: :source_not_available, ref_type: :item}}} =
                ValueResolver.resolve(Ref.item(), state)
+
+      for {ref, ref_type} <- [
+            {Ref.item_index(), :item_index},
+            {Ref.item_id(), :item_id},
+            {Ref.iteration_index(), :iteration_index}
+          ] do
+        assert {:error, %{details: %{reason: :source_not_available, ref_type: ^ref_type}}} =
+                 ValueResolver.resolve(ref, state)
+      end
+
+      assert {:ok, [:a | :b]} =
+               ValueResolver.resolve([Ref.input([:items, 0]) | Ref.input([:items, 1])], state)
+
+      assert {:error, %{details: %{reason: :missing_key, path: [:missing]}}} =
+               ValueResolver.resolve([Ref.input([:items, 0]) | Ref.input(:missing)], state)
     end
   end
 

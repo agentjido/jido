@@ -443,6 +443,23 @@ defmodule Jido.Flow.ParallelTest do
   end
 
   @tag obligation: "jido.flow.I7"
+  test "a parallel block does not leak flow/1 back into the enclosing flow block" do
+    ExUnit.CaptureIO.capture_io(:stderr, fn ->
+      assert_raise CompileError, fn ->
+        compile_parallel("""
+        parallel "tools" do
+          action "work", Jido.Test.Action.Fixtures.Actions.Add, params: %{value: 1, amount: 1}
+        end
+
+        flow do
+          output %{}
+        end
+        """)
+      end
+    end)
+  end
+
+  @tag obligation: "jido.flow.I7"
   test "a wrong Parallel Action target points to its declaration" do
     error =
       assert_raise CompileError, ~r/wrong target kind/, fn ->

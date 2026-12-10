@@ -21,17 +21,17 @@ Use these major components and target Covenant IDs:
 | Reach layer | Major components |
 |---|---|
 | `primitives` | Identity (`jido.id`), validation (`jido.joi`), expressions (`jido.expr`), errors (`jido.error`), trace data (`jido.trace`), and base codecs (`jido.codec.compiler`, `jido.codec.term`) |
-| `value_model` | Signals (`jido.signal`), Catalog (`jido.catalog`), Session and Thread values (`jido.conversation`), and portable values and references (`jido.codec`) |
+| `value_model` | Signals (`jido.signal`), Catalog (`jido.catalog`), Session (`jido.conversation`) and Thread (`jido.thread`) values, and portable values and references (`jido.codec`) |
 | `definitions` | Actions (`jido.action`, `jido.action.inline`, `jido.action.output`, `jido.action.validation`), Flows (`jido.flow`, `jido.flow.inline`), Instructions (`jido.instruction`), Plugin definitions (`jido.plugin.definition`), and Signal routing (`jido.signal.routing`) |
-| `execution` | Flow execution (`jido.execution`) and the Action execution boundary (`jido.execution.action_boundary`) |
+| `execution` | Flow execution (`jido.execution`), the Action execution boundary (`jido.execution.action_boundary`), Trace context propagation (`jido.trace.context`), and optional OpenTelemetry mapping (`jido.telemetry.open_telemetry`) |
 | `agent_domain` | Agent data and authoring (`jido.agent`), pure evaluation (`jido.agent_evaluation`), addresses (`jido.agent_reference`), and the generic Plugin SDK (`jido.plugin`) |
 | `live_runtime` | AgentServer (`jido.agent_server.*`), Instance (`jido.instance`), Persistence (`jido.persistence`), Signal delivery (`jido.signal.delivery`), and Telemetry (`jido.telemetry`) |
-| `capabilities` | AI (`jido.ai.*`) and the bundled Audit, Behavior Tree, Shared Blackboard, Bus, Ecto State, FSM, Sensor Manager, Statechart, and Timer components (`jido.plugin.*`) |
+| `capabilities` | AI (`jido.ai.*`) and the bundled Audit, Behavior Tree, Shared Blackboard, Bus, Ecto State, FSM, Open Workflow, Sensor Manager, Statechart, and Timer components (`jido.plugin.*`) |
 | `composition` | The OTP application (`jido.application`) and Catalog discovery (`jido.catalog.discovery`) |
 
 The active AgentServer Covenant components are `jido.agent_server`, `jido.agent_server.composition`, `jido.agent_server.durable_turn`, and `jido.agent_server.plugin_runtime`. The former `jido.agent_server.activation`, `jido.agent_server.effects`, `jido.agent_server.durable`, and `jido.agent_server.handoff` profiles contain retired obligations (matching `components.md`).
 
-The focused AI components are `jido.ai.agent_authoring`, `jido.ai.conversation`, `jido.ai.model_execution`, `jido.ai.observability`, `jido.ai.react`, `jido.ai.strategies`, `jido.ai.tools`, and `jido.ai.turn`. The bundled Plugin components are `jido.plugin.audit`, `jido.plugin.behavior_tree`, `jido.plugin.blackboard`, `jido.plugin.bus`, `jido.plugin.ecto_state`, `jido.plugin.fsm`, `jido.plugin.sensor_manager`, `jido.plugin.statechart`, and `jido.plugin.timer`.
+The focused AI components are `jido.ai.agent_authoring`, `jido.ai.conversation`, `jido.ai.model_execution`, `jido.ai.observability`, `jido.ai.react`, `jido.ai.strategies`, `jido.ai.tools`, and `jido.ai.turn`. The bundled Plugin components are `jido.plugin.audit`, `jido.plugin.behavior_tree`, `jido.plugin.blackboard`, `jido.plugin.bus`, `jido.plugin.ecto_state`, `jido.plugin.fsm`, `jido.plugin.open_workflow`, `jido.plugin.sensor_manager`, `jido.plugin.statechart`, and `jido.plugin.timer`.
 
 `.reach.exs` is the source of truth for code dependency layers. Covenant is the source of truth for behavior ownership and proof. Each Covenant component owns modules from one Reach layer. Each module has no more than one primary Covenant owner. A component test can use a lower layer, but the component does not own that lower layer.
 

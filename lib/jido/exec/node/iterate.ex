@@ -200,8 +200,13 @@ defmodule Jido.Exec.Node.Iterate do
            Map.merge(details, %{reason: :not_a_plain_map, value: validated})
          )}
 
-      {:error, _reason} ->
-        {:error, Error.validation_error("iterator state schema validation failed", details)}
+      {:error, %Error.ValidationError{details: error_details} = reason} ->
+        merged_details =
+          error_details
+          |> Map.merge(details)
+          |> Map.put_new(:validation_message, Exception.message(reason))
+
+        {:error, Error.validation_error("iterator state schema validation failed", merged_details)}
     end
   end
 

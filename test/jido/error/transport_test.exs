@@ -4,6 +4,10 @@ defmodule Jido.Error.TransportTest do
   @moduletag obligation: ["jido.error.I4", "jido.error.I6"]
   alias Jido.Error
 
+  defmodule ExternalError do
+    defexception [:message, :details, :reason]
+  end
+
   defmodule BadInspect do
     defstruct [:token]
   end
@@ -42,6 +46,16 @@ defmodule Jido.Error.TransportTest do
         })
 
     def run(params, _context), do: {:ok, params}
+  end
+
+  test "projects only explicit details from unrelated exceptions" do
+    error = %ExternalError{
+      message: "External error",
+      details: %{reason: :public_reason},
+      reason: :internal_reason
+    }
+
+    assert Error.to_map(error).details == %{reason: :public_reason}
   end
 
   test "bounds projected groups and the child messages they render" do
@@ -226,14 +240,20 @@ defmodule Jido.Error.TransportTest do
         "prefixApiKeySuffix",
         :authorization,
         "AUTHORIZATION-header",
+        :cookie,
+        "Set-Cookie",
         :credential,
         "userCredentials",
+        :passphrase,
+        "key-passphrase",
         :password,
         "pass / word",
         :private_key,
         "PRIVATE-KEY",
         :secret,
         "clientSecretValue",
+        :signature,
+        "X-Webhook-Signature",
         :token,
         "accessToken",
         "to\tken",
@@ -241,12 +261,18 @@ defmodule Jido.Error.TransportTest do
       ]
 
       for key <- keys, entries <- [%{key => "hidden"}, [{key, "hidden"}]] do
+        assert Error.sensitive_key?(key)
         error = Error.execution_error("Failed", details: %{nested: entries})
         result = Error.to_map(error)
 
         assert result.details.nested == %{key => "[REDACTED]"}
         refute Jason.encode!(result) =~ "hidden"
       end
+
+      refute Error.sensitive_key?(:name)
+      refute Error.sensitive_key?("status")
+      refute Error.sensitive_key?(123)
+      refute Error.sensitive_key?({:password, 1})
     end
 
     test "redaction takes priority over stacktrace omission" do
@@ -522,6 +548,17 @@ defmodule Jido.Error.TransportTest do
       result = Error.to_map(error)
 
       assert result.details.errors == List.duplicate(%{path: Enum.to_list(0..19)}, 20)
+    end
+
+    test "bounds and contains malformed Joi.ParseError payloads" do
+      malformed = %Jido.Joi.ParseError{errors: [%{code: :bad, path: [:a], message: "m"} | :tail]}
+      result = Error.to_map(malformed)
+
+      assert result.type == :validation_error
+      refute result.retryable?
+      assert result.message == "[EXCEPTION MESSAGE UNAVAILABLE]"
+      assert result.details == %{errors: "[IMPROPER LIST]"}
+      assert Jason.encode!(result)
     end
   end
 end

@@ -39,7 +39,8 @@ defmodule Jido.Signal.Context do
   @doc "Puts a valid Trace on a Signal."
   @spec put_trace(Signal.t(), Trace.t()) ::
           {:ok, Signal.t()} | {:error, :invalid_trace_context | :invalid_args}
-  def put_trace(%Signal{} = signal, %Trace{} = trace) do
+  def put_trace(%Signal{extensions: existing} = signal, %Trace{} = trace)
+      when is_map(existing) and not is_struct(existing) do
     if Trace.valid?(trace) do
       attributes =
         %{
@@ -50,12 +51,17 @@ defmodule Jido.Signal.Context do
         |> Map.reject(fn {_name, value} -> is_nil(value) end)
 
       signal = delete_trace(signal)
-      {:ok, %{signal | extensions: Map.merge(signal.extensions, attributes)}}
+
+      case Signal.normalize_extensions(Map.merge(signal.extensions, attributes)) do
+        {:ok, extensions} -> {:ok, %{signal | extensions: extensions}}
+        {:error, _reason} -> {:error, :invalid_trace_context}
+      end
     else
       {:error, :invalid_trace_context}
     end
   end
 
+  def put_trace(%Signal{}, %Trace{}), do: {:error, :invalid_trace_context}
   def put_trace(_signal, _trace), do: {:error, :invalid_args}
 
   @doc "Deletes W3C, causation, and legacy trace attributes from a Signal."
@@ -116,8 +122,12 @@ defmodule Jido.Signal.Context do
     end
   end
 
-  defp put_trace_causation(trace, causation_id) when is_binary(causation_id),
-    do: Trace.with_causation(trace, causation_id)
+  defp put_trace_causation(trace, causation_id) when is_binary(causation_id) do
+    case Trace.validate_causation_id(causation_id, []) do
+      :ok -> Trace.with_causation(trace, causation_id)
+      {:error, _reason} -> trace
+    end
+  end
 
   defp put_trace_causation(trace, _causation_id), do: trace
 end

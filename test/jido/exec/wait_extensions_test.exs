@@ -221,4 +221,86 @@ defmodule Jido.Exec.WaitExtensionsTest do
     assert {:ok, %{left: %{value: 1}, right: %{value: 2}}} =
              workflow |> Workflow.react_until_satisfied() |> Jido.Exec.Result.project()
   end
+
+  test "Wait.open/2 fails cleanly on non-portable match values or bad execution_id" do
+    for bad_match <- [self(), make_ref(), fn -> :ok end, [1 | :tail]] do
+      {:ok, workflow} = Jido.Exec.compile(Approval, [])
+
+      {workflow, observation} =
+        workflow
+        |> Workflow.put_run_context(%{_global: Runtime.wait_context(%{}, "exec-match", 100)})
+        |> Workflow.execute(Jido.Exec.Fact.local_value(%{id: bad_match}))
+
+      assert {:error,
+              %Jido.Error.ValidationError{
+                details: %{reason: :non_portable_wait_match, path: [0, :match, :id | _]}
+              }} =
+               Jido.Exec.result(workflow, observation)
+    end
+
+    for bad_exec_id <- [self(), make_ref(), [1 | :tail], %URI{path: "/bad"}] do
+      {:ok, workflow} = Jido.Exec.compile(Approval, [])
+
+      {workflow, observation} =
+        workflow
+        |> Workflow.put_run_context(%{_global: Runtime.wait_context(%{}, bad_exec_id, 100)})
+        |> Workflow.execute(%{id: 7})
+
+      assert {:error, %Jido.Error.ValidationError{details: %{reason: :invalid_wait}}} =
+               Jido.Exec.result(workflow, observation)
+    end
+  end
+
+  test "Wait.open/2 fails cleanly when WaitValue.record/1 rejects invalid wait fields" do
+    bad_utf8 = <<0xFF, 0xFE>>
+
+    node =
+      Jido.Exec.Node.Wait.new(
+        id: :bad_wait,
+        name: "wait",
+        options: [%{name: "go", event: "go", match: %{}, after_ms: nil}],
+        node_path: [bad_utf8]
+      )
+
+    input_fact = Workflow.Fact.new(value: %{input: %{}, results: %{}})
+
+    runnable =
+      Runic.Workflow.Runnable.new(
+        node,
+        input_fact,
+        %Runic.Workflow.CausalContext{
+          run_context: Runtime.wait_context(%{}, "exec-bad-path", 100),
+          ancestry_depth: 1
+        }
+      )
+
+    failed = Jido.Exec.Node.Wait.open(node, runnable)
+    assert failed.status == :failed
+    assert %Jido.Error.ValidationError{details: %{reason: :invalid_wait}} = failed.error
+  end
+
+  test "Wait.new/1 rejects invalid UTF-8 in id, path, option name, and option event" do
+    bad_utf8 = <<0xFF, 0xFE>>
+
+    base = %{
+      id: "wait-1",
+      execution_id: "exec-1",
+      path: ["approval"],
+      options: [%{name: "approved", event: "approved", match: %{}, deadline: nil}],
+      opened_at: 100
+    }
+
+    assert {:ok, %Wait{}} = Wait.new(base)
+
+    invalid_attrs = [
+      %{base | id: bad_utf8},
+      %{base | path: [bad_utf8]},
+      %{base | options: [%{name: bad_utf8, event: "approved", match: %{}, deadline: nil}]},
+      %{base | options: [%{name: "approved", event: bad_utf8, match: %{}, deadline: nil}]}
+    ]
+
+    for attrs <- invalid_attrs do
+      assert {:error, %Jido.Error.ValidationError{details: %{reason: :invalid_wait}}} = Wait.new(attrs)
+    end
+  end
 end

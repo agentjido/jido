@@ -1,6 +1,24 @@
 defmodule Mix.Tasks.Jido.Persistence.Export do
   use Mix.Task
 
+  @moduledoc """
+  Scans a Jido Store and writes supported records as JSON Lines.
+
+  Pass `--instance MyApp.Jido` to use its configured profile. To open a File
+  Store directly, pass `--adapter Jido.Persistence.File`, `--path`, and, for
+  JSON records, `--codec json`. The Store must support scans.
+
+  Use `--prefix` to select records. The default prefix is `jido:`. `--limit`
+  sets the scan page size and defaults to 100. The task reads every page for
+  the prefix. It writes to standard output by default. Pass `--output PATH`
+  to write to a file and `--force` to replace an existing file.
+
+  Agent state is redacted by default. `--include-state` includes it and sends
+  a warning to standard error. Execution records still use shape summaries.
+
+  See [Inspect and export records](persistence-storage-model.html#inspect-and-export-records).
+  """
+
   @shortdoc "Exports Jido persistence records as JSONL"
   @requirements ["app.config"]
 

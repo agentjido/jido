@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 149,
+      "active": 152,
       "coverage": 1.0,
-      "covered": 149
+      "covered": 152
     },
     "jido.action": {
       "active": 8,
@@ -26,9 +26,9 @@
       "covered": 1
     },
     "jido.codec": {
-      "active": 3,
+      "active": 5,
       "coverage": 1.0,
-      "covered": 3
+      "covered": 5
     },
     "jido.execution": {
       "active": 10,
@@ -41,9 +41,9 @@
       "covered": 3
     },
     "jido.plugin": {
-      "active": 51,
+      "active": 54,
       "coverage": 1.0,
-      "covered": 51
+      "covered": 54
     },
     "jido.signal": {
       "active": 8,
@@ -72,7 +72,7 @@
         "jido.action.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 29,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
@@ -84,7 +84,7 @@
             "test action creation and metadata creates a valid action with default schemas",
             "test action creation and metadata creates a valid action with retained metadata",
             "test action creation and metadata exposes a JSON-safe Action description",
-            "test action creation and metadata rejects Action metadata that is not valid JSON",
+            "test action creation and metadata rejects Action metadata that is not valid UTF-8 at compile time",
             "test action creation and metadata reports an Action schema without a JSON Schema representation",
             "test action creation and metadata runtime compiled action supports nested schema variables",
             "test action creation and metadata runtime compiled action supports non-literal options",
@@ -94,8 +94,10 @@
             "test output validation action with invalid output fails validation",
             "test output validation action with valid output schema validates successfully",
             "test output validation action without output schema skips validation",
+            "test output validation compiled Flow output validation reports Flow output context",
             "test parameter validation honors an explicit Joi unknown-key policy",
             "test parameter validation prepares raw parameters before schema validation",
+            "test parameter validation returns a structured error when on_before_validate_params returns a malformed term",
             "test parameter validation returns an input preparation error without schema validation",
             "test parameter validation returns validation error for non-object Joi schemas",
             "test parameter validation returns validation error for unsupported schema types",
@@ -186,7 +188,7 @@
         "jido.action.inline.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 92,
+          "passing": 93,
           "status": "active",
           "testable": true,
           "tests": [
@@ -262,6 +264,7 @@
             "test map patterns retain binary size references and signed literal keys",
             "test map patterns retain normal nested structs, binary matches, aliases, and matches",
             "test metadata and schemas evaluate in the declaration environment and use normal Action validation",
+            "test missing name with nil default_name reports required name rather than type mismatch",
             "test missing runtime fields and invalid operands stop before the Action body",
             "test native do blocks keep separate header options for all binding forms",
             "test needs headers keep nested after clauses as normal Elixir syntax",
@@ -287,7 +290,7 @@
         "jido.action.inline.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -295,6 +298,7 @@
             "test compilation rejects function scope even while the owner is open",
             "test compilation requires an open owner and lookup requires a completed owner",
             "test duplicate and foreign identities fail before target replacement",
+            "test lookup guards malformed owner indices and verifies target ownership markers",
             "test lookup is inert and unknown paths do not create atoms",
             "test lookup rejects non-module owners with the public identity error",
             "test names evaluate once and false compile branches emit no target or index entry",
@@ -2624,7 +2628,7 @@
         "jido.ai.observability.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 24,
+          "passing": 26,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2637,9 +2641,11 @@
             "test cleanup failures do not affect the runtime",
             "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test model exception events retain correlation and exclude error content",
             "test one AgentServer request correlates telemetry with a long tool call ID",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
             "test reasoning and semantic boundaries keep errors low-cardinality and content safe",
@@ -2657,7 +2663,7 @@
         "jido.ai.observability.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 15,
+          "passing": 17,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2667,7 +2673,9 @@
             "test an output limit reports a warning without the model output",
             "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test one AgentServer request correlates telemetry with a long tool call ID",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test reasoning errors carry a low-cardinality error type",
             "test runtime bridges retain request, tool, and terminal correlation",
             "test semantic log modes follow the core Jido policy",
@@ -2681,7 +2689,7 @@
         "jido.ai.observability.I3": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 7,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2689,7 +2697,9 @@
             "test a failed ReqLLM bridge setup removes all partially attached handlers",
             "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test optional OpenTelemetry hooks are safe no-op boundaries",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
             "test stopping AI telemetry ends the active tool span and the caller restores its context"
           ]
@@ -2697,7 +2707,7 @@
         "jido.ai.observability.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 21,
+          "passing": 23,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2710,9 +2720,11 @@
             "test cleanup failures do not affect the runtime",
             "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test one AgentServer request correlates telemetry with a long tool call ID",
             "test optional OpenTelemetry hooks are safe no-op boundaries",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
             "test reasoning errors carry a low-cardinality error type",
@@ -2727,7 +2739,7 @@
         "jido.ai.observability.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 23,
+          "passing": 25,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2740,9 +2752,11 @@
             "test correlation sweep handles throwing cleanup callbacks and reports a bounded size",
             "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test model exception events retain correlation and exclude error content",
             "test one AgentServer request correlates telemetry with a long tool call ID",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
             "test reasoning and semantic boundaries keep errors low-cardinality and content safe",
@@ -3555,10 +3569,10 @@
       }
     },
     "jido.application": {
-      "active": 2,
+      "active": 3,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 2,
+      "covered": 3,
       "form": "light",
       "obligations": {
         "jido.application.I1": {
@@ -3581,6 +3595,16 @@
           "tests": [
             "test starts only the shared services and supports core operations"
           ]
+        },
+        "jido.application.I3": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 1,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a host-owned Runner supports a standalone AgentServer"
+          ]
         }
       }
     },
@@ -3594,11 +3618,22 @@
         "jido.catalog.I1": {
           "failing": 0,
           "kind": "security",
-          "passing": 1,
+          "passing": 12,
           "status": "active",
           "testable": true,
           "tests": [
-            "test a second document owner composes the public Catalog, Document, and Value APIs"
+            "test a second document owner composes the public Catalog, Document, and Value APIs",
+            "test adds package ownership and sorts static entries",
+            "test aliases resolve exactly and reverse lookup uses a deterministic reference",
+            "test defaults identity for modules, atoms, and named schemas",
+            "test from_targets returns structured Catalog.Error values consistently",
+            "test rejects duplicate IDs and versions with both sources",
+            "test rejects improper input and conflicting entry ownership",
+            "test rejects malformed manifest contents before sorting registrations",
+            "test reports malformed, unknown, and unsupported references",
+            "test resolves registered values without deciding their role",
+            "test validates construction input without loading targets",
+            "test validates identity and ownership but accepts explicitly registered values"
           ]
         }
       }
@@ -3624,10 +3659,10 @@
       }
     },
     "jido.codec": {
-      "active": 1,
+      "active": 2,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 1,
+      "covered": 2,
       "form": "light",
       "obligations": {
         "jido.codec.I1": {
@@ -3651,14 +3686,39 @@
             "test round trips portable values and registered atoms",
             "test sorts map entries by the encoded key"
           ]
+        },
+        "jido.codec.I2": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 16,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test applies the JSON byte limit",
+            "test bounds ordered JSON conversion before codec dispatch",
+            "test contains codec failures and invalid returns",
+            "test contains explicit codec metadata failures",
+            "test copies retained JSON strings",
+            "test encodes and decodes a Flow",
+            "test encodes and decodes exact typed references",
+            "test preserves ordered issues returned by a codec",
+            "test rejects duplicate JSON object keys",
+            "test rejects malformed envelopes",
+            "test rejects malformed references and leaves target roles to consumers",
+            "test rejects unsupported encode values",
+            "test reports a missing version without a repair system",
+            "test returns classified Splode errors",
+            "test uses Discovery only when routing needs the published Catalog",
+            "test uses the Codec Index fallback for an external codec without a protocol implementation"
+          ]
         }
       }
     },
     "jido.codec.compiler": {
-      "active": 1,
+      "active": 3,
       "app": "jido.codec",
       "coverage": 1.0,
-      "covered": 1,
+      "covered": 3,
       "form": "light",
       "obligations": {
         "jido.codec.compiler.I1": {
@@ -3672,6 +3732,38 @@
             "test bounds terms without owning their value semantics",
             "test checks exact JSON size and JSON compatibility",
             "test parses bounded JSON without losing duplicate keys or retaining the input binary"
+          ]
+        },
+        "jido.codec.compiler.I2": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 10,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test compiles named map codecs",
+            "test compiles nested struct decoding from one Joi schema",
+            "test compiles the JSON Schema from Joi",
+            "test decodes with Elixir JSON",
+            "test dumps aliases and atom enums without keeping omitted nil fields",
+            "test enforces Document bounds and duplicate-key rejection in compiled decoders",
+            "test refuses to dump two entries with the same JSON key",
+            "test the JSON Schema applies wire names inside arrays and unions",
+            "test the JSON Schema describes the wire shape",
+            "test uses the Joi unknown-field and validation errors"
+          ]
+        },
+        "jido.codec.compiler.I3": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test indexes decoder versions and the one current encoder for a target",
+            "test normalizes unsafe details and accepts JSON path indexes",
+            "test rejects duplicate routes and encoder targets",
+            "test rejects malformed issue values and paths"
           ]
         }
       }
@@ -3812,7 +3904,7 @@
         "jido.error.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 23,
+          "passing": 24,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3834,6 +3926,7 @@
             "test prefixes diagnostic paths when a caller supplies malformed details",
             "test routing_error/2 creates a routing error",
             "test timeout_error/2 creates a timeout error",
+            "test unifies code and path across validation_error, validation_result, and path prefixers",
             "test validation_error/2 creates a validation error for an action",
             "test validation_error/2 creates a validation error with explicit kind and subject",
             "test validation_error/2 creates a validation error with input kind and subject",
@@ -3856,10 +3949,11 @@
         "jido.error.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 25,
+          "passing": 26,
           "status": "active",
           "testable": true,
           "tests": [
+            "test classifies Layer 1 Joi, Expr, and Codec validation exceptions as non-retryable validation errors",
             "test projects Agent authoring errors by their shared meaning",
             "test projects the shared errors used by Action boundaries",
             "test projects the shared errors used by Signal boundaries",
@@ -3890,11 +3984,13 @@
         "jido.error.I4": {
           "failing": 0,
           "kind": "security",
-          "passing": 45,
+          "passing": 48,
           "status": "active",
           "testable": true,
           "tests": [
             "test bounds projected groups and the child messages they render",
+            "test classifies Layer 1 Joi, Expr, and Codec validation exceptions as non-retryable validation errors",
+            "test projects only explicit details from unrelated exceptions",
             "test to_map/1 converts execution error to map with type execution_error",
             "test to_map/1 converts execution error with phase: :planning to map with type planning_error",
             "test to_map/1 converts internal error to map with type internal",
@@ -3913,6 +4009,7 @@
             "test to_map/1 projects shared error groups with their ordered child errors",
             "test to_map/1 recognizes the complete public type vocabulary",
             "test to_map/1 sanitizes nested details for public transport payloads",
+            "test transport boundaries bounds and contains malformed Joi.ParseError payloads",
             "test transport boundaries bounds long invalid binaries and redacts them under sensitive keys",
             "test transport boundaries bounds nested public messages before rendering them",
             "test transport boundaries canonicalizes known and unknown atom and string error types",
@@ -3944,10 +4041,11 @@
         "jido.error.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 18,
+          "passing": 19,
           "status": "active",
           "testable": true,
           "tests": [
+            "test classifies Layer 1 Joi, Expr, and Codec validation exceptions as non-retryable validation errors",
             "test to_map/1 converts execution error to map with type execution_error",
             "test to_map/1 converts execution error with phase: :planning to map with type planning_error",
             "test to_map/1 converts internal error to map with type internal",
@@ -3971,7 +4069,7 @@
         "jido.error.I6": {
           "failing": 0,
           "kind": "functional",
-          "passing": 34,
+          "passing": 36,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3982,6 +4080,8 @@
             "test Splode interop to_error/1 preserves unknown error message for plain values",
             "test Splode interop to_map/1 keeps stack frames out of class error messages",
             "test bounds projected groups and the child messages they render",
+            "test projects only explicit details from unrelated exceptions",
+            "test transport boundaries bounds and contains malformed Joi.ParseError payloads",
             "test transport boundaries bounds long invalid binaries and redacts them under sensitive keys",
             "test transport boundaries bounds nested public messages before rendering them",
             "test transport boundaries canonicalizes known and unknown atom and string error types",
@@ -4014,10 +4114,10 @@
       }
     },
     "jido.execution": {
-      "active": 8,
+      "active": 9,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 8,
+      "covered": 9,
       "form": "light",
       "obligations": {
         "jido.execution.I17": {
@@ -4041,7 +4141,7 @@
         "jido.execution.I18": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 12,
+          "passing": 15,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4054,6 +4154,9 @@
             "test a whole-call deadline stops nested work despite a longer component timeout",
             "test an expired call starts no work",
             "test max_attempts retries only errors marked retryable",
+            "test nested Flow policy and deadline Subflow, Iterate(flow:), and Invoke(continue flow) enforce child retries without repeating prior child steps",
+            "test nested Flow policy and deadline Subflow, Iterate(flow:), and Invoke(continue flow) enforce timeouts and deadlines",
+            "test nested Flow policy and deadline the parent does not retry the child after the child exhausts its attempts",
             "test retry attempts keep one activation and one logical effect identity",
             "test serial Parallel starts no later Action after failure",
             "test the whole-call deadline applies while the admission supervisor is suspended"
@@ -4150,6 +4253,18 @@
           "tests": [
             "test supports?/2 accepts only host-supplied capabilities"
           ]
+        },
+        "jido.execution.I26": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test reports the first declared failure if every branch fails",
+            "test returns only the first successful value and effects, then leaves no losing branch",
+            "test validates the input and output of nested Flow values"
+          ]
         }
       }
     },
@@ -4244,7 +4359,7 @@
         "jido.execution.action_boundary.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 15,
+          "passing": 16,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4253,6 +4368,7 @@
             "test Flow parameters read input, prior results, and runtime context",
             "test a nested Flow waits for every parent dependency",
             "test a rebuilt Flow rejects changed Action code and keeps its Flow location",
+            "test a rebuilt Flow returns structured target_unavailable error when an Action or Flow module is purged",
             "test a rebuilt parent Flow rejects changed child Flow code",
             "test an Invoke rebuilds and runs its dynamic Flow target",
             "test caller Instruction metadata does not select Flow execution behavior",
@@ -4305,11 +4421,12 @@
         "jido.execution.action_boundary.I8": {
           "failing": 0,
           "kind": "functional",
-          "passing": 16,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
             "test DSL, maps, and stored definitions return the same handoff",
+            "test Invoke validates resolved target instructions before executing",
             "test a Handoff joins more than one dependency before its selector",
             "test a nested Flow cannot terminate its parent with a handoff",
             "test a root Action cannot hand off",
@@ -4317,6 +4434,7 @@
             "test a terminal handoff validates the successor without running it",
             "test an Invoke may hand off only through the complete result of the sole terminal",
             "test an ordinary Step cannot hand off",
+            "test dynamic Invoke continuation enforces a recursion depth bound",
             "test handoff Flow telemetry reports its outcome and effects",
             "test handoff normalization rejects invalid targets and non-portable open input",
             "test invalid selector output keeps the Handoff failure contract",
@@ -4509,7 +4627,7 @@
         "jido.expr.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 20,
+          "passing": 21,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4519,6 +4637,7 @@
             "test documented default limits admit the boundary and reject the next value",
             "test fixed arities reject oversized operand lists with bounded work",
             "test fuzz: expression trees agree with native operations and enforce limits",
+            "test limits check integer bit bounds lazily without eager bignum allocation",
             "test limits cover expression operands, resolved data, generated output, and comparison work",
             "test malformed stored expressions fail with JSON paths and no atom creation",
             "test map keys and values have bounded depths through every runtime walk",
@@ -4627,7 +4746,7 @@
         "jido.flow.I15": {
           "failing": 0,
           "kind": "security",
-          "passing": 39,
+          "passing": 40,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4636,6 +4755,7 @@
             "test Codec rejects invalid UTF-8 at every portable string boundary",
             "test Codec rejects invalid public boundary values and root records",
             "test Codec rejects values above its nesting and collection limits",
+            "test Flow.Codec.Value.decode rejects a stored map that would materialize a struct",
             "test JSON bytes preserve Boolean map keys",
             "test JSON bytes preserve string, integer, and registered atom map keys",
             "test all component kinds round trip needs in the current document version",
@@ -4675,7 +4795,7 @@
         "jido.flow.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 37,
+          "passing": 39,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4695,6 +4815,7 @@
             "test a Flow reduce waits for a target that compiles later",
             "test a Flow step waits for a target that compiles later",
             "test a normal Map can reuse a looked-up inline Action with item refs",
+            "test a parallel block does not leak flow/1 back into the enclosing flow block",
             "test a wrong Parallel Action target points to its declaration",
             "test all inline binding forms have equal DSL, direct, and JSON graphs and results",
             "test an inline route Flow waits for its Map Action (field-block module atom)",
@@ -4705,6 +4826,7 @@
             "test direct, and Spark Step authoring produce the same canonical data",
             "test generated Flow plans use module validation and preserve input source locations",
             "test inline Action identity includes its parent Parallel name",
+            "test inline Step binding sources expand aliases consistently with lowering",
             "test literal maps reject duplicate module keys after alias expansion",
             "test looked-up Actions use only the new map authoring refs, dependencies, and metadata",
             "test map authoring accepts needs for every component kind",
@@ -4766,13 +4888,14 @@
         "jido.flow.inline.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a host compiles an embedded body as one normal Flow module",
             "test path and Flow options evaluate once in owner scope",
             "test the generated Flow body does not capture owner functions or attributes",
+            "test the generated Flow keeps owner aliases while stripping owner imported functions and macros",
             "test the normal Flow compiler reports an invalid embedded body at its source"
           ]
         },
@@ -4838,12 +4961,13 @@
         "jido.id.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test uuid8/1 formats deterministic bytes with the UUIDv8 version and variant",
-            "test uuid8/1 rejects a value that is shorter than 16 bytes"
+            "test uuid8/1 rejects a value that is shorter than 16 bytes",
+            "test uuid8/1 rejects non-binary inputs with ArgumentError"
           ]
         }
       }
@@ -4953,7 +5077,7 @@
         "jido.instance.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4966,6 +5090,7 @@
             "test concurrent starts of the same name wait for failed admission and can retry",
             "test failed child startup releases the namespace",
             "test idempotent convenience startup keeps an existing namespace binding",
+            "test namespace admission works without Kernel distribution services",
             "test namespace bindings survive a RuntimeStore worker restart",
             "test one concurrent startup owns the namespace until its supervisor exits",
             "test startup rejects a name held by an unrelated process"
@@ -5102,7 +5227,7 @@
         "jido.instruction.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 27,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5114,8 +5239,12 @@
             "test new/1 does not accept tuple instruction shims",
             "test new/1 exposes the resolved kind and four call-data fields",
             "test new/1 normalizes nil invocation maps",
+            "test new/1 rejects flattening a bound Instruction with raw non-map or struct params",
+            "test new/1 rejects invalid declared kind values cleanly before target classification",
             "test new/1 rejects invalid invocation maps",
             "test new/1 rejects removed fields in map and keyword constructors even when empty",
+            "test new/1 rejects structs as top-level constructor attributes",
+            "test new/1 rejects unknown fields in map and keyword constructors",
             "test new/1 removed fields cannot appear in struct literals",
             "test new/1 reports all removed fields in stable order",
             "test new/1 returns a validation error for malformed list attributes",
@@ -5216,11 +5345,12 @@
         "jido.joi.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test static validation reports an improper schema effects list",
+            "test stored initialization preserves tuple elements with nested defaults",
             "test stored schemas reject key stripping",
             "test stored schemas reject transformations",
             "test stored validation reports refinements that change values"
@@ -6101,6 +6231,53 @@
         }
       }
     },
+    "jido.plugin.open_workflow": {
+      "active": 3,
+      "app": "jido.plugin",
+      "coverage": 1.0,
+      "covered": 3,
+      "form": "light",
+      "obligations": {
+        "jido.plugin.open_workflow.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test YAML, JSON and maps produce the same canonical artifact",
+            "test malformed map data returns an import error at the source path",
+            "test rejects duplicate YAML keys, dangling and cross-scope targets, unsupported tasks, and cycles",
+            "test stores the imported artifact with a normal trusted Flow Catalog"
+          ]
+        },
+        "jido.plugin.open_workflow.I2": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test catch-all matches a jq expression fault and propagates host configuration errors",
+            "test emit returns a Signal directive and a later fault discards it",
+            "test filters input, skips task work, exports context, and exits only the nested scope",
+            "test multiple jq outputs become a list and an error after a value faults",
+            "test the canonical Flow completes through the standalone durable entry point"
+          ]
+        },
+        "jido.plugin.open_workflow.I3": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Agent routes run stored scope semantics and discard effects from a caught fault",
+            "test the Plugin contributes a Flow route and a successful reply"
+          ]
+        }
+      }
+    },
     "jido.plugin.sensor_manager": {
       "active": 8,
       "app": "jido.plugin",
@@ -6540,10 +6717,11 @@
         "jido.signal.I4": {
           "failing": 0,
           "kind": "security",
-          "passing": 43,
+          "passing": 44,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Boundary sensitive key redaction redacts sensitive key fragments aligned with Jido.Error across both profiles",
             "test Context error boundaries rejects invalid extension names and values",
             "test Context error boundaries returns stable fallback values for invalid Signal inputs",
             "test Router error boundaries rejects improper route and path collections before traversal",
@@ -6944,7 +7122,7 @@
         "jido.signal.routing.I3": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 25,
+          "passing": 26,
           "status": "active",
           "testable": true,
           "tests": [
@@ -6957,6 +7135,7 @@
             "test registration order breaks the final tie",
             "test route/2 and matches?/2 use the same zero-segment multi-wildcard rule",
             "test route/2 does not route pattern matched signal when condition fails",
+            "test route/2 expands proper list targets one level and keeps wrapped lists opaque",
             "test route/2 returns error for unmatched path",
             "test route/2 routes by priority",
             "test route/2 routes multi-level wildcard signal",
@@ -7245,15 +7424,18 @@
         "jido.thread.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 6,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test aligns equal and conflicting atom+string keys across Thread decode, Entry decode, and Entry construction",
             "test rejects an invalid Thread header before appending entries",
             "test rejects conflicting Thread and Entry wire keys",
             "test rejects false in fields that take typed defaults",
+            "test rejects foreign structs and struct markers in Thread and Entry decode and construction",
             "test rejects process-local data at the Thread value boundary",
             "test returns decode errors for improper entry lists and incomplete Thread structs",
+            "test validates optional stats in Thread.decode/1 and rejects invalid stats",
             "test validates stored entries on append, encode, and decode"
           ]
         }
@@ -7293,7 +7475,7 @@
         "jido.trace.context.I1": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
@@ -7302,6 +7484,7 @@
             "test captured task context is restored after success and failure",
             "test clear removes the current context",
             "test context input functions reject unsupported values",
+            "test incoming valid Signal with invalid jidocausationid drops causation instead of raising",
             "test old or malformed context does not become a parent",
             "test propagation carries the active Turn span and cause",
             "test propagation validates its boundary"
@@ -7312,8 +7495,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 301,
+    "active": 309,
     "coverage": 1.0,
-    "covered": 301
+    "covered": 309
   }
 }

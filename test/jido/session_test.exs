@@ -46,6 +46,25 @@ defmodule Jido.SessionTest do
     assert_raise ArgumentError, "cannot append to a closed session", fn ->
       Session.append(closed, %{kind: :command})
     end
+
+    for empty <- [[], nil] do
+      assert_raise ArgumentError, "cannot append to a closed session", fn ->
+        Session.append(closed, empty)
+      end
+    end
+
+    relabelled = Session.put_metadata(closed, %{archived_reason: "rollover"})
+    refute Session.open?(relabelled)
+    assert relabelled.status == :closed
+    assert relabelled.rev == closed.rev + 1
+    assert relabelled.metadata == %{archived_reason: "rollover"}
+    assert relabelled.thread == closed.thread
+    assert relabelled.updated_at >= closed.updated_at
+    assert {:ok, ^relabelled} = relabelled |> Session.encode() |> Session.decode()
+
+    assert_raise ArgumentError, "invalid session metadata", fn ->
+      Session.put_metadata(closed, %{caller: self()})
+    end
   end
 
   @tag obligation: "jido.conversation.I1"
@@ -130,15 +149,22 @@ defmodule Jido.SessionTest do
 
   @tag obligation: "jido.conversation.I2"
   test "version 1 rejects conflicting keys, false defaults, and document struct markers" do
-    document = Session.encode(Session.new(id: "session", now: 10))
+    session = Session.new(id: "session", now: 10)
+    document = Session.encode(session)
 
     for input <- [
           Map.put(document, :id, "different"),
           Map.put(document, :version, 2),
+          Map.put(document, :rev, 0.0),
+          Map.put(document, :rev, nil),
           Map.put(document, "rev", false),
           Map.put(document, "metadata", false),
           Map.put(document, "__struct__", "Other"),
-          Map.put(document, :__struct__, Thread)
+          Map.put(document, :__struct__, Thread),
+          Thread.new(id: "foreign", now: 10),
+          URI.parse("https://example.com"),
+          %{__struct__: Session},
+          Map.put(session, "__struct__", "Other")
         ] do
       assert {:error, :invalid_session} = Session.decode(input)
     end

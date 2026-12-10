@@ -6,6 +6,12 @@ defmodule Jido.Instance.Names do
   def exec_runner(instance) when is_atom(instance) and not is_nil(instance), do: Module.concat(instance, ExecRunner)
 
   @doc false
+  @spec exec_runner_children(atom()) :: [atom()]
+  def exec_runner_children(runner) do
+    Enum.map([Registry, TaskSupervisor, WorkerSupervisor], &Module.concat(runner, &1))
+  end
+
+  @doc false
   @spec registry(atom()) :: atom()
   def registry(instance) when is_atom(instance), do: Module.concat(instance, Registry)
 

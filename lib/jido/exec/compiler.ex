@@ -13,13 +13,14 @@ defmodule Jido.Exec.Compiler do
     Output,
     Parallel,
     Reduce,
+    Scope,
     Subflow,
     Wait
   }
 
   alias Jido.Exec.Node.Map, as: MapNode
   alias Jido.Flow
-  alias Jido.Flow.{Identity, Preparation, Ref, Value}
+  alias Jido.Flow.{Component, Identity, Preparation, Ref, Value}
   alias Jido.Flow.DSL.SourceMap
   alias Jido.Instruction
   alias Runic.Workflow
@@ -45,9 +46,38 @@ defmodule Jido.Exec.Compiler do
       compiled_children = compile_children(analysis, children, %{})
       workflow = compile_flow(flow, analysis, compiled_children, sources, validator)
       {:ok, workflow, parallel?(analysis.levels)}
+    else
+      {:error, error} -> {:error, normalize_compile_error(error)}
     end
   rescue
-    error -> {:error, error}
+    error -> {:error, normalize_compile_error(error)}
+  end
+
+  defp normalize_compile_error(%mod{} = error)
+       when mod in [
+              Error.ValidationError,
+              Error.ExecutionError,
+              Error.RoutingError,
+              Error.TimeoutError,
+              Error.InternalError,
+              Error.Invalid,
+              Error.Execution,
+              Error.Routing,
+              Error.Timeout,
+              Error.Internal,
+              Error.Internal.UnknownError
+            ],
+       do: error
+
+  defp normalize_compile_error(exception) when is_exception(exception) do
+    Error.config_error("Exec compilation failed", %{
+      exception: exception.__struct__,
+      reason: Exception.message(exception)
+    })
+  end
+
+  defp normalize_compile_error(reason) do
+    Error.config_error("Exec compilation failed", %{reason: reason})
   end
 
   # A DAG is a chain if each longest-path level contains exactly one node.
@@ -153,6 +183,12 @@ defmodule Jido.Exec.Compiler do
   defp runtime_component(%{kind: :parallel} = definition, opts, _terminal?, _children),
     do: Parallel.new(opts ++ [definition: definition])
 
+  defp runtime_component(%{kind: :scope} = definition, opts, _terminal?, children) do
+    branches = Enum.map(definition.branches, &Map.fetch!(children, &1))
+    handler = definition.on_failure && Map.fetch!(children, definition.on_failure)
+    Scope.new(opts ++ [definition: Map.take(definition, [:condition, :params]), branches: branches, handler: handler])
+  end
+
   defp runtime_component(%{kind: :map} = definition, opts, _terminal?, _children),
     do: MapNode.new(opts ++ [definition: definition])
 
@@ -200,18 +236,23 @@ defmodule Jido.Exec.Compiler do
   end
 
   defp compile_children(analysis, prepared, compiled) do
-    Enum.reduce(analysis.ordered, compiled, fn
-      {_name, %{kind: kind, call: %{kind: :flow, target: target}}}, acc
-      when kind in [:call, :iterate] and not is_map_key(acc, target) ->
-        {attrs, child_analysis} = Map.fetch!(prepared, target)
-        reject_child_wait!(child_analysis)
-        acc = compile_children(child_analysis, prepared, acc)
-        child = compile_flow(struct!(Flow, attrs), child_analysis, acc, module_source_map(target), target)
-        Map.put(acc, target, child)
+    for {_name, component} <- analysis.ordered,
+        target <- Component.flow_targets(component),
+        reduce: compiled do
+      acc -> compile_child(target, prepared, acc)
+    end
+  end
 
-      _component, acc ->
-        acc
-    end)
+  defp compile_child(target, _prepared, compiled) when is_map_key(compiled, target), do: compiled
+
+  defp compile_child(target, prepared, compiled) do
+    {attrs, analysis} = Map.fetch!(prepared, target)
+    reject_child_wait!(analysis)
+    compiled = compile_children(analysis, prepared, compiled)
+    flow = struct!(Flow, attrs)
+    validator = if is_atom(target), do: target, else: flow
+    child = compile_flow(flow, analysis, compiled, module_source_map(target), validator)
+    Map.put(compiled, target, child)
   end
 
   defp reject_child_wait!(analysis) do

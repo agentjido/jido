@@ -43,10 +43,14 @@ defmodule Jido.Catalog.Discovery do
     Jido.Plugin.Timer,
     Jido.Plugin.SensorManager,
     Jido.Plugin.Statechart,
+    Jido.Plugin.OpenWorkflow,
     Jido.Plugin.Bus.Manager,
     Jido.Plugin.Bus.Client,
     Jido.Plugin.Audit,
-    Jido.Plugin.FSM
+    Jido.Plugin.FSM,
+    Jido.Plugin.BehaviorTree,
+    Jido.Plugin.Blackboard.Server,
+    Jido.Plugin.Blackboard.Client
   ]
   @bundled_codecs %{
     {"jido.agent.definition", 1} => Jido.Agent.Codec,
@@ -174,7 +178,7 @@ defmodule Jido.Catalog.Discovery do
          {:ok, entries, codecs} <- discover_all(sources),
          {:ok, base_entry} <- Entry.new(@base_entry),
          entries = [base_entry | entries],
-         {:ok, catalog} <- Catalog.new(entries),
+         {:ok, catalog} <- build_catalog(entries),
          {:ok, index} <- Index.new(codecs) do
       {:ok, %{catalog: catalog, codecs: index, publication: make_ref()}}
     end
@@ -288,7 +292,6 @@ defmodule Jido.Catalog.Discovery do
   end
 
   defp invalid_atom_list(:applications), do: :invalid_applications
-  defp invalid_atom_list(:modules), do: :invalid_modules
   defp valid_atom?(value), do: is_atom(value) and value not in [nil, true, false]
 
   defp loaded_applications do
@@ -427,6 +430,14 @@ defmodule Jido.Catalog.Discovery do
 
   defp codec_issue(code, path, message, details \\ %{}),
     do: {:error, [Issue.new(code, path, message, details: details)]}
+
+  defp build_catalog(entries) do
+    case Catalog.new(entries) do
+      {:ok, catalog} -> {:ok, catalog}
+      {:error, %Catalog.Error{details: %{reason: reason}}} -> {:error, reason}
+      {:error, %Catalog.Error{} = error} -> {:error, error}
+    end
+  end
 
   defp published, do: :persistent_term.get(@publication_key, :not_ready)
 

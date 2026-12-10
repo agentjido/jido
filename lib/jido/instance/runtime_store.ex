@@ -6,6 +6,8 @@ defmodule Jido.Instance.RuntimeStore do
   @call_timeout Application.compile_env(:jido, :runtime_store_timeout, 5_000)
   @instance_config_hive :jido_instance_config
   @claim_hive :jido_process_claim
+  @namespace_lock Module.concat(__MODULE__, NamespaceAdmission)
+  @namespace_claim Module.concat(__MODULE__, NamespaceClaim)
 
   @type hive :: term()
   @type key :: term()
@@ -25,6 +27,47 @@ defmodule Jido.Instance.RuntimeStore do
   def start_link(opts) do
     name = Keyword.fetch!(opts, :name)
     GenServer.start_link(__MODULE__, opts, name: name)
+  end
+
+  @doc false
+  @spec claim_namespace(String.t() | nil) :: :ok | {:error, Jido.Error.ValidationError.t()}
+  def claim_namespace(nil), do: :ok
+
+  def claim_namespace(namespace) do
+    lock = acquire_namespace_lock()
+
+    try do
+      if Enum.any?(:ets.all(), &namespace_claim?(&1, namespace)) do
+        {:error,
+         Jido.Error.validation_error("Jido instance namespace is already bound",
+           kind: :config,
+           subject: namespace,
+           details: %{code: :jido_namespace_already_bound, namespace: namespace}
+         )}
+      else
+        # The Instance owns the claim. ETS removes it even after a failed or killed start.
+        table = :ets.new(@namespace_claim, [:protected])
+        true = :ets.insert(table, {namespace})
+        :ok
+      end
+    after
+      :ets.delete(lock)
+    end
+  end
+
+  # ETS admits one creator for the named table. The lock covers only the scan and insert.
+  defp acquire_namespace_lock do
+    :ets.new(@namespace_lock, [:named_table, :private])
+  rescue
+    ArgumentError ->
+      Process.sleep(1)
+      acquire_namespace_lock()
+  end
+
+  defp namespace_claim?(table, namespace) do
+    :ets.info(table, :name) == @namespace_claim and :ets.member(table, namespace)
+  rescue
+    ArgumentError -> false
   end
 
   @doc false

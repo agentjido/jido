@@ -15,14 +15,24 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     _, _ -> false
   end
 
-  @spec attach([[atom(), ...]], keyword()) :: :ok
+  @spec active?() :: boolean()
+  def active? do
+    enabled?() and
+      Enum.any?(:telemetry.list_handlers([:jido, :ai, :agent, :start]), &(&1.id == @handler_id))
+  end
+
+  @spec attach([[atom(), ...]], keyword()) :: :ok | {:error, :open_telemetry_setup_failed}
   def attach(events, opts \\ []) when is_list(events) do
     if enabled?() do
-      attach_owned_events(events)
       attach_req_llm(opts)
+      attach_owned_events(events)
     end
 
     :ok
+  rescue
+    _error -> {:error, :open_telemetry_setup_failed}
+  catch
+    _kind, _reason -> {:error, :open_telemetry_setup_failed}
   end
 
   @spec detach_handlers() :: :ok
@@ -179,15 +189,12 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
   end
 
   defp start_owned_span(kind, measurements, metadata) do
-    key = span_key(kind, metadata)
-
-    if key do
-      parent = parent_span(kind, metadata)
-      span = start_span(span_name(kind, metadata), attributes(kind, metadata, measurements), parent)
-
-      if span do
-        store_span(key, span)
-      end
+    with key when not is_nil(key) <- span_key(kind, metadata),
+         table when is_reference(table) <- CorrelationStore.table(),
+         parent = parent_span(kind, metadata),
+         span when not is_nil(span) <-
+           start_span(span_name(kind, metadata), attributes(kind, metadata, measurements), parent) do
+      store_span(table, key, span)
     end
 
     :ok
@@ -261,8 +268,8 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     :ok
   end
 
-  defp store_span(key, span) do
-    unless CorrelationStore.put_new(key, %{span: span}, on_expire: {__MODULE__, :expire_span}) do
+  defp store_span(table, key, span) do
+    unless CorrelationStore.put_new(table, key, %{span: span}, on_expire: {__MODULE__, :expire_span}) do
       safely(fn -> call(:otel_span, :end_span, [span]) end)
     end
 

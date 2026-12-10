@@ -34,6 +34,24 @@ defmodule Jido.TraceTest do
       assert_raise ArgumentError, fn -> Trace.new(trace_flags: "zz") end
       assert_raise ArgumentError, fn -> Trace.new(causation_id: "old-field") end
     end
+
+    test "validates non-nil causation_id as non-empty UTF-8 without control characters" do
+      root = Trace.new()
+
+      assert Trace.child(root, causation_id: nil).causation_id == nil
+      assert Trace.child(root, causation_id: "cause-1").causation_id == "cause-1"
+      assert Trace.with_causation(root, "café-1").causation_id == "café-1"
+      assert Trace.with_causation(Trace.with_causation(root, "cause-1"), nil).causation_id == nil
+
+      for invalid <- ["", <<255>>, "bad\nid", "bad\rid", "bad\tid", <<0>>, <<127>>, <<0x85::utf8>>] do
+        assert_raise ArgumentError, fn -> Trace.child(root, causation_id: invalid) end
+        assert_raise ArgumentError, fn -> Trace.with_causation(root, invalid) end
+        refute Trace.valid?(%{root | causation_id: invalid})
+        assert {:error, _reason} = Trace.validate_causation_id(invalid, [])
+      end
+
+      assert {:error, _reason} = Trace.validate_causation_id(:not_a_string, [])
+    end
   end
 
   describe "W3C traceparent" do
@@ -176,6 +194,40 @@ defmodule Jido.TraceTest do
 
       invalid = %{signal | extensions: %{"traceparent" => "invalid"}}
       assert SignalContext.get_trace(invalid) == nil
+    end
+
+    test "normalizes invalid jidocausationid extensions to nil without raising" do
+      base = Signal.new!(type: "test.created", source: "/test")
+      trace = Trace.new(trace_flags: "01", tracestate: "vendor=value")
+      assert {:ok, traced} = SignalContext.put_trace(base, trace)
+
+      for invalid <- ["", <<255>>, "bad\nid", "bad\x00id", 123, true] do
+        assert {:ok, with_bad_cause} = Signal.put_context(traced, "jidocausationid", invalid)
+        assert SignalContext.get_trace(with_bad_cause) == trace
+      end
+    end
+
+    test "validates extensions safely in put_trace/2" do
+      signal = Signal.new!(type: "test.created", source: "/test", tenantid: "t1")
+      trace = Trace.new(trace_flags: "01", tracestate: "vendor=value") |> Trace.with_causation("cause-1")
+
+      assert {:ok, traced} = SignalContext.put_trace(signal, trace)
+      assert traced.extensions["tenantid"] == "t1"
+      assert traced.extensions["traceparent"] == Trace.to_traceparent(trace)
+      assert traced.extensions["tracestate"] == "vendor=value"
+      assert traced.extensions["jidocausationid"] == "cause-1"
+
+      for malformed_extensions <- [
+            nil,
+            :invalid,
+            %URI{},
+            %{"bad_key" => "value"},
+            %{"tenantid" => %{nested: :map}},
+            %{traceparent: "old-atom-key"}
+          ] do
+        malformed = %{signal | extensions: malformed_extensions}
+        assert {:error, :invalid_trace_context} = SignalContext.put_trace(malformed, trace)
+      end
     end
 
     test "ensures a root Trace and preserves an existing Trace" do

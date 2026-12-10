@@ -15,6 +15,7 @@ defmodule Jido.Flow.DSL.Macros do
     selection: 2,
     map: 2,
     parallel: 2,
+    scope: 2,
     reduce: 2,
     iterate: 2,
     invoke: 2,
@@ -107,13 +108,17 @@ defmodule Jido.Flow.DSL.Macros do
 
       unquote(declaration)
       import unquote(macros_module)
-      import unquote(extension)
+      import unquote(extension), except: [flow: 1]
       Module.delete_attribute(__MODULE__, :__jido_flow_parallel_name__)
     end
   end
 
   defmacro reduce(name, options) do
     named_entity(name, options, "Reduce", :__reduce__, __CALLER__)
+  end
+
+  defmacro scope(name, options) do
+    named_entity(name, options, "Scope", :__scope__, __CALLER__)
   end
 
   defmacro choice(name, options) do

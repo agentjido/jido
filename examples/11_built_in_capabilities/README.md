@@ -20,6 +20,8 @@ same Agent, Plugin, Signal, and AgentServer contracts as an application Plugin.
    dispatches an Action effect.
 8. [Cancel a Statechart deadline](11_10_statechart_deadline/README.md) removes a pending send when checkout confirms stock.
 9. [Share an inventory count](11_11_shared_blackboard/README.md) uses a named board and conditional writes in a topology.
+10. [Route a ticket with Open Workflow](11_12_open_workflow_route/README.md) imports a document and mounts its Flow on an Agent.
+11. [Fold a batch with Open Workflow](11_13_open_workflow_batch/README.md) runs a native Reduce and reads its result.
 
 ```sh
 mix test.examples examples/11_built_in_capabilities --warnings-as-errors

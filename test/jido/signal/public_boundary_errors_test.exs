@@ -50,7 +50,7 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
       assert {:error, message} = Signal.new(:invalid, %{}, [])
       assert message =~ "expected new/3"
 
-      assert_raise RuntimeError, ~r/expected a map or keyword list/, fn ->
+      assert_raise ArgumentError, ~r/invalid signal: parse error: expected a map or keyword list/, fn ->
         Signal.new!(invalid)
       end
 
@@ -113,13 +113,27 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
     end
 
     test "rejects invalid route definitions through each public constructor" do
-      assert {:error, _error} = Router.normalize(:invalid)
+      assert {:error, %Jido.Error.ValidationError{}} = Router.normalize(:invalid)
       assert_raise Jido.Error.ValidationError, fn -> Router.new!(:invalid) end
 
       assert {:ok, router} = Router.new()
-      assert {:error, {:invalid_routes, :invalid}} = Router.merge(router, :invalid)
-      assert {:error, _error} = Router.validate(:invalid)
-      assert {:error, _error} = Router.validate([:invalid])
+      assert {:ok, _router} = Router.new(nil, [])
+
+      assert {:error, %Jido.Error.ValidationError{details: %{field: "opts", value: [unknown: true]}}} =
+               Router.new(nil, unknown: true)
+
+      assert {:error, %Jido.Error.ValidationError{details: %{field: "opts", value: :invalid}}} =
+               Router.new({"valid.path", :target}, :invalid)
+
+      assert_raise Jido.Error.ValidationError, fn ->
+        apply(Router, :new!, [{"valid.path", :target}, [unknown: true]])
+      end
+
+      assert {:error, %Jido.Error.ValidationError{details: %{value: :invalid}}} =
+               Router.merge(router, :invalid)
+
+      assert {:error, %Jido.Error.ValidationError{}} = Router.validate(:invalid)
+      assert {:error, %Jido.Error.ValidationError{}} = Router.validate([:invalid])
     end
 
     test "returns stable routing errors for invalid Signal types" do
@@ -142,7 +156,40 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
     end
 
     test "returns a validation error for an invalid Route struct" do
-      assert {:error, _error} = Router.normalize(%Route{path: "invalid..path", target: :target})
+      assert {:error, %Jido.Error.ValidationError{}} =
+               Router.normalize(%Route{path: "invalid..path", target: :target})
+    end
+  end
+
+  describe "Boundary sensitive key redaction" do
+    test "redacts sensitive key fragments aligned with Jido.Error across both profiles" do
+      sensitive_keys = [
+        :user_password,
+        :db_secret,
+        :auth_token,
+        :bearer_authorization,
+        :github_api_key,
+        "apiKey",
+        :oauth_credentials,
+        :ssh_private_key,
+        "privateKey",
+        :query_params,
+        :session_cookie,
+        :wallet_passphrase,
+        :hmac_signature
+      ]
+
+      for profile <- [:telemetry, :transport], key <- sensitive_keys do
+        sanitized = Jido.Signal.Boundary.sanitize(%{key => "secret-value", safe_field: "visible"}, profile)
+        lookup = if profile == :transport and is_atom(key), do: Atom.to_string(key), else: key
+        safe_key = if profile == :transport, do: "safe_field", else: :safe_field
+
+        assert sanitized[lookup] == "[REDACTED]"
+        assert sanitized[safe_key] == "visible"
+      end
+
+      assert {:docs_v1, _, _, _, %{"en" => doc}, _, _} = Code.fetch_docs(Jido.Signal.Boundary)
+      assert doc =~ "Sanitizes and previews"
     end
   end
 

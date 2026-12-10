@@ -12,9 +12,53 @@ defmodule Jido.Error.ApiTest do
     for path <- [nil, :invalid, [:valid | :invalid]] do
       error = Error.validation_error("Invalid value", details: %{path: path, field: :count})
 
-      assert %{details: %{path: [:outer], field: :count}} = Error.prefix_path(error, [:outer])
+      assert %{path: [:outer], details: %{path: [:outer], field: :count}} =
+               Error.prefix_path(error, [:outer])
+
       assert Error.prefix_path(error, [:outer | :invalid]) == error
     end
+  end
+
+  @tag obligation: "jido.error.I1"
+  test "unifies code and path across validation_error, validation_result, and path prefixers" do
+    from_constructor =
+      Error.validation_error("Unknown route", code: :unmatched_input, path: [:route])
+
+    assert from_constructor.code == :unmatched_input
+    assert from_constructor.path == [:route]
+    assert from_constructor.details == %{code: :unmatched_input, path: [:route]}
+    assert Error.type(from_constructor) == :routing_error
+
+    assert {:error, prefixed_from_constructor} =
+             Error.prefix_result_path({:error, from_constructor}, :outer)
+
+    assert prefixed_from_constructor.path == [:outer, :route]
+    assert prefixed_from_constructor.details.path == [:outer, :route]
+
+    assert {:error, from_result} =
+             Error.validation_result(:invalid_field, [:inner], "Bad field", %{hint: :string})
+
+    assert from_result.code == :invalid_field
+    assert from_result.path == [:inner]
+    assert from_result.details == %{hint: :string}
+    assert from_result.stacktrace == nil
+
+    assert {:error, ^from_result} =
+             Error.validation_result(:invalid_field, [:inner], "Bad field", %{hint: :string})
+
+    prefixed_via_prefix_path = Error.prefix_path(from_result, [:outer])
+    assert prefixed_via_prefix_path.path == [:outer, :inner]
+    assert prefixed_via_prefix_path.details.path == [:outer, :inner]
+    assert Error.to_map(prefixed_via_prefix_path).details.path == [:outer, :inner]
+
+    assert {:error, prefixed_via_result} = Error.prefix_result_path({:error, from_result}, :outer)
+    assert prefixed_via_result.path == [:outer, :inner]
+    assert prefixed_via_result.details == %{hint: :string}
+
+    assert {:error, malformed_prefix} =
+             Error.prefix_result_path({:error, from_result}, [:bad | :tail])
+
+    assert malformed_prefix.path == [:inner]
   end
 
   describe "validation_error/2" do
@@ -54,6 +98,7 @@ defmodule Jido.Error.ApiTest do
 
       assert error.kind == nil
       assert error.subject == nil
+      assert error.path == [:target]
       assert error.details == %{kind: :atom, path: [:target]}
     end
   end
@@ -165,7 +210,6 @@ defmodule Jido.Error.ApiTest do
         :invalid_config,
         :jido_instance_invalid_config,
         :jido_namespace_already_bound,
-        :jido_namespace_lock_unavailable,
         :jido_namespace_required,
         :jido_namespace_mismatch
       ]

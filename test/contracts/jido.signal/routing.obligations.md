@@ -1,5 +1,6 @@
 ---
 modules:
+  - Inspect.Jido.Signal.Router.State
   - Jido.Signal.Catalog
   - Jido.Signal.Router
   - Jido.Signal.Router.DSL

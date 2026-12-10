@@ -305,4 +305,178 @@ defmodule Jido.ThreadTest do
 
     assert_raise ArgumentError, "invalid thread entry", fn -> Thread.append(thread, [%{} | :tail]) end
   end
+
+  @tag obligation: "jido.thread.I2"
+  test "rejects foreign structs and struct markers in Thread and Entry decode and construction" do
+    entry = Entry.new(id: "entry-1", seq: 0, at: 2, kind: :note, payload: %{"ok" => true})
+    thread = Thread.new(id: "thread-1", now: 1) |> Thread.append(entry)
+    encoded_thread = Thread.encode(thread)
+    encoded_entry = Entry.encode(entry)
+    foreign_session = Session.new(id: "foreign", now: 1)
+    foreign_uri = URI.parse("https://example.com")
+
+    for invalid <- [
+          Map.put(encoded_thread, "__struct__", "Anything"),
+          Map.put(encoded_thread, "__struct__", "Elixir.Jido.Thread"),
+          Map.put(encoded_thread, :__struct__, Session),
+          Map.put(encoded_thread, :__struct__, "NotAModule"),
+          foreign_session,
+          foreign_uri,
+          Map.put(thread, "__struct__", "Other")
+        ] do
+      assert {:error, :invalid_thread} = Thread.decode(invalid)
+    end
+
+    for invalid <- [
+          Map.put(encoded_entry, "__struct__", "Anything"),
+          Map.put(encoded_entry, "__struct__", "Elixir.Jido.Thread.Entry"),
+          Map.put(encoded_entry, :__struct__, Thread),
+          Map.put(encoded_entry, :__struct__, "NotAModule"),
+          thread,
+          foreign_uri,
+          %{__struct__: Entry},
+          Map.put(entry, "__struct__", "Other")
+        ] do
+      assert {:error, :invalid_entry} = Entry.decode(invalid)
+    end
+
+    for invalid <- [
+          foreign_session,
+          foreign_uri,
+          %{"__struct__" => "Anything", "kind" => :note},
+          %{__struct__: Thread, id: "e1", kind: :note},
+          Map.put(entry, "__struct__", "Other")
+        ] do
+      assert_raise ArgumentError, "invalid thread entry", fn -> Entry.new(invalid) end
+      assert_raise ArgumentError, "invalid thread entry", fn -> Entry.normalize(invalid, 0, 10) end
+      assert_raise ArgumentError, "invalid thread entry", fn -> Thread.append(thread, invalid) end
+    end
+  end
+
+  @tag obligation: "jido.thread.I2"
+  test "aligns equal and conflicting atom+string keys across Thread decode, Entry decode, and Entry construction" do
+    entry = Entry.new(id: "entry-1", seq: 0, at: 2, kind: :note, payload: %{"ok" => true}, refs: %{"r" => 1})
+    thread = Thread.new(id: "thread-1", now: 1) |> Thread.append(entry)
+    encoded_thread = Thread.encode(thread)
+    [encoded_entry] = encoded_thread["entries"]
+
+    equal_thread =
+      encoded_thread
+      |> Map.put(:type, "jido.thread")
+      |> Map.put(:version, 1)
+      |> Map.put(:id, "thread-1")
+      |> Map.put(:rev, 1)
+
+    assert {:ok, ^thread} = Thread.decode(equal_thread)
+
+    equal_entry =
+      encoded_entry
+      |> Map.put(:id, "entry-1")
+      |> Map.put(:seq, 0)
+      |> Map.put(:payload, %{"ok" => true})
+
+    assert {:ok, ^entry} = Entry.decode(equal_entry)
+
+    for conflicting <- [
+          Map.put(encoded_thread, :type, "jido.session"),
+          Map.put(encoded_thread, :version, 2),
+          Map.put(encoded_thread, :id, "other"),
+          Map.put(encoded_thread, :rev, 1.0),
+          Map.put(encoded_thread, :rev, nil)
+        ] do
+      assert {:error, :invalid_thread} = Thread.decode(conflicting)
+    end
+
+    for conflicting <- [
+          Map.put(encoded_entry, :id, "other"),
+          Map.put(encoded_entry, :seq, 0.0),
+          Map.put(encoded_entry, :kind, :note),
+          Map.put(encoded_entry, :payload, %{})
+        ] do
+      assert {:error, :invalid_entry} = Entry.decode(conflicting)
+    end
+
+    equal_new =
+      Entry.new(%{
+        "id" => "dup-id",
+        "seq" => 3,
+        "at" => 10,
+        "kind" => false,
+        "payload" => %{"a" => 1},
+        "refs" => %{"b" => 2},
+        id: "dup-id",
+        seq: 3,
+        at: 10,
+        kind: false,
+        payload: %{"a" => 1},
+        refs: %{"b" => 2}
+      })
+
+    assert equal_new == %Entry{
+             id: "dup-id",
+             seq: 3,
+             at: 10,
+             kind: false,
+             payload: %{"a" => 1},
+             refs: %{"b" => 2}
+           }
+
+    nil_dup = Entry.new(%{"id" => nil, id: nil, at: 10, kind: :note})
+    assert String.starts_with?(nil_dup.id, "entry_")
+
+    for conflicting <- [
+          %{"id" => "b", id: "a"},
+          %{"id" => "b", id: nil},
+          %{"seq" => 2, seq: 1},
+          %{"seq" => 1.0, seq: 1},
+          %{"at" => 2, at: 1},
+          %{"kind" => :audit, kind: :note},
+          %{"kind" => :note, kind: false},
+          %{"payload" => %{a: 2}, payload: %{a: 1}},
+          %{"refs" => %{a: 2}, refs: %{a: 1}},
+          Map.put(entry, "kind", :audit)
+        ] do
+      assert_raise ArgumentError, "invalid thread entry", fn -> Entry.new(conflicting) end
+      assert_raise ArgumentError, "invalid thread entry", fn -> Entry.normalize(conflicting, 0, 10) end
+      assert_raise ArgumentError, "invalid thread entry", fn -> Thread.append(thread, conflicting) end
+    end
+  end
+
+  @tag obligation: "jido.thread.I2"
+  test "validates optional stats in Thread.decode/1 and rejects invalid stats" do
+    thread = Thread.new(id: "thread-stats", now: 1) |> Thread.append(%{id: "e1", at: 2, kind: :note})
+    encoded = Thread.encode(thread)
+
+    for valid <- [
+          encoded,
+          Map.put(encoded, "stats", nil),
+          Map.put(encoded, :stats, nil),
+          Map.put(encoded, "stats", %{entry_count: 1}),
+          Map.put(encoded, "stats", %{"entry_count" => 1}),
+          Map.put(encoded, :stats, %{"entry_count" => 1, entry_count: 1})
+        ] do
+      assert {:ok, ^thread} = Thread.decode(valid)
+    end
+
+    for invalid_stats <- [
+          false,
+          "bad",
+          1,
+          [],
+          %{},
+          %{entry_count: 0},
+          %{"entry_count" => 2},
+          %{entry_count: 1.0},
+          %{entry_count: 1, unexpected: true},
+          %{entry_count: 1, caller: self()},
+          %{"entry_count" => 2, entry_count: 1},
+          %{__struct__: URI, entry_count: 1},
+          %{"__struct__" => "Other", "entry_count" => 1}
+        ] do
+      assert {:error, :invalid_thread} = Thread.decode(Map.put(encoded, "stats", invalid_stats))
+    end
+
+    conflicting_stats = Map.merge(encoded, %{"stats" => %{entry_count: 1}, stats: %{entry_count: 2}})
+    assert {:error, :invalid_thread} = Thread.decode(conflicting_stats)
+  end
 end

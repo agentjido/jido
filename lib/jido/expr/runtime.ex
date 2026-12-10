@@ -113,9 +113,10 @@ defmodule Jido.Expr.Runtime do
   defp normalize_value(%_{} = value, %{normalize_leaf: callback} = state, path, depth, :normalize) do
     with {:ok, _state} <- Limits.enter(state, value, path, depth) do
       case Limits.callback(callback, value, path) do
-        {:ok, value} -> {:ok, value}
-        {:error, error} -> Limits.callback_error(error, path)
-        _ -> Limits.fail(:invalid_callback_return, path)
+        {:ok, {:ok, value}} -> {:ok, value}
+        {:ok, {:error, error}} -> Limits.callback_error(error, path)
+        {:ok, _other} -> Limits.fail(:invalid_callback_return, path)
+        {:error, _error} = error -> error
       end
     end
   end
@@ -304,9 +305,10 @@ defmodule Jido.Expr.Runtime do
 
   defp host(value, %{resolve: callback} = state, path, depth, :evaluate) do
     case Limits.callback(callback, value, path) do
-      {:ok, result} -> visit(result, state, path, depth, :data)
-      {:error, error} -> Limits.callback_error(error, path)
-      _ -> Limits.fail(:invalid_callback_return, path)
+      {:ok, {:ok, result}} -> visit(result, state, path, depth, :data)
+      {:ok, {:error, error}} -> Limits.callback_error(error, path)
+      {:ok, _other} -> Limits.fail(:invalid_callback_return, path)
+      {:error, _error} = error -> error
     end
   end
 
@@ -316,9 +318,10 @@ defmodule Jido.Expr.Runtime do
   defp host(value, %{validate_leaf: callback} = state, path, _depth, mode)
        when mode in [:validate, :normalize] do
     case Limits.callback(callback, value, path) do
-      :ok -> {:ok, value, state}
-      {:error, error} -> Limits.callback_error(error, path)
-      _ -> Limits.fail(:invalid_callback_return, path)
+      {:ok, :ok} -> {:ok, value, state}
+      {:ok, {:error, error}} -> Limits.callback_error(error, path)
+      {:ok, _other} -> Limits.fail(:invalid_callback_return, path)
+      {:error, _error} = error -> error
     end
   end
 

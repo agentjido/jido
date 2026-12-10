@@ -13,6 +13,12 @@ defmodule Jido.Persistence.Inspector do
 
   @redacted "[REDACTED]"
 
+  @doc """
+  Reads and validates one stored record by its exact binary key.
+
+  Returns the record's metadata and value shapes. Pass `full: true` to
+  return the decoded value. Store and record validation errors are returned.
+  """
   @spec read(Config.t(), binary(), keyword()) :: {:ok, term()} | {:error, term()}
   def read(%Config{} = config, key, opts \\ []) when is_binary(key) do
     with {:ok, bytes, _condition} <- Store.read(config.store, key),
@@ -21,12 +27,20 @@ defmodule Jido.Persistence.Inspector do
     end
   end
 
+  @doc """
+  Writes one JSON line per supported record under the prefix to `io`.
+
+  Returns the number of records written. `:limit` sets the scan page size.
+  Pass `include_state: true` to include Agent state. If a scan, decode, or
+  write fails, the function returns the error and can leave partial output.
+  """
   @spec export_jsonl(Config.t(), binary(), term(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, term()}
   def export_jsonl(%Config{} = config, prefix, io, opts \\ []) when is_binary(prefix) do
     export_page(config, prefix, io, opts, nil, 0)
   end
 
+  @doc "Encodes a record and its key as one newline-terminated JSON object."
   @spec json_line(binary(), term()) :: {:ok, binary()} | {:error, term()}
   def json_line(key, value) do
     with {:ok, encoded} <- Jido.Persistence.Codec.JSON.encode(value),
@@ -35,6 +49,7 @@ defmodule Jido.Persistence.Inspector do
     end
   end
 
+  @doc "Replaces Agent state, topology handoffs, and full execution values with redaction markers."
   @spec redact(term()) :: term()
   def redact(%{__struct__: module} = struct) do
     fields = struct |> Map.from_struct() |> redact()

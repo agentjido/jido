@@ -83,6 +83,7 @@ defmodule Jido.MixProject do
       source_ref: @source_ref,
       extra_section: "Guides",
       skip_code_autolink_to: &skip_internal_doc_link?/1,
+      groups_for_modules: module_groups(),
       extras: for({_section, guides} <- published_guides, {title, path} <- guides, do: {path, title: title}),
       groups_for_extras:
         for(
@@ -92,13 +93,32 @@ defmodule Jido.MixProject do
     ]
   end
 
+  defp module_groups do
+    [
+      Deprecated: &(&1[:deprecated] != nil),
+      Exceptions: &(&1[:kind] == :exception),
+      "Jido Instances": [Jido, ~r/^Jido\.(?:Application|Instance)(?:\.|$)/],
+      "Agents and Agent Servers": ~r/^Jido\.(?:Agent|AgentOwnership|AgentServer)(?:\.|$)/,
+      "Actions and Flows": ~r/^Jido\.(?:Action|Exec|Flow|Instruction)(?:\.|$)/,
+      Signals: ~r/^Jido\.Signal(?:\.|$)/,
+      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|Plugin|Statechart)(?:\.|$)/,
+      "AI Agents": ~r/^Jido\.AI(?:\.|$)/,
+      "Persistence and Durability": ~r/^Jido\.(?:Durable|Persistence)(?:\.|$)/,
+      "Data and Contracts": ~r/^Jido\.(?:Catalog|Codec|Error|Expr|Id|Joi|Session|Thread)(?:\.|$)/,
+      "Telemetry and Tracing": ~r/^Jido\.(?:Telemetry|Trace)(?:\.|$)/,
+      "Persistence Tasks": ~r/^Mix\.Tasks\.Jido\.Persistence\./
+    ]
+  end
+
   defp skip_internal_doc_link?("c:Jido.Agent.Extension." <> _callback), do: true
 
   defp skip_internal_doc_link?(reference)
        when reference in [
+              "Jido.Agent.Codec",
+              "Jido.Codec.Compiler",
+              "Jido.Flow.Codec",
               "Jido.Exec.Runtime",
               "Jido.Exec.Fact",
-              "Jido.Exec.Frame",
               "Jido.Instruction.Compiler",
               "Jido.Instruction.Config",
               "Jido.Persistence.Codec.JSON.decode/2",
@@ -173,7 +193,7 @@ defmodule Jido.MixProject do
        [
          {"Execution", "guides/flow-runtime/execution.md"},
          {"Execute Flows", "guides/flow-runtime/flow-execution.livemd"},
-         {"Managed Execution", "guides/flow-runtime/managed-execution.md"},
+         {"Direct Runic Execution", "guides/flow-runtime/managed-execution.md"},
          {"Flow Waits", "guides/flow-runtime/flow-waits.md"},
          {"Flow Errors", "guides/flow-runtime/flow-errors.md"},
          {"Debug Flows", "guides/flow-runtime/debugging-flows.md"},
@@ -212,9 +232,11 @@ defmodule Jido.MixProject do
       {:"Build Plugins",
        [
          {"Plugin Design", "guides/plugins/plugin-design.md"},
+         {"Write a Stateful Plugin", "guides/plugins/write-a-stateful-plugin.livemd"},
          {"Plugin Routing", "guides/plugins/plugin-input-and-routes.md"},
          {"Custom Directives", "guides/plugins/plugin-custom-directives.livemd"},
-         {"Supervised Resources", "guides/plugins/plugin-supervised-resources.livemd"}
+         {"Supervised Resources", "guides/plugins/plugin-supervised-resources.livemd"},
+         {"Test Plugins", "guides/plugins/testing-plugins.livemd"}
        ]},
       {:"Built-In Plugins",
        [
@@ -222,6 +244,7 @@ defmodule Jido.MixProject do
          {"Shared Blackboard", "guides/built-in-plugins/shared-blackboard.md"},
          {"Signal Bus Plugin", "guides/built-in-plugins/signal-bus-plugin.livemd"},
          {"Statecharts", "guides/built-in-plugins/statecharts.md"},
+         {"Open Workflow", "guides/built-in-plugins/open-workflow.md"},
          {"Timers", "guides/built-in-plugins/timers.livemd"},
          {"Periodic Timer Signals", "guides/built-in-plugins/heartbeats.livemd"},
          {"Managed Sensors", "guides/built-in-plugins/managed-sensors.livemd"}
@@ -234,7 +257,7 @@ defmodule Jido.MixProject do
          {"Status and Snapshots", "guides/agent-servers/status-and-history.md"},
          {"Cancel Turns", "guides/agent-servers/cancel-turns.livemd"},
          {"Control Activations", "guides/agent-servers/inspect-and-control-activations.livemd"},
-         {"Child Agent Adoption", "guides/agent-servers/child-agents-and-adoption.md"}
+         {"Start and Transfer Child Agents", "guides/agent-servers/child-agents-and-adoption.md"}
        ]},
       {:Durability,
        [
@@ -315,7 +338,8 @@ defmodule Jido.MixProject do
         ~r/^Jido\.Flow\.DSL\.Forms\.Flow\./,
         ~r/^Jido\.Flow\.DSL\.(?:Entity|Step|Output)$/,
         ~r/^Jido\.Flow\.DSL\.Forms\.(?:Map|Reduce|Choice(?:\.Option|\.Otherwise)?|Parallel(?:\.Action)?|Iterate(?:\.State)?|Invoke|Wait\.(?:Await|Timer|Selection(?:\.Await|\.Timer)?))$/,
-        ~r/^Jido\.Action\.Generated\.Inline\./
+        ~r/^Jido\.Action\.Generated\.Inline\./,
+        ~r/^Jido\.Flow\.Generated\.Inline\./
       ],
       summary: [threshold: 90]
     ]
@@ -356,7 +380,7 @@ defmodule Jido.MixProject do
       {:reach, "~> 2.8", only: [:dev, :test], runtime: false},
 
       # Test support
-      {:ecto_sqlite3, "~> 0.26.0", only: :test},
+      {:ecto_sqlite3, "~> 0.27.0", only: :test},
       {:ex_aws, "~> 2.7", only: :test},
       {:ex_aws_s3, "~> 2.5", only: :test},
       {:mimic, "~> 2.0", only: :test},

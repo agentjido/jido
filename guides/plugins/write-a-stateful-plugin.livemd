@@ -1,6 +1,6 @@
 # Write a Stateful Plugin
 
-In this tutorial you build a Plugin that keeps a bounded history of an Agent's priority changes. You start with an owned field, add Turn input, and then run the same Plugin in a live AgentServer. Run the cells in order.
+In this tutorial, you make a Plugin that keeps a history of the priority changes of an Agent. The history has a maximum length. First, you add an owned field. Then you add Turn input. Last, you run the same Plugin in a live AgentServer. Run the cells in order.
 
 ## Install Jido
 
@@ -12,7 +12,7 @@ Mix.install([
 
 ## Start with an Agent
 
-This ticket Agent has one domain field and one route. It knows nothing about history.
+This ticket Agent has one domain field and one route. It does not keep a history.
 
 ```elixir
 defmodule StatefulGuide.Ticket do
@@ -44,7 +44,7 @@ The cell returns `%{priority: 1}`.
 
 ## Own one state field
 
-A Plugin owns one field by returning its name and schema from `state_spec/1`. `reduce/2` computes the field's next value from the Turn's result. `reduction.state_before` holds the state when the Turn started, and `reduction.candidate_state` holds the handler's result.
+To own one field, a Plugin returns the field name and schema from `state_spec/1`. `reduce/2` calculates the next value of the field from the result of the Turn. `reduction.state_before` holds the state at the start of the Turn. `reduction.candidate_state` holds the result of the handler.
 
 ```elixir
 defmodule StatefulGuide.History do
@@ -96,11 +96,11 @@ tracked = StatefulGuide.TrackedTicket.instantiate!(id: "t-2")
 twice.state
 ```
 
-The cell returns `%{priority: 2, history: [%{from: 1, to: 2}, %{from: 3, to: 1}]}`. The Plugin's schema became part of the Agent schema, and the default gave the new field its starting value. The handler did not change.
+The cell returns `%{priority: 2, history: [%{from: 1, to: 2}, %{from: 3, to: 1}]}`. The Plugin schema is now part of the Agent schema. The default gives the new field its first value. The handler did not change.
 
 ## Make it configurable
 
-Declaration options reach callbacks as a keyword list. Add a `:limit` option with a matching guard in `state_spec/1`, so a bad value fails when the Agent loads the Plugin.
+Callbacks get the declaration options as a keyword list. Add a `:limit` option. Add a guard for it in `state_spec/1`. Then a bad value fails when the Agent loads the Plugin.
 
 ```elixir
 defmodule StatefulGuide.BoundedHistory do
@@ -144,11 +144,11 @@ plugin = StatefulGuide.BoundedHistory
 error.message
 ```
 
-The cell returns `"History limit must be positive"`. `Jido.Agent.define/1` takes a Plugin in this map form, and `use Jido.Agent` takes `{plugin, %{limit: 0}}` and raises the same error at compile time.
+The cell returns `"History limit must be positive"`. `Jido.Agent.define/1` takes a Plugin in this map form. `use Jido.Agent` takes `{plugin, %{limit: 0}}`, and it raises the same error at compile time.
 
 ## Pass input to the handler
 
-A handler cannot change a Plugin-owned field, but it can read it. To give the handler a derived value, define `prepare/2`. Its result reaches the handler at `context.plugin_inputs[plugin].prepared` and reaches `reduce/2` as `reduction.prepared_input`. Here the handler rejects a Turn after too many changes, and the reducer records the Signal that caused each change.
+A handler can read a Plugin-owned field, but it cannot change it. To give the handler a derived value, define `prepare/2`. The handler gets the result at `context.plugin_inputs[plugin].prepared`. `reduce/2` gets the same result at `reduction.prepared_input`. In this example, the handler rejects a Turn after too many changes. The reducer records the Signal that caused each change.
 
 ```elixir
 defmodule StatefulGuide.AuditedHistory do
@@ -211,11 +211,11 @@ true = recorded == signal.id
 rejected.__struct__
 ```
 
-The cell returns `Jido.Error.ExecutionError`. The second Turn failed, so the reducer did not run for it and no state changed.
+The cell returns `Jido.Error.ExecutionError`. The second Turn failed. Thus, the reducer did not run for it, and the state did not change.
 
 ## Protect the field
 
-Jido rejects a Turn whose handler changed a Plugin-owned field. This route tries to clear the history.
+If a handler changes a Plugin-owned field, Jido rejects the Turn. This route tries to clear the history.
 
 ```elixir
 defmodule StatefulGuide.TamperingTicket do
@@ -245,7 +245,7 @@ The cell returns `:plugin_state_owner_violation`.
 
 ## Run it live
 
-The same Plugin runs unchanged in an AgentServer. `Jido.AgentServer.plugin_state/3` reads the committed value of the owned field.
+The same Plugin runs with no changes in an AgentServer. `Jido.AgentServer.call/3` returns `{:ok, %Jido.AgentServer.TurnResult{}}` when the server accepts the Turn. The `status` field tells you if the Turn committed. The Plugin-owned field is part of the Agent state, so `Jido.AgentServer.snapshot/1` gives the committed value.
 
 ```elixir
 {:ok, _instance} = Jido.start(name: StatefulGuide.Jido)
@@ -253,19 +253,40 @@ The same Plugin runs unchanged in an AgentServer. `Jido.AgentServer.plugin_state
 {:ok, server} = Jido.start_agent(StatefulGuide.Jido, StatefulGuide.TrackedTicket, id: "t-live")
 :ok = Jido.AgentServer.await_ready(server)
 
-{:ok, committed, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(server, StatefulGuide.TrackedTicket.prioritize_signal!(%{priority: 1}))
 
-{:ok, history} = Jido.AgentServer.plugin_state(server, StatefulGuide.History)
+committed = Jido.AgentServer.snapshot(server).agent.state
 :ok = Jido.stop_agent(StatefulGuide.Jido, server)
 
-{committed.state.priority, history}
+{committed.priority, committed.history}
 ```
 
 The cell returns `{1, [%{from: 3, to: 1}]}`.
 
+A Turn that fails after the server accepts it also returns `{:ok, turn_result}`. Then `turn_result.status` is `:failed`, and `turn_result.error` holds the reason. When the server rejects the request, `call/3` returns `{:error, reason}`. The OTP call can also exit on timeout or process loss. This cell runs the limited ticket from the earlier section in a live server.
+
+```elixir
+{:ok, limited_server} = Jido.start_agent(StatefulGuide.Jido, StatefulGuide.LimitedTicket, id: "t-live-limited")
+:ok = Jido.AgentServer.await_ready(limited_server)
+
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
+  Jido.AgentServer.call(limited_server, StatefulGuide.LimitedTicket.prioritize_signal!(%{priority: 1}))
+
+{:ok, %Jido.AgentServer.TurnResult{status: :failed, error: error}} =
+  Jido.AgentServer.call(limited_server, StatefulGuide.LimitedTicket.prioritize_signal!(%{priority: 2}))
+
+state = Jido.AgentServer.snapshot(limited_server).agent.state
+:ok = Jido.stop_agent(StatefulGuide.Jido, limited_server)
+
+{error.__struct__, state.priority, length(state.history)}
+```
+
+The cell returns `{Jido.Error.ExecutionError, 1, 1}`. The failed Turn did not change the committed state.
+
 ## Next steps
 
-- [Plugin State](plugin-state-and-directives.md) gives the full rules for owned fields.
-- [Custom Directives](plugin-custom-directives.livemd) lets a handler request a state change or a side effect.
-- [Test Plugins](testing-plugins.livemd) turns these checks into ExUnit tests.
+- [Test Plugins](testing-plugins.livemd) changes these checks into ExUnit tests.
+- [Plugin Routing](plugin-input-and-routes.md) shows more about Turn input and route selection.
+- [Custom Directives](plugin-custom-directives.livemd) shows how a handler can request a state change or a side effect.
+- [Plugin Design](plugin-design.md) lists each callback and tells when it runs.

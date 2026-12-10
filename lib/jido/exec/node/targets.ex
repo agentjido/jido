@@ -27,24 +27,53 @@ defmodule Jido.Exec.Node.Targets do
   @doc false
   @spec compatible(:action | :flow, module(), term()) :: :ok | {:error, Exception.t()}
   def compatible(kind, target, expected) do
-    actual = version(target)
+    case fetch_version(target) do
+      {:ok, ^expected} ->
+        :ok
 
-    if actual == expected do
-      :ok
-    else
-      {:error,
-       Jido.Error.config_error("#{target_label(kind)} target code changed after the graph was built", %{
-         target: target,
-         expected: expected,
-         actual: actual,
-         reason: :incompatible_target
-       })}
+      {:ok, actual} ->
+        {:error,
+         Jido.Error.config_error("#{target_label(kind)} target code changed after the graph was built", %{
+           target: target,
+           expected: expected,
+           actual: actual,
+           reason: :incompatible_target
+         })}
+
+      :error ->
+        {:error,
+         Jido.Error.config_error("#{target_label(kind)} target module is not available", %{
+           target: target,
+           expected: expected,
+           reason: :target_unavailable
+         })}
     end
   end
 
   @doc false
   @spec version(module()) :: term()
-  def version(target), do: target.module_info(:md5)
+  def version(target) do
+    case fetch_version(target) do
+      {:ok, md5} ->
+        md5
+
+      :error ->
+        raise Jido.Error.config_error("target module is not available", %{
+                target: target,
+                reason: :target_unavailable
+              })
+    end
+  end
+
+  defp fetch_version(target) when is_atom(target) and not is_nil(target) do
+    if Code.ensure_loaded?(target) and function_exported?(target, :module_info, 1) do
+      {:ok, target.module_info(:md5)}
+    else
+      :error
+    end
+  end
+
+  defp fetch_version(_target), do: :error
 
   defp target_label(:action), do: "Action"
   defp target_label(:flow), do: "Flow"

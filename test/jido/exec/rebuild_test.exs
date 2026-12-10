@@ -229,6 +229,65 @@ defmodule Jido.Exec.RebuildTest do
     assert details.actual == actual_version
   end
 
+  @tag obligation: "jido.execution.action_boundary.I5"
+  test "a rebuilt Flow returns structured target_unavailable error when an Action or Flow module is purged" do
+    action_target = Module.concat(__MODULE__, "PurgedAction#{System.unique_integer([:positive])}")
+    flow_target = Module.concat(__MODULE__, "PurgedFlow#{System.unique_integer([:positive])}")
+    compile_reload_action(action_target, 1)
+    compile_reload_flow(flow_target, 1)
+
+    on_exit(fn ->
+      for mod <- [action_target, flow_target] do
+        :code.purge(mod)
+        :code.delete(mod)
+      end
+    end)
+
+    action_flow =
+      Jido.Flow.new!(%{
+        name: "rebuild_purged_action",
+        components: [%{kind: :step, name: "work", action: action_target}],
+        output: Ref.result("work")
+      })
+
+    subflow_parent =
+      Jido.Flow.new!(%{
+        name: "rebuild_purged_subflow",
+        components: [%{kind: :subflow, name: "child", flow: flow_target, params: %{}}],
+        output: Ref.result("child")
+      })
+
+    action_log = action_flow |> Jido.Exec.Compiler.compile!() |> Workflow.build_log()
+    subflow_log = subflow_parent |> Jido.Exec.Compiler.compile!() |> Workflow.build_log()
+
+    for mod <- [action_target, flow_target] do
+      :code.purge(mod)
+      :code.delete(mod)
+    end
+
+    for {log, target, label} <- [
+          {action_log, action_target, "Action"},
+          {subflow_log, flow_target, "Flow"}
+        ] do
+      {completed, observation} =
+        log
+        |> Workflow.from_log()
+        |> Workflow.put_run_context(%{_global: %{}})
+        |> Workflow.execute(%{})
+
+      assert {:error, %ValidationError{details: details} = error} =
+               Exec.result(completed, observation)
+
+      assert error.message == "#{label} target module is not available"
+      assert details.reason == :target_unavailable
+      assert details.target == target
+    end
+
+    assert_raise ValidationError, ~r/target module is not available/, fn ->
+      Jido.Exec.Node.Targets.version(action_target)
+    end
+  end
+
   defp rebuilt_output(flow, input) do
     rebuilt = flow |> Jido.Exec.Compiler.compile!() |> Workflow.build_log() |> Workflow.from_log()
 

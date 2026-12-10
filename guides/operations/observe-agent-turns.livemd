@@ -53,7 +53,7 @@ end
   )
 
 :ok = Jido.AgentServer.await_ready(invoice)
-Jido.AgentServer.status(invoice).phase
+Jido.AgentServer.status(invoice).work_state
 ```
 
 The cell returns `:idle`. The Agent sends its `invoice.paid` Signal to this notebook through `:default_dispatch`.
@@ -93,17 +93,24 @@ names = fn events -> Enum.map(events, fn {event, _, _} -> Enum.drop(event, 1) en
 
 ## Follow a committed Turn
 
-Send one payment and list the events in order.
+Send one payment and collect its events.
 
 ```elixir
-{:ok, _agent, [_emit]} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, agent_revision: 1, effects: :pending}} =
   Jido.AgentServer.call(invoice, ObserveTurns.Invoice.pay_signal!(%{cents: 500}))
 
 paid_events = collect.(collect, [])
-names.(paid_events)
+paid_names = names.(paid_events)
+position = fn name -> Enum.find_index(paid_names, &(&1 == name)) end
+
+{
+  [:agent_server, :commit] in paid_names,
+  position.([:agent_server, :turn, :stop]) < position.([:agent_server, :effects, :start]),
+  List.last(paid_names)
+}
 ```
 
-The cell returns these events:
+The cell returns `{true, true, [:agent_server, :effects, :stop]}`. The Turn commits, and the effect events come after the Turn stop event. The handler receives these events:
 
 ```text
 [:agent_server, :turn, :start]
@@ -117,7 +124,7 @@ The cell returns these events:
 [:agent_server, :effects, :stop]
 ```
 
-The effect events come last. `Jido.AgentServer.call/3` returns at commit, so a successful call says nothing about delivery.
+The effect events come last. `Jido.AgentServer.call/3` returns at commit. Its `Jido.AgentServer.TurnResult` has `status: :committed` and `effects: :pending`, so a successful call says nothing about delivery.
 
 Measurements hold numbers, and metadata holds bounded labels and IDs. Read both from the Turn stop event.
 
@@ -165,14 +172,22 @@ The cell returns `{"invoice.paid", %{cents: 500}}`.
 Now send a payment that the Action rejects.
 
 ```elixir
-{:error, %Jido.Error.ValidationError{}} =
-  Jido.AgentServer.call(invoice, ObserveTurns.Invoice.pay_signal!(%{cents: 0}))
+{:ok,
+ %Jido.AgentServer.TurnResult{
+   status: :failed,
+   agent_revision: 1,
+   effects: :none,
+   error: %Jido.Error.ValidationError{message: message}
+ }} = Jido.AgentServer.call(invoice, ObserveTurns.Invoice.pay_signal!(%{cents: 0}))
 
 failed_events = collect.(collect, [])
-names.(failed_events)
+failed_names = names.(failed_events)
+
+{message, [:agent_server, :turn, :stop] in failed_names,
+ [:agent_server, :commit] in failed_names, [:agent_server, :effects, :start] in failed_names}
 ```
 
-The cell returns five events. There is no commit and no effect:
+The cell returns `{"payment must be positive", true, false, false}`. The AgentServer admitted the Turn, so the call returns `{:ok, result}`. The result has `status: :failed` and the error. There is no commit and no effect. The handler receives these events:
 
 ```text
 [:agent_server, :turn, :start]
@@ -195,7 +210,7 @@ The stop event reports the status and the stage where the Turn ended. The revisi
  failed_measurements.state_version_after, action_metadata.outcome, action_metadata.error_type}
 ```
 
-The cell returns `{:error, :evaluate, false, 1, :error, :validation_error}`. The event has the error type and no error text. To read the message, use the value that the caller received.
+The cell returns `{:error, :evaluate, false, 1, :error, :validation_error}`. The event has the error type and no error text. To read the message, use the `error` field of the result that the caller received.
 
 ## Separate a commit from its effects
 
@@ -218,7 +233,7 @@ end
 :ok = Jido.AgentServer.await_ready(lost)
 _ = collect.(collect, [])
 
-{:ok, %{state: %{paid_cents: 700}}, [_emit]} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, agent_revision: 1, effects: :pending}} =
   Jido.AgentServer.call(lost, ObserveTurns.Invoice.pay_signal!(%{cents: 700}))
 
 lost_events = collect.(collect, [])
@@ -246,7 +261,7 @@ A Signal can carry a W3C trace. Parse the `traceparent` from an inbound request 
 {:ok, traced} =
   Jido.Signal.Context.put_trace(ObserveTurns.Invoice.pay_signal!(%{cents: 100}), inbound)
 
-{:ok, _agent, [_emit]} = Jido.AgentServer.call(invoice, traced)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.call(invoice, traced)
 
 [traced_metadata] =
   for {[:jido, :agent_server, :turn, :stop], _, metadata} <- collect.(collect, []), do: metadata
@@ -272,22 +287,29 @@ The cell returns `true`.
 
 ## Compare with status
 
-Telemetry reports each change as it happens, and `Jido.AgentServer.status/2` reports where the Agent is now. `last_outcome` uses Server words such as `:succeeded`. Events use `:ok`.
+Telemetry reports each change as it happens, and `Jido.AgentServer.status/2` reports where the Agent is now. `last_outcome` uses Server words such as `:succeeded`. Events use `:ok`. `agent_revision` counts the committed Turns.
 
 ```elixir
-%{status: last_status, state_version_after: revision} =
-  Jido.AgentServer.status(invoice).last_outcome
+%Jido.AgentServer.Status{
+  work_state: work_state,
+  residency: residency,
+  agent_revision: revision,
+  last_outcome: %{status: last_status}
+} = Jido.AgentServer.status(invoice)
 
-{last_status, revision}
+{work_state, residency, last_status, revision}
 ```
 
-The cell returns `{:succeeded, 2}`.
+The cell returns `{:idle, :active, :succeeded, 2}`.
 
-Handlers stay attached until you remove them. Handlers are global to the node, so a shared system needs a filter on a field such as `agent_id`.
+Handlers stay attached until you remove them. Handlers are global to the node, so a shared system needs a filter on a field such as `agent_id`. Remove the handler, and then stop the instance.
 
 ```elixir
-:telemetry.detach("observe-turns")
+:ok = :telemetry.detach("observe-turns")
+Jido.stop(ObserveTurns.Jido)
 ```
+
+The cell returns `:ok`.
 
 ## Next steps
 

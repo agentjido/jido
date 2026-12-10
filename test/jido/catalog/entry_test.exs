@@ -1,5 +1,8 @@
 defmodule Jido.Catalog.EntryTest do
-  use ExUnit.Case, async: true
+  use Covenant.Case, component: "jido.catalog", async: true
+
+  @moduletag obligation: "jido.catalog.I1"
+
   alias Jido.Catalog.Entry
 
   test "defaults identity for modules, atoms, and named schemas" do

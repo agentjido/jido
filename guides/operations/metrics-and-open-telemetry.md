@@ -35,7 +35,8 @@ end
 
 {:ok, _pid} = Jido.start_link(name: MetricsGuide.Jido)
 {:ok, ticket} = Jido.start_agent(MetricsGuide.Jido, MetricsGuide.Ticket, id: "ticket-1")
-{:ok, _agent, []} = Jido.AgentServer.call(ticket, MetricsGuide.Ticket.close_signal!(%{}))
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
+  Jido.AgentServer.call(ticket, MetricsGuide.Ticket.close_signal!(%{}))
 
 {_input, printed} = StringIO.contents(device)
 true = printed =~ "Event name: jido.agent_server.turn.stop"
@@ -157,7 +158,9 @@ Sampling is your SDK's decision. The SDK's default sampler is parent-based, so i
 
 ### AI spans
 
-Add `Jido.Telemetry.AI` to your supervision tree for AI span mapping. AI Agent, reasoning, and tool operations map to OpenTelemetry GenAI spans with standard `gen_ai.*` attributes. Jido-specific values stay under `jido.ai.*`. `Jido.Telemetry.AI` has the details.
+Add `Jido.Telemetry.AI` to your supervision tree for AI span mapping. If the tracer starts later, call `Jido.Telemetry.AI.attach_open_telemetry/1` after the telemetry child and tracer are running. Use `Jido.Telemetry.AI.open_telemetry?/0` to check if the bridge can produce spans.
+
+AI Agent, reasoning, and tool operations map to OpenTelemetry GenAI spans with standard `gen_ai.*` attributes. Jido-specific values stay under `jido.ai.*`. `Jido.Telemetry.AI` has the details.
 
 ## Next steps
 

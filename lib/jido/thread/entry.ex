@@ -3,7 +3,8 @@ defmodule Jido.Thread.Entry do
   alias Jido.Thread.Document
   @moduledoc "One portable entry in a `Jido.Thread`."
 
-  @field_aliases Document.aliases([:id, :seq, :at, :kind, :payload, :refs, :__struct__])
+  @entry_fields [:id, :seq, :at, :kind, :payload, :refs]
+  @field_aliases Document.aliases(@entry_fields)
 
   @schema Joi.struct(
             __MODULE__,
@@ -32,8 +33,8 @@ defmodule Jido.Thread.Entry do
   def new(attrs) when is_list(attrs), do: new(Map.new(attrs))
 
   def new(attrs) when is_map(attrs) do
-    seq = Document.default(Document.field(attrs, :seq), 0)
-    normalize(attrs, seq, System.system_time(:millisecond))
+    fields = extract_entry_fields!(attrs)
+    build_entry(fields, Document.default(fields.seq, 0), System.system_time(:millisecond))
   end
 
   @doc "Returns a portable encoded Entry map."
@@ -64,6 +65,9 @@ defmodule Jido.Thread.Entry do
   @doc "Decodes an Entry without creating atoms from input."
   @spec decode(t() | map()) :: {:ok, t()} | {:error, :invalid_entry}
   def decode(%__MODULE__{} = entry), do: validate(entry)
+
+  def decode(attrs) when is_map(attrs) and (is_map_key(attrs, :__struct__) or is_map_key(attrs, "__struct__")),
+    do: {:error, :invalid_entry}
 
   def decode(attrs) when is_map(attrs) do
     with {:ok, fields} <- Document.normalize_fields(attrs, @field_aliases) do
@@ -101,20 +105,44 @@ defmodule Jido.Thread.Entry do
   @doc false
   @spec normalize(t() | map(), non_neg_integer(), integer()) :: t()
   def normalize(attrs, seq, now) when is_map(attrs) do
-    id = Document.field(attrs, :id)
+    attrs
+    |> extract_entry_fields!()
+    |> build_entry(seq, now)
+  end
+
+  def normalize(_attrs, _seq, _now), do: raise(ArgumentError, "invalid thread entry")
+
+  defp extract_entry_fields!(%__MODULE__{} = entry) when not is_map_key(entry, "__struct__") do
+    extract_fields!(entry)
+  end
+
+  defp extract_entry_fields!(attrs)
+       when is_map(attrs) and not is_map_key(attrs, :__struct__) and not is_map_key(attrs, "__struct__") do
+    extract_fields!(attrs)
+  end
+
+  defp extract_entry_fields!(_attrs), do: raise(ArgumentError, "invalid thread entry")
+
+  defp extract_fields!(attrs) do
+    case Document.extract_fields(attrs, @entry_fields) do
+      {:ok, fields} -> fields
+      :error -> raise ArgumentError, "invalid thread entry"
+    end
+  end
+
+  defp build_entry(fields, seq, now) do
+    id = fields.id
 
     %__MODULE__{
       id: if(is_nil(id), do: entry_id(), else: id),
       seq: seq,
-      at: Document.default(Document.field(attrs, :at), now),
-      kind: Document.default(Document.field(attrs, :kind), :note),
-      payload: Document.default(Document.field(attrs, :payload), %{}),
-      refs: Document.default(Document.field(attrs, :refs), %{})
+      at: Document.default(fields.at, now),
+      kind: Document.default(fields.kind, :note),
+      payload: Document.default(fields.payload, %{}),
+      refs: Document.default(fields.refs, %{})
     }
     |> validate!()
   end
-
-  def normalize(_attrs, _seq, _now), do: raise(ArgumentError, "invalid thread entry")
 
   defp validate!(entry) do
     case validate(entry) do

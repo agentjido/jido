@@ -10,9 +10,17 @@ The application starts the shared `Jido.GlobalRegistry`, the direct execution
 Task Supervisor, and a Catalog discovery task that exits after it publishes
 the Catalog and Codec index. The host supervises each named Instance.
 
-Named Instances start their own Runner. A standalone AgentServer takes an
-explicit `:runner` option naming a host-supervised `Runic.Runner` that uses
-`Jido.Persistence.ContinuationStore`.
+Named Instances start their own Runner. To run a standalone AgentServer,
+start a named Runner before it in the host supervision tree:
+
+```elixir
+agent = Jido.Agent.instantiate!(MyApp.Agent, id: "standalone")
+
+children = [
+  {Runic.Runner, name: MyApp.Runner, store: Jido.Persistence.ContinuationStore},
+  {Jido.AgentServer, agent: agent, runner: MyApp.Runner, name: MyApp.Server}
+]
+```
 
 Add `Jido.Telemetry.AI` to the host supervision tree when you need AI
 correlation, semantic logs, and spans. Add `Jido.Persistence.ETS` before
@@ -133,7 +141,7 @@ One namespace can bind to one live instance per node. A second instance gets an 
   Jido.start_link(name: TenantGuide.BillingCopy, namespace: "tenant-guide/billing")
 ```
 
-The check uses the local Kernel global name service. A named Instance with a namespace returns `:jido_namespace_lock_unavailable` if that service is unavailable. The node can run without connecting to other nodes. Two nodes can bind one namespace to one store, and they then share its records. See [Deployment and Sizing](deployment-and-performance.md#run-more-than-one-node).
+The check runs on the local node and works with distribution services disabled. Two nodes can bind one namespace to one store, and they then share its records. See [Deployment and Sizing](deployment-and-performance.md#run-more-than-one-node).
 
 An instance with no namespace can run Agents, but `Jido.agent_address/3` returns an error with code `:jido_namespace_required`, and a persistent Agent cannot start.
 

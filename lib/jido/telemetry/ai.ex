@@ -243,13 +243,27 @@ defmodule Jido.Telemetry.AI do
     :telemetry.attach_many(handler_id, events(), handler, config)
   end
 
-  @doc "Returns true when optional OpenTelemetry mapping is active."
+  @doc "Returns true when the AI OpenTelemetry bridge can produce spans."
   @spec open_telemetry?() :: boolean()
-  def open_telemetry?, do: OpenTelemetry.enabled?()
+  def open_telemetry?, do: CorrelationStore.available?() and OpenTelemetry.active?()
 
-  @doc "Attaches the vendor-neutral Agent, reasoning, tool, and ReqLLM OpenTelemetry bridges."
-  @spec attach_open_telemetry(keyword()) :: :ok
-  def attach_open_telemetry(opts \\ []), do: OpenTelemetry.attach(@owned_events, opts)
+  @doc """
+  Attaches the Agent, reasoning, tool, and ReqLLM OpenTelemetry bridges.
+
+  Start the supervised `Jido.Telemetry.AI` child before calling this function
+  with an active tracer. The child owns the handlers and in-flight spans.
+  Call this function if the tracer becomes active after the child starts.
+
+  If the tracer is inactive or the bridge is disabled, this returns `:ok`
+  without attaching handlers. If the tracer is active and the child is
+  unavailable, this returns `{:error, :correlation_store_unavailable}`.
+  If setup fails, this returns `{:error, :open_telemetry_setup_failed}`.
+  """
+  @spec attach_open_telemetry(keyword()) ::
+          :ok | {:error, :correlation_store_unavailable | :open_telemetry_setup_failed}
+  def attach_open_telemetry(opts \\ []) do
+    if OpenTelemetry.enabled?(), do: CorrelationStore.attach_open_telemetry(@owned_events, opts), else: :ok
+  end
 
   @doc false
   def attach_model_request_handler do
@@ -275,7 +289,7 @@ defmodule Jido.Telemetry.AI do
   end
 
   @doc false
-  @spec attach_default_handlers() :: :ok
+  @spec attach_default_handlers() :: :ok | {:error, :open_telemetry_setup_failed}
   def attach_default_handlers do
     attach_once(
       @runtime_handler_id,
@@ -289,7 +303,7 @@ defmodule Jido.Telemetry.AI do
       &__MODULE__.handle_semantic_event/4
     )
 
-    attach_open_telemetry(configured_open_telemetry_options())
+    OpenTelemetry.attach(@owned_events, configured_open_telemetry_options())
   end
 
   @doc false

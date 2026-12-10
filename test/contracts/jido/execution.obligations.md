@@ -7,6 +7,7 @@ modules:
   - Jido.Exec.Node.Action
   - Jido.Exec.Node.Choice
   - Jido.Exec.Node.Collection
+  - Jido.Exec.Node.CollectionSupport
   - Jido.Exec.Node.FlowTarget
   - Jido.Exec.Node.Handoff
   - Jido.Exec.Node.Input
@@ -17,12 +18,15 @@ modules:
   - Jido.Exec.Node.Output
   - Jido.Exec.Node.Parallel
   - Jido.Exec.Node.Reduce
+  - Jido.Exec.Node.Scope
   - Jido.Exec.Node.Subflow
   - Jido.Exec.Node.Targets
   - Jido.Exec.Node.Wait
+  - Jido.Exec.Result
   - Jido.Exec.Runtime
   - Jido.Telemetry.Exec
   - Jido.Exec.ValueResolver
+  - Jido.Exec.Wait
 ---
 # Execution public promise obligations
 
@@ -38,7 +42,7 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 
 ### jido.execution.I18 — Policy bounds attempts and preserves outcome order
 - **scope:** `Jido.Exec.run/4, Jido.Durable, Runic.Runner`
-- **must:** Timeout applies to each authored component attempt. An optional immediate-call deadline covers admission, resolution, execution, and retries and cancels owned work on expiry. Max attempts counts the first attempt and retries only eligible errors. Map and Parallel can use bounded concurrency inside one component while Reduce and Iterate remain serial. In fail-fast mode, Map and Parallel let started items finish and stop admitting new work after a failure. Collect-errors mode reports abnormal item exits as item errors. A composite retry repeats the complete component. Defined result and failure order do not depend on completion order.
+- **must:** Timeout applies to each authored component attempt. An optional immediate-call deadline covers admission, resolution, execution, and retries and cancels owned work on expiry. Max attempts counts the first attempt and retries only eligible errors. Map and Parallel can use bounded concurrency inside one component while Reduce and Iterate remain serial. In fail-fast mode, Map and Parallel let started items finish and stop admitting new work after a failure. Collect-errors mode reports abnormal item exits as item errors. A composite retry repeats the complete component. In immediate execution, a nested Flow uses the caller’s policy for its own steps. After the nested Flow exhausts its attempts, the parent returns its error. Defined result and failure order do not depend on completion order.
 - **kind:** ordering
 - **status:** active
 
@@ -76,4 +80,10 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 - **scope:** `Jido.Exec.supports?/2, Jido.Exec.Runtime`
 - **must:** Report only capabilities that the execution host gives to an Action callback. Ordinary execution reports no wait capability. Wait hosts report the wait capability, including through nested Flow and Invoke calls. Strip caller and bound values for the reserved `:jido_exec_capabilities` key and internal wait-host key. Return false for missing, unknown, or malformed capability lists. Require a map Action context.
 - **kind:** security
+- **status:** active
+
+### jido.execution.I26 — Scope selects one completed branch
+- **scope:** `Jido.Exec.run/4, Jido.Exec.Node.Scope`
+- **must:** Validate the input and output of each nested Flow. Return the first successful branch value and effects. Cancel other owned branch work before publishing the result. If all branches fail, use the first declared branch's error. A configured failure Flow receives the original input and that error.
+- **kind:** functional
 - **status:** active

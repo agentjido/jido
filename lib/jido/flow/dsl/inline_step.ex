@@ -3,7 +3,7 @@ defmodule Jido.Flow.DSL.InlineStep do
 
   alias Jido.Action.Inline
   alias Jido.Instruction.Config
-  alias Jido.Flow.DSL.ValueParser
+  alias Jido.Flow.DSL.{Authoring, ValueParser}
 
   @action_fields [:name, :description, :schema, :output_schema, :context]
   @component_fields [:needs, :meta]
@@ -207,7 +207,9 @@ defmodule Jido.Flow.DSL.InlineStep do
   end
 
   defp validate_source!(source, caller, label) do
-    with {:ok, expression} <- ValueParser.parse(source),
+    expanded = Authoring.expand_aliases(source, caller)
+
+    with {:ok, expression} <- ValueParser.parse(expanded),
          :ok <- reject_source_operations(expression) do
       :ok
     else

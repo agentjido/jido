@@ -38,6 +38,10 @@ defmodule Jido.Id do
     timestamp
   end
 
+  def uuid7_timestamp(_uuid) do
+    raise ArgumentError, "expected a valid UUIDv7 identifier"
+  end
+
   @doc "Compares the complete binary values of two valid UUIDv7 identifiers."
   @spec compare_uuid7(uuid7(), uuid7()) :: comparison_result()
   def compare_uuid7(uuid1, uuid2) when is_binary(uuid1) and is_binary(uuid2) do
@@ -49,6 +53,10 @@ defmodule Jido.Id do
       raw1 > raw2 -> :gt
       true -> :eq
     end
+  end
+
+  def compare_uuid7(_uuid1, _uuid2) do
+    raise ArgumentError, "expected a valid UUIDv7 identifier"
   end
 
   @doc "Formats the first 16 bytes of a binary value as a UUIDv8 identifier."
@@ -64,6 +72,10 @@ defmodule Jido.Id do
 
   def uuid8(value) when is_binary(value) do
     raise ArgumentError, "expected at least 16 bytes for a UUIDv8 identifier"
+  end
+
+  def uuid8(_value) do
+    raise ArgumentError, "expected a binary with at least 16 bytes for a UUIDv8 identifier"
   end
 
   defp uuid7(timestamp_ms, random_bytes)

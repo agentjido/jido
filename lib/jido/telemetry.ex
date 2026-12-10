@@ -23,9 +23,9 @@ defmodule Jido.Telemetry do
   Observation is best effort. It cannot change an Agent result and it is not a
   durable audit record.
 
-  See [Observe Agent Turns](observe-agent-turns.html) and
-  [Telemetry, Tracing, and Logs](telemetry-tracing-and-logs.html) for the
-  complete event and integration contracts.
+  See [Observe Agent Turns](observe-agent-turns.html) for a runnable example,
+  [Telemetry Events](telemetry-event-reference.html) for the event catalog,
+  and [Metrics and OTel](metrics-and-open-telemetry.html) for integration.
   """
 
   require Logger

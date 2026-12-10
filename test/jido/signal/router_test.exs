@@ -163,6 +163,24 @@ defmodule Jido.Signal.RouterTest do
       assert Enum.member?(targets, {:noop, [type: :error]})
       assert Enum.member?(targets, {:pid, [delivery_mode: :async, target: test_pid]})
     end
+
+    test "expands proper list targets one level and keeps wrapped lists opaque" do
+      router =
+        Router.new!([
+          {"list.expand", [:first, [:nested], :last]},
+          {"list.opaque", {:batch, [:a, :b]}},
+          {"list.empty", []}
+        ])
+
+      assert {:ok, [:first, [:nested], :last]} =
+               Router.route(router, Signal.new!("list.expand", %{}, source: "/test"))
+
+      assert {:ok, [{:batch, [:a, :b]}]} =
+               Router.route(router, Signal.new!("list.opaque", %{}, source: "/test"))
+
+      assert {:error, %Jido.Error.RoutingError{details: %{reason: :no_handlers_found}}} =
+               Router.route(router, Signal.new!("list.empty", %{}, source: "/test"))
+    end
   end
 
   describe "Router management" do
