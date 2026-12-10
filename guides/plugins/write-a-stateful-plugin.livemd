@@ -264,7 +264,7 @@ committed = Jido.AgentServer.snapshot(server).agent.state
 
 The cell returns `{1, [%{from: 3, to: 1}]}`.
 
-A Turn that fails after the server accepts it also returns `{:ok, turn_result}`. Then `turn_result.status` is `:failed`, and `turn_result.error` holds the reason. The server returns `{:error, reason}` only when it does not accept the Turn. This cell runs the limited ticket from the earlier section in a live server.
+A Turn that fails after the server accepts it also returns `{:ok, turn_result}`. Then `turn_result.status` is `:failed`, and `turn_result.error` holds the reason. When the server rejects the request, `call/3` returns `{:error, reason}`. The OTP call can also exit on timeout or process loss. This cell runs the limited ticket from the earlier section in a live server.
 
 ```elixir
 {:ok, limited_server} = Jido.start_agent(StatefulGuide.Jido, StatefulGuide.LimitedTicket, id: "t-live-limited")

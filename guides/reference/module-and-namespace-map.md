@@ -2,11 +2,11 @@
 
 Use this page to find the first module for a task. Then open that module in the [API Reference](api-reference.html) for its functions, types, and options. For the stable function surface, see the [Public API Guide](public-api-reference.md).
 
-Jido is one Mix project and one OTP application, `:jido`. The API Reference shows only modules with a module document. A module with `@moduledoc false` is private. Do not call a private module. It can change in any release.
+Jido is one Mix project and one OTP application, `:jido`. The generated API Reference lists the documented API. Treat helper modules marked `@moduledoc false` as internal to Jido.
 
 ## Find a module by task
 
-The "API Reference group" column gives the module group in the generated API Reference. These groups help readers find modules. They are not the dependency layers. See [Dependency layers](#dependency-layers) for the layers.
+The "API Reference group" column gives the module group in the generated API Reference. See [Dependency layers](#dependency-layers) for the architectural rules.
 
 | Task | Start with | API Reference group | Guide |
 | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ The "API Reference group" column gives the module group in the generated API Ref
 | Inspect or export stored records | `mix jido.persistence.inspect`, `mix jido.persistence.export` | Persistence Tasks | [Storage Model](../storage/persistence-storage-model.md) |
 | Validate data | `Jido.Joi` | Data and Contracts | [Jido.Joi Validation](../data/joi-validation.md) |
 | Store versioned JSON documents | `Jido.Codec` | Data and Contracts | [Jido.Codec Documents](../data/versioned-documents.md) |
+| Store JSON-safe Catalog references | `Jido.Codec.Reference` | Data and Contracts | [Catalog references](../data/portable-values-and-references.md#catalog-references) |
 | List trusted definitions | `Jido.Catalog` | Data and Contracts | [Catalog and Discovery](../data/catalog.md) |
 | Keep conversation history | `Jido.Session`, `Jido.Thread` | Data and Contracts | [Sessions and Threads](../data/sessions-and-threads.md) |
 | Make identifiers | `Jido.Id` | Data and Contracts | [Identifiers and UUIDv7](../data/identifiers.md) |
