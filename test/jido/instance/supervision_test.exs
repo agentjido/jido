@@ -2,11 +2,6 @@ defmodule Jido.Instance.SupervisionTest do
   use Jido.Test.Case, async: false
   use Covenant.Case, component: "jido.instance", async: false
 
-  setup :ensure_namespace_registry
-
-  defp ensure_namespace_registry(context),
-    do: Jido.Test.Instance.ContractSupport.ensure_namespace_registry(context)
-
   describe "Jido supervisor" do
     @tag obligation: "jido.instance.I2"
     test "starts a Jido instance supervisor", %{jido: jido} do

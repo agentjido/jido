@@ -6,7 +6,7 @@
 
 - id: instance-mutation-profile
   date: 2026-10-19
-  decision: Mutate Jido.Instance.Options and Jido.Instance.NamespaceRegistry under jido.instance, and test the Address-specific public functions in Jido through this component contract. Jido.Agent.Address belongs to jido.agent_reference. Jido.Instance.RefFacade is removed.
+  decision: Mutate Jido.Instance.Options and Jido.Instance.RuntimeStore under jido.instance, and test the Address-specific public functions in Jido through this component contract. Jido.Agent.Address belongs to jido.agent_reference. Jido.Instance.RefFacade is removed.
   driver: Stable Address validation belongs to the agent_domain value component jido.agent_reference. Instance lookup and direct AgentServer routing belong to the live_runtime Jido entry point. Selecting all of Jido for mutation would include unrelated components. A forwarding module has no separate responsibility.
   approved_by: Component hardening pass
 

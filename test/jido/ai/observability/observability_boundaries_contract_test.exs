@@ -102,17 +102,6 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
              )
 
     assert :ok =
-             Telemetry.handle_runtime_event(
-               [:req_llm, :request, :start],
-               %{},
-               %{request_id: "model-request-1", request_options: %{"conversation_id" => "thread-1"}},
-               nil
-             )
-
-    assert Telemetry.take_model_request_id("thread-1") == "model-request-1"
-    assert Telemetry.take_model_request_id(:invalid) == nil
-
-    assert :ok =
              Telemetry.record_agent_summary(%{turn_id: turn_id}, %{
                status: :completed,
                run_id: "run-1",
@@ -158,26 +147,20 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
   end
 
   @tag obligation: "jido.ai.observability.I1"
-  test "ReqLLM request correlation accepts application metadata" do
-    assert :ok = Telemetry.attach_default_handlers()
-    on_exit(fn -> Telemetry.attach_default_handlers() end)
-
+  test "ReqLLM request start sends the ID to the attempt and accepts application metadata" do
     assert {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
-    thread_id = "req-llm-contract-thread"
+    reply_to = :erlang.alias([:reply])
 
-    for {metadata, key} <- [
-          {%{jido_model_attempt: "application label"}, thread_id},
-          {%{jido_model_attempt: %{model_attempt_id: 42}}, thread_id},
-          {%{jido_model_attempt: %{model_attempt_id: ""}}, thread_id},
-          {%{jido_model_attempt: %{model_attempt_id: "contract-attempt"}}, "contract-attempt"}
-        ] do
-      opts = [telemetry: %{conversation_id: thread_id, extra_metadata: metadata}]
-      context = ReqLLM.Telemetry.new_context(model, opts)
+    opts = [
+      telemetry: %{
+        conversation_id: "req-llm-contract-thread",
+        extra_metadata: %{jido_model_attempt: "application label", jido_request_alias: reply_to}
+      }
+    ]
 
-      ReqLLM.Telemetry.start_request(context, %{})
-
-      assert Telemetry.take_model_request_id(key) == context.request_id
-    end
+    context = ReqLLM.Telemetry.new_context(model, opts)
+    assert %{request_id: id} = ReqLLM.Telemetry.start_request(context, %{})
+    assert_receive {^reply_to, ^id}, 0
   end
 
   @tag obligation: ["jido.ai.observability.I1", "jido.ai.observability.I5"]

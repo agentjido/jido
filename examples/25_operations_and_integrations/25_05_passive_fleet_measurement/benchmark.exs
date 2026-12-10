@@ -2,6 +2,8 @@ Code.require_file("passive_fleet_measurement.ex", __DIR__)
 
 alias Jido.Examples.Operations.PassiveFleetMeasurement
 
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 suffix = System.unique_integer([:positive])
 instance = :"operations_fleet_runner_#{suffix}"
 namespace = "examples/operations/fleet-runner/#{suffix}"

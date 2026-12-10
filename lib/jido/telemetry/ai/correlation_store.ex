@@ -3,9 +3,12 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
 
   use GenServer
 
-  alias Jido.Telemetry.OpenTelemetry
+  alias Jido.Telemetry.AI
+  alias Jido.Telemetry.AI.OpenTelemetry
 
   @table :jido_ai_telemetry_correlations
+  @closing_table :jido_ai_telemetry_correlations_closing
+  @handler_owner Module.concat(__MODULE__, HandlerOwner)
   @default_ttl_ms :timer.hours(1)
   @default_sweep_interval_ms :timer.minutes(1)
   @cleanup_event [:jido, :ai, :telemetry, :correlation, :cleanup]
@@ -16,6 +19,25 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
+  @spec available?() :: boolean()
+  def available?, do: Process.whereis(__MODULE__) != nil and table() != :undefined
+
+  @spec table() :: :ets.tid() | :undefined
+  def table, do: :ets.whereis(@table)
+
+  @spec attach_open_telemetry([[atom(), ...]], keyword()) ::
+          :ok | {:error, :correlation_store_unavailable | :open_telemetry_setup_failed}
+  def attach_open_telemetry(events, opts) do
+    with true <- available?(),
+         owner when is_pid(owner) <- Process.whereis(@handler_owner) do
+      GenServer.call(owner, {:attach_open_telemetry, events, opts})
+    else
+      _unavailable -> {:error, :correlation_store_unavailable}
+    end
+  catch
+    :exit, _reason -> {:error, :correlation_store_unavailable}
+  end
+
   @spec put(term(), term(), [put_option()]) :: :ok
   def put(key, value, opts \\ []) do
     true = :ets.insert(@table, entry(key, value, opts))
@@ -25,8 +47,11 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   end
 
   @spec put_new(term(), term(), [put_option()]) :: boolean()
-  def put_new(key, value, opts \\ []) do
-    :ets.insert_new(@table, entry(key, value, opts))
+  def put_new(key, value, opts \\ []), do: put_new(table(), key, value, opts)
+
+  @spec put_new(:ets.tid() | :undefined, term(), term(), [put_option()]) :: boolean()
+  def put_new(table, key, value, opts) do
+    :ets.insert_new(table, entry(key, value, opts))
   rescue
     ArgumentError -> false
   end
@@ -65,7 +90,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
         }
       ])
 
-    count = Enum.count(expired, &expire/1)
+    count = Enum.count(expired, &expire(@table, &1))
     emit_cleanup(count)
     count
   rescue
@@ -84,24 +109,51 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   end
 
   @impl GenServer
+  def init({:watch_handlers, store}) do
+    ref = Process.monitor(store)
+
+    :ets.new(@table, [
+      :named_table,
+      :public,
+      read_concurrency: true,
+      write_concurrency: true
+    ])
+
+    case AI.attach_default_handlers() do
+      :ok ->
+        {:ok, %{store: store, watch: ref}}
+
+      {:error, reason} ->
+        AI.detach_default_handlers()
+        {:stop, reason}
+    end
+  end
+
   def init(opts) do
-    _table =
-      :ets.new(@table, [
-        :named_table,
-        :public,
-        :set,
-        keypos: 1,
-        read_concurrency: true,
-        write_concurrency: true
-      ])
+    Process.flag(:trap_exit, true)
 
-    state = %{
-      ttl_ms: positive_option(opts, :ttl_ms, configured_ttl_ms()),
-      sweep_interval_ms: positive_option(opts, :sweep_interval_ms, configured_sweep_interval_ms())
-    }
+    with {:ok, owner} <- start_handler_owner() do
+      state = %{
+        handler_owner: owner,
+        ttl_ms: positive_option(opts, :ttl_ms, configured_ttl_ms()),
+        sweep_interval_ms: positive_option(opts, :sweep_interval_ms, configured_sweep_interval_ms())
+      }
 
-    schedule_sweep(state.sweep_interval_ms)
-    {:ok, state}
+      schedule_sweep(state.sweep_interval_ms)
+      {:ok, state}
+    else
+      {:error, reason} -> {:stop, reason}
+    end
+  end
+
+  @impl GenServer
+  def handle_call({:attach_open_telemetry, events, opts}, _from, %{store: store} = state) do
+    result =
+      if Process.alive?(store),
+        do: OpenTelemetry.attach(events, opts),
+        else: {:error, :correlation_store_unavailable}
+
+    {:reply, result, state}
   end
 
   @impl GenServer
@@ -109,6 +161,37 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     _expired = prune_stale(state.ttl_ms)
     schedule_sweep(state.sweep_interval_ms)
     {:noreply, state}
+  end
+
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, %{watch: ref} = state) do
+    {:stop, :normal, state}
+  end
+
+  @impl GenServer
+  def terminate(_reason, %{handler_owner: owner}), do: GenServer.stop(owner)
+
+  def terminate(_reason, %{watch: _ref}) do
+    # Close admission before draining spans. This also runs after a store kill.
+    :ets.setopts(@table, {:protection, :protected})
+    table = :ets.rename(@table, @closing_table)
+    AI.detach_default_handlers()
+    Enum.each(:ets.tab2list(table), &expire(table, &1))
+  end
+
+  # A restart waits for the previous owner to finish removing its handlers
+  # and ending its spans.
+  defp start_handler_owner do
+    case GenServer.start(__MODULE__, {:watch_handlers, self()}, name: @handler_owner) do
+      {:error, {:already_started, previous}} ->
+        ref = Process.monitor(previous)
+
+        receive do
+          {:DOWN, ^ref, :process, ^previous, _reason} -> start_handler_owner()
+        end
+
+      result ->
+        result
+    end
   end
 
   defp entry(key, value, opts) do
@@ -122,8 +205,8 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     end
   end
 
-  defp expire({key, generation, value, _inserted_at_ms, on_expire}) do
-    case :ets.select_delete(@table, [
+  defp expire(table, {key, generation, value, _inserted_at_ms, on_expire}) do
+    case :ets.select_delete(table, [
            {{key, generation, :_, :_, :_}, [], [true]}
          ]) do
       1 ->
@@ -169,7 +252,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   defp configured_option(key, default) do
     :jido
     |> Application.get_env(:ai_telemetry, [])
-    |> OpenTelemetry.config_value(key)
+    |> Jido.Telemetry.OpenTelemetry.config_value(key)
     |> positive_integer(default)
   end
 

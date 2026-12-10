@@ -4,11 +4,6 @@ defmodule Jido.Instance.OptionsTest do
 
   alias Jido.Instance.Options
 
-  setup :ensure_namespace_registry
-
-  defp ensure_namespace_registry(context),
-    do: Jido.Test.Instance.ContractSupport.ensure_namespace_registry(context)
-
   @tag obligation: ["jido.instance.I1", "jido.instance.I4"]
   test "validation keeps exact defaults and accepts all boundary values" do
     name = unique_instance("defaults")

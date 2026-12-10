@@ -31,6 +31,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0023](0023-reuse-durable-execution-inputs.md) | Proposed | Reuse saved input in durable execution records |
 | [0024](0024-agent-server-worker-ownership.md) | Accepted | Assign AgentServer Worker responsibilities |
 | [0025](0025-open-workflow-lowers-to-flow.md) | Proposed | Lower Open Workflow to Jido Flow |
+| [0026](0026-application-startup-ownership.md) | Accepted | Scope startup services by lifetime |
 
 ## Backlog
 

@@ -2,26 +2,39 @@ defmodule Jido.Persistence.ETS do
   @moduledoc """
   In-memory persistence adapter for development and tests.
 
-  With the Jido application running, tables survive their creator's exit by
-  transferring to a supervised owner. Inherited tables are lost when that owner
-  or the application stops. Without the application, tables end with their creator.
-  All data is lost when the BEAM stops.
+  Add `Jido.Persistence.ETS` to your supervision tree before using the adapter.
+  The supervised owner creates each table on first use. Data survives caller
+  exits and is lost when the owner or the BEAM stops.
 
   The `:table` option selects the base table name. The default is `:jido_persistence`.
   """
 
   @behaviour Jido.Persistence.Store
 
+  alias Jido.Persistence.ETS.Owner
+
   @default_table :jido_persistence
+  @doc "Starts the owner of in-memory persistence tables."
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  def child_spec(opts), do: Supervisor.child_spec({Owner, opts}, id: __MODULE__)
 
   @impl true
   def validate_options(opts) do
     cond do
-      not Keyword.keyword?(opts) -> {:error, "options must be a keyword list"}
-      Keyword.keys(opts) -- [:table] != [] -> {:error, "supports only the :table option"}
-      Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) != [] -> {:error, "options must be unique"}
-      not is_atom(Keyword.get(opts, :table, @default_table)) -> {:error, ":table must be an atom"}
-      true -> :ok
+      not Keyword.keyword?(opts) ->
+        {:error, "options must be a keyword list"}
+
+      Keyword.keys(opts) -- [:table] != [] ->
+        {:error, "supports only the :table option"}
+
+      Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) != [] ->
+        {:error, "options must be unique"}
+
+      not is_atom(Keyword.get(opts, :table, @default_table)) ->
+        {:error, ":table must be an atom"}
+
+      true ->
+        :ok
     end
   end
 
@@ -104,34 +117,7 @@ defmodule Jido.Persistence.ETS do
   end
 
   defp ensure_table(name) do
-    case :ets.whereis(name) do
-      :undefined ->
-        _ =
-          :ets.new(
-            name,
-            [
-              :named_table,
-              :public,
-              :ordered_set,
-              read_concurrency: true
-            ] ++ heir_opts(name)
-          )
-
-        :ok
-
-      _ref ->
-        :ok
-    end
-  rescue
-    error in ArgumentError ->
-      if :ets.whereis(name) == :undefined, do: reraise(error, __STACKTRACE__), else: :ok
-  end
-
-  defp heir_opts(name) do
-    case Process.whereis(Jido.Persistence.ETS.Owner) do
-      pid when is_pid(pid) and pid != self() -> [{:heir, pid, {:jido_persistence_ets, name}}]
-      _other -> []
-    end
+    if :ets.whereis(name) == :undefined, do: Owner.ensure_table(name)
   end
 
   defp require_ordered_set(table) do

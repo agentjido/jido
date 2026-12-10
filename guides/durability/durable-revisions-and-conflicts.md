@@ -28,6 +28,8 @@ end
 alias Jido.Persistence
 alias RevisionsGuide.Ticket
 
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 store = {Jido.Persistence.ETS, table: :revisions_guide}
 identity = [namespace: "guides/revisions"]
 ticket = Ticket.instantiate!(id: "ticket-1")

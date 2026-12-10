@@ -4,6 +4,8 @@ Mimic.copy(Jido.AI.Browser.Transport)
 Mimic.copy(Jido.Test.AI.Tools.Add)
 Mimic.copy(Jido.Test.AI.Tools.LargeOutput)
 
+:ok = Jido.Test.Host.start()
+
 ExUnit.start(capture_log: true)
 
 {_result, _expected_warnings} =

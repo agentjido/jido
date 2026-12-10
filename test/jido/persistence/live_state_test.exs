@@ -351,6 +351,6 @@ defmodule Jido.Persistence.LiveStateTest do
   defp key(c, id),
     do:
       Persistence.agent_key(
-        Jido.Agent.Address.new!(namespace: Jido.Instance.NamespaceRegistry.namespace(c.jido), id: id)
+        Jido.Agent.Address.new!(namespace: Jido.Instance.RuntimeStore.instance_namespace(c.jido), id: id)
       )
 end

@@ -140,6 +140,13 @@ defmodule Jido.Telemetry do
   end
 
   @doc false
+  @spec detach_default_handler() :: :ok
+  def detach_default_handler do
+    _result = :telemetry.detach(@semantic_handler_id)
+    :ok
+  end
+
+  @doc false
   def handle_semantic_event(event, measurements, metadata, _config) do
     metadata = Semantic.normalize_metadata(metadata)
     measurements = Semantic.normalize_measurements(measurements)

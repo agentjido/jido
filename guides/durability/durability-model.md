@@ -35,6 +35,8 @@ Completion saves the candidate Agent and the terminal receipt in one write. Step
 The next example runs all four rows against an in-memory adapter.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 defmodule DurabilityModelGuide.Charge do
   use Jido.Action,
     name: "durability_model_charge",

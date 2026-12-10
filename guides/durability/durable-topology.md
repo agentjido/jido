@@ -9,6 +9,8 @@ Members need no durable declaration. A member inherits its root's instance, part
 The next code starts a support team with one triage Agent and two responders.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 defmodule TopologyGuide.Agent do
   use Jido.Agent, name: "topology_guide_agent"
 

@@ -165,6 +165,6 @@ defmodule Jido.Signal.Property.BusObservationsTest do
   defp identity(metadata, name) do
     assert metadata.bus_name == name
     assert metadata.bus_jido == :property_scope
-    assert metadata.bus_registry == Jido.Signal.Registry
+    assert metadata.bus_registry == Jido.GlobalRegistry
   end
 end

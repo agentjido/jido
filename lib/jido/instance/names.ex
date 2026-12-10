@@ -2,9 +2,8 @@ defmodule Jido.Instance.Names do
   @moduledoc false
 
   @doc false
-  @spec exec_runner(atom() | nil) :: atom()
-  def exec_runner(nil), do: Jido.ExecRunner
-  def exec_runner(instance) when is_atom(instance), do: Module.concat(instance, ExecRunner)
+  @spec exec_runner(atom()) :: atom()
+  def exec_runner(instance) when is_atom(instance) and not is_nil(instance), do: Module.concat(instance, ExecRunner)
 
   @doc false
   @spec exec_runner_children(atom()) :: [atom()]

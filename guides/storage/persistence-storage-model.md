@@ -98,6 +98,8 @@ defmodule StorageModelGuide.Invoice do
   end
 end
 
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 store = {Jido.Persistence.ETS, table: :storage_model_guide}
 invoice = StorageModelGuide.Invoice.instantiate!(id: "inv-1001")
 

@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 151,
+      "active": 152,
       "coverage": 1.0,
-      "covered": 151
+      "covered": 152
     },
     "jido.action": {
       "active": 8,
@@ -2628,20 +2628,24 @@
         "jido.ai.observability.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 20,
+          "passing": 26,
           "status": "active",
           "testable": true,
           "tests": [
-            "test ReqLLM request correlation accepts application metadata",
+            "test ReqLLM request start sends the ID to the attempt and accepts application metadata",
+            "test a failed ReqLLM bridge setup removes all partially attached handlers",
+            "test a kill detaches handlers before the supervised store can restart",
             "test a request blocked by a limit or the output guard logs a warning",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",
-            "test expired span correlations close the span and restore a local context",
+            "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test model exception events retain correlation and exclude error content",
             "test one AgentServer request correlates telemetry with a long tool call ID",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
             "test reasoning and semantic boundaries keep errors low-cardinality and content safe",
@@ -2650,28 +2654,34 @@
             "test semantic log modes follow the core Jido policy",
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
+            "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
+            "test the host child owns the AI telemetry handlers",
             "test the public event and metric catalog uses semantic AI identities"
           ]
         },
         "jido.ai.observability.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 13,
+          "passing": 17,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a failed ReqLLM bridge setup removes all partially attached handlers",
             "test a request blocked by a limit or the output guard logs a warning",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
-            "test expired span correlations close the span and restore a local context",
+            "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test one AgentServer request correlates telemetry with a long tool call ID",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test reasoning errors carry a low-cardinality error type",
             "test runtime bridges retain request, tool, and terminal correlation",
             "test semantic log modes follow the core Jido policy",
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
+            "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
             "test the public event and metric catalog uses semantic AI identities"
           ]
@@ -2679,60 +2689,74 @@
         "jido.ai.observability.I3": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 5,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test OpenTelemetry owns agent, reasoning, and tool span lifecycle without leaking context",
-            "test expired span correlations close the span and restore a local context",
+            "test a failed ReqLLM bridge setup removes all partially attached handlers",
+            "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test optional OpenTelemetry hooks are safe no-op boundaries",
-            "test standard GenAI spans keep stable identity, conversation context, and tool parentage"
+            "test public attach requires a running correlation child and leaves AI events available",
+            "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
+            "test stopping AI telemetry ends the active tool span and the caller restores its context"
           ]
         },
         "jido.ai.observability.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 17,
+          "passing": 23,
           "status": "active",
           "testable": true,
           "tests": [
             "test OpenTelemetry owns agent, reasoning, and tool span lifecycle without leaking context",
+            "test a failed ReqLLM bridge setup removes all partially attached handlers",
+            "test a kill detaches handlers before the supervised store can restart",
             "test a request blocked by a limit or the output guard logs a warning",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",
-            "test expired span correlations close the span and restore a local context",
+            "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test one AgentServer request correlates telemetry with a long tool call ID",
             "test optional OpenTelemetry hooks are safe no-op boundaries",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
             "test reasoning errors carry a low-cardinality error type",
             "test semantic log modes follow the core Jido policy",
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
-            "test the facade exposes native, lower-layer, and ReqLLM events"
+            "test stopping AI telemetry ends the active tool span and the caller restores its context",
+            "test the facade exposes native, lower-layer, and ReqLLM events",
+            "test the host child owns the AI telemetry handlers"
           ]
         },
         "jido.ai.observability.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 19,
+          "passing": 25,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a failed ReqLLM bridge setup removes all partially attached handlers",
+            "test a kill detaches handlers before the supervised store can restart",
             "test a request blocked by a limit or the output guard logs a warning",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",
             "test correlation sweep handles throwing cleanup callbacks and reports a bounded size",
-            "test expired span correlations close the span and restore a local context",
+            "test expired span correlations close the span and the tool restores its context",
             "test failed owned spans emit error type, status message, and restore context",
+            "test killing the correlation store closes its spans before it can restart",
             "test model exception events retain correlation and exclude error content",
             "test one AgentServer request correlates telemetry with a long tool call ID",
             "test prune_stale removes records, runs cleanup, and emits a bounded event",
+            "test public attach requires a running correlation child and leaves AI events available",
             "test put, get, and take use a keyed active record",
             "test put_new permits one concurrent owner",
             "test reasoning and semantic boundaries keep errors low-cardinality and content safe",
@@ -2740,7 +2764,9 @@
             "test semantic log modes follow the core Jido policy",
             "test semantic logging is derived from telemetry and excludes content",
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
+            "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
+            "test the host child owns the AI telemetry handlers",
             "test the public event and metric catalog uses semantic AI identities"
           ]
         }
@@ -3543,20 +3569,21 @@
       }
     },
     "jido.application": {
-      "active": 2,
+      "active": 3,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 2,
+      "covered": 3,
       "form": "light",
       "obligations": {
         "jido.application.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
-            "test starts the single :jido OTP supervisor with its required core children"
+            "test restarts the shared Registry and its Bus without replacing the Exec TaskSupervisor",
+            "test starts only the shared services and supports core operations"
           ]
         },
         "jido.application.I2": {
@@ -3566,7 +3593,17 @@
           "status": "active",
           "testable": true,
           "tests": [
-            "test attaches default Jido and AI telemetry handlers at startup"
+            "test starts only the shared services and supports core operations"
+          ]
+        },
+        "jido.application.I3": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 1,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a host-owned Runner supports a standalone AgentServer"
           ]
         }
       }
@@ -5040,21 +5077,23 @@
         "jido.instance.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 11,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
             "test a durable Address survives rebinding its namespace to another local instance",
             "test a failed instance start releases its namespace claim",
+            "test a failed manifest check releases the name and namespace before an immediate retry",
             "test a namespace is exact, local, and unique while its instance is live",
-            "test an existing claim can bind after the previous binding is gone",
-            "test an unrelated process monitor message does not stop the registry",
-            "test binding requires the matching claim and follows the bound owner",
-            "test claims are exact, idempotent for one instance, and releasable",
+            "test an application restart cannot admit a second owner while the first Instance lives",
+            "test an invalid instance identifier yields an address validation error",
+            "test concurrent starts of the same name wait for failed admission and can retry",
+            "test failed child startup releases the namespace",
             "test idempotent convenience startup keeps an existing namespace binding",
-            "test namespace bindings survive a namespace registry worker restart",
-            "test rebinding and release remove obsolete owner monitors",
-            "test restart restores live bindings and removes stale or released bindings"
+            "test namespace admission works without Kernel distribution services",
+            "test namespace bindings survive a RuntimeStore worker restart",
+            "test one concurrent startup owns the namespace until its supervisor exits",
+            "test startup rejects a name held by an unrelated process"
           ]
         },
         "jido.instance.I4": {
@@ -5920,10 +5959,11 @@
         "jido.plugin.blackboard.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Registry replacement cannot retire a live board or disrupt another Instance",
             "test the name is unique within an instance and released when the owner stops"
           ]
         },
@@ -5960,10 +6000,11 @@
         "jido.plugin.blackboard.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Registry replacement cannot retire a live board or disrupt another Instance",
             "test a saved board keeps its identity on reopen and explicit deletion retires it"
           ]
         },
@@ -6789,8 +6830,8 @@
             "test treats a module and its type as the same durable path",
             "test unsubscribe and deletion remove matching state and allow the ID to be reused",
             "test uses a Signal module for publication, replay, and ephemeral removal",
+            "test uses a resource type and scope in the shared Registry key",
             "test uses distinct child IDs for separate custom Registries",
-            "test uses one Registry with a scoped key",
             "test uses scoped child IDs",
             "test uses the global Registry without an instance",
             "test validates all startup boundaries",
@@ -7454,8 +7495,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 308,
+    "active": 309,
     "coverage": 1.0,
-    "covered": 308
+    "covered": 309
   }
 }

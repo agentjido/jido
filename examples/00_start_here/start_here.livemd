@@ -253,6 +253,8 @@ Files: [lesson](00_06_runtime_inspection/README.md),
 [test](00_06_runtime_inspection/runtime_inspection_test.exs).
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 runtime_instance = StartHereLivebook.RuntimeJido
 :ok = Jido.stop(runtime_instance)
 

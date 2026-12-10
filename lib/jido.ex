@@ -6,7 +6,7 @@ defmodule Jido do
   alias Jido.AgentServer
   alias Jido.Durable.Continuation
   alias Jido.Instance.Cluster
-  alias Jido.Instance.{Names, NamespaceRegistry, Options, Ownership, RuntimeStore}
+  alias Jido.Instance.{Names, Options, Ownership, RuntimeStore}
 
   @shutdown_timeout_ms 10_000
 
@@ -222,10 +222,55 @@ defmodule Jido do
         do: Keyword.put_new(opts, :name, @default_instance),
         else: opts
 
+    start_or_await(opts, true)
+  end
+
+  defp start_or_await(opts, retry?) do
     case start_link(opts) do
-      {:ok, pid} -> {:ok, pid}
-      {:error, {:already_started, pid}} -> {:ok, pid}
-      other -> other
+      {:error, {:already_started, pid}} ->
+        name = Keyword.fetch!(opts, :name)
+
+        case await_existing_instance(name, pid) do
+          :ok -> {:ok, pid}
+          {:error, :instance_stopped} when retry? -> start_or_await(opts, false)
+          {:error, _reason} = error -> error
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp await_existing_instance(name, pid) do
+    with {:supervisor, __MODULE__, _arity} <- :proc_lib.translate_initial_call(pid),
+         %{workers: _} <- Supervisor.count_children(pid),
+         ^pid <- Process.whereis(name),
+         :ok <- await_existing_wake(name, pid),
+         ^pid <- Process.whereis(name) do
+      :ok
+    else
+      {:error, _reason} = error ->
+        error
+
+      _other ->
+        if Process.whereis(name) == pid,
+          do: {:error, {:already_started, pid}},
+          else: {:error, :instance_stopped}
+    end
+  catch
+    :exit, _reason -> {:error, :instance_stopped}
+  end
+
+  defp await_existing_wake(name, pid) do
+    case RuntimeStore.instance_cluster(name) do
+      {^pid, cluster} ->
+        if Cluster.ingress?(cluster), do: :ok, else: Jido.Instance.Wake.await_ready(name)
+
+      false ->
+        Jido.Instance.Wake.await_ready(name)
+
+      _unavailable ->
+        {:error, :instance_stopped}
     end
   end
 
@@ -275,23 +320,10 @@ defmodule Jido do
   @spec start_link(term()) :: Supervisor.on_start()
   def start_link(opts) do
     with {:ok, opts, cluster} <- Options.validate(opts, :start),
-         :ok <- await_previous_children(Keyword.fetch!(opts, :name)),
-         {:ok, claim} <-
-           NamespaceRegistry.claim(Keyword.get(opts, :namespace), Keyword.fetch!(opts, :name)) do
-      result =
-        Supervisor.start_link(
-          __MODULE__,
-          {opts, claim, cluster},
-          name: Keyword.fetch!(opts, :name)
-        )
-
-      result =
-        if Cluster.ingress?(cluster),
-          do: result,
-          else: await_wake_readiness(result, Keyword.fetch!(opts, :name))
-
-      if not match?({:ok, _pid}, result), do: NamespaceRegistry.release(claim)
-      result
+         name = Keyword.fetch!(opts, :name),
+         :ok <- await_previous_children(name) do
+      result = Supervisor.start_link(__MODULE__, {opts, cluster}, name: name)
+      if Cluster.ingress?(cluster), do: result, else: await_wake_readiness(result, name)
     end
   end
 
@@ -377,18 +409,19 @@ defmodule Jido do
   end
 
   @impl true
-  def init({opts, claim, cluster}) do
+  def init({opts, cluster}) do
     name = Keyword.fetch!(opts, :name)
     namespace = opts[:namespace]
     store = Names.runtime_store(name)
 
-    with :ok <- NamespaceRegistry.bind(claim, namespace, name, self()),
+    with :ok <- RuntimeStore.claim_namespace(namespace),
          :ok <- RuntimeStore.ensure_table(store),
-         {:ok, children} <- instance_children(opts, cluster, store) do
+         {:ok, children} <- instance_children(opts, cluster, store),
+         :ok <- RuntimeStore.put_instance_namespace(store, namespace) do
       Jido.Telemetry.configure_debug(name, opts[:debug])
       Supervisor.init(children, strategy: :one_for_one)
     else
-      {:error, reason} -> exit(reason)
+      {:error, _reason} = error -> :proc_lib.init_fail(error, {:exit, :normal})
     end
   end
 
@@ -1322,7 +1355,7 @@ defmodule Jido do
   end
 
   defp require_instance_namespace(instance) do
-    case NamespaceRegistry.namespace(instance) do
+    case RuntimeStore.instance_namespace(instance) do
       namespace when is_binary(namespace) ->
         {:ok, namespace}
 

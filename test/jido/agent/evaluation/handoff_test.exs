@@ -67,7 +67,7 @@ defmodule Jido.Agent.Evaluation.HandoffTest do
   @tag :tmp_dir
   test "a released durable Handoff restores the same raw bound Instruction", %{tmp_dir: path} = context do
     %{jido: jido} = restart_jido!(context, {Persistence.File, path: path})
-    namespace = Jido.Instance.NamespaceRegistry.namespace(jido)
+    namespace = Jido.Instance.RuntimeStore.instance_namespace(jido)
     address = Address.new!(namespace: namespace, id: "durable-handoff")
     source = signal("test.handoff", %{value: "original Signal"})
     agent = Host.instantiate!(id: address.id)

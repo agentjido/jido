@@ -124,6 +124,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
     end
 
     {:ok, _apps} = peer_call(peer, Application, :ensure_all_started, [:jido])
+    :ok = peer_call(peer, Jido.Test.Host, :start, [])
     :ok = peer_call(peer, :logger, :remove_handler, [:default])
 
     # A temporary RPC caller cannot own the long-lived Jido instance.

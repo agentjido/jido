@@ -21,7 +21,7 @@ All four checks are complete for [`6fdc009a`](https://github.com/agentjido/jido/
 
 ### API contract usage
 
-- Traced runtime calls from the AgentServer worker and the persistence operation and Store adapters through semantic emission, logger attachment, reporter definitions, and span mapping. Verified the reporters and subscriptions in the observability examples. The application also starts the AI correlation store and attaches the AI handlers. AI subscribes to core Turn and Action events, and ReqLLM supplies model events. [AgentServer worker](../../lib/jido/agent_server/worker.ex), [Persistence Store](../../lib/jido/persistence/store.ex), [AI inventory](../../lib/jido/telemetry/ai.ex), [examples](../../examples/14_observability/README.md).
+- Traced runtime calls from the AgentServer worker and the persistence operation and Store adapters through semantic emission, logger attachment, reporter definitions, and span mapping. Verified the reporters and subscriptions in the observability examples. A host that supervises `Jido.Telemetry.AI` starts the correlation store and attaches its handlers. AI subscribes to core Turn and Action events, and ReqLLM supplies model events. [AgentServer worker](../../lib/jido/agent_server/worker.ex), [Persistence Store](../../lib/jido/persistence/store.ex), [AI inventory](../../lib/jido/telemetry/ai.ex), [examples](../../examples/14_observability/README.md).
 - The tests exercise exact metric names and tags, log filtering and escapes, event order, terminal races, context handling, and disabled or failing tracers. The pre-existing settlement link test supplies a link directly. The review probe used an actual Turn with an after-commit Plugin. The Turn's commit span was its child. The settlement and effects point spans used separate traces for an untraced Signal and became siblings under the incoming span for a traced Signal. [OpenTelemetry tests](../../test/jido/telemetry/open_telemetry_test.exs).
 
 ### Code quality
@@ -92,7 +92,7 @@ files contain 3,136 lines. Elixir support is `~> 1.18`; the checks used 1.20.4.
 | Persistence and Signal | Persistence spans report storage operations. Signal `execute/2,3,4` adds bounded trace metadata to routing, Bus, and dispatch events. | Store and delivery call sites, success/error tests traced. |
 | AI | `events/0`, `owned_events/0`, `metrics/0`, `attach/2,3`, `open_telemetry?/0`, `attach_open_telemetry/0,1`, default handlers, and runtime instrumentation helpers. ReqLLM owns model request events. | Agent, reasoning, tool, and model bridge tests traced. |
 | OpenTelemetry | Core and AI adapters map events to host-managed spans. Neither starts an SDK or exporter. Normal work restores context tokens. AI expiry has a cleanup defect (F4). AI also correlates asynchronous operations. | Optional-dependency and context tests traced; no live collector used. |
-| CorrelationStore | One supervised GenServer owns a public ETS table and expiry timer. Direct reads/writes tolerate a missing table. Sweeps remove the matching generation and end expired spans. | Startup, cleanup, expiry, and bridge tests traced. |
+| CorrelationStore | A host-supervised worker schedules expiry. Its handler owner keeps the ETS table, and ends active spans and removes handlers when the worker stops or is killed. The Action body restores its own trace context when it exits. | Startup, cleanup, expiry, and bridge tests traced. |
 
 These rows close source coverage. A test result does not prove every possible
 reporter or collector. Trace values and propagation belong to `Jido.Trace`,

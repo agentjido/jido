@@ -2,15 +2,10 @@ defmodule Jido.Instance.ContractTest do
   use ExUnit.Case, async: false
   use Covenant.Case, component: "jido.instance", async: false
 
-  setup :ensure_namespace_registry
-
   import Jido.Test.Eventually
 
   alias Jido.AgentServer, as: Server
   alias Jido.Persistence.Redis
-
-  defp ensure_namespace_registry(context),
-    do: Jido.Test.Instance.ContractSupport.ensure_namespace_registry(context)
 
   defmodule TestInstance do
     use Jido, otp_app: :jido_test_instance, namespace: "instance-test"
@@ -426,22 +421,20 @@ defmodule Jido.Instance.ContractTest do
   end
 
   @tag obligation: "jido.instance.I3"
-  test "namespace bindings survive a namespace registry worker restart" do
+  test "namespace bindings survive a RuntimeStore worker restart" do
     namespace = "jido/test/registry-restart/#{System.unique_integer([:positive])}"
     instance = String.to_atom("jido_registry_restart_#{System.unique_integer([:positive])}")
     other = String.to_atom("jido_registry_duplicate_#{System.unique_integer([:positive])}")
 
     instance_pid = start_supervised!({Jido, name: instance, namespace: namespace}, id: instance)
-    assert Jido.Instance.NamespaceRegistry.namespace(instance) == namespace
+    assert Jido.Instance.RuntimeStore.instance_namespace(instance) == namespace
 
-    assert :ok =
-             Supervisor.terminate_child(Jido.Supervisor, Jido.Instance.NamespaceRegistry)
+    store = Jido.Instance.Names.runtime_store(instance)
+    assert :ok = Supervisor.terminate_child(instance, store)
+    assert {:ok, _store} = Supervisor.restart_child(instance, store)
 
-    assert {:ok, _registry_pid} =
-             Supervisor.restart_child(Jido.Supervisor, Jido.Instance.NamespaceRegistry)
-
-    assert Jido.Instance.NamespaceRegistry.namespace(instance) == namespace
-    assert Jido.Instance.NamespaceRegistry.lookup(namespace) == {instance, instance_pid}
+    assert Process.whereis(instance) == instance_pid
+    assert Jido.Instance.RuntimeStore.instance_namespace(instance) == namespace
 
     assert {:error, %{__exception__: true} = error} =
              Jido.start_link(name: other, namespace: namespace)

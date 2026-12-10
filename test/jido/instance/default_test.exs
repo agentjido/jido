@@ -2,12 +2,7 @@ defmodule Jido.Instance.DefaultTest do
   use Jido.Test.Case, async: false
   use Covenant.Case, component: "jido.instance", async: false
 
-  setup :ensure_namespace_registry
-
   alias Jido.AgentServer
-
-  defp ensure_namespace_registry(context),
-    do: Jido.Test.Instance.ContractSupport.ensure_namespace_registry(context)
 
   defmodule DefaultAgent do
     use Jido.Agent, name: "default_instance_agent"
@@ -77,12 +72,12 @@ defmodule Jido.Instance.DefaultTest do
     assert {:ok, ^pid} =
              Jido.start(name: name, namespace: later_namespace, persistence: later_persistence)
 
-    assert Jido.Instance.NamespaceRegistry.namespace(name) == first_namespace
+    assert Jido.Instance.RuntimeStore.instance_namespace(name) == first_namespace
 
     assert %Jido.Persistence.Config{store: ^first_persistence} =
              Jido.Instance.RuntimeStore.instance_persistence(name)
 
-    assert Jido.Instance.NamespaceRegistry.lookup(later_namespace) == nil
+    assert {:ok, _pid} = start_supervised({Jido, name: __MODULE__.Replacement, namespace: later_namespace})
   end
 
   @tag obligation: "jido.instance.I4"

@@ -105,6 +105,8 @@ defmodule ContinuationGuide.Poll do
   end
 end
 
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 {:ok, _pid} = ContinuationGuide.ObservedStore.start_link()
 
 store = {ContinuationGuide.ObservedStore, table: :continuation_guide}

@@ -5,6 +5,9 @@ defmodule Jido.Instance.RuntimeStore do
 
   @call_timeout Application.compile_env(:jido, :runtime_store_timeout, 5_000)
   @instance_config_hive :jido_instance_config
+  @claim_hive :jido_process_claim
+  @namespace_lock Module.concat(__MODULE__, NamespaceAdmission)
+  @namespace_claim Module.concat(__MODULE__, NamespaceClaim)
 
   @type hive :: term()
   @type key :: term()
@@ -24,6 +27,47 @@ defmodule Jido.Instance.RuntimeStore do
   def start_link(opts) do
     name = Keyword.fetch!(opts, :name)
     GenServer.start_link(__MODULE__, opts, name: name)
+  end
+
+  @doc false
+  @spec claim_namespace(String.t() | nil) :: :ok | {:error, Jido.Error.ValidationError.t()}
+  def claim_namespace(nil), do: :ok
+
+  def claim_namespace(namespace) do
+    lock = acquire_namespace_lock()
+
+    try do
+      if Enum.any?(:ets.all(), &namespace_claim?(&1, namespace)) do
+        {:error,
+         Jido.Error.validation_error("Jido instance namespace is already bound",
+           kind: :config,
+           subject: namespace,
+           details: %{code: :jido_namespace_already_bound, namespace: namespace}
+         )}
+      else
+        # The Instance owns the claim. ETS removes it even after a failed or killed start.
+        table = :ets.new(@namespace_claim, [:protected])
+        true = :ets.insert(table, {namespace})
+        :ok
+      end
+    after
+      :ets.delete(lock)
+    end
+  end
+
+  # ETS admits one creator for the named table. The lock covers only the scan and insert.
+  defp acquire_namespace_lock do
+    :ets.new(@namespace_lock, [:named_table, :private])
+  rescue
+    ArgumentError ->
+      Process.sleep(1)
+      acquire_namespace_lock()
+  end
+
+  defp namespace_claim?(table, namespace) do
+    :ets.info(table, :name) == @namespace_claim and :ets.member(table, namespace)
+  rescue
+    ArgumentError -> false
   end
 
   @doc false
@@ -48,6 +92,31 @@ defmodule Jido.Instance.RuntimeStore do
   rescue
     ArgumentError -> :ok
   end
+
+  @doc false
+  @spec put_instance_namespace(atom(), String.t() | nil) :: :ok
+  def put_instance_namespace(table, namespace) do
+    true = :ets.insert(table, {{@instance_config_hive, :namespace}, namespace})
+    :ok
+  end
+
+  @doc false
+  @spec instance_namespace(term()) :: String.t() | nil
+  def instance_namespace(instance) when is_atom(instance) do
+    table = :ets.whereis(Jido.Instance.Names.runtime_store(instance))
+
+    with owner when is_pid(owner) <- Process.whereis(instance),
+         ^owner <- :ets.info(table, :owner),
+         [{_, namespace}] <- :ets.lookup(table, {@instance_config_hive, :namespace}) do
+      namespace
+    else
+      _missing -> nil
+    end
+  rescue
+    ArgumentError -> nil
+  end
+
+  def instance_namespace(_instance), do: nil
 
   @doc false
   @spec put_instance_config(atom(), term(), keyword(), false | map()) :: :ok
@@ -192,13 +261,33 @@ defmodule Jido.Instance.RuntimeStore do
     end
   end
 
+  @doc false
+  def claim(instance, key, role), do: claim_call(instance, {:claim, key, role})
+
+  @doc false
+  def release(instance, key), do: claim_call(instance, {:release, key})
+
+  defp claim_call(instance, request) do
+    GenServer.call(Jido.Instance.Names.runtime_store(instance), request, :infinity)
+  catch
+    :exit, _reason -> {:error, :unavailable}
+  end
+
   @impl true
   def init(opts) do
     table = Keyword.fetch!(opts, :name)
 
     case :ets.whereis(table) do
-      :undefined -> {:stop, {:runtime_store_table_missing, table}}
-      _tid -> {:ok, %{table: table}}
+      :undefined ->
+        {:stop, {:runtime_store_table_missing, table}}
+
+      _tid ->
+        # The Instance owns the table. Rebuild monitors if this worker restarts.
+        for {key, {role, pid, _ref}} <- :ets.match_object(table, {{@claim_hive, :_}, :_}) do
+          monitor_claim(table, key, role, pid)
+        end
+
+        {:ok, %{table: table}}
     end
   end
 
@@ -252,6 +341,49 @@ defmodule Jido.Instance.RuntimeStore do
       ])
 
     {:reply, entries, state}
+  end
+
+  def handle_call({:claim, key, role}, {pid, _tag}, %{table: table} = state) do
+    key = {@claim_hive, key}
+
+    reply =
+      case :ets.lookup(table, key) do
+        [{^key, {current_role, owner, ref}}] ->
+          if Process.alive?(owner) do
+            {:error, current_role}
+          else
+            Process.demonitor(ref, [:flush])
+            monitor_claim(table, key, role, pid)
+          end
+
+        [] ->
+          monitor_claim(table, key, role, pid)
+      end
+
+    {:reply, reply, state}
+  end
+
+  def handle_call({:release, key}, {pid, _tag}, %{table: table} = state) do
+    key = {@claim_hive, key}
+
+    with [{^key, {_role, ^pid, ref}}] <- :ets.lookup(table, key) do
+      Process.demonitor(ref, [:flush])
+      :ets.delete(table, key)
+    end
+
+    {:reply, :ok, state}
+  end
+
+  @impl true
+  def handle_info({{@claim_hive, key}, ref, :process, pid, _reason}, %{table: table} = state) do
+    :ets.match_delete(table, {key, {:_, pid, ref}})
+    {:noreply, state}
+  end
+
+  defp monitor_claim(table, key, role, owner) do
+    ref = :erlang.monitor(:process, owner, [{:tag, {@claim_hive, key}}])
+    true = :ets.insert(table, {key, {role, owner, ref}})
+    :ok
   end
 
   defp call(instance, request, fallback, timeout_fallback) do

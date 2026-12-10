@@ -4,6 +4,31 @@ This guide explains what a Jido instance owns, how to configure one, and how to 
 
 Jido gives you two separation tools, and neither one is a security boundary. See [Security Model](security.md) for what they do not protect.
 
+## Application startup
+
+The application starts the shared `Jido.GlobalRegistry`, the direct execution
+Task Supervisor, and a Catalog discovery task that exits after it publishes
+the Catalog and Codec index. The host supervises each named Instance.
+
+Named Instances start their own Runner. To run a standalone AgentServer,
+start a named Runner before it in the host supervision tree:
+
+```elixir
+agent = Jido.Agent.instantiate!(MyApp.Agent, id: "standalone")
+
+children = [
+  {Runic.Runner, name: MyApp.Runner, store: Jido.Persistence.ContinuationStore},
+  {Jido.AgentServer, agent: agent, runner: MyApp.Runner, name: MyApp.Server}
+]
+```
+
+Add `Jido.Telemetry.AI` to the host supervision tree when you need AI
+correlation, semantic logs, and spans. Add `Jido.Persistence.ETS` before
+any Instance or other child that uses the ETS adapter.
+
+The default Bus Registry uses keys of the form `{:signal_bus, scope, name}`.
+An unscoped Bus uses `nil` as its scope.
+
 ## What an instance owns
 
 An instance is one supervisor that you add to your application. Each instance has its own:
@@ -14,7 +39,8 @@ An instance is one supervisor that you add to your application. Each instance ha
 - Task supervisor, limited by `:max_tasks`.
 - Default persistence adapter and AgentServer options.
 
-Everything else is shared by the node: the `:jido` OTP application, its global Runner and Task supervisor, the telemetry handlers, the application environment, and the BEAM's memory and schedulers.
+The node shares the `:jido` OTP application, its Registry and direct execution Task Supervisor,
+the telemetry handlers, the application environment, and the BEAM's memory and schedulers.
 
 ## Define an instance
 
@@ -115,7 +141,7 @@ One namespace can bind to one live instance per node. A second instance gets an 
   Jido.start_link(name: TenantGuide.BillingCopy, namespace: "tenant-guide/billing")
 ```
 
-This check is local to the node. Two nodes can bind one namespace to one store, and they then share its records. See [Deployment and Sizing](deployment-and-performance.md#run-more-than-one-node).
+The check runs on the local node and works with distribution services disabled. Two nodes can bind one namespace to one store, and they then share its records. See [Deployment and Sizing](deployment-and-performance.md#run-more-than-one-node).
 
 An instance with no namespace can run Agents, but `Jido.agent_address/3` returns an error with code `:jido_namespace_required`, and a persistent Agent cannot start.
 

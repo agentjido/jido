@@ -147,6 +147,8 @@ end
 Hold step 3, so steps 1 and 2 finish and have confirmed saves. `Jido.AgentServer.submit/3` returns a handle while the caller keeps running.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 alias DurableTurnsGuide.{Gate, Poll, Report}
 alias Jido.AgentServer, as: Server
 

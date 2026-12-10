@@ -7,6 +7,8 @@ defmodule Jido.AI.Observability.CorrelationStoreTest do
                "jido.ai.observability.I5"
              ]
 
+  import Jido.Test.Eventually
+
   alias Jido.Telemetry.AI.CorrelationStore
 
   defmodule CleanupProbe do
@@ -16,6 +18,40 @@ defmodule Jido.AI.Observability.CorrelationStoreTest do
     end
 
     def fail(_key, _value), do: raise("cleanup failed")
+  end
+
+  test "the host child owns the AI telemetry handlers" do
+    ai = Jido.Telemetry.AI
+    handler = "jido-ai-runtime-telemetry"
+    assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+
+    on_exit(fn ->
+      if is_nil(Process.whereis(CorrelationStore)), do: Supervisor.restart_child(Jido.Test.Host, ai)
+    end)
+
+    assert :ok = Supervisor.terminate_child(Jido.Test.Host, ai)
+    refute Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+    assert {:ok, _pid} = Supervisor.restart_child(Jido.Test.Host, ai)
+    assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+  end
+
+  test "a kill detaches handlers before the supervised store can restart" do
+    handler = "jido-ai-runtime-telemetry"
+    event = [:jido, :action, :start]
+    original = Process.whereis(CorrelationStore)
+    assert :ok = :sys.suspend(Jido.Test.Host)
+
+    try do
+      Process.exit(original, :kill)
+      assert_eventually(Enum.all?(:telemetry.list_handlers(event), &(&1.id != handler)))
+    after
+      assert :ok = :sys.resume(Jido.Test.Host)
+    end
+
+    assert_eventually(
+      Process.whereis(CorrelationStore) != original and
+        Enum.count(:telemetry.list_handlers(event), &(&1.id == handler)) == 1
+    )
   end
 
   test "put, get, and take use a keyed active record" do

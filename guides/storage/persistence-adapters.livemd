@@ -74,9 +74,11 @@ The file adapter needs `:path`, and `false` or `nil` disables persistence. A suc
 
 ## Start an instance with ETS
 
-Configure the adapter on the instance. A persistent Agent also needs a stable namespace, because the namespace is part of its durable key.
+Start a supervised ETS owner, then configure the adapter on the instance. A persistent Agent needs a stable namespace for its durable key.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 {:ok, _instance} =
   Jido.start_link(
     name: AdaptersGuide.EtsJido,
@@ -132,7 +134,7 @@ Stop the Agent and the instance. The next section starts a new instance with the
 Supervisor.stop(AdaptersGuide.EtsJido)
 ```
 
-ETS data survives a stopped instance because a supervised process in the Jido application inherits the table. It does not survive a BEAM restart.
+ETS data survives a stopped Instance because the supervised ETS owner holds the table from first use. The data is lost when the owner or the BEAM stops.
 
 ## Swap to files
 

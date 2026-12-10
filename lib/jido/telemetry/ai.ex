@@ -12,6 +12,9 @@ defmodule Jido.Telemetry.AI do
   ID so subscribers can match it to the execution span. A result event does
   not indicate that the host has committed the Session.
 
+  Add `Jido.Telemetry.AI` to your supervision tree to correlate requests
+  and attach handlers for AI events, semantic logs, and spans.
+
   Semantic logging consumes span and limit events. Configure it with:
 
       config :jido, :ai_telemetry,
@@ -93,10 +96,15 @@ defmodule Jido.Telemetry.AI do
     [:jido, :action, :exception]
   ]
 
-  @model_correlation_events [[:req_llm, :request, :start]]
+  @model_request_start [:req_llm, :request, :start]
+  @model_request_handler_id {__MODULE__, :model_request_id}
 
   @typedoc "A telemetry event name."
   @type event_name :: [atom(), ...]
+
+  @doc "Starts AI telemetry correlation and its event handlers."
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  def child_spec(opts), do: Supervisor.child_spec({CorrelationStore, opts}, id: __MODULE__)
 
   @doc "Returns the complete AI Agent event inventory, including lower layers."
   @spec events() :: [event_name()]
@@ -235,20 +243,57 @@ defmodule Jido.Telemetry.AI do
     :telemetry.attach_many(handler_id, events(), handler, config)
   end
 
-  @doc "Returns true when optional OpenTelemetry mapping is active."
+  @doc "Returns true when the AI OpenTelemetry bridge can produce spans."
   @spec open_telemetry?() :: boolean()
-  def open_telemetry?, do: OpenTelemetry.enabled?()
+  def open_telemetry?, do: CorrelationStore.available?() and OpenTelemetry.active?()
 
-  @doc "Attaches the vendor-neutral Agent, reasoning, tool, and ReqLLM OpenTelemetry bridges."
-  @spec attach_open_telemetry(keyword()) :: :ok
-  def attach_open_telemetry(opts \\ []), do: OpenTelemetry.attach(@owned_events, opts)
+  @doc """
+  Attaches the Agent, reasoning, tool, and ReqLLM OpenTelemetry bridges.
+
+  Start the supervised `Jido.Telemetry.AI` child before calling this function
+  with an active tracer. The child owns the handlers and in-flight spans.
+  Call this function if the tracer becomes active after the child starts.
+
+  If the tracer is inactive or the bridge is disabled, this returns `:ok`
+  without attaching handlers. If the tracer is active and the child is
+  unavailable, this returns `{:error, :correlation_store_unavailable}`.
+  If setup fails, this returns `{:error, :open_telemetry_setup_failed}`.
+  """
+  @spec attach_open_telemetry(keyword()) ::
+          :ok | {:error, :correlation_store_unavailable | :open_telemetry_setup_failed}
+  def attach_open_telemetry(opts \\ []) do
+    if OpenTelemetry.enabled?(), do: CorrelationStore.attach_open_telemetry(@owned_events, opts), else: :ok
+  end
 
   @doc false
-  @spec attach_default_handlers() :: :ok
+  def attach_model_request_handler do
+    attach_once(@model_request_handler_id, [@model_request_start], &__MODULE__.handle_model_request_id/4)
+  end
+
+  @doc false
+  def detach_model_request_handler, do: :telemetry.detach(@model_request_handler_id)
+
+  @doc false
+  def handle_model_request_id(_event, _measurements, metadata, _config) do
+    case metadata do
+      %{extra_metadata: %{jido_request_alias: reply_to}, request_id: id}
+      when is_reference(reply_to) and is_binary(id) ->
+        send(reply_to, {reply_to, id})
+        :ok
+
+      _other ->
+        :ok
+    end
+  rescue
+    ArgumentError -> :ok
+  end
+
+  @doc false
+  @spec attach_default_handlers() :: :ok | {:error, :open_telemetry_setup_failed}
   def attach_default_handlers do
     attach_once(
       @runtime_handler_id,
-      @runtime_events ++ @model_correlation_events,
+      [@model_request_start | @runtime_events],
       &__MODULE__.handle_runtime_event/4
     )
 
@@ -258,7 +303,15 @@ defmodule Jido.Telemetry.AI do
       &__MODULE__.handle_semantic_event/4
     )
 
-    attach_open_telemetry(configured_open_telemetry_options())
+    OpenTelemetry.attach(@owned_events, configured_open_telemetry_options())
+  end
+
+  @doc false
+  @spec detach_default_handlers() :: :ok
+  def detach_default_handlers do
+    :telemetry.detach(@runtime_handler_id)
+    :telemetry.detach(@semantic_handler_id)
+    OpenTelemetry.detach_handlers()
   end
 
   @doc false
@@ -441,20 +494,6 @@ defmodule Jido.Telemetry.AI do
   def handle_runtime_event([:req_llm, :request, :start], _measurements, metadata, _config) do
     conversation_id = req_llm_conversation_id(metadata)
 
-    model_request_key =
-      case metadata do
-        %{extra_metadata: %{jido_model_attempt: %{model_attempt_id: id}}}
-        when is_binary(id) and byte_size(id) > 0 ->
-          id
-
-        _other ->
-          conversation_id
-      end
-
-    if is_binary(model_request_key) and is_binary(metadata[:request_id]) do
-      CorrelationStore.put({:model_request, model_request_key}, metadata[:request_id])
-    end
-
     if is_binary(conversation_id) and is_binary(metadata[:request_id]) do
       case CorrelationStore.get({:reasoning_conversation, conversation_id}) do
         operation_id when is_binary(operation_id) ->
@@ -475,14 +514,6 @@ defmodule Jido.Telemetry.AI do
   end
 
   def handle_runtime_event(_event, _measurements, _metadata, _config), do: :ok
-
-  @doc false
-  @spec take_model_request_id(String.t()) :: String.t() | nil
-  def take_model_request_id(key) when is_binary(key) do
-    CorrelationStore.take({:model_request, key})
-  end
-
-  def take_model_request_id(_key), do: nil
 
   @doc false
   def handle_semantic_event(event, measurements, metadata, _config) do

@@ -80,19 +80,14 @@ The `:jido` application starts one supervisor, `Jido.Supervisor`, with the `:one
 
 ```text
 Jido.Supervisor (one_for_one)
-├── Registry named Jido.Signal.Registry
-├── Registry named Jido.Blackboard.Registry
-├── Task.Supervisor named Jido.Exec.TaskSupervisor
-├── Jido.Catalog.Discovery
-├── AI Telemetry correlation store
-├── Instance namespace registry
-├── ETS persistence table owner
-└── Runic.Runner for execution without an instance
+├── Jido.GlobalRegistry (node-local directory, including default Signal Buses)
+├── Jido.Exec.TaskSupervisor
+└── Jido.Catalog.Discovery (startup task)
 ```
 
 The `:max_exec_runs` application setting limits the children of `Jido.Exec.TaskSupervisor`. The default is 64. Children that this page does not name as public modules are private.
 
-The application starts no Agents and no Jido instance.
+The application starts no Agents and no Jido instance. See [Application startup](../operations/configuration-and-tenant-isolation.md#application-startup) for the services a host can add to its own tree.
 
 ### Jido instance supervisor
 
@@ -109,7 +104,7 @@ MyApp.Jido (one_for_one)
 ├── Runic.Runner for the instance
 ├── Task.Supervisor (limit from :max_tasks, default 1_000)
 ├── Registration guard
-├── Registry for Agent names
+├── Registry for Agent and Blackboard names
 ├── Runtime store
 ├── DynamicSupervisor for live Agents
 └── Wake worker

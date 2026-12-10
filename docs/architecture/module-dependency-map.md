@@ -69,20 +69,16 @@ This evidence is a baseline, not a permanent status report. Re-run the checks af
 ### Current OTP startup tree
 
 ```text
-Jido.Application
-├── Jido.Signal.Registry
-├── Jido.Blackboard.Registry
+Jido.Supervisor
+├── Jido.GlobalRegistry
 ├── Jido.Exec.TaskSupervisor
-├── Jido.Catalog.Discovery temporary initialization task
-├── Jido.Telemetry.AI.CorrelationStore
-├── Jido.Instance.NamespaceRegistry
-├── Jido.Persistence.ETS.Owner
-└── Runic.Runner for the default Jido execution name
+└── Jido.Catalog.Discovery (startup task)
 ```
 
-`Jido.Application` is the only composition root. Catalog Discovery and AI
-telemetry now use their target namespace owners. They do not create new
-application roots.
+`Jido.Application` is the composition root. The root supervisor owns the
+bounded table of Agent startup errors. Each named Instance has its own
+Registry and runtime table. A host can supervise optional AI telemetry
+and ETS persistence.
 
 ### Current enforced layer model
 
@@ -115,8 +111,9 @@ startup entry. See
 
 `Jido.Blackboard` and `Jido.Plugin.Blackboard.*` are capabilities. They use
 the existing Plugin lifecycle, post-commit dispatch, and optional instance
-Store. The application supervises the board registry. Each board belongs to
-its owning activation and owns its saved record and revision.
+Store. Each Instance registers its boards and holds their ownership and
+retirement claims. Each board belongs to its owning activation and owns its
+saved record and revision.
 See [ADR 0021](../adr/0021-shared-blackboard-ownership.md).
 
 ### Covenant ownership rule
@@ -806,11 +803,10 @@ Disposition terms:
 | `Jido.AgentOwnership` | Keep | Public process-neutral fence for one local activation ownership relation |
 | `Jido.Instance.Cluster` | Keep internal | Fixed-home configuration, durable startup record, and native RPC transport |
 | `Jido.Instance.Names` | Keep internal | Canonical per-instance runtime naming and partition-key policy |
-| `Jido.Instance.NamespaceRegistry` | Keep | Instance namespace ownership process |
 | `Jido.Instance.Options` | Keep | Instance option materialization and validation |
 | `Jido.Instance.Ownership` | Keep internal | Serializes local adoption and transfer and rejects ownership cycles |
 | `Jido.Instance.RefFacade` | Removed | Public calls are in `Jido`; Address-specific validation is in `Jido.Agent.Address` |
-| `Jido.Instance.RuntimeStore` | Keep internal | Per-instance runtime infrastructure and live settings; replaces `Jido.RuntimeStore` and root setting delegates |
+| `Jido.Instance.RuntimeStore` | Keep internal | Per-Instance runtime settings and namespace backed by the Instance supervisor’s ETS table |
 
 ### AI
 

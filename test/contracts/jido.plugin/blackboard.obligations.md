@@ -19,7 +19,7 @@ and effect ordering.
 ### jido.plugin.blackboard.I1 — Board ownership and identity
 
 - **scope:** `Jido.Plugin.Blackboard.Server`, `Jido.Blackboard.read/3`
-- **must:** A board has one owner per instance and name. Stopping the owner releases the board. A replacement without persistence starts with initial data and rejects old revisions.
+- **must:** A board registers in its Instance Registry and has one owner per instance and name, including through Registry replacement. Stopping the owner releases the board. A replacement without persistence starts with initial data and rejects old revisions.
 - **kind:** functional
 - **status:** active
 
@@ -47,7 +47,7 @@ and effect ordering.
 ### jido.plugin.blackboard.I5 — Board persistence and retirement
 
 - **scope:** `Jido.Plugin.Blackboard.Server`, `Jido.Blackboard.Record`, `Jido.Blackboard.delete/3`
-- **must:** An opt-in board stores data under its owner's stable Address and the board name. Reopening restores the data and issues a fresh revision. Only a stopped board can be deleted. A tombstone prevents recreation under the old identity.
+- **must:** An opt-in board stores data under its owner's stable Address and the board name. Reopening restores the data and issues a fresh revision. Only a stopped board can be deleted. Registry loss cannot release a live board owner’s retirement lock. A tombstone prevents recreation under the old identity.
 - **kind:** functional
 - **status:** active
 

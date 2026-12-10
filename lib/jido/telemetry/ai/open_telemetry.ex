@@ -15,14 +15,31 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     _, _ -> false
   end
 
-  @spec attach([[atom(), ...]], keyword()) :: :ok
+  @spec active?() :: boolean()
+  def active? do
+    enabled?() and
+      Enum.any?(:telemetry.list_handlers([:jido, :ai, :agent, :start]), &(&1.id == @handler_id))
+  end
+
+  @spec attach([[atom(), ...]], keyword()) :: :ok | {:error, :open_telemetry_setup_failed}
   def attach(events, opts \\ []) when is_list(events) do
     if enabled?() do
-      attach_owned_events(events)
       attach_req_llm(opts)
+      attach_owned_events(events)
     end
 
     :ok
+  rescue
+    _error -> {:error, :open_telemetry_setup_failed}
+  catch
+    _kind, _reason -> {:error, :open_telemetry_setup_failed}
+  end
+
+  @spec detach_handlers() :: :ok
+  def detach_handlers do
+    :telemetry.detach(@handler_id)
+    :telemetry.detach(@req_llm_handler_id)
+    safely(fn -> ReqLLM.OpenTelemetry.detach(@req_llm_handler_id) end)
   end
 
   @spec with_agent_span(map(), (-> result)) :: result when result: term()
@@ -46,9 +63,19 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     with_stored_span({:otel, :reasoning, operation_id}, fun)
   end
 
+  def with_tool_span(metadata, fun) do
+    with_stored_span(span_key(:tool, metadata), fun)
+  end
+
   def handle_event([:jido, :ai, kind, :start], measurements, metadata, _config)
       when kind in [:agent, :tool] do
     start_owned_span(kind, measurements, metadata)
+
+    if kind == :tool do
+      Jido.Telemetry.Exec.scope_action(fn work -> with_tool_span(metadata, work) end)
+    end
+
+    :ok
   catch
     _, _ -> :ok
   end
@@ -60,11 +87,7 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
         :ok
 
       key ->
-        try do
-          finish_span(CorrelationStore.take(key), kind, ending, metadata, measurements)
-        after
-          restore_tool_context(key)
-        end
+        finish_span(CorrelationStore.take(key), kind, ending, metadata, measurements)
     end
   catch
     _, _ -> :ok
@@ -166,15 +189,12 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
   end
 
   defp start_owned_span(kind, measurements, metadata) do
-    key = span_key(kind, metadata)
-
-    if key do
-      parent = parent_span(kind, metadata)
-      span = start_span(span_name(kind, metadata), attributes(kind, metadata, measurements), parent)
-
-      if span do
-        store_span(key, kind, span, metadata)
-      end
+    with key when not is_nil(key) <- span_key(kind, metadata),
+         table when is_reference(table) <- CorrelationStore.table(),
+         parent = parent_span(kind, metadata),
+         span when not is_nil(span) <-
+           start_span(span_name(kind, metadata), attributes(kind, metadata, measurements), parent) do
+      store_span(table, key, span)
     end
 
     :ok
@@ -248,19 +268,8 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     :ok
   end
 
-  defp store_span(key, kind, span, metadata) do
-    stored = %{span: span, metadata: metadata, owner: self()}
-
-    if CorrelationStore.put_new(key, stored, on_expire: {__MODULE__, :expire_span}) do
-      if kind == :tool do
-        restore_tool_context(key)
-
-        case attach_span(span) do
-          {:ok, token} -> Process.put({__MODULE__, :tool_context, key}, {span, token})
-          :error -> :ok
-        end
-      end
-    else
+  defp store_span(table, key, span) do
+    unless CorrelationStore.put_new(table, key, %{span: span}, on_expire: {__MODULE__, :expire_span}) do
       safely(fn -> call(:otel_span, :end_span, [span]) end)
     end
 
@@ -269,36 +278,15 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
 
   @doc false
   @spec expire_span(term(), map()) :: :ok
-  def expire_span(key, %{span: span} = stored) do
+  def expire_span(_key, %{span: span}) do
     error_type = "jido.ai.telemetry.correlation_expired"
 
     safely(fn -> call(:otel_span, :set_attributes, [span, %{"error.type" => error_type}]) end)
     safely(fn -> call(:otel_span, :set_status, [span, :error, error_type]) end)
     safely(fn -> call(:otel_span, :end_span, [span]) end)
-
-    if Map.get(stored, :owner) == self() do
-      restore_tool_context(key, span)
-    end
-
-    :ok
   end
 
   def expire_span(_key, _stored), do: :ok
-
-  # The sweep can remove a span in another process. Keep its restore token in
-  # the tool owner until the terminal event, even when the span has expired.
-  defp restore_tool_context(key, expected_span \\ nil) do
-    context_key = {__MODULE__, :tool_context, key}
-
-    case Process.get(context_key) do
-      {span, token} when is_nil(expected_span) or span == expected_span ->
-        Process.delete(context_key)
-        detach(token)
-
-      _other ->
-        :ok
-    end
-  end
 
   defp attach_span(span) do
     current = call(:otel_ctx, :get_current, [])

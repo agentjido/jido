@@ -263,6 +263,8 @@ defmodule ShutdownGuide.Recovery do
   end
 end
 
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 {:ok, _bootstrap} = ShutdownGuide.Instance.start_link()
 {:ok, dock_address} = Jido.agent_address(ShutdownGuide.Instance, "dock-1")
 {:ok, ^dock_address} =

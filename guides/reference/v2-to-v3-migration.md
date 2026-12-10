@@ -147,6 +147,8 @@ Jido checks routes in declaration order and runs the first match. See [Routes an
 `Jido.AgentServer` runs one Turn at a time and commits state before it runs Directives.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 {:ok, _} = Jido.start_link(name: MigrationGuide.Jido, namespace: "migration-guide/agents", persistence: {Jido.Persistence.ETS, table: :migration_guide})
 
 {:ok, pid} = Jido.start_agent(MigrationGuide.Jido, MigrationGuide.Counter, id: "counter-2")

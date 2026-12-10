@@ -39,6 +39,7 @@ This page is the index for Jido project documentation.
 - [Fixed-home clustering and migration](guides/fixed-home-clustering.md)
 - [Native OTP clustering plan](plans/2026-11-23-native-otp-clustering-plan.md)
 - [Shared blackboard plan](plans/2026-11-23-1721-shared-blackboard-plan.md)
+- [Jido startup refactor](plans/2026-12-06-jido-startup-refactor.md)
 - [Signal component and sub-components](components/signal.md)
 - [Durable Agent activation plan](architecture/durable-agent-activation.md)
 - [Module dependency map](architecture/module-dependency-map.md)

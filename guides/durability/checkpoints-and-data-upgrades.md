@@ -73,6 +73,8 @@ Restore also compares every saved fingerprint with the loaded module, and it ret
 The rest of this guide simulates a deploy. First, save an invoice with the old code in a real store. Then redefine the Action and the Agent, as a new release would. This release counts a tax line and adds a `:currency` field.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 alias UpgradesGuide.Invoice
 
 {:ok, _} =

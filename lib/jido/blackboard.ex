@@ -14,6 +14,7 @@ defmodule Jido.Blackboard do
   alias Jido.Agent.Address
   alias Jido.Blackboard.Record
   alias Jido.Codec.Term
+  alias Jido.Instance.{Names, RuntimeStore}
 
   @default_timeout 500
   @max_timeout 4_294_967_295
@@ -60,16 +61,12 @@ defmodule Jido.Blackboard do
   @spec delete(atom(), Address.t(), String.t()) :: :ok | {:error, error() | :running | :not_found}
   def delete(instance, %Address{} = address, name)
       when is_atom(instance) and not is_nil(instance) and is_binary(name) and byte_size(name) > 0 do
-    with :ok <- validate_owner_address(instance, address),
+    with owner when is_pid(owner) <- Process.whereis(instance),
+         :ok <- validate_owner_address(instance, address),
          {:ok, record} <- Record.configure(instance, address, name) do
-      with_lifecycle_lock(instance, name, fn ->
-        if board_running?(instance, name) do
-          {:error, :running}
-        else
-          Record.delete(record)
-        end
-      end)
+      retire(instance, owner, name, record)
     else
+      nil -> {:error, :invalid_request}
       {:error, :invalid_request} = error -> error
       {:error, _reason} -> {:error, :unavailable}
     end
@@ -77,11 +74,17 @@ defmodule Jido.Blackboard do
 
   def delete(_instance, _address, _name), do: {:error, :invalid_request}
 
-  defp board_running?(instance, name) do
-    # A stopped board can remain in the Registry until its exit is processed.
-    case Registry.lookup(Jido.Blackboard.Registry, {instance, name}) do
-      [{pid, _value}] -> Process.alive?(pid)
-      [] -> false
+  defp retire(instance, owner, name, record) do
+    with registry when is_pid(registry) <- Process.whereis(Names.registry(instance)),
+         :ok <- claim(instance, name, :retiring) do
+      try do
+        Record.delete(record, fn -> Process.whereis(instance) == owner end)
+      after
+        RuntimeStore.release(instance, {:blackboard, name})
+      end
+    else
+      nil -> {:error, :unavailable}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -107,24 +110,14 @@ defmodule Jido.Blackboard do
   def validate_changes(_put, _delete), do: {:error, :invalid_request}
 
   @doc false
-  def via(instance, name), do: {:via, Registry, {Jido.Blackboard.Registry, {instance, name}}}
+  def via(instance, name), do: {:via, Registry, {Names.registry(instance), {:blackboard, :owner, name}}}
 
   @doc false
-  def with_lifecycle_lock(instance, name, operation) do
-    # Serialize registration and retirement without blocking reads or writes.
-    registry = Jido.Blackboard.Registry
-    key = {:lifecycle, instance, name}
-
-    case Registry.register(registry, key, nil) do
-      {:ok, _pid} ->
-        try do
-          operation.()
-        after
-          Registry.unregister(registry, key)
-        end
-
-      {:error, {:already_registered, _pid}} ->
-        {:error, :unavailable}
+  def claim(instance, name, role) do
+    case RuntimeStore.claim(instance, {:blackboard, name}, role) do
+      :ok -> :ok
+      {:error, :owner} -> {:error, :running}
+      {:error, _reason} -> {:error, :unavailable}
     end
   end
 

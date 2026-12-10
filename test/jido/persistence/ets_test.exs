@@ -74,7 +74,7 @@ defmodule Jido.Persistence.ETSTest do
     assert {:ok, "b"} = ETS.get("key", opts_b)
   end
 
-  test "an on-demand table transfers to the supervised ETS owner" do
+  test "the supervised ETS owner creates the table on demand" do
     opts = [table: unique_table(:on_demand)]
     table = :"#{Keyword.fetch!(opts, :table)}_records"
     owner = Process.whereis(Jido.Persistence.ETS.Owner)

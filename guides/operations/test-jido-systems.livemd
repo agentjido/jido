@@ -15,6 +15,8 @@ Mix.install([
 Start ExUnit without its automatic run, so each section can run its own tests.
 
 ```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+
 ExUnit.start(autorun: false)
 ```
 

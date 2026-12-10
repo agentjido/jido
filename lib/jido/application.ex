@@ -2,29 +2,33 @@ defmodule Jido.Application do
   @moduledoc false
 
   use Application
+  @behaviour Supervisor
 
   @impl Application
   def start(_type, _args) do
-    Jido.Telemetry.attach_default_handler()
+    with {:ok, supervisor} <- Supervisor.start_link(__MODULE__, :ok, name: Jido.Supervisor) do
+      Jido.Telemetry.attach_default_handler()
+      Jido.Telemetry.AI.attach_model_request_handler()
+      {:ok, supervisor}
+    end
+  end
+
+  @impl Supervisor
+  def init(:ok) do
+    Jido.AgentServer.Lifecycle.init_start_failures()
 
     children = [
-      {Registry, keys: :unique, name: Jido.Signal.Registry},
-      {Registry, keys: :unique, name: Jido.Blackboard.Registry},
+      Jido.AgentServer.RegistrationGuard.registry_child_spec(keys: :unique, name: Jido.GlobalRegistry),
       {Task.Supervisor, name: Jido.Exec.TaskSupervisor, max_children: Application.get_env(:jido, :max_exec_runs, 64)},
-      Jido.Catalog.Discovery,
-      Jido.Telemetry.AI.CorrelationStore,
-      Jido.Instance.NamespaceRegistry,
-      Jido.Persistence.ETS.Owner,
-      {Runic.Runner, name: Jido.Instance.Names.exec_runner(nil), store: Jido.Persistence.ContinuationStore}
+      Jido.Catalog.Discovery
     ]
 
-    case Supervisor.start_link(children, strategy: :one_for_one, name: Jido.Supervisor) do
-      {:ok, supervisor} ->
-        Jido.Telemetry.AI.attach_default_handlers()
-        {:ok, supervisor}
+    Supervisor.init(children, strategy: :one_for_one)
+  end
 
-      other ->
-        other
-    end
+  @impl Application
+  def stop(_state) do
+    Jido.Telemetry.AI.detach_model_request_handler()
+    Jido.Telemetry.detach_default_handler()
   end
 end

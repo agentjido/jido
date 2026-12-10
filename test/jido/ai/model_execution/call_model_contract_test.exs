@@ -13,6 +13,9 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
   test "one attempt ID links model boundaries, ReqLLM and the normalized outcome" do
     alias Jido.Telemetry.AI, as: Telemetry
 
+    assert :ok = Supervisor.terminate_child(Jido.Test.Host, Telemetry)
+    on_exit(fn -> Supervisor.restart_child(Jido.Test.Host, Telemetry) end)
+
     handler = {__MODULE__, self()}
     owner = self()
 
@@ -33,22 +36,31 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
       assert extra.fixture == "preserved"
       assert %{model_attempt_id: id, turn_id: "turn-1"} = extra.jido_model_attempt
 
-      :telemetry.execute([:req_llm, :request, :start], %{}, %{request_id: "req-#{id}", extra_metadata: extra})
-      {:ok, response(model, context)}
+      Task.async(fn ->
+        :telemetry.execute([:req_llm, :request, :start], %{}, %{request_id: "req-#{id}", extra_metadata: extra})
+      end)
+      |> Task.await()
+
+      case model do
+        "contract:ok" -> {:ok, response(model, context)}
+        "contract:error" -> {:error, :provider_overloaded}
+      end
     end)
 
-    turn = turn("contract:model", options: %{telemetry: %{extra_metadata: %{fixture: "preserved"}}})
-
     ids =
-      for _ <- 1..2 do
-        assert {:ok, %{outcome: %{model_attempt_id: id, req_llm_request_id: request_id}}} =
+      for status <- [:ok, :error] do
+        turn = turn("contract:#{status}", options: %{telemetry: %{extra_metadata: %{fixture: "preserved"}}})
+
+        assert {:ok, %{context: context, outcome: %{model_attempt_id: id, req_llm_request_id: request_id}}} =
                  CallModel.run(%{turn: turn, context: model_context()}, %{turn_id: "turn-1"})
+
+        refute get_in(context.request.options, [:telemetry, :extra_metadata, :jido_request_alias])
 
         assert is_binary(id)
         assert request_id == "req-#{id}"
         assert_receive {:start, _, %{model_attempt_id: ^id, turn_id: "turn-1"}}
         assert_receive {:context_ready, %{duration: context_duration}, %{model_attempt_id: ^id}}
-        assert_receive {:stop, %{duration: duration}, %{model_attempt_id: ^id, status: :ok}}
+        assert_receive {:stop, %{duration: duration}, %{model_attempt_id: ^id, status: ^status}}
         assert context_duration >= 0 and duration >= context_duration
         id
       end

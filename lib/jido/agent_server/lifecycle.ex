@@ -37,7 +37,7 @@ defmodule Jido.AgentServer.Lifecycle do
     on_persistence_error: 3,
     transform_runnables: 2
   ]
-  @start_failure_table Jido.AgentServer.StartFailures
+  @start_failures Module.concat(__MODULE__, StartFailures)
   @start_failure_slots 1_024
 
   require Logger
@@ -47,7 +47,6 @@ defmodule Jido.AgentServer.Lifecycle do
   alias Jido.Durable.Continuation
   alias Jido.Durable.Runtime, as: DurableRuntime
   alias Jido.Persistence.ContinuationStore
-  alias Jido.Persistence.ETS, as: ETSStore
   alias Jido.Trace.Context, as: TraceContext
 
   def max_timeout, do: @max_timeout
@@ -116,7 +115,7 @@ defmodule Jido.AgentServer.Lifecycle do
   # Instance defaults have no :jido here. They are checked when an Agent starts.
   defp validate_namespace(opts) do
     if persistence_enabled?(opts[:persistence]) and not is_nil(opts[:jido]) and
-         is_nil(Jido.Instance.NamespaceRegistry.namespace(opts[:jido])),
+         is_nil(Jido.Instance.RuntimeStore.instance_namespace(opts[:jido])),
        do: invalid_options("persistence requires a Jido instance with a stable namespace"),
        else: :ok
   end
@@ -308,17 +307,23 @@ defmodule Jido.AgentServer.Lifecycle do
   end
 
   @doc false
+  def init_start_failures do
+    :ets.new(@start_failures, [:named_table, :set, :public, read_concurrency: true])
+    :ok
+  end
+
+  @doc false
   # A failed start can stop the worker and its root before the caller reaches
   # them. Keep the reason by pid in a fixed set of slots, so it stays readable
   # after both exit and the storage stays bounded. A later failure in the same
   # slot replaces it.
   def start_failure(pid) when is_pid(pid) do
-    with {:ok, value} <- ETSStore.get(start_failure_slot(pid), table: @start_failure_table),
-         {^pid, reason} <- :erlang.binary_to_term(value) do
-      {:ok, reason}
-    else
+    case :ets.lookup(@start_failures, start_failure_slot(pid)) do
+      [{_slot, ^pid, reason}] -> {:ok, reason}
       _other -> :error
     end
+  rescue
+    ArgumentError -> :error
   end
 
   @doc false
@@ -339,15 +344,15 @@ defmodule Jido.AgentServer.Lifecycle do
   @spec record_start_failure(term(), [term()]) :: :ok
   def record_start_failure(reason, pids) when is_list(pids) do
     for pid <- pids, is_pid(pid) do
-      value = :erlang.term_to_binary({pid, reason})
-      :ok = ETSStore.put(start_failure_slot(pid), value, table: @start_failure_table)
+      true = :ets.insert(@start_failures, {start_failure_slot(pid), pid, reason})
     end
 
     :ok
+  rescue
+    ArgumentError -> :ok
   end
 
-  defp start_failure_slot(pid),
-    do: pid |> :erlang.phash2(@start_failure_slots) |> Integer.to_string()
+  defp start_failure_slot(pid), do: :erlang.phash2(pid, @start_failure_slots)
 
   # Bootstrap runs in a Task, so the first caller is the worker.
   defp remember_start_failure({:error, reason} = error, data) do
@@ -586,7 +591,9 @@ defmodule Jido.AgentServer.Lifecycle do
   def execution_identity(data), do: execution_identity(data, data.active.turn_id)
 
   defp execution_identity(data, turn_id),
-    do: {:jido_execution, Jido.Instance.NamespaceRegistry.namespace(data.jido), data.partition, data.agent.id, turn_id}
+    do:
+      {:jido_execution, Jido.Instance.RuntimeStore.instance_namespace(data.jido), data.partition, data.agent.id,
+       turn_id}
 
   def prepare_execution(data, receipt, owner) do
     id = execution_identity(data)
