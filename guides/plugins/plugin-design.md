@@ -1,6 +1,8 @@
 # Plugin Design
 
-A Plugin adds one complete capability to an Agent through optional callbacks in one module. This guide explains what those callbacks can do, when each one runs, and which rules Jido checks when it loads a Plugin.
+A Plugin adds one complete capability to an Agent through optional callbacks in one module. This guide tells what those callbacks can do and when each one runs. It also gives the rules that Jido checks when it loads a Plugin.
+
+To make a Plugin step by step, use [Write a Stateful Plugin](write-a-stateful-plugin.livemd). To test a Plugin, use [Test Plugins](testing-plugins.livemd).
 
 ## When to write a Plugin
 
@@ -55,46 +57,48 @@ ticket = PluginDesign.Ticket.instantiate!(id: "t-1")
 %{open: false, turns: 1} = closed.state
 ```
 
-The handler returned the complete state without changing `:turns`, and the Plugin updated its own field after the handler succeeded.
+The handler returned the complete state, and it did not change `:turns`. After the handler succeeded, the Plugin updated its own field. [Write a Stateful Plugin](write-a-stateful-plugin.livemd) adds an owned field, options, and Turn input in steps.
 
 ## The callbacks
 
-Each callback has one owner. The owner decides where the callback runs and what it can reach.
+Each callback has one owner. The owner sets where the callback runs and what it can use.
 
 | Owner | Callback | Purpose | Guide |
 |---|---|---|---|
-| Agent | `prepare/2` | Derive portable input for this Turn. | Plugin Routing |
-| Agent | `select_route/2` | Choose among matching routes. | Plugin Routing |
-| Agent | `prepare_route_input/4` | Prepare parameters for the selected Action or Flow. | Plugin Routing |
-| Agent | `state_spec/1` | Declare one owned state field and its schema. | Plugin State |
-| Agent | `directives/1` | Declare owned Directive types. | Custom Directives |
-| Agent | `reduce/2` | Compute the next value of the owned field. | Plugin State |
-| AgentServer | `validate_options/1` | Check AgentServer-owned options before startup. | Supervised Resources |
-| AgentServer | `admit/3` | Reject a Turn or derive transient input. | Plugin Routing |
-| AgentServer | `child_spec/1` | Start one supervised runtime process. | Supervised Resources |
-| AgentServer | `await_ready/2` | Report that the runtime can accept work. | Supervised Resources |
-| AgentServer | `after_commit/3` | Observe each committed Turn. | Post-Commit Work |
-| AgentServer | `dispatch/4` | Run one owned Directive after commit. | Custom Directives |
-| AgentServer | `prepare_outbound/4` | Transform or reject an outbound Signal. | Post-Commit Work |
-| Persistence | `dump/3`, `load/3` | Convert the owned value for storage. | Plugin Persistence |
+| Agent | `prepare/2` | Derive portable input for this Turn. | [Plugin Routing](plugin-input-and-routes.md) |
+| Agent | `select_route/2` | Choose one route from the routes that match. | [Plugin Routing](plugin-input-and-routes.md) |
+| Agent | `prepare_route_input/4` | Prepare parameters for the selected Action or Flow. | [Plugin Routing](plugin-input-and-routes.md) |
+| Agent | `state_spec/1` | Declare one owned state field and its schema. | [Write a Stateful Plugin](write-a-stateful-plugin.livemd) |
+| Agent | `directives/1` | Declare owned Directive types. | [Custom Directives](plugin-custom-directives.livemd) |
+| Agent | `reduce/2` | Calculate the next value of the owned field. | [Write a Stateful Plugin](write-a-stateful-plugin.livemd) |
+| AgentServer | `validate_options/1` | Check AgentServer-owned options before startup. | [Supervised Resources](plugin-supervised-resources.livemd) |
+| AgentServer | `admit/3` | Reject a Turn or derive transient input. | [Plugin Routing](plugin-input-and-routes.md) |
+| AgentServer | `child_spec/1` | Start one supervised runtime process. | [Supervised Resources](plugin-supervised-resources.livemd) |
+| AgentServer | `await_ready/2` | Report that the runtime can accept work. | [Supervised Resources](plugin-supervised-resources.livemd) |
+| AgentServer | `before_commit/3` | Accept or reject the proposed owned value before commit. | — |
+| AgentServer | `after_commit/3` | Observe each committed Turn. | [Test Plugins](testing-plugins.livemd) |
+| AgentServer | `dispatch/4` | Run one owned Directive after commit. | [Custom Directives](plugin-custom-directives.livemd) |
+| AgentServer | `prepare_outbound/4` | Change or reject an outbound Signal. | — |
+| Persistence | `dump/3`, `load/3` | Convert the owned value for storage. | — |
 
-Agent callbacks are pure. They run on both the pure path, `Jido.Agent.cmd/3`, and the live path through `Jido.AgentServer`. AgentServer callbacks run only on the live path. On the pure path `context.plugin_inputs[plugin].runtime` is `nil` and no post-commit callback runs. Pure or Live Execution compares the two paths.
+Agent callbacks are pure. They run on the pure path, `Jido.Agent.cmd/3`, and on the live path through `Jido.AgentServer`. AgentServer callbacks run only on the live path. On the pure path, `context.plugin_inputs[plugin].runtime` is `nil`, and no post-commit callback runs. [Test Plugins](testing-plugins.livemd) tests the same Plugin on each path.
 
 ## When callbacks run in a Turn
 
-On the live path, one Turn calls Plugin callbacks in this order:
+On the live path, one Turn calls Plugin callbacks in this sequence:
 
 1. `prepare/2` for each Plugin, in declaration order.
 2. `admit/3` for each Plugin, in declaration order.
-3. `select_route/2` on the one Plugin that defines it, if any.
-4. `prepare_route_input/4` for each Plugin in declaration order. Jido then validates and runs the selected Action or Flow. Jido rejects the result if the handler changed a Plugin-owned field.
-5. Jido validates every Directive, and then runs `reduce/2` for each Plugin in declaration order.
-6. `dump/3` when the server has persistence configured.
-7. Commit. The caller of `Jido.AgentServer.call/3` receives its result.
-8. `after_commit/3` for each Plugin, in declaration order.
-9. Directives run in batch order. `dispatch/4` handles owned Directives, and `prepare_outbound/4` runs in reverse declaration order for each outbound Signal.
+3. `select_route/2` on the one Plugin that defines it, if a Plugin defines it.
+4. `prepare_route_input/4` for each Plugin, in declaration order. Jido then validates and runs the selected Action or Flow. If the handler changed a Plugin-owned field, Jido rejects the result.
+5. Jido validates each Directive. Then it runs `reduce/2` for each Plugin, in declaration order.
+6. `before_commit/3`, if a Plugin defines it. Only one Plugin in an activation can define it, and that Plugin must own a state field. If the callback returns `{:error, reason}`, the Turn fails before commit.
+7. `dump/3`, if the server has persistence.
+8. Commit. `Jido.AgentServer.call/3` returns `{:ok, %Jido.AgentServer.TurnResult{status: :committed}}`. If post-commit work is necessary, `effects` is `:pending`.
+9. `after_commit/3` for each Plugin, in declaration order.
+10. The Directives run in batch order. `dispatch/4` runs the owned Directives. For each outbound Signal, `prepare_outbound/4` runs in reverse declaration order.
 
-A failure before commit fails the Turn with no state change. A failure after commit does not undo the commit. Post-Commit Work covers that case.
+A failure before commit fails the Turn, and the state does not change. If the server accepted the Turn, `call/3` returns `{:ok, turn_result}` with `status: :failed` and the reason in `error`. A failure after commit does not undo the commit. It stops the remaining hooks and Directives, and the server stays ready for the next Turn. To find when post-commit work stops and why, attach a handler to the `[:jido, :agent_server, :effects, :stop]` Telemetry event. [Test Plugins](testing-plugins.livemd) shows this method in its live tests.
 
 ## Declare a Plugin and its options
 
@@ -139,7 +143,9 @@ labeled = PluginDesign.LabeledTicket.instantiate!(id: "t-2")
   PluginDesign.LabeledTicket.cmd(labeled, PluginDesign.LabeledTicket.label_signal!(%{}))
 ```
 
-Callbacks receive the options as a keyword list. Without `option_keys`, every callback receives all options. With `option_keys`, each owner receives only its listed keys, so `prepare/2` above sees `:label` and `admit/3` sees `:strict`. Every declared option must then belong to an owner, and each named owner must have at least one callback.
+Callbacks get the options as a keyword list. Without `option_keys`, each callback gets all options. With `option_keys`, each owner gets only its listed keys. Thus, `prepare/2` above gets `:label`, and `admit/3` gets `:strict`. With `option_keys`, each declared option must have an owner, and each named owner must have one or more callbacks.
+
+`plugin_runtime_options` in `Jido.start_agent/3` gives AgentServer-owned options for one server, for example a pid. [Test Plugins](testing-plugins.livemd) uses this method to give a test process to a Plugin.
 
 `use Jido.Plugin` accepts these options:
 
@@ -155,7 +161,7 @@ Any other key raises `ArgumentError` at compile time.
 
 ## Rules Jido checks
 
-Jido validates a Plugin when it normalizes the declaration, so a bad Plugin fails at definition or at server startup, before a Turn runs.
+Jido validates a Plugin when it normalizes the declaration. Thus, a bad Plugin fails when you define the Agent or start the server, before a Turn runs.
 
 ```elixir
 defmodule PluginDesign.ReducerWithoutState do
@@ -174,7 +180,7 @@ invalid = PluginDesign.ReducerWithoutState
   })
 ```
 
-The map above is the form a plugin takes in a data-defined Agent. `use Jido.Agent` with the same Plugin raises the same error at compile time.
+A data-defined Agent declares a Plugin in the map form above. If you use `use Jido.Agent` with the same Plugin, the compiler raises the same error. Because `Jido.Agent.define/1` returns the error, a test can examine these rules. [Test Plugins](testing-plugins.livemd) shows this test in "Test the contract".
 
 | Rule | Reason |
 |---|---|
@@ -187,6 +193,7 @@ The map above is the form a plugin takes in a data-defined Agent. `use Jido.Agen
 | A Directive type has one owner and cannot be a built-in type. | Dispatch must be unambiguous. |
 | A state key is unique across Plugins and absent from the domain schema. | One field has one owner. |
 | Only one Plugin can define `select_route/2`. | Route choice must have one authority. |
+| Only one Plugin can define `before_commit/3`, and it must own a state field. The server does not start if this rule fails. | One field owner approves each commit. |
 
 ## Add Agent syntax
 
@@ -277,10 +284,11 @@ reply = PluginDesign.EscalatingTicket.reply_signal!(%{})
 [:supervisor, :manager] = twice.state.escalated
 ```
 
-A Plugin can also add routes through `derive_routes/1`. See Plugin Routing.
+A Plugin can also add routes through `derive_routes/1`. Refer to [Plugin Routing](plugin-input-and-routes.md).
 
 ## Next steps
 
-- Write a Stateful Plugin builds a Plugin step by step.
-- Plugin Routing covers Turn input and route selection.
-- Audit Records shows a bundled Plugin that uses these contracts.
+- [Write a Stateful Plugin](write-a-stateful-plugin.livemd) makes a Plugin step by step.
+- [Test Plugins](testing-plugins.livemd) tests a Plugin on the callback, pure, and live paths.
+- [Plugin Routing](plugin-input-and-routes.md) shows Turn input and route selection.
+- [Supervised Resources](plugin-supervised-resources.livemd) shows a Plugin runtime process.

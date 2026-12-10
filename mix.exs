@@ -233,9 +233,11 @@ defmodule Jido.MixProject do
       {:"Build Plugins",
        [
          {"Plugin Design", "guides/plugins/plugin-design.md"},
+         {"Write a Stateful Plugin", "guides/plugins/write-a-stateful-plugin.livemd"},
          {"Plugin Routing", "guides/plugins/plugin-input-and-routes.md"},
          {"Custom Directives", "guides/plugins/plugin-custom-directives.livemd"},
-         {"Supervised Resources", "guides/plugins/plugin-supervised-resources.livemd"}
+         {"Supervised Resources", "guides/plugins/plugin-supervised-resources.livemd"},
+         {"Test Plugins", "guides/plugins/testing-plugins.livemd"}
        ]},
       {:"Built-In Plugins",
        [
