@@ -120,28 +120,16 @@ defmodule Jido.Flow.Defaults do
   defp decode_fields(defaults, :open), do: normalize_fields(defaults, :open)
 
   defp decode_fields(defaults, fields) do
-    with {:ok, restored} <- restore_fields(defaults, fields) do
-      normalize_fields(restored, fields)
-    end
-  end
-
-  defp restore_fields(defaults, fields) do
     defaults
-    |> Enum.sort_by(fn {key, _value} -> :erlang.term_to_binary(key) end)
-    |> Enum.reduce_while({:ok, %{}}, fn {key, value}, {:ok, restored} ->
+    |> Map.new(fn {key, value} ->
       name = if is_atom(key) or is_binary(key), do: to_string(key)
 
       case Map.fetch(fields, name) do
-        {:ok, {canonical, schema}} ->
-          case restore_schema_atoms(schema, value, [canonical]) do
-            {:ok, value} -> {:cont, {:ok, Map.put(restored, key, value)}}
-            {:error, _error} = error -> {:halt, error}
-          end
-
-        :error ->
-          {:cont, {:ok, Map.put(restored, key, value)}}
+        {:ok, {_canonical, schema}} -> {key, restore_schema_atoms(schema, value)}
+        :error -> {key, value}
       end
     end)
+    |> normalize_fields(fields)
   end
 
   defp check_round_trip(value, decoded, _path) when value === decoded, do: :ok
@@ -183,20 +171,14 @@ defmodule Jido.Flow.Defaults do
   defp ambiguous_default(path),
     do: failure(:ambiguous_default, Enum.reverse(path), "Flow default changes value after storage")
 
-  defp restore_schema_atoms(%Zoi.Types.Tuple{fields: fields}, value, path),
-    do: restore_tuple_atoms(fields, value, path)
-
-  defp restore_schema_atoms(schema, value, path) do
+  defp restore_schema_atoms(schema, value) do
     case Joi.Schema.kind(schema) do
-      :enum -> {:ok, restore_enum_atom(schema, value)}
-      :literal -> {:ok, restore_literal_atom(schema, value)}
-      :atom -> {:ok, restore_atom(value)}
-      :map -> restore_map_atoms(schema, value, path)
-      :array -> restore_array_atoms(schema, value, path)
-      :union -> restore_union_atoms(schema, value, path)
-      :discriminated_union -> restore_discriminated_union_atoms(schema, value, path)
-      :intersection -> restore_intersection_atoms(schema, value, path)
-      _ -> {:ok, value}
+      :enum -> restore_enum_atom(schema, value)
+      :atom -> restore_atom(value)
+      :map -> restore_map_atoms(schema, value)
+      :array -> restore_array_atoms(schema, value)
+      :union -> restore_union_atoms(schema, value)
+      _ -> value
     end
   end
 
@@ -212,18 +194,6 @@ defmodule Jido.Flow.Defaults do
 
   defp restore_enum_atom(_schema, value), do: value
 
-  defp restore_literal_atom(schema, value) when is_binary(value) do
-    with {:ok, literal} <- Joi.Schema.literal(schema),
-         true <- is_atom(literal) and literal not in [nil, true, false],
-         true <- Atom.to_string(literal) == value do
-      literal
-    else
-      _ -> value
-    end
-  end
-
-  defp restore_literal_atom(_schema, value), do: value
-
   defp restore_atom(value) when is_binary(value) do
     String.to_existing_atom(value)
   rescue
@@ -232,200 +202,42 @@ defmodule Jido.Flow.Defaults do
 
   defp restore_atom(value), do: value
 
-  defp restore_map_atoms(schema, value, path) when is_map(value) and not is_struct(value) do
+  defp restore_map_atoms(schema, value) when is_map(value) and not is_struct(value) do
     {:ok, fields} = Joi.Schema.fields(schema)
 
     if is_list(fields) do
-      schemas = Map.new(fields, fn {key, field_schema} -> {to_string(key), {key, field_schema}} end)
+      schemas = Map.new(fields, fn {key, schema} -> {to_string(key), schema} end)
 
-      restore_map_entries(value, path, fn name, key, item ->
-        case Map.get(schemas, name) do
-          {canonical, field_schema} ->
-            with {:ok, restored_item} <- restore_schema_atoms(field_schema, item, [canonical | path]) do
-              {:ok, canonical, restored_item}
-            end
-
-          nil ->
-            {:ok, key, item}
-        end
+      Map.new(value, fn {key, item} ->
+        schema = if is_atom(key) or is_binary(key), do: Map.get(schemas, to_string(key))
+        {key, restore_schema_atoms(schema, item)}
       end)
     else
-      value_type =
-        case Joi.Schema.map_types(schema) do
-          {:ok, _key_type, type} -> type
-          :error -> nil
-        end
-
-      restore_map_entries(value, path, fn _name, key, item ->
-        if value_type do
-          with {:ok, restored_item} <- restore_schema_atoms(value_type, item, [field_path(key) | path]) do
-            {:ok, key, restored_item}
-          end
-        else
-          {:ok, key, item}
-        end
-      end)
+      value
     end
   end
 
-  defp restore_map_atoms(_schema, value, _path), do: {:ok, value}
+  defp restore_map_atoms(_schema, value), do: value
 
-  defp restore_map_entries(value, path, restore_entry) do
-    value
-    |> Enum.sort_by(fn {key, _item} -> :erlang.term_to_binary(key) end)
-    |> Enum.reduce_while({:ok, %{}, MapSet.new()}, fn {key, item}, {:ok, restored, seen} ->
-      name = if is_atom(key) or is_binary(key), do: to_string(key)
-
-      if not is_nil(name) and MapSet.member?(seen, name) do
-        {:halt,
-         failure(
-           :duplicate_field,
-           Enum.reverse([name | path]),
-           "Flow default field is present more than once"
-         )}
-      else
-        seen = if is_nil(name), do: seen, else: MapSet.put(seen, name)
-
-        case restore_entry.(name, key, item) do
-          {:ok, next_key, restored_item} ->
-            {:cont, {:ok, Map.put(restored, next_key, restored_item), seen}}
-
-          {:error, _error} = error ->
-            {:halt, error}
-        end
-      end
-    end)
-    |> case do
-      {:ok, restored, _seen} -> {:ok, restored}
-      {:error, _error} = error -> error
-    end
-  end
-
-  defp restore_array_atoms(schema, value, path) when is_list(value) do
+  defp restore_array_atoms(schema, value) when is_list(value) do
     if List.improper?(value) do
-      {:ok, value}
+      value
     else
       {:ok, inner} = Joi.Schema.inner(schema)
-      restore_indexed(Enum.map(value, &{inner, &1}), path)
+      Enum.map(value, &restore_schema_atoms(inner, &1))
     end
   end
 
-  defp restore_array_atoms(_schema, value, _path), do: {:ok, value}
+  defp restore_array_atoms(_schema, value), do: value
 
-  defp restore_tuple_atoms(fields, value, path)
-       when is_list(fields) and is_tuple(value) and tuple_size(value) == length(fields) do
-    with {:ok, restored} <- restore_indexed(Enum.zip(fields, Tuple.to_list(value)), path) do
-      {:ok, List.to_tuple(restored)}
-    end
-  end
-
-  defp restore_tuple_atoms(_fields, value, _path), do: {:ok, value}
-
-  defp restore_indexed(pairs, path) do
-    pairs
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, []}, fn {{item_schema, item}, index}, {:ok, acc} ->
-      case restore_schema_atoms(item_schema, item, [index | path]) do
-        {:ok, restored} -> {:cont, {:ok, [restored | acc]}}
-        {:error, _error} = error -> {:halt, error}
-      end
-    end)
-    |> case do
-      {:ok, restored} -> {:ok, Enum.reverse(restored)}
-      {:error, _error} = error -> error
-    end
-  end
-
-  defp restore_union_atoms(schema, value, path) do
+  defp restore_union_atoms(schema, value) do
     {:ok, schemas} = Joi.Schema.branches(schema)
 
-    Enum.reduce_while(schemas, {:ok, value}, fn branch, _acc ->
-      case restore_schema_atoms(branch, value, path) do
-        {:error, _error} = error ->
-          {:halt, error}
+    Enum.find_value(schemas, value, fn schema ->
+      restored = restore_schema_atoms(schema, value)
 
-        {:ok, restored} ->
-          if restored !== value and match?({:ok, _value}, parse(branch, restored, [])) do
-            {:halt, {:ok, restored}}
-          else
-            {:cont, {:ok, value}}
-          end
-      end
-    end)
-  end
-
-  defp restore_discriminated_union_atoms(%{field: field} = schema, value, path)
-       when is_map(value) and not is_struct(value) do
-    {:ok, schemas} = Joi.Schema.branches(schema)
-
-    case fetch_discriminator(value, field, path) do
-      {:ok, discriminator} ->
-        case match_discriminated_branch(schemas, discriminator) do
-          {:ok, branch} -> restore_schema_atoms(branch, value, path)
-          :error -> restore_map_entries(value, path, fn _name, key, item -> {:ok, key, item} end)
-        end
-
-      :missing ->
-        restore_map_entries(value, path, fn _name, key, item -> {:ok, key, item} end)
-
-      {:error, _error} = error ->
-        error
-    end
-  end
-
-  defp restore_discriminated_union_atoms(_schema, value, _path), do: {:ok, value}
-
-  defp fetch_discriminator(value, field, path) do
-    field_name = to_string(field)
-
-    matches =
-      for {key, item} <- value,
-          (is_atom(key) or is_binary(key)) and to_string(key) == field_name,
-          do: item
-
-    case matches do
-      [] ->
-        :missing
-
-      [discriminator] ->
-        {:ok, discriminator}
-
-      [_first, _second | _rest] ->
-        failure(
-          :duplicate_field,
-          Enum.reverse([field_name | path]),
-          "Flow default field is present more than once"
-        )
-    end
-  end
-
-  defp match_discriminated_branch(schemas, discriminator) when is_map(schemas) do
-    case Map.fetch(schemas, discriminator) do
-      {:ok, branch} ->
-        {:ok, branch}
-
-      :error when is_binary(discriminator) ->
-        Enum.find_value(schemas, :error, fn
-          {key, branch} when is_atom(key) and key not in [nil, true, false] ->
-            if Atom.to_string(key) == discriminator, do: {:ok, branch}
-
-          _entry ->
-            nil
-        end)
-
-      :error ->
-        :error
-    end
-  end
-
-  defp restore_intersection_atoms(schema, value, path) do
-    {:ok, schemas} = Joi.Schema.branches(schema)
-
-    Enum.reduce_while(schemas, {:ok, value}, fn branch, {:ok, current} ->
-      case restore_schema_atoms(branch, current, path) do
-        {:ok, next} -> {:cont, {:ok, next}}
-        {:error, _error} = error -> {:halt, error}
-      end
+      if restored !== value and match?({:ok, _value}, parse(schema, restored, [])),
+        do: restored
     end)
   end
 

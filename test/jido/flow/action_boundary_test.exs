@@ -133,8 +133,6 @@ defmodule Jido.Flow.ActionBoundaryTest do
     def run(params, _context), do: {:ok, params}
   end
 
-  def wrap_scalar(value, _opts), do: {:ok, %{value: value}}
-
   test "the conversion rejects a Flow and non-module values" do
     assert {:error, %Jido.Error.ValidationError{}} = Flow.from_action(ExistingFlow)
     assert {:error, %Jido.Error.ValidationError{}} = Flow.from_action(:not_a_module)
@@ -171,35 +169,5 @@ defmodule Jido.Flow.ActionBoundaryTest do
 
     assert {:error, %Jido.Error.ExecutionError{message: "explicit jido error"}} =
              Flow.from_action(RaisingJidoErrorAction)
-  end
-
-  test "Preparation rejects provably non-map literal outputs on runtime and module Flows" do
-    step = %{kind: :step, name: "inc", action: Increment, params: %{value: 1}}
-
-    for schema <- [
-          Jido.Joi.any(),
-          Jido.Joi.map(coerce: true),
-          Jido.Joi.object(%{value: Jido.Joi.integer()}, coerce: true)
-        ] do
-      flow = Flow.new!(%{name: "non_map_literal", output_schema: schema, components: [step], output: 42})
-
-      assert {:error, %Jido.Error.ValidationError{message: "Flow output must be a map"}} =
-               Jido.Flow.Preparation.prepare(flow, [], %{})
-    end
-
-    transforming =
-      Jido.Joi.any()
-      |> Jido.Joi.transform({__MODULE__, :wrap_scalar, []})
-
-    runtime_transform =
-      Flow.new!(%{name: "transform_literal", output_schema: transforming, components: [step], output: 42})
-
-    assert {:ok, _attrs, _analysis, _children} =
-             Jido.Flow.Preparation.prepare(runtime_transform, [], %{})
-
-    assert {:ok, %{value: 42}, [:incremented]} = Jido.Exec.run(runtime_transform, %{})
-
-    assert {:error, %Jido.Error.ValidationError{message: "Flow output must be a map"}} =
-             Jido.Flow.Preparation.prepare(runtime_transform, [ExistingFlow], %{})
   end
 end

@@ -36,6 +36,7 @@ modules:
   - Jido.Flow.DSL.Schema
   - Jido.Flow.DSL.Selection
   - Jido.Flow.DSL.SelectionMacros
+  - Jido.Flow.DSL.Scope
   - Jido.Flow.DSL.SourceMap
   - Jido.Flow.DSL.Step
   - Jido.Flow.DSL.Timer

@@ -211,29 +211,6 @@ defmodule Jido.Exec.Runner.PolicyTest do
     end
   end
 
-  defmodule ConcurrentProbeAction do
-    use Jido.Action, name: "policy_concurrent_probe"
-
-    @impl true
-    def run(%{branch: branch}, %{observer: observer}) do
-      send(observer, {:nested_branch_started, branch, self()})
-
-      receive do
-        :release -> {:ok, %{branch: branch}}
-      end
-    end
-  end
-
-  defmodule NestedParallelFlow do
-    use Jido.Flow, name: "policy_nested_parallel_flow"
-
-    flow do
-      step "left", action: ConcurrentProbeAction, params: %{branch: :left}
-      step "right", action: ConcurrentProbeAction, params: %{branch: :right}
-      output %{left: result("left"), right: result("right")}
-    end
-  end
-
   defmodule ContinueNestedFlow do
     use Jido.Action, name: "policy_continue_nested_flow"
 
@@ -249,7 +226,7 @@ defmodule Jido.Exec.Runner.PolicyTest do
     def run(params, _context), do: {:ok, params}
   end
 
-  describe "FlowTarget policy, deadline, and concurrency propagation" do
+  describe "nested Flow policy and deadline" do
     test "Subflow, Iterate(flow:), and Invoke(continue flow) enforce child retries without repeating prior child steps" do
       for {label, flow, params} <- [
             {"subflow", subflow_wrapper(NestedRetryFlow, %{succeed_on: Jido.Flow.Ref.input(:succeed_on)}),
@@ -274,6 +251,18 @@ defmodule Jido.Exec.Runner.PolicyTest do
       end
     end
 
+    test "the parent does not retry the child after the child exhausts its attempts" do
+      flow = subflow_wrapper(NestedRetryFlow, %{succeed_on: 4})
+      {:ok, counter} = Agent.start_link(fn -> 0 end)
+      {:ok, step_counter} = Agent.start_link(fn -> 0 end)
+
+      assert {:error, %Error.ExecutionError{details: %{attempt: 3, retry: false}}} =
+               Exec.run(flow, %{}, %{counter: counter, step_counter: step_counter}, max_attempts: 3)
+
+      assert Agent.get(counter, & &1) == 3
+      assert Agent.get(step_counter, & &1) == 1
+    end
+
     test "Subflow, Iterate(flow:), and Invoke(continue flow) enforce timeouts and deadlines" do
       for flow <- [
             subflow_wrapper(NestedTimeoutFlow, %{}),
@@ -285,29 +274,6 @@ defmodule Jido.Exec.Runner.PolicyTest do
 
         assert {:error, %Error.TimeoutError{timeout: 25, details: %{phase: :exec_deadline}}} =
                  Exec.run(flow, %{}, %{}, deadline_ms: 25, timeout: 60_000)
-      end
-    end
-
-    test "nested parallel Flow uses inherited max_concurrency in a serial parent" do
-      for flow <- [
-            subflow_wrapper(NestedParallelFlow, %{}),
-            invoke_flow_wrapper(%{target: NestedParallelFlow})
-          ] do
-        owner = self()
-
-        task =
-          Task.async(fn ->
-            Exec.run(flow, %{}, %{observer: owner}, max_concurrency: 2)
-          end)
-
-        assert_receive {:nested_branch_started, first_branch, first_pid}, 1_000
-        assert_receive {:nested_branch_started, second_branch, second_pid}, 1_000
-        assert MapSet.new([first_branch, second_branch]) == MapSet.new([:left, :right])
-
-        send(first_pid, :release)
-        send(second_pid, :release)
-
-        assert {:ok, %{left: %{branch: :left}, right: %{branch: :right}}} = Task.await(task, 1_000)
       end
     end
   end

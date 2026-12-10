@@ -1,6 +1,6 @@
 # Test Plugins
 
-This tutorial writes ExUnit tests for a Plugin at three levels: its callbacks as functions, its Agent on the pure path, and its runtime in a live AgentServer. Run the cells in order.
+This tutorial writes ExUnit tests for a Plugin at three levels. First, you test its callbacks as functions. Then you test its Agent on the pure path. Last, you test its runtime in a live AgentServer. Run the cells in order.
 
 ## Install Jido
 
@@ -10,7 +10,7 @@ Mix.install([
 ])
 ```
 
-Start ExUnit in its own cell, and turn off the automatic run so the last cell can run the tests.
+Start ExUnit in its own cell. Turn off the automatic run, so that the last cell runs the tests.
 
 ```elixir
 ExUnit.start(autorun: false)
@@ -18,7 +18,14 @@ ExUnit.start(autorun: false)
 
 ## The Plugin under test
 
-This Plugin counts refunds in an owned field, rejects Signals with no currency, owns a Directive, and keeps a runtime that receives a commit notification. Its `:observer` option is a process name, so a test can see what the Plugin does.
+This Plugin does these tasks:
+
+- It counts refunds in an owned field.
+- It rejects a Signal that has no currency.
+- It owns one Directive type.
+- It starts a runtime process that gets a message after each commit.
+
+The `:observer` option is a process name. The Plugin and its runtime send messages to that process, so a test can see what the Plugin does.
 
 ```elixir
 defmodule PluginTestGuide.Note do
@@ -37,11 +44,17 @@ defmodule PluginTestGuide.Ledger do
   def start_link(init), do: GenServer.start_link(__MODULE__, init)
 
   @impl true
-  def init(init), do: {:ok, %{last: init.plugin_state}}
+  def init(init) do
+    observer = Keyword.fetch!(init.options, :observer)
+    send(observer, {:ledger_started, self(), init.plugin_state})
+    {:ok, %{observer: observer}}
+  end
 
   @impl true
-  def handle_call({:committed, value}, _from, state), do: {:reply, :ok, %{state | last: value}}
-  def handle_call(:last, _from, state), do: {:reply, state.last, state}
+  def handle_call({:committed, value}, _from, state) do
+    send(state.observer, {:ledger, value})
+    {:reply, :ok, state}
+  end
 end
 
 defmodule PluginTestGuide.Refunds do
@@ -74,9 +87,7 @@ defmodule PluginTestGuide.Refunds do
     if opts[:fail_hook] do
       {:error, :hook_failed}
     else
-      :ok = GenServer.call(runtime, {:committed, commit.plugin_state})
-      send(opts[:observer], {:committed, commit.plugin_state, commit.state_version})
-      :ok
+      GenServer.call(runtime, {:committed, commit.plugin_state})
     end
   end
 
@@ -111,7 +122,7 @@ end
 
 ## Test callbacks as functions
 
-Agent callbacks are pure, and their input is a plain struct. A direct call needs no Agent and gives the most exact failure. The structs enforce their keys, so this helper fills the fields the callback does not read.
+Agent callbacks are pure, and their input is a plain struct. A direct call needs no Agent, and it gives the most exact failure. The structs enforce their keys, so this helper gives a value to each field. The callback does not read all of these fields.
 
 ```elixir
 defmodule PluginTestGuide.CallbackTest do
@@ -135,7 +146,7 @@ defmodule PluginTestGuide.CallbackTest do
   end
 
   test "reduce counts its own Directives and ignores others" do
-    other = Jido.Agent.Directive.server_stop(:normal)
+    other = Jido.Agent.Directive.emit("refund.logged", %{})
     assert {:ok, 3} = Refunds.reduce(reduction(2, [%Note{text: "goodwill"}, other]), [])
   end
 
@@ -147,7 +158,7 @@ end
 
 ## Test the contract
 
-Jido checks a Plugin's contract when it normalizes the declaration. `Jido.Agent.define/1` runs that check and returns an error, so a test can cover a broken Plugin without a compile failure. Use this form to test a Plugin's own option or state rules.
+Jido checks the contract of a Plugin when it normalizes the declaration. `Jido.Agent.define/1` runs that check and returns an error. Thus, a test can examine a broken Plugin, and the code continues to compile. Use this form to test the option rules and state rules of a Plugin.
 
 ```elixir
 defmodule PluginTestGuide.ContractTest do
@@ -179,7 +190,7 @@ end
 
 ## Test on the pure path
 
-`Jido.Agent.cmd/3` runs `prepare/2`, `select_route/2`, the handler, and `reduce/2` with no process. Use it for Plugin state and for Directive validation. It does not call `admit/3`, `after_commit/3`, or `dispatch/4`, and it returns the Directives instead of running them.
+`Jido.Agent.cmd/3` runs `prepare/2`, `select_route/2`, the handler, and `reduce/2`. It does not start a process. Use it to test Plugin state and Directive validation. It does not call `admit/3`, `after_commit/3`, or `dispatch/4`. It returns the Directives in a three-element tuple, and it does not run them.
 
 ```elixir
 defmodule PluginTestGuide.PureTest do
@@ -207,125 +218,132 @@ defmodule PluginTestGuide.PureTest do
   test "an invalid Directive fails the Turn", %{desk: desk} do
     signal = Desk.issue_signal!(%{currency: "EUR", note: ""})
 
-    assert {:error, [_issue]} = Desk.cmd(desk, signal)
+    assert {:error, %Jido.Error.ValidationError{code: :invalid_directive} = error} = Desk.cmd(desk, signal)
+    assert [%{path: [:text]}] = error.details.issues
   end
 end
 ```
 
 ## Test on the live path
 
-Give each test its own Jido instance with `start_supervised!/1`, and register the test process as the observer. `Jido.AgentServer.call/3` returns at commit, so wait for post-commit results with `assert_receive`, and read the outcome only after the server returns to `:idle`.
+Give each test its own Jido instance with `start_supervised!/1`. Register the test process as the observer.
 
-The child id `{:plugin, module}` under `Jido.AgentServer.activation/1` finds the Plugin's process.
+`Jido.AgentServer.call/3` returns `{:ok, %Jido.AgentServer.TurnResult{}}` at commit, before the post-commit work runs. If `result.effects` is `:pending`, the server runs `after_commit/3` and the Directives after it replies. To know when that work stops, attach a handler to the `[:jido, :agent_server, :effects, :stop]` Telemetry event. The event metadata has the `turn_id`, a `status` of `:ok` or `:error`, and the `stage` where the work stopped. This event is a public interface, so the test does not read private supervisors or server state.
+
+Read committed state with `Jido.AgentServer.snapshot/1`. The runtime sends its process id to the observer when it starts, so a test can stop the runtime without a search of the supervision tree.
 
 ```elixir
 defmodule PluginTestGuide.LiveTest do
   use ExUnit.Case, async: false
 
   alias Jido.AgentServer, as: Server
+  alias Jido.AgentServer.TurnResult
   alias PluginTestGuide.{Desk, Refunds}
+
+  @effects_stop [:jido, :agent_server, :effects, :stop]
+
+  def forward_effects(_event, _measurements, metadata, config) do
+    if metadata[:agent_id] == config.agent_id, do: send(config.test, {:effects, metadata})
+  end
 
   setup do
     observer = :"plugin_test_guide_observer_#{System.unique_integer([:positive])}"
     Process.register(self(), observer)
     instance = :"plugin_test_guide_jido_#{System.unique_integer([:positive])}"
     start_supervised!({Jido, name: instance})
-    %{instance: instance, observer: observer}
+
+    agent_id = "desk-#{System.unique_integer([:positive])}"
+    handler = {__MODULE__, agent_id}
+    config = %{test: self(), agent_id: agent_id}
+    :ok = :telemetry.attach(handler, @effects_stop, &__MODULE__.forward_effects/4, config)
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    %{instance: instance, observer: observer, agent_id: agent_id}
   end
 
   defp start_desk(context, options \\ []) do
-    runtime = [{Refunds, [observer: context.observer] ++ options}]
+    runtime_options = [{Refunds, [observer: context.observer] ++ options}]
 
     {:ok, server} =
-      Jido.start_agent(context.instance, Desk,
-        id: "desk-#{System.unique_integer([:positive])}",
-        plugin_runtime_options: runtime
-      )
+      Jido.start_agent(context.instance, Desk, id: context.agent_id, plugin_runtime_options: runtime_options)
 
     :ok = Server.await_ready(server)
-    server
+    assert_receive {:ledger_started, runtime, 0}, 1_000
+    {server, runtime}
   end
 
-  defp runtime(server) do
-    {_id, pid, _kind, _modules} =
-      server |> Server.activation() |> Supervisor.which_children() |> List.keyfind({:plugin, Refunds}, 0)
+  defp issue(server) do
+    assert {:ok, %TurnResult{status: :committed, effects: :pending, turn_id: turn_id}} =
+             Server.call(server, Desk.issue_signal!(%{currency: "EUR", note: "goodwill"}))
 
-    pid
-  end
-
-  defp wait_for_idle(server) do
-    Enum.find(1..200, fn _attempt ->
-      Process.sleep(5)
-      Server.status(server).phase == :idle
-    end)
+    turn_id
   end
 
   test "the hook runs first, the Directive follows, and the runtime sees the commit", context do
-    server = start_desk(context)
+    {server, _runtime} = start_desk(context)
+    turn_id = issue(server)
 
-    assert {:ok, %{state: %{refund_count: 1}}, [_note]} =
-             Server.call(server, Desk.issue_signal!(%{currency: "EUR", note: "goodwill"}))
-
-    assert_receive {:committed, 1, 1}, 1_000
-    assert_receive {:note, "goodwill"}, 1_000
-    assert GenServer.call(runtime(server), :last) == 1
-    assert {:ok, 1} = Server.plugin_state(server, Refunds)
+    assert_receive {:effects, %{turn_id: ^turn_id, status: :ok}}, 1_000
+    assert {:messages, [{:ledger, 1}, {:note, "goodwill"}]} = Process.info(self(), :messages)
+    assert Server.snapshot(server).agent.state == %{currency: "EUR", refund_count: 1}
   end
 
   test "a failed hook keeps the commit and skips the Directive", context do
-    server = start_desk(context, fail_hook: true)
+    {server, _runtime} = start_desk(context, fail_hook: true)
+    turn_id = issue(server)
 
-    assert {:ok, saved, [_note]} =
-             Server.call(server, Desk.issue_signal!(%{currency: "EUR", note: "goodwill"}))
-
-    wait_for_idle(server)
-
-    status = Server.status(server)
-    assert status.last_outcome.status == :succeeded
-    assert status.last_effect_outcome.status == :failed
-    assert status.last_effect_outcome.stage == :after_commit
-    assert Server.snapshot(server).agent == saved
+    assert_receive {:effects, %{turn_id: ^turn_id, status: :error, stage: :after_commit}}, 1_000
+    assert Server.snapshot(server).agent.state.refund_count == 1
+    refute_received {:ledger, _value}
     refute_received {:note, _text}
   end
 
   test "runtime loss restarts the Agent from the last commit", context do
-    server = start_desk(context)
-    {:ok, _agent, [_note]} = Server.call(server, Desk.issue_signal!(%{currency: "EUR", note: "goodwill"}))
-    assert_receive {:committed, 1, 1}, 1_000
-    wait_for_idle(server)
+    {server, runtime} = start_desk(context)
+    turn_id = issue(server)
+    assert_receive {:effects, %{turn_id: ^turn_id, status: :ok}}, 1_000
 
-    agent_id = Server.snapshot(server).agent.id
-    monitor = Process.monitor(server)
-    Process.exit(runtime(server), :kill)
-    assert_receive {:DOWN, ^monitor, :process, ^server, _reason}, 1_000
+    Process.exit(runtime, :kill)
+    assert_receive {:ledger_started, replacement_runtime, 1}, 1_000
+    refute replacement_runtime == runtime
 
     replacement =
       Enum.find_value(1..200, fn _attempt ->
         Process.sleep(5)
-        pid = Jido.whereis_agent(context.instance, agent_id)
+        pid = Jido.whereis_agent(context.instance, context.agent_id)
         if pid not in [nil, server], do: pid
       end)
 
     :ok = Server.await_ready(replacement)
-    assert {:ok, 1} = Server.plugin_state(replacement, Refunds)
-    assert GenServer.call(runtime(replacement), :last) == 1
+    assert Server.snapshot(replacement).agent.state.refund_count == 1
   end
 end
 ```
 
-Test a runtime without a real external service by naming a local stand-in in its options, as `:observer` does here. A Plugin option holds static data, so pass a name in the declaration, or pass a pid through `plugin_runtime_options`.
+The replacement runtime starts with the owned value from the last commit. `after_commit/3` does not run again for an old commit. Thus, a runtime must build its live state from `Jido.Plugin.Init` when it starts.
+
+To test a runtime without a real external service, give it a local stand-in in its options, as `:observer` does here. A Plugin option holds static data. Thus, put a process name in the declaration, or put a pid in `plugin_runtime_options`.
 
 ## Run the tests
 
+This cell runs all the tests above. It raises an error if a test fails, so the cell fails and a script that runs it stops with a nonzero status.
+
 ```elixir
 result = ExUnit.run()
+
+if result.failures > 0 do
+  raise "#{result.failures} of #{result.total} Plugin tests failed"
+end
+
 Map.take(result, [:failures, :total])
 ```
 
-The cell returns `%{total: 10, failures: 0}`. In a Mix project, put these modules in `test/` and run `mix test`. Skip `ExUnit.start/1` and `ExUnit.run/0`, because Mix and your test helper handle them.
+The cell returns `%{failures: 0, total: 10}`. In a Mix project, put these modules in `test/` and run `mix test`. Do not call `ExUnit.start/1` or `ExUnit.run/0` there, because Mix and your test helper do these steps.
 
 ## Next steps
 
-- [Plugin Design](plugin-design.md) lists every callback and when it runs.
-- [Test Agent Definitions](../agents/testing-agent-definitions.livemd) covers an Agent without a Plugin.
-- [Test Jido Code](../start-here/testing-jido-code.livemd) gives the wider testing approach.
+- [Plugin Design](plugin-design.md) lists each callback and tells when it runs.
+- [Supervised Resources](plugin-supervised-resources.livemd) shows more about a Plugin runtime process.
+- [Telemetry Events](../reference/telemetry-event-reference.md) lists the metadata of the `[:jido, :agent_server, :effects, :stop]` event.
+- [Test Agent Definitions](../agents/testing-agent-definitions.livemd) shows how to test an Agent that has no Plugin.
+- [Test Jido Code](../start-here/testing-jido-code.livemd) gives the wider test approach.

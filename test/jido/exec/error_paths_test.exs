@@ -73,12 +73,6 @@ defmodule Jido.Exec.ErrorPathsTest do
 
       assert {:error, %ValidationError{message: "timeout must be a non-negative receive timeout or :infinity"}} =
                Exec.run(Add, %{value: 1, amount: 1}, %{}, timeout: 4_294_967_296)
-
-      assert {:error, %ValidationError{details: %{base_delay_ms: 200, max_delay_ms: 100}}} =
-               Exec.run(Add, %{value: 1, amount: 1}, %{}, base_delay_ms: 200, max_delay_ms: 100)
-
-      assert {:ok, %{value: 2}} =
-               Exec.run(Add, %{value: 1, amount: 1}, %{}, base_delay_ms: 100, max_delay_ms: 0)
     end
 
     @tag obligation: "jido.execution.action_boundary.I6"

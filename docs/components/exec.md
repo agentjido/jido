@@ -59,19 +59,16 @@ Runic owns runnable preparation, graph state, execution policy, history, and
 checkpoint mechanics. Jido owns Flow semantics, input and output validation,
 effect terms, source-aware errors, waits, and the Jido result contract.
 
-Nested Flows executed through `FlowTarget` (`Subflow`, `Iterate` with `flow:`,
-and `Invoke` dynamic `{:continue, input, Flow}` chains) inherit the active
-execution policy (`scheduler_policies`), whole-call `deadline_at`, and
-concurrency budget through internal runtime context keys that are stripped from
-`user_context` so Action callbacks and `Ref.context` never observe them.
+Nested Flows in Subflow, Iterate, Invoke, and Scope use the active scheduler
+policy and the same call deadline. When the child uses all its attempts, the
+parent returns the error. Action callbacks and `Ref.context` see only the caller
+context.
 
 Concurrency enforcement uses one shared budget across graph and component
 levels: when a Flow DAG has parallel branches and `max_concurrency > 1`, Exec
 runs the graph with `async: true, max_concurrency: limit` and caps nested
 component and nested-Flow concurrency to `1` so independent branches cannot
-multiply concurrency beyond `limit`. Serial chains pass `limit` through to
-components (`Map`, `Parallel`) and nested Flows, which apply the same rule to
-their own graph shape. Dynamic `Invoke` `{:continue, input, Flow}` chains are
+multiply concurrency beyond `limit`. Serial chains pass the limit to components such as Map and Parallel. Dynamic `Invoke` `{:continue, input, Flow}` chains are
 bounded at runtime (maximum depth 32) to prevent unbounded recursion.
 
 ## Findings and limits

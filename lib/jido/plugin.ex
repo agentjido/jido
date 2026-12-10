@@ -42,6 +42,9 @@ defmodule Jido.Plugin do
   `context.plugin_inputs[MyApp.Counter].runtime`.
   `after_commit/3` is a required step before Directive dispatch when defined.
 
+  Follow [Write a Stateful Plugin](write-a-stateful-plugin.html) to define and
+  run a Plugin. Use [Test Plugins](testing-plugins.html) to check its callbacks,
+  direct Agent commands, and live behavior.
   """
 
   alias Jido.{Error, Joi}
@@ -50,10 +53,18 @@ defmodule Jido.Plugin do
   @type declaration :: module() | {module(), map()}
   @type state_spec :: :none | {atom(), Joi.schema()}
 
-  @callback prepare(Jido.Agent.Plugin.Preparation.t(), keyword()) ::
-              {:ok, term()} | {:error, term()}
+  @doc """
+  Prepares one portable input value before route selection.
+
+  Return `{:ok, value}` to supply `context.plugin_inputs[plugin].prepared` to
+  the handler. Return `{:error, reason}` to fail the Turn. The callback runs
+  during direct and live Agent commands.
+  """
+  @callback prepare(Jido.Agent.Plugin.Preparation.t(), keyword()) :: {:ok, term()} | {:error, term()}
+
   @callback select_route(Jido.Agent.Plugin.RouteSelection.t(), keyword()) ::
               :default | {:ok, atom()} | {:error, term()}
+
   @doc """
   Declares one owned state field and its Joi schema, or returns `:none`.
 
@@ -61,7 +72,17 @@ defmodule Jido.Plugin do
   is a Joi schema, the tuple declares a field with the key `:error`.
   """
   @callback state_spec(keyword()) :: state_spec() | {:error, term()}
+
   @callback directives(keyword()) :: [module()] | {:error, term()}
+
+  @doc """
+  Calculates the next value of the field declared by `c:state_spec/1`.
+
+  Receives the state before the Turn, the current candidate state, the
+  prepared input, and validated Directives. Return `{:ok, value}` to update
+  the owned field. Jido validates the value against the field schema.
+  Return `{:error, reason}` to fail the Turn.
+  """
   @callback reduce(Jido.Agent.Plugin.Reduction.t(), keyword()) :: {:ok, term()} | {:error, term()}
 
   @doc """

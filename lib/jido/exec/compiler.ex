@@ -13,13 +13,14 @@ defmodule Jido.Exec.Compiler do
     Output,
     Parallel,
     Reduce,
+    Scope,
     Subflow,
     Wait
   }
 
   alias Jido.Exec.Node.Map, as: MapNode
   alias Jido.Flow
-  alias Jido.Flow.{Identity, Preparation, Ref, Value}
+  alias Jido.Flow.{Component, Identity, Preparation, Ref, Value}
   alias Jido.Flow.DSL.SourceMap
   alias Jido.Instruction
   alias Runic.Workflow
@@ -77,75 +78,6 @@ defmodule Jido.Exec.Compiler do
 
   defp normalize_compile_error(reason) do
     Error.config_error("Exec compilation failed", %{reason: reason})
-  end
-
-  @doc false
-  @spec parallel_workflow?(Workflow.t()) :: boolean()
-  def parallel_workflow?(%Workflow{graph: graph}) do
-    component_nodes =
-      graph
-      |> Multigraph.vertices()
-      |> Enum.filter(&authored_node?/1)
-
-    component_hashes = MapSet.new(component_nodes, & &1.hash)
-
-    parents_by_hash =
-      Map.new(component_nodes, fn node ->
-        {node.hash, component_parents(graph, node, component_hashes)}
-      end)
-
-    levels =
-      Enum.reduce(component_nodes, %{}, fn node, acc ->
-        node.hash |> compute_level(parents_by_hash, acc) |> elem(1)
-      end)
-
-    parallel?(levels)
-  end
-
-  defp authored_node?(%mod{})
-       when mod in [Action, Choice, Handoff, Invoke, Iterate, MapNode, Parallel, Reduce, Subflow, Wait],
-       do: true
-
-  defp authored_node?(_vertex), do: false
-
-  defp component_parents(graph, node, component_hashes) do
-    graph
-    |> Multigraph.in_edges(node)
-    |> Enum.flat_map(fn
-      %{label: :flow, v1: %Workflow.Join{} = join} ->
-        graph
-        |> Multigraph.in_edges(join)
-        |> Enum.flat_map(fn
-          %{label: :flow, v1: parent} -> [parent]
-          _edge -> []
-        end)
-
-      %{label: :flow, v1: parent} ->
-        [parent]
-
-      _edge ->
-        []
-    end)
-    |> Enum.filter(&(Map.has_key?(&1, :hash) and MapSet.member?(component_hashes, &1.hash)))
-    |> Enum.map(& &1.hash)
-    |> Enum.uniq()
-  end
-
-  defp compute_level(hash, parents_by_hash, levels) do
-    case Map.fetch(levels, hash) do
-      {:ok, level} ->
-        {level, levels}
-
-      :error ->
-        {max_parent, levels} =
-          Enum.reduce(Map.fetch!(parents_by_hash, hash), {-1, levels}, fn parent, {best, acc} ->
-            {parent_level, acc} = compute_level(parent, parents_by_hash, acc)
-            {max(best, parent_level), acc}
-          end)
-
-        level = max_parent + 1
-        {level, Map.put(levels, hash, level)}
-    end
   end
 
   # A DAG is a chain if each longest-path level contains exactly one node.
@@ -251,6 +183,12 @@ defmodule Jido.Exec.Compiler do
   defp runtime_component(%{kind: :parallel} = definition, opts, _terminal?, _children),
     do: Parallel.new(opts ++ [definition: definition])
 
+  defp runtime_component(%{kind: :scope} = definition, opts, _terminal?, children) do
+    branches = Enum.map(definition.branches, &Map.fetch!(children, &1))
+    handler = definition.on_failure && Map.fetch!(children, definition.on_failure)
+    Scope.new(opts ++ [definition: Map.take(definition, [:condition, :params]), branches: branches, handler: handler])
+  end
+
   defp runtime_component(%{kind: :map} = definition, opts, _terminal?, _children),
     do: MapNode.new(opts ++ [definition: definition])
 
@@ -298,18 +236,23 @@ defmodule Jido.Exec.Compiler do
   end
 
   defp compile_children(analysis, prepared, compiled) do
-    Enum.reduce(analysis.ordered, compiled, fn
-      {_name, %{kind: kind, call: %{kind: :flow, target: target}}}, acc
-      when kind in [:call, :iterate] and not is_map_key(acc, target) ->
-        {attrs, child_analysis} = Map.fetch!(prepared, target)
-        reject_child_wait!(child_analysis)
-        acc = compile_children(child_analysis, prepared, acc)
-        child = compile_flow(struct!(Flow, attrs), child_analysis, acc, module_source_map(target), target)
-        Map.put(acc, target, child)
+    for {_name, component} <- analysis.ordered,
+        target <- Component.flow_targets(component),
+        reduce: compiled do
+      acc -> compile_child(target, prepared, acc)
+    end
+  end
 
-      _component, acc ->
-        acc
-    end)
+  defp compile_child(target, _prepared, compiled) when is_map_key(compiled, target), do: compiled
+
+  defp compile_child(target, prepared, compiled) do
+    {attrs, analysis} = Map.fetch!(prepared, target)
+    reject_child_wait!(analysis)
+    compiled = compile_children(analysis, prepared, compiled)
+    flow = struct!(Flow, attrs)
+    validator = if is_atom(target), do: target, else: flow
+    child = compile_flow(flow, analysis, compiled, module_source_map(target), validator)
+    Map.put(compiled, target, child)
   end
 
   defp reject_child_wait!(analysis) do

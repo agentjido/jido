@@ -424,6 +424,8 @@ Proposed lessons:
 9. Behavior Tree continuation and Action effects.
 10. Statechart deadline delivery and cancellation.
 11. Shared blackboard reads, conditional writes, and result Signals.
+12. Open Workflow import as an Agent Signal route.
+13. Open Workflow batch import and native Reduce.
 
 Primary coverage:
 
@@ -434,6 +436,7 @@ Primary coverage:
 - `Jido.Plugin.Bus.Client`
 - `Jido.Statechart`
 - `Jido.Plugin.Statechart`
+- `Jido.OpenWorkflow` and `Jido.Plugin.OpenWorkflow`
 - `Jido.Plugin.BehaviorTree`
 - `Jido.Blackboard` and `Jido.Plugin.Blackboard.*`
 

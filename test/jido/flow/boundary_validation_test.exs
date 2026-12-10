@@ -125,19 +125,13 @@ defmodule Jido.Flow.BoundaryValidationTest do
     assert {:ok, {"iterate", %{state: %{schema: ^schema, initial: %{}, update: %{}}}}} =
              Definition.component(valid)
 
-    expected_update = Ref.body_result()
-
-    assert {:ok, {"iterate", %{state: %{schema: ^schema, initial: %{}, update: ^expected_update}}}} =
-             valid
-             |> Map.put(:state, %{schema: schema, initial: %{}})
-             |> Definition.component()
-
     for state <- [
           :bad,
           [:not_keyword],
           %{schema: Jido.Joi.map(), initial: %{}, update: %{}, extra: true},
           %{schema: fn -> :bad end, initial: %{}, update: %{}},
-          %{schema: Jido.Joi.map(), update: %{}}
+          %{schema: Jido.Joi.map(), update: %{}},
+          %{schema: Jido.Joi.map(), initial: %{}}
         ] do
       assert {:error, %ValidationError{}} =
                valid

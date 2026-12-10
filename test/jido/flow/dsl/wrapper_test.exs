@@ -1,6 +1,34 @@
 defmodule Jido.Flow.DSL.WrapperTest do
   use ExUnit.Case, async: false
 
+  test "recompiling a loaded Flow uses the new declarations" do
+    owner = __MODULE__.ReloadedFlow
+
+    on_exit(fn ->
+      :code.purge(owner)
+      :code.delete(owner)
+    end)
+
+    for delay <- [1, 2] do
+      Code.with_diagnostics(fn ->
+        Code.compile_string("""
+        defmodule #{inspect(owner)} do
+          use Jido.Flow, name: "reload_probe"
+
+          flow do
+            timer "tick", after_ms: #{delay}
+            output %{delay: #{delay}}
+          end
+        end
+        """)
+      end)
+
+      flow = apply(owner, :flow, [])
+      assert %{delay: ^delay} = flow.output
+      assert [%{after_ms: ^delay}] = flow.components["tick"].options
+    end
+  end
+
   test "Map and State forms keep evaluation, aliases, and expression scopes" do
     flows =
       for form <- [:keyword, :block] do

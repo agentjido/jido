@@ -68,6 +68,13 @@ All active Action Covenant components use `jido.*` IDs and own modules in Reach
 | `jido.action.validation` | `Jido.Action.Validation` | `test/contracts/jido.action/validation.obligations.md` |
 | `jido.action.inline` | `Jido.Action.Inline`, `Jido.Action.Inline.Parser`, `Jido.Action.Inline.Compiler`, `Jido.Action.Inline.Owner` | `test/contracts/jido.action/inline.obligations.md` |
 
+## Open refinement
+
+Inline Action reservations store names and arities in a list and a map.
+The map also stores the error labels. A future change can use the map for
+both tasks. The owner must still check default arguments and exempt its
+generated functions from the reservation check.
+
 ## Decisions and behavior to preserve
 
 | Decision | Evidence and reason | Reopen condition |

@@ -890,29 +890,6 @@ defmodule Jido.Action.InlineTest do
     refute error.description =~ "expected string"
   end
 
-  @tag obligation: "jido.action.inline.I2"
-  test "recompiling an owner resets its generated target cleanly without target redefinition warnings" do
-    owner = unique_owner("RecompileReset")
-
-    compile_source(owner, """
-    action [host: :test, declaration: "same", role: :action], :bound, [], do: {:ok, %{version: 1}}
-    """)
-
-    target = Inline.target!(owner, path("same"))
-    assert target.run(%{}, %{}) == {:ok, %{version: 1}}
-
-    {_result, diagnostics} =
-      Code.with_diagnostics(fn ->
-        compile_source(owner, """
-        action [host: :test, declaration: "same", role: :action], :bound, [], do: {:ok, %{version: 2}}
-        """)
-      end)
-
-    refute Enum.any?(diagnostics, &(&1.message =~ "redefining module #{inspect(target)}"))
-    assert Inline.target!(owner, path("same")) == target
-    assert target.run(%{}, %{}) == {:ok, %{version: 2}}
-  end
-
   @tag obligation: "jido.action.inline.I1"
   test "single and block clause ASTs keep their patterns guards and bodies" do
     [arrow] = case_clauses("%{value: value} when is_integer(value) -> {:ok, value}")

@@ -183,50 +183,5 @@ defmodule Jido.Flow.DSL.LiteralAuthoringTest do
     assert error.line == 6
   end
 
-  test "map-authored action iterate omitting state.update matches DSL lowering" do
-    module = unique_module("IterateDefaultUpdate")
-
-    Code.compile_string("""
-    defmodule #{inspect(module)} do
-      use Jido.Flow, name: "iterate_default_update"
-
-      flow do
-        iterate "loop" do
-          state Jido.Joi.map() do
-            initial %{count: 0}
-          end
-
-          action Jido.Test.Action.Fixtures.Actions.EchoParamsAction
-          params %{count: state(:count)}
-          repeat 1
-        end
-
-        output result("loop")
-      end
-    end
-    """)
-
-    map_flow =
-      Jido.Flow.new!(%{
-        name: "iterate_default_update",
-        components: [
-          %{
-            kind: :iterate,
-            name: "loop",
-            action: Jido.Test.Action.Fixtures.Actions.EchoParamsAction,
-            params: %{count: Jido.Flow.Ref.state(:count)},
-            state: %{schema: Jido.Joi.map(), initial: %{count: 0}},
-            completion: Jido.Expr.new!(:>=, [Jido.Flow.Ref.iteration_index(), 1]),
-            max_iterations: 1
-          }
-        ],
-        output: Jido.Flow.Ref.result("loop")
-      })
-
-    assert map_flow == module.flow()
-    assert map_flow.components["loop"].state.update == Jido.Flow.Ref.body_result()
-    assert Jido.Flow.semantic_identity(map_flow) == Jido.Flow.semantic_identity(module.flow())
-  end
-
   defp unique_module(prefix), do: Module.concat(__MODULE__, "#{prefix}#{System.unique_integer([:positive])}")
 end

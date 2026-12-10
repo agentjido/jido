@@ -1,0 +1,22 @@
+document:
+  dsl: '1.1.0'
+  namespace: examples
+  name: ticket-triage
+  version: '1.0.0'
+do:
+  - routeTicket:
+      switch:
+        - urgentTicket:
+            when: '${ .severity == "urgent" }'
+            then: escalateTicket
+        - standardTicket:
+            then: standardQueue
+  - escalateTicket:
+      call: escalate
+      with:
+        id: '${ .id }'
+      then: end
+  - standardQueue:
+      set:
+        id: '${ .id }'
+        queue: standard

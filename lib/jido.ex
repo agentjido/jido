@@ -11,8 +11,8 @@ defmodule Jido do
   @shutdown_timeout_ms 10_000
 
   @moduledoc """
-  自動 (Jido) - A declarative actor and agent framework for Elixir, built for
-  workflows and multi-agent systems.
+  Jido is an Elixir SDK for durable OTP actors and Agents. This module starts
+  Jido instances and manages live Agent activations.
 
   ## Quick Start
 
@@ -64,8 +64,8 @@ defmodule Jido do
   optional OpenTelemetry spans. `Jido.Telemetry.set_debug/2` changes semantic
   log detail for one instance.
 
-  See [Runtime State and Debugging](runtime-state-and-debugging.html) and
-  [Telemetry, Tracing, and Logs](telemetry-tracing-and-logs.html).
+  See [Status and Snapshots](status-and-history.html) and
+  [Observe Agent Turns](observe-agent-turns.html).
 
   ## For Tests
 
@@ -211,6 +211,9 @@ defmodule Jido do
   ## Options
 
   Same as `start_link/1`, but `:name` defaults to `Jido.Default`.
+
+  Follow [Start a Jido Instance](start-a-jido-instance.html) for script and
+  supervised application examples.
   """
   @spec start(term()) :: {:ok, pid()} | {:error, term()}
   def start(opts \\ []) do
@@ -1725,7 +1728,13 @@ defmodule Jido do
     ArgumentError -> invalid_runtime_input(:list_agents, %{instance: instance})
   end
 
-  @doc "Counts resident Agent activations in the selected Jido instance."
+  @doc """
+  Counts resident Agent activations in the selected Jido instance.
+
+  This uses the same partition filter as `list_agents/2`. The count covers
+  live processes on this instance. An Agent with only a stored record does
+  not increase the count.
+  """
   @spec resident_agent_count(atom(), keyword()) ::
           non_neg_integer() | {:error, Jido.Error.ValidationError.t()}
   def resident_agent_count(instance, opts \\ []) do

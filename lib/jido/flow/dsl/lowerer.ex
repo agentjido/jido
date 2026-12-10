@@ -21,15 +21,16 @@ defmodule Jido.Flow.DSL.Lowerer do
     Parallel,
     ParallelAction,
     Reduce,
+    Scope,
     SourceMap,
     Step
   }
 
   @doc "Lowers Spark entities into canonical Flow attributes and source locations."
-  @spec lower(module(), map(), String.t()) ::
+  @spec lower(map(), module(), map(), String.t()) ::
           {:ok, map(), map()} | {:error, Exception.t()}
-  def lower(module, config, file) do
-    entities = Spark.Dsl.Extension.get_entities(module, [:flow])
+  def lower(dsl, module, config, file) do
+    entities = Spark.Dsl.Extension.get_entities(dsl, [:flow])
 
     with {:ok, entities, output_entity} <- split_output(entities),
          {:ok, components, sources} <- lower_components(entities, module, file),
@@ -117,6 +118,18 @@ defmodule Jido.Flow.DSL.Lowerer do
   defp lower_entity(%Parallel{} = parallel, module) do
     with {:ok, actions} <- lower_parallel_actions(parallel.actions, module) do
       component(parallel, :parallel, actions: actions, on_error: parallel.on_error)
+    end
+  end
+
+  defp lower_entity(%Scope{} = scope, _module) do
+    with {:ok, %{params: params, condition: condition}} <-
+           ValueParser.parse_fields(scope, params: {:value, %{}}, condition: {:condition, true}) do
+      component(scope, :scope,
+        branches: scope.branches,
+        on_failure: scope.on_failure,
+        params: params,
+        condition: condition
+      )
     end
   end
 

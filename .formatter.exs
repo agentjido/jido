@@ -12,6 +12,7 @@ action_locals = [
   option: 2,
   otherwise: 1,
   map: 2,
+  scope: 2,
   reduce: 2,
   iterate: 2,
   state: 2,

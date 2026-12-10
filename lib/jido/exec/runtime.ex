@@ -83,12 +83,6 @@ defmodule Jido.Exec.Runtime do
       not non_negative_integer?(max_delay_ms) ->
         option_error("max_delay_ms must be non-negative")
 
-      max_delay_ms > 0 and base_delay_ms > max_delay_ms ->
-        option_error("base_delay_ms must be less than or equal to max_delay_ms", %{
-          base_delay_ms: base_delay_ms,
-          max_delay_ms: max_delay_ms
-        })
-
       not positive_integer?(max_concurrency) ->
         option_error("max_concurrency must be a positive integer", %{
           option: :max_concurrency,
@@ -159,10 +153,6 @@ defmodule Jido.Exec.Runtime do
   defp validate_supervisor(name) when is_atom(name) and not is_nil(name), do: :ok
   defp validate_supervisor(pid) when is_pid(pid) and node(pid) == node(), do: :ok
   defp validate_supervisor(_), do: option_error("task_supervisor must be a local name or PID")
-
-  @doc false
-  def deadline_options(:infinity), do: []
-  def deadline_options({at, _ms}), do: [deadline_at: at]
 
   @doc false
   @spec workflow_execution(map(), boolean()) :: {map(), keyword()}
@@ -420,6 +410,46 @@ defmodule Jido.Exec.Runtime do
       )
 
     Enum.reverse(results)
+  end
+
+  @doc false
+  def first_success(items, work) do
+    limit = max_concurrency()
+    trace = Jido.Trace.Context.capture()
+    winner = make_ref()
+    {:ok, scope} = TaskScope.start(owner: self())
+
+    try do
+      {_index, error} =
+        TaskScope.within(scope, fn ->
+          TaskScope.async_reduce(
+            Enum.with_index(items),
+            fn {item, index} ->
+              Jido.Trace.Context.with_context(trace, fn -> {index, work.(item)} end)
+            end,
+            {length(items), nil},
+            fn
+              {:ok, {_index, {:ok, _value, _effects} = result}}, _first -> throw({winner, result})
+              {:ok, {index, {:error, error}}}, first -> earlier_failure(first, index, error)
+              {:exit, {{_item, index}, reason}}, first -> earlier_failure(first, index, execution_task_error(reason))
+            end,
+            ordered: false,
+            max_concurrency: limit,
+            timeout: :infinity,
+            zip_input_on_exit: true
+          )
+        end)
+
+      {:error, error}
+    catch
+      {^winner, result} -> result
+    after
+      TaskScope.close(scope)
+    end
+  end
+
+  defp earlier_failure({first_index, _} = first, index, error) do
+    if index < first_index, do: {index, error}, else: first
   end
 
   defp execution_task_error(reason) do

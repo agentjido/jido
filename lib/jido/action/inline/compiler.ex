@@ -88,15 +88,6 @@ defmodule Jido.Action.Inline.Compiler do
     end
   end
 
-  defp reset_target!(target) do
-    if Code.loaded?(target) do
-      :code.delete(target)
-      :code.soft_purge(target)
-    end
-
-    :ok
-  end
-
   @doc false
   @spec create_action!(module(), atom(), list(), map(), Macro.Env.t()) :: tuple()
   def create_action!(target, function, path, config, caller) do
@@ -129,7 +120,6 @@ defmodule Jido.Action.Inline.Compiler do
         tracers: caller.tracers
     }
 
-    reset_target!(target)
     Module.create(target, definition, env)
   end
 

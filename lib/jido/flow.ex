@@ -132,6 +132,14 @@ defmodule Jido.Flow do
   order, runs the first matching target, and uses a required routing fallback
   when no option matches.
 
+  A Scope runs one or more nested Flow values with the same `params`. With
+  multiple branches, the first successful branch supplies the result and
+  effects. Exec cancels the remaining owned work and uses the host concurrency
+  limit. If every branch fails, the first declared branch supplies the error.
+  An optional `on_failure` Flow receives `%{"input" => params, "error" => error}`.
+  Its result and effects become the Scope result. A false `condition` returns
+  an empty map. Scope branches and their failure Flow cannot suspend or hand off.
+
   Flow collects the optional effect list from every successful executed
   component and returns it with its final output. The third success element
   must be a proper list. Failed execution returns no effect list. Effect order
@@ -237,7 +245,7 @@ defmodule Jido.Flow do
   Builds and validates one canonical Flow value from a data definition.
 
   Components use a `kind` of `:step`, `:subflow`, `:choice`, `:map`,
-  `:parallel`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
+  `:parallel`, `:scope`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
   `:selection`. Action targets use `action` and `params`; Subflow targets use
   `flow` and `params`. Parallel uses an ordered `actions` list of named Action
   calls. Invoke uses module targets in `decision` and `expander`, with
@@ -335,25 +343,9 @@ defmodule Jido.Flow do
       raw
     else
       digest = :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) |> binary_part(0, 16)
-      suffix = "_" <> digest
-      truncate_utf8_bytes(raw, @max_flow_name_bytes - byte_size(suffix)) <> suffix
+      "one_step_" <> digest
     end
   end
-
-  defp truncate_utf8_bytes(string, max_bytes), do: take_graphemes(string, max_bytes, [])
-
-  defp take_graphemes(binary, remaining, acc) when remaining > 0 do
-    case String.next_grapheme(binary) do
-      {grapheme, rest} when byte_size(grapheme) <= remaining ->
-        take_graphemes(rest, remaining - byte_size(grapheme), [grapheme | acc])
-
-      _done ->
-        acc |> Enum.reverse() |> IO.iodata_to_binary()
-    end
-  end
-
-  defp take_graphemes(_binary, _remaining, acc),
-    do: acc |> Enum.reverse() |> IO.iodata_to_binary()
 
   defp action_name(action) do
     if function_exported?(action, :name, 0) do

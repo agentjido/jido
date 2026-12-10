@@ -98,25 +98,6 @@ defmodule Jido.Exec.FactTest do
              Jido.Exec.run(Echo, %{instruction: non_canonical_instruction})
   end
 
-  test "Projectable structs with nested LocalValue are unwrapped and propagate local identity" do
-    ref = make_ref()
-    wrapped = Jido.Instruction.new!(target: Echo, params: %{ref: JidoFact.local_value(ref)})
-    expected = Jido.Instruction.new!(target: Echo, params: %{ref: ref})
-
-    assert JidoFact.unwrap(wrapped) === expected
-
-    native_parent = RunicFact.new(value: wrapped)
-
-    child =
-      JidoFact.child(native_parent,
-        value: %{ref: ref},
-        ancestry: {:jido_node, native_parent.hash}
-      )
-
-    assert child.meta == %{jido: %{identity_mode: :local}}
-    assert JidoFact.value(child) === %{ref: ref}
-  end
-
   defp local_root(value) do
     RunicFact.new(
       value: JidoFact.localize(value),

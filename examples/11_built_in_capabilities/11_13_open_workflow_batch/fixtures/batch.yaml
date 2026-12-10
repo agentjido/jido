@@ -1,0 +1,21 @@
+document:
+  dsl: '1.1.0'
+  namespace: examples
+  name: batch-review
+  version: '1.0.0'
+do:
+  - review:
+      input:
+        from:
+          all: '${ .records }'
+          reviewed: []
+      for:
+        each: record
+        in: .all
+        at: position
+      do:
+        - collect:
+            set:
+              reviewed: '${ .reviewed + [{id: $record.id, position: $position}] }'
+      output:
+        as: .reviewed
