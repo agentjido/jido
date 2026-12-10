@@ -132,6 +132,14 @@ defmodule Jido.Flow do
   order, runs the first matching target, and uses a required routing fallback
   when no option matches.
 
+  A Scope runs one or more nested Flow values with the same `params`. With
+  multiple branches, the first successful branch supplies the result and
+  effects. Exec cancels the remaining owned work and uses the host concurrency
+  limit. If every branch fails, the first declared branch supplies the error.
+  An optional `on_failure` Flow receives `%{"input" => params, "error" => error}`.
+  Its result and effects become the Scope result. A false `condition` returns
+  an empty map. Scope branches and their failure Flow cannot suspend or hand off.
+
   Flow collects the optional effect list from every successful executed
   component and returns it with its final output. The third success element
   must be a proper list. Failed execution returns no effect list. Effect order

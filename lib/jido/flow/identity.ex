@@ -61,7 +61,18 @@ defmodule Jido.Flow.Identity do
     |> then(fn {name, node} -> Map.put(node, :name, name) end)
     |> Map.delete(:meta)
     |> sort_needs()
+    |> scoped_identity()
   end
+
+  defp scoped_identity(%{kind: :scope} = definition) do
+    %{
+      definition
+      | branches: Enum.map(definition.branches, &semantic_digest/1),
+        on_failure: definition.on_failure && semantic_digest(definition.on_failure)
+    }
+  end
+
+  defp scoped_identity(definition), do: definition
 
   defp sort_needs(%{needs: needs} = definition) when is_list(needs),
     do: %{definition | needs: Enum.sort(needs)}
@@ -99,11 +110,14 @@ defmodule Jido.Flow.Identity do
   end
 
   defp executable_versions({:flow, %Jido.Flow{} = flow}, acc) do
-    for {_name, node} <- flow.components,
-        {_role, instruction, _params} <- Component.calls(node),
-        reduce: acc do
-      acc -> executable_versions({instruction.kind, instruction.target}, acc)
-    end
+    Enum.reduce(flow.components, acc, fn {_name, node}, acc ->
+      acc =
+        Enum.reduce(Component.calls(node), acc, fn {_, call, _}, acc ->
+          executable_versions({call.kind, call.target}, acc)
+        end)
+
+      Enum.reduce(Component.inline_flows(node), acc, &executable_versions({:flow, &1}, &2))
+    end)
   end
 
   defp hash_term(term) do

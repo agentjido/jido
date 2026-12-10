@@ -21,6 +21,7 @@ defmodule Jido.Flow.DSL.Lowerer do
     Parallel,
     ParallelAction,
     Reduce,
+    Scope,
     SourceMap,
     Step
   }
@@ -117,6 +118,18 @@ defmodule Jido.Flow.DSL.Lowerer do
   defp lower_entity(%Parallel{} = parallel, module) do
     with {:ok, actions} <- lower_parallel_actions(parallel.actions, module) do
       component(parallel, :parallel, actions: actions, on_error: parallel.on_error)
+    end
+  end
+
+  defp lower_entity(%Scope{} = scope, _module) do
+    with {:ok, %{params: params, condition: condition}} <-
+           ValueParser.parse_fields(scope, params: {:value, %{}}, condition: {:condition, true}) do
+      component(scope, :scope,
+        branches: scope.branches,
+        on_failure: scope.on_failure,
+        params: params,
+        condition: condition
+      )
     end
   end
 

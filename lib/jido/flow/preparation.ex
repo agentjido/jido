@@ -73,19 +73,22 @@ defmodule Jido.Flow.Preparation do
     end
   end
 
-  defp prepare_child(module, module_stack, children) when is_atom(module) do
-    case Map.fetch(children, module) do
+  defp prepare_child(target, module_stack, children) do
+    case Map.fetch(children, target) do
       {:ok, _child} ->
         {:ok, children}
 
       :error ->
-        with {:ok, child} <- from_instruction(%Instruction{target: module, kind: :flow}),
+        with {:ok, child} <- from_instruction(%Instruction{target: target, kind: :flow}),
              {:ok, attrs, analysis, children} <-
-               prepare(child, [module | module_stack], children) do
-          {:ok, Map.put(children, module, {attrs, analysis})}
+               prepare(child, child_stack(target, module_stack), children) do
+          {:ok, Map.put(children, target, {attrs, analysis})}
         end
     end
   end
+
+  defp child_stack(target, stack) when is_atom(target), do: [target | stack]
+  defp child_stack(_target, stack), do: stack
 
   defp flow?(value), do: Map.get(value, :__struct__) == @flow_module
 
