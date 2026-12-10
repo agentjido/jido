@@ -142,6 +142,19 @@ Runs named Action calls side by side.
 | `:actions` | Yes | None | A non-empty list. Each entry has a unique `:name` and a call. |
 | `:on_error` | No | `:fail_fast` | `:fail_fast` or `:collect_errors`. |
 
+### Scope
+
+Runs nested Flow values with the same parameters. The first successful
+branch supplies the result and effects. If all branches fail, the first
+declared branch supplies the error. Scope cannot suspend or hand off.
+
+| Field | Required | Default | Rule |
+| --- | --- | --- | --- |
+| `:branches` | Yes | None | A non-empty list of `Jido.Flow` values. |
+| `:on_failure` | No | `nil` | A `Jido.Flow` that receives `%{"input" => params, "error" => error}`. |
+| `:params` | No | `%{}` | A Flow value. |
+| `:condition` | No | `true` | A condition. A false condition returns an empty map. |
+
 ### Iterate
 
 Repeats an Action or Flow and updates the state after each call. Supply exactly one of `:action` or `:flow`. See [Iterate and State](../flows/flow-iterate-state.md).

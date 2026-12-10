@@ -81,6 +81,6 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 
 ### jido.execution.I26 — Scope selects one completed branch
 - **scope:** `Jido.Exec.run/4, Jido.Exec.Node.Scope`
-- **must:** Return the first successful branch value and effects. Cancel other owned branch work before publishing the result. If all branches fail, use the first declared branch's error. A configured failure Flow receives the original input and that error.
+- **must:** Validate the input and output of each nested Flow. Return the first successful branch value and effects. Cancel other owned branch work before publishing the result. If all branches fail, use the first declared branch's error. A configured failure Flow receives the original input and that error.
 - **kind:** functional
 - **status:** active

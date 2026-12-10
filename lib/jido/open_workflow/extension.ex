@@ -68,7 +68,7 @@ defmodule Jido.OpenWorkflow.Extension do
     end
   end
 
-  defp component_ast(%{kind: :choice, name: name, options: options, fallback: fallback} = component) do
+  defp component_ast(%{kind: :choice, name: name, options: options, fallback: fallback}) do
     opts =
       Enum.map(options, fn option ->
         quote do
@@ -79,11 +79,8 @@ defmodule Jido.OpenWorkflow.Extension do
         end
       end)
 
-    needs = Map.get(component, :needs, [])
-
     quote do
       choice unquote(name) do
-        needs unquote(needs)
         unquote_splicing(opts)
         otherwise action: unquote(fallback.action), params: unquote(value_ast(fallback.params))
       end

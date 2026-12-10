@@ -19,14 +19,14 @@ Flow or an Agent route.
 ### jido.plugin.open_workflow.I1 — Inert compilation
 
 - **scope:** `Jido.OpenWorkflow`, `Jido.OpenWorkflow.Compiler`
-- **must:** Compile supported YAML, JSON, and map documents to canonical Flow values. Reject duplicate keys, dangling destinations, cycles, and unsupported task types before running tasks.
+- **must:** Compile supported YAML, JSON, and map documents to canonical Flow values. Reject malformed data, duplicate keys, dangling destinations, cycles, and unsupported task types with a validation error before running tasks.
 - **kind:** functional
 - **status:** active
 
 ### jido.plugin.open_workflow.I2 — Execution semantics
 
 - **scope:** `Jido.OpenWorkflow.Task`, `Jido.OpenWorkflow.Expression`
-- **must:** Preserve data filters, task scope, selected paths, and payload shapes. Return event Directives with a successful result. A fault returns structured OWS error details and no effects.
+- **must:** Preserve data filters, task scope, selected paths, and payload shapes. Return event Directives with a successful result. An uncaught workflow fault returns structured OWS error details and no effects. Catch clauses propagate host configuration errors.
 - **kind:** functional
 - **status:** active
 

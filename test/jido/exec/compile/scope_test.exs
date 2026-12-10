@@ -1,7 +1,7 @@
 defmodule Jido.Exec.ScopeTest do
   use Covenant.Case, component: "jido.execution", async: true
 
-  alias Jido.{Error, Exec, Flow}
+  alias Jido.{Error, Exec, Flow, Joi}
   alias Jido.Flow.Ref
 
   defmodule Probe do
@@ -17,6 +17,8 @@ defmodule Jido.Exec.ScopeTest do
         :fail -> {:error, Error.execution_error("branch failed", %{name: name})}
       end
     end
+
+    def run(params, _context), do: {:ok, params}
   end
 
   @tag obligation: "jido.execution.I26"
@@ -43,6 +45,26 @@ defmodule Jido.Exec.ScopeTest do
     send(first, :fail)
 
     assert {:error, %{details: %{name: "first"}}} = Task.await(job)
+  end
+
+  @tag obligation: "jido.execution.I26"
+  test "validates the input and output of nested Flow values" do
+    schema = Joi.object(%{"count" => Joi.integer()})
+    step = %{name: "probe", kind: :step, action: Probe, params: Ref.input([])}
+
+    for field <- [:schema, :output_schema] do
+      child = Flow.new!(%{field => schema, name: "child", components: [step], output: Ref.result("probe")})
+
+      flow =
+        Flow.new!(%{
+          name: "parent",
+          components: [%{kind: :scope, name: "scope", branches: [child], params: Ref.input([])}],
+          output: Ref.result("scope")
+        })
+
+      assert {:ok, %{"count" => 1}} = Exec.run(flow, %{"count" => 1})
+      assert {:error, %Error.ValidationError{details: %{flow: "child"}}} = Exec.run(flow, %{"count" => "invalid"})
+    end
   end
 
   defp run(names) do

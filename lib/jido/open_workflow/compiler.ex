@@ -3,7 +3,7 @@ defmodule Jido.OpenWorkflow.Compiler do
 
   alias Jido.{Error, Expr, Flow}
   alias Jido.Flow.Ref
-  alias Jido.OpenWorkflow.{Expression, Task}
+  alias Jido.OpenWorkflow.Task
 
   @document_name ~r/\A[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\z/
   @task_limit 256
@@ -18,15 +18,19 @@ defmodule Jido.OpenWorkflow.Compiler do
   @spec lower(term(), keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def lower(document, opts) do
     calls = registry(opts)
+    validate_document(document)
     document = fields(document, ~w(document do input output evaluate), [])
     metadata = metadata(document["document"])
     evaluate_config(document["evaluate"])
     scope = %{path: ["do"], exit: nil, depth: 0, document: metadata, calls: calls}
     {first, nodes} = scope(document["do"], scope)
 
-    start = step(@start, %{operation: :start, raw: Ref.input([]), spec: workflow_spec(document, metadata), next: first})
+    spec = workflow_spec(document, metadata)
+    start = step(@start, %{operation: :start, raw: Ref.input([]), spec: Map.delete(spec, :output), next: first})
     {components, previous} = lower_nodes(order(nodes), @start)
-    finish = step(@finish, %{operation: :finish, spec: workflow_spec(document, metadata), state: Ref.result(previous)})
+
+    finish =
+      step(@finish, %{operation: :finish, spec: Map.drop(spec, [:document, :input]), state: Ref.result(previous)})
 
     {:ok,
      %{
@@ -38,30 +42,50 @@ defmodule Jido.OpenWorkflow.Compiler do
     {:open_workflow, error} -> {:error, error}
   end
 
-  defp registry(opts) do
-    if not Keyword.keyword?(opts) or Keyword.keys(opts) -- [:calls] != [] or length(opts) > 1 do
-      fail([], :invalid_options, "expected the optional calls registry")
+  defp validate_document(document) do
+    case Expr.reduce(document, :ok, &document_value/3, max_nodes: 16_000, max_binary_bytes: 256_000) do
+      {:ok, :ok} -> :ok
+      {:error, %Expr.Error{path: path}} -> fail(path, :invalid_document, "expected bounded JSON data with UTF-8 keys")
     end
+  end
 
-    case Keyword.get(opts, :calls, %{}) do
-      calls when is_map(calls) and not is_struct(calls) ->
-        Enum.each(calls, fn
-          {name, module} when is_binary(name) and is_atom(module) ->
-            case Jido.Instruction.target_kind(module) do
-              {:ok, :action} -> :ok
-              _ -> fail(["calls", name], :invalid_registry, "expected a registered Jido Action module")
-            end
+  defp document_value(%{} = value, path, acc) when not is_struct(value) do
+    case Enum.find(value, fn {key, _} -> not (is_binary(key) and String.valid?(key)) end) do
+      nil -> {:cont, acc}
+      {key, _} -> {:error, %Expr.Error{reason: :invalid_document, path: path ++ [key]}}
+    end
+  end
 
-          _ ->
-            fail(["calls"], :invalid_registry, "expected call names mapped to Jido Action modules")
-        end)
+  defp document_value(value, path, acc) when is_binary(value) do
+    if String.valid?(value), do: {:cont, acc}, else: {:error, %Expr.Error{reason: :invalid_document, path: path}}
+  end
 
-        calls
+  defp document_value(value, _path, acc) when is_list(value) or is_number(value) or value in [true, false, nil],
+    do: {:cont, acc}
+
+  defp document_value(_value, path, _acc), do: {:error, %Expr.Error{reason: :invalid_document, path: path}}
+
+  defp registry([]), do: %{}
+
+  defp registry(calls: calls) when is_map(calls) and not is_struct(calls) do
+    Enum.each(calls, fn
+      {name, module} when is_binary(name) and is_atom(module) ->
+        case Jido.Instruction.target_kind(module) do
+          {:ok, :action} -> :ok
+          _ -> fail(["calls", name], :invalid_registry, "expected a registered Jido Action module")
+        end
 
       _ ->
         fail(["calls"], :invalid_registry, "expected call names mapped to Jido Action modules")
-    end
+    end)
+
+    calls
   end
+
+  defp registry(calls: _),
+    do: fail(["calls"], :invalid_registry, "expected call names mapped to Jido Action modules")
+
+  defp registry(_opts), do: fail([], :invalid_options, "expected the optional calls registry")
 
   defp metadata(document) do
     path = ["document"]
@@ -133,7 +157,6 @@ defmodule Jido.OpenWorkflow.Compiler do
     spec = %{
       name: name,
       path: id,
-      document: context.document,
       guard: optional_expression(task, "if", path),
       input: transform(task, "input", "from", path),
       output: transform(task, "output", "as", path),
@@ -351,11 +374,14 @@ defmodule Jido.OpenWorkflow.Compiler do
     start = step(@start, Map.put(params, :next, first))
     {components, previous} = lower_nodes(order(nodes), @start)
 
-    Flow.new!(%{
-      name: context.document["name"],
-      components: Enum.map([start | components], &portable_component/1),
-      output: %{"state" => Ref.result(previous), "caught" => params.operation == :catch_scope}
-    })
+    case Flow.new(%{
+           name: context.document["name"],
+           components: Enum.map([start | components], &portable_component/1),
+           output: %{"state" => Ref.result(previous), "caught" => params.operation == :catch_scope}
+         }) do
+      {:ok, flow} -> flow
+      {:error, error} -> fail(context.path, :invalid_document, Exception.message(error))
+    end
   end
 
   defp scope_node(spec, branches, handler, caught_next) do
@@ -398,9 +424,8 @@ defmodule Jido.OpenWorkflow.Compiler do
 
   defp lower_nodes(nodes, first) do
     Enum.flat_map_reduce(nodes, first, fn node, previous ->
-      state = Ref.result(previous)
-      params = %{operation: :task, state: state, spec: node.spec}
-      component = gate(node.id, node.id, previous, Task, params, Task, %{operation: :bypass, state: state})
+      params = %{operation: :task, state: Ref.result(previous), spec: node.spec}
+      component = gate(node.id, node.id, previous, params)
 
       case node do
         %{call: call} -> lower_call(component, call)
@@ -433,8 +458,8 @@ defmodule Jido.OpenWorkflow.Compiler do
       caught_next: scoped.caught_next
     }
 
-    finish = gate(close, scoped.id, component.name, Task, params, Task, %{operation: :bypass, state: state})
-    {[component, run, Map.put(finish, :needs, [scoped.id])], close}
+    finish = gate(close, scoped.id, component.name, params)
+    {[component, run, finish], close}
   end
 
   defp lower_reduce(component, loop) do
@@ -457,19 +482,18 @@ defmodule Jido.OpenWorkflow.Compiler do
 
     close = loop.id <> "/$result"
     params = %{operation: :after_for, state: Ref.result(loop.id), spec: loop.finish}
-    finish = gate(close, loop.id, component.name, Task, params, Task, %{operation: :bypass, state: state})
-    {[component, reduce, Map.put(finish, :needs, [loop.id])], close}
+    finish = gate(close, loop.id, component.name, params)
+    {[component, reduce, finish], close}
   end
 
   defp lower_call(component, call) do
     state = Ref.result(component.name)
     result = Ref.result(call.id)
     params = Ref.result(component.name, ["pending", "params"])
-    invoke = gate(call.id, call.id, component.name, call.target, params, Task, %{operation: :noop})
+    invoke = gate(call.id, call.id, component.name, params, call.target, %{operation: :noop})
     close = call.id <> "/$result"
     finish_params = %{operation: :after_call, state: state, result: result, spec: call.finish}
-    finish = gate(close, call.id, component.name, Task, finish_params, Task, %{operation: :bypass, state: state})
-    finish = Map.put(finish, :needs, [call.id])
+    finish = gate(close, call.id, component.name, finish_params)
     {[component, invoke, finish], close}
   end
 
@@ -494,7 +518,9 @@ defmodule Jido.OpenWorkflow.Compiler do
 
   defp step(name, params), do: %{name: name, kind: :step, action: Task, params: params}
 
-  defp gate(name, expected, source, action, params, fallback, fallback_params) do
+  defp gate(name, expected, source, params, action \\ Task, fallback_params \\ nil) do
+    fallback_params = fallback_params || %{operation: :bypass, state: Ref.result(source)}
+
     %{
       name: name,
       kind: :choice,
@@ -506,7 +532,7 @@ defmodule Jido.OpenWorkflow.Compiler do
           params: params
         }
       ],
-      fallback: %{action: fallback, params: fallback_params}
+      fallback: %{action: Task, params: fallback_params}
     }
   end
 
@@ -540,28 +566,36 @@ defmodule Jido.OpenWorkflow.Compiler do
     end
   end
 
-  defp expression(text, path), do: text |> string(path) |> Expression.prepare(:expression) |> validate_expression(path)
+  defp expression(text, path), do: text |> string(path) |> text_value(path, :expression)
 
-  defp template(value, path), do: value |> Expression.prepare() |> validate_expression(path)
+  defp template(value, path) when is_binary(value), do: text_value(value, path, :template)
 
-  defp validate_expression(%{kind: :invalid}, path), do: fail(path, :invalid_document, "unclosed runtime expression")
-  defp validate_expression(%{kind: :jq, value: ""}, path), do: fail(path, :invalid_document, "empty runtime expression")
-
-  defp validate_expression(%{kind: :object, value: values} = expression, path) do
-    Enum.each(values, fn {key, value} ->
-      string(key, path)
-      validate_expression(value, path ++ [key])
-    end)
-
-    expression
+  defp template(value, path) when is_map(value) do
+    %{kind: :object, value: Map.new(value, fn {key, item} -> {key, template(item, path ++ [key])} end)}
   end
 
-  defp validate_expression(%{kind: :list, value: values} = expression, path) do
-    values |> Enum.with_index() |> Enum.each(fn {value, index} -> validate_expression(value, path ++ [index]) end)
-    expression
+  defp template(value, path) when is_list(value) do
+    %{kind: :list, value: Enum.with_index(value, &template(&1, path ++ [&2]))}
   end
 
-  defp validate_expression(expression, _path), do: expression
+  defp template(value, _path), do: %{kind: :literal, value: value}
+
+  defp text_value(text, path, mode) do
+    case String.trim(text) do
+      "${" <> body ->
+        unless String.ends_with?(body, "}"), do: fail(path, :invalid_document, "unclosed runtime expression")
+        body |> binary_part(0, byte_size(body) - 1) |> String.trim() |> jq(path)
+
+      filter when mode == :expression ->
+        jq(filter, path)
+
+      _ ->
+        %{kind: :literal, value: text}
+    end
+  end
+
+  defp jq("", path), do: fail(path, :invalid_document, "empty runtime expression")
+  defp jq(filter, _path), do: %{kind: :jq, value: filter}
 
   defp named_list([_ | _] = items, path) do
     {items, _} =

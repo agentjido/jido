@@ -38,7 +38,7 @@ defmodule Jido.OpenWorkflow.JQ do
 
     receive do
       {:DOWN, ^monitor, :process, ^pid, {:jq_result, result}} -> result
-      {:DOWN, ^monitor, :process, ^pid, _reason} -> {:error, :jq_failed}
+      {:DOWN, ^monitor, :process, ^pid, _reason} -> {:error, :jq_runner_failed}
     after
       @timeout ->
         Process.exit(pid, :kill)

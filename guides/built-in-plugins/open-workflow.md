@@ -86,11 +86,16 @@ dispatch for event delivery.
 | `emit` | Basic CloudEvent properties with a source and type. Jido handles delivery after the Agent Turn commits. |
 | `call` | Explicit Action registry. For a registered `http` call, Jido substitutes scalar task-input values in simple endpoint URI placeholders. The registered Action owns request execution and result handling. |
 
-Try and competing fork use native Scope components with nested Flows. On an
-unmatched catch, the failure continues out of the scope. To supply HTTP
+Try and competing fork use native Scope components with nested Flows. A
+catch can handle workflow and connector faults. Host configuration errors,
+such as a missing `jq`, continue out of the scope. To supply HTTP
 status and title for a catch filter, return a Jido error with a string-keyed
 `details.ows_error` map from the registered Action. The importer adds the
 task instance path when the connector leaves it out.
+
+Fork uses the host concurrency limit. With one slot, branches run in declared
+order until one succeeds. Set `max_concurrency` on `Jido.Exec.run/4` to control
+the limit for standalone runs. A skipped branch returns its input and can win.
 
 The profile rejects noncompeting forks, `catch.when`, `catch.exceptWhen`,
 retries, `listen`, `wait`, `run`, schedules, catalogs, and secrets. A Scope

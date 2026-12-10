@@ -142,14 +142,13 @@ defmodule Jido.Flow.Component do
   def values(%{kind: :handoff, selector: selector}), do: [selector.params]
 
   @doc false
-  def flow_targets(%{kind: :scope, branches: branches, on_failure: on_failure}),
-    do: branches ++ List.wrap(on_failure)
-
   def flow_targets(%{call: %{kind: :flow, target: target}}), do: [target]
-  def flow_targets(_component), do: []
+  def flow_targets(component), do: inline_flows(component)
 
   @doc false
-  def inline_flows(%{kind: :scope} = component), do: flow_targets(component)
+  def inline_flows(%{kind: :scope, branches: branches, on_failure: on_failure}),
+    do: branches ++ List.wrap(on_failure)
+
   def inline_flows(_component), do: []
 
   @doc false

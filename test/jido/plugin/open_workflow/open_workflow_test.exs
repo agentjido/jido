@@ -1,7 +1,7 @@
 defmodule Jido.OpenWorkflowTest do
   use Covenant.Case, component: "jido.plugin.open_workflow", async: false
 
-  alias Jido.{Action.Output, Agent, Durable, Exec, Flow, OpenWorkflow, Signal}
+  alias Jido.{Action.Output, Agent, Durable, Error, Exec, Flow, OpenWorkflow, Signal}
   alias Jido.Agent.Directive.{Emit, Reply}
 
   @document %{"dsl" => "1.1.0", "namespace" => "test", "name" => "open-workflow-test", "version" => "1.0.0"}
@@ -139,6 +139,20 @@ defmodule Jido.OpenWorkflowTest do
     end
   end
 
+  @tag obligation: "jido.plugin.open_workflow.I1"
+  test "malformed map data returns an import error at the source path" do
+    task = %{"tryTask" => %{"try" => [%{<<255>> => %{"set" => %{}}}], "catch" => %{}}}
+
+    for {tasks, path} <- [
+          {[task], ["do", 0, "tryTask", "try", 0, <<255>>]},
+          {[%{"valid" => %{"set" => %{}}} | :invalid], ["do", 1]},
+          {[%{"setTask" => %{"set" => %{"data" => %{1 => 2}}}}], ["do", 0, "setTask", "set", "data", 1]}
+        ] do
+      assert {:error, %Error.ValidationError{details: %{path: ^path, ows_reason: :invalid_document}}} =
+               OpenWorkflow.compile(document(tasks))
+    end
+  end
+
   @tag obligation: "jido.plugin.open_workflow.I2"
   test "filters input, skips task work, exports context, and exits only the nested scope" do
     tasks = [
@@ -203,6 +217,26 @@ defmodule Jido.OpenWorkflowTest do
     assert {:ok, flow} = OpenWorkflow.compile(document([%{"fault" => %{"set" => ~s|1, error("private")|}}]))
     assert {:error, %{details: %{ows_error: %{"status" => 400}}} = error} = Exec.run(flow, %{})
     refute inspect(error) =~ "private"
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I2"
+  test "catch-all matches a jq expression fault and propagates host configuration errors" do
+    task = %{
+      "handle" => %{
+        "try" => [%{"evaluate" => %{"set" => ~s|error("invalid")|}}],
+        "catch" => %{"do" => [%{"fallback" => %{"set" => %{"caught" => true}}}]}
+      }
+    }
+
+    assert {:ok, flow} = OpenWorkflow.compile(document([task]))
+    assert {:ok, %{"caught" => true}} = Exec.run(flow, %{})
+
+    path = System.get_env("PATH")
+    on_exit(fn -> if path, do: System.put_env("PATH", path), else: System.delete_env("PATH") end)
+    System.put_env("PATH", "/dev/null")
+
+    assert {:error, %Error.ValidationError{kind: :config, details: %{ows_reason: :jq_unavailable}}} =
+             Exec.run(flow, %{})
   end
 
   @tag obligation: "jido.plugin.open_workflow.I3"

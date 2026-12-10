@@ -156,7 +156,7 @@ defmodule Jido.Exec.Compiler do
 
   defp runtime_component(%{kind: :scope} = definition, opts, _terminal?, children) do
     branches = Enum.map(definition.branches, &Map.fetch!(children, &1))
-    handler = Map.get(children, definition.on_failure)
+    handler = definition.on_failure && Map.fetch!(children, definition.on_failure)
     Scope.new(opts ++ [definition: Map.take(definition, [:condition, :params]), branches: branches, handler: handler])
   end
 
@@ -220,8 +220,9 @@ defmodule Jido.Exec.Compiler do
     {attrs, analysis} = Map.fetch!(prepared, target)
     reject_child_wait!(analysis)
     compiled = compile_children(analysis, prepared, compiled)
-    validator = if is_atom(target), do: target
-    child = compile_flow(struct!(Flow, attrs), analysis, compiled, module_source_map(validator), validator)
+    flow = struct!(Flow, attrs)
+    validator = if is_atom(target), do: target, else: flow
+    child = compile_flow(flow, analysis, compiled, module_source_map(target), validator)
     Map.put(compiled, target, child)
   end
 

@@ -243,7 +243,7 @@ defmodule Jido.Flow do
   Builds and validates one canonical Flow value from a data definition.
 
   Components use a `kind` of `:step`, `:subflow`, `:choice`, `:map`,
-  `:parallel`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
+  `:parallel`, `:scope`, `:reduce`, `:iterate`, `:invoke`, `:handoff`, `:timer`, `:await`, or
   `:selection`. Action targets use `action` and `params`; Subflow targets use
   `flow` and `params`. Parallel uses an ordered `actions` list of named Action
   calls. Invoke uses module targets in `decision` and `expander`, with

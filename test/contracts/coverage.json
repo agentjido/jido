@@ -4213,12 +4213,13 @@
         "jido.execution.I26": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test reports the first declared failure if every branch fails",
-            "test returns only the first successful value and effects, then leaves no losing branch"
+            "test returns only the first successful value and effects, then leaves no losing branch",
+            "test validates the input and output of nested Flow values"
           ]
         }
       }
@@ -6181,11 +6182,12 @@
         "jido.plugin.open_workflow.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test YAML, JSON and maps produce the same canonical artifact",
+            "test malformed map data returns an import error at the source path",
             "test rejects duplicate YAML keys, dangling and cross-scope targets, unsupported tasks, and cycles",
             "test stores the imported artifact with a normal trusted Flow Catalog"
           ]
@@ -6193,10 +6195,11 @@
         "jido.plugin.open_workflow.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test catch-all matches a jq expression fault and propagates host configuration errors",
             "test emit returns a Signal directive and a later fault discards it",
             "test filters input, skips task work, exports context, and exits only the nested scope",
             "test multiple jq outputs become a list and an error after a value faults",

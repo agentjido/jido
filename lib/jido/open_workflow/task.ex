@@ -22,6 +22,7 @@ defmodule Jido.OpenWorkflow.Task do
     state = %{
       "value" => raw,
       "workflow_input" => raw,
+      "document" => spec["document"],
       "context" => %{},
       "frames" => [],
       "next" => next,
@@ -41,16 +42,17 @@ defmodule Jido.OpenWorkflow.Task do
   end
 
   def run(%{"operation" => "noop"}, _context), do: {:ok, %{}}
-
   def run(%{"operation" => "bypass", "state" => state}, _context), do: {:ok, state}
 
   def run(%{"operation" => "task", "state" => state, "spec" => spec}, _context) do
-    with {:ok, enabled} <- condition(spec["guard"], state["value"], bindings(spec, state, state["value"]), spec["path"]) do
-      if enabled do
-        notify(spec)
+    raw = state["value"]
+    bindings = bindings(spec, state, raw)
 
-        with {:ok, input} <-
-               evaluate(spec["input"], state["value"], bindings(spec, state, state["value"]), spec["path"]) do
+    with {:ok, enabled} <- condition(spec["guard"], raw, bindings, spec["path"]) do
+      if enabled do
+        notify(spec, state["document"])
+
+        with {:ok, input} <- evaluate(spec["input"], raw, bindings, spec["path"]) do
           execute(spec, state, input)
         end
       else
@@ -82,7 +84,7 @@ defmodule Jido.OpenWorkflow.Task do
   def run(%{"operation" => "catch_scope", "state" => state, "error" => error} = params, _context) do
     document = error_document(error)
 
-    if Enum.all?(params["filter"], fn {key, value} -> Map.fetch(document, key) == {:ok, value} end) do
+    if document && Enum.all?(params["filter"], fn {key, value} -> Map.fetch(document, key) == {:ok, value} end) do
       vars = Map.put(state["vars"], params["binding"], document)
       {:ok, %{state | "frames" => [], "next" => params["next"], "vars" => vars}}
     else
@@ -242,8 +244,14 @@ defmodule Jido.OpenWorkflow.Task do
 
   defp evaluate(expression, data, bindings, path) do
     case Expression.evaluate(expression, data, bindings) do
-      {:ok, value} -> {:ok, value}
-      {:error, reason} -> fault(%{"type" => @expression_error, "status" => 400, "instance" => path}, reason)
+      {:ok, value} ->
+        {:ok, value}
+
+      {:error, reason} when reason in [:jq_unavailable, :jq_runner_failed] ->
+        {:error, Error.config_error("Open Workflow could not run jq", %{path: path, ows_reason: reason})}
+
+      {:error, reason} ->
+        fault(%{"type" => @expression_error, "status" => 400, "instance" => path}, reason)
     end
   end
 
@@ -253,26 +261,27 @@ defmodule Jido.OpenWorkflow.Task do
       context: state["context"],
       output: nil,
       task: %{name: spec["name"], reference: spec["path"]},
-      workflow: %{definition: %{document: spec["document"]}, input: state["workflow_input"]},
+      workflow: %{definition: %{document: state["document"]}, input: state["workflow_input"]},
       runtime: %{name: "Jido"}
     })
   end
 
-  defp notify(%{"kind" => "leave"}), do: :ok
+  defp notify(%{"kind" => "leave"}, _document), do: :ok
 
-  defp notify(spec) do
+  defp notify(spec, document) do
     :telemetry.execute([:jido, :open_workflow, :task, :start], %{system_time: System.system_time()}, %{
       task: spec["name"],
       path: spec["path"],
-      document: spec["document"]
+      document: document
     })
   end
 
   defp unwrap(%Output{kind: kind, value: value}) when kind in [:raw, :preserve], do: value
   defp unwrap(value), do: value
 
-  defp error_document(error) do
-    details = Map.get(error, :details, %{})
+  defp error_document(%Error.ValidationError{kind: :config}), do: nil
+
+  defp error_document(%{details: details}) when is_map(details) do
     node = if is_binary(details[:node]), do: details[:node], else: ""
     instance = String.replace_suffix(node, "/$invoke", "")
 
@@ -285,11 +294,14 @@ defmodule Jido.OpenWorkflow.Task do
 
     case details[:ows_error] do
       %{} = document -> Map.merge(defaults, document)
-      _ -> defaults
+      _ when instance != node -> defaults
+      _ -> nil
     end
   end
 
-  defp with_error_document(%{details: details} = error, document) when is_map(details),
+  defp error_document(_error), do: nil
+
+  defp with_error_document(%{details: details} = error, document) when is_map(details) and is_map(document),
     do: %{error | details: Map.put(details, :ows_error, document)}
 
   defp with_error_document(error, _document), do: error
