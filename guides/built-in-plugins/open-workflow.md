@@ -104,5 +104,5 @@ time, and elapsed time per expression. Runtime input stays JSON data and
 never becomes jq source. The adapter requires a trusted jq binary and
 trusted workflow definitions.
 
-See the [Agent route example](../../examples/11_built_in_capabilities/11_12_open_workflow_route/README.md)
-and the [batch example](../../examples/11_built_in_capabilities/11_13_open_workflow_batch/README.md).
+See the [Agent route example](https://github.com/agentjido/jido/blob/main/examples/11_built_in_capabilities/11_12_open_workflow_route/README.md)
+and the [batch example](https://github.com/agentjido/jido/blob/main/examples/11_built_in_capabilities/11_13_open_workflow_batch/README.md).
