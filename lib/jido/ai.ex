@@ -1,6 +1,6 @@
 defmodule Jido.AI do
   @moduledoc """
-  A graph-first AI Agent experiment for Jido.
+  AI Agent authoring and reasoning Flows for Jido.
 
   `use Jido.AI.Agent` defines a normal Jido Agent with one required root
   reasoning Flow:
@@ -21,8 +21,9 @@ defmodule Jido.AI do
   Flow Parallel component executes validated tool calls as separate Action
   nodes and joins their ordered results.
 
-  Applications define their own Agent modules. A complete runnable Agent is in
-  `examples/00_quick_start`.
+  Applications define their own Agent modules. Run the
+  [Graph-First AI Agents](graph-first-ai-agents.html) Livebook for a complete
+  example.
 
   Select the Chain of Thought graph when one model call should return a
   variable-length numbered reasoning chain and a marked conclusion:

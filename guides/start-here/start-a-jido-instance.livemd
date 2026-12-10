@@ -57,7 +57,7 @@ Pass the instance name to every instance function.
 {:ok, server} = Jido.start_agent(Jido.Default, StartInstance.InvoiceAgent, id: "inv-1001")
 :ok = Jido.AgentServer.await_ready(server)
 
-{Jido.agent_count(Jido.Default), Jido.whereis_agent(Jido.Default, "inv-1001") == server}
+{Jido.resident_agent_count(Jido.Default), Jido.whereis_agent(Jido.Default, "inv-1001") == server}
 ```
 
 The cell returns `{1, true}`.

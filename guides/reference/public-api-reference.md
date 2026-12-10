@@ -1,10 +1,10 @@
 # Public API Guide
 
-This guide lists the public functions of the Jido modules you call most, grouped by task. Use it to find a function, then follow its link for the full document. It is a map of the API, not a replacement for the generated module pages.
+Use this guide to find a public function by task. Each row gives a short summary and a link to the function. The [API Reference](api-reference.html) lists the documented API. The [Module and Namespace Map](module-and-namespace-map.md) gives the first module to use for each task.
 
-A module is public when it has a module document, and a function is public when it has a function document. `@doc false` functions are private even when they are exported. The [Module and Namespace Map](module-and-namespace-map.md) lists every public module, including the many Action modules inside `Jido.AI.Reasoning`.
+Treat functions marked `@doc false` as internal to Jido.
 
-Each table is generated from the function documents. The arity shown is the highest one. A function with default arguments also has lower arities, so `Jido.AgentServer.call/3` can also be called with two arguments.
+The tables show the highest arity. Default arguments can permit a call with fewer arguments. For example, you can call `Jido.AgentServer.call/3` with two arguments.
 
 ## Functions that `use` generates
 
@@ -100,7 +100,7 @@ Implement these to extend Jido. An optional callback can be left out.
 
 ## Schemas
 
-`Jido.Joi` has 93 public functions, one for each schema type and refinement, so this guide does not list them. See [Jido.Joi Validation](../data/joi-validation.md) and the `Jido.Joi` module page.
+For schema types and refinements, see the `Jido.Joi` module page and [Jido.Joi Validation](../data/joi-validation.md).
 
 ## Instances and stable Agent Addresses
 
@@ -108,7 +108,7 @@ Guides: [Instances and Tenants](../operations/configuration-and-tenant-isolation
 
 ### `Jido`
 
-自動 (Jido) - A declarative actor and agent framework for Elixir, built for workflows and multi-agent systems.
+Jido is an Elixir SDK for durable OTP actors and Agents. This module starts Jido instances and manages live Agent activations.
 
 | Function | Summary |
 | --- | --- |
@@ -145,12 +145,14 @@ Guides: [Start and Address Agents](../agent-servers/start-and-address-live-agent
 
 Runs one serialized Agent Turn at a time.
 
+`Jido.AgentServer.call/3` returns `{:ok, %Jido.AgentServer.TurnResult{}}` when the server accepts the request. This result can record a `:failed` status, so check `turn_result.status`. When the server rejects the request, `call/3` returns `{:error, reason}`. The OTP call can exit on timeout or process loss. A committed Turn can still have pending effects when the call returns. To follow effect delivery, see [Observe Agent Turns](../operations/observe-agent-turns.livemd).
+
 | Function | Summary |
 | --- | --- |
 | `Jido.AgentServer.abandon/1` | Stops local waiting for one pending Turn without cancelling it. |
 | `Jido.AgentServer.await/2` | Waits for a submitted Turn and returns its `TurnResult`. |
 | `Jido.AgentServer.await_ready/2` | Waits for Plugin startup and readiness. |
-| `Jido.AgentServer.call/3` | Runs one Signal and waits for its accepted `TurnResult`. |
+| `Jido.AgentServer.call/3` | Runs one Signal and waits for its Turn result. |
 | `Jido.AgentServer.cancel_turn/3` | Cancels the matching active or waiting Turn, including a pending Handoff in its chain. |
 | `Jido.AgentServer.cast/3` | Sends one Signal through the same Turn path and discards its reply. |
 | `Jido.AgentServer.child_spec/1` | Returns a child specification for one complete activation. |
@@ -622,7 +624,7 @@ See [Upgrade the beta FSM Plugin](v2-to-v3-migration.md#upgrade-the-beta-fsm-plu
 
 ## Persistence
 
-Guides: [Storage Model](../storage/persistence-storage-model.md).
+Guides: [Storage Model](../storage/persistence-storage-model.md), [Inspect and export records](../storage/persistence-storage-model.md#inspect-and-export-records).
 
 ### `Jido.Persistence`
 
@@ -656,6 +658,8 @@ Shared byte storage boundary for Jido runtimes.
 
 A persistence profile combines one Store with one codec. The Term codec is
 the compact default. The JSON codec is an inspectable opt-in format.
+The profile selects the codec. To encode or decode a record, call
+`Jido.Persistence.Config.encode/2` and `Jido.Persistence.Config.decode/3`.
 
 | Function | Summary |
 | --- | --- |
@@ -663,10 +667,6 @@ the compact default. The JSON codec is an inspectable opt-in format.
 | `Jido.Persistence.Config.encode/2` | Encodes one logical record with the profile codec. |
 | `Jido.Persistence.Config.decode/3` | Decodes one logical record with the profile codec. |
 | `Jido.Persistence.Codec.open/1` | Validates one codec module. |
-| `Jido.Persistence.Codec.Term.encode/1` | Encodes compact deterministic Erlang term bytes. |
-| `Jido.Persistence.Codec.Term.decode/2` | Decodes Term bytes, safely by default. |
-| `Jido.Persistence.Codec.JSON.encode/1` | Encodes one value as tagged JSON. |
-| `Jido.Persistence.Codec.JSON.decode/2` | Decodes tagged JSON for a compatible release. |
 
 ### `Jido.Persistence.Inspector`
 
@@ -761,6 +761,16 @@ Compiles Joi-backed JSON codecs and routes trusted versioned documents.
 | `Jido.Codec.decode_json/2` | Decodes one trusted runtime JSON document. |
 | `Jido.Codec.encode/2` | Encodes one supported runtime value. |
 | `Jido.Codec.encode_json/2` | Encodes one supported runtime value as JSON. |
+
+### `Jido.Codec.Reference`
+
+Encodes and decodes JSON-safe references to Catalog entries. The consumer checks that the resolved target has the correct role for its field. See [Catalog references](../data/portable-values-and-references.md#catalog-references).
+
+| Function | Summary |
+| --- | --- |
+| `Jido.Codec.Reference.encode/2` | Maps a registered target to a map with exactly the string keys `"id"` and `"vsn"`. |
+| `Jido.Codec.Reference.decode/2` | Validates a reference map and resolves the target for its exact version. |
+| `Jido.Codec.Reference.parse/1` | Validates the reference shape and returns `{:ok, {id, vsn}}`. Use `Jido.Codec.Reference.decode/2` to resolve it. |
 
 ### `Jido.Catalog`
 
