@@ -35,7 +35,8 @@ end
 
 {:ok, _pid} = Jido.start_link(name: MetricsGuide.Jido)
 {:ok, ticket} = Jido.start_agent(MetricsGuide.Jido, MetricsGuide.Ticket, id: "ticket-1")
-{:ok, _agent, []} = Jido.AgentServer.call(ticket, MetricsGuide.Ticket.close_signal!(%{}))
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
+  Jido.AgentServer.call(ticket, MetricsGuide.Ticket.close_signal!(%{}))
 
 {_input, printed} = StringIO.contents(device)
 true = printed =~ "Event name: jido.agent_server.turn.stop"

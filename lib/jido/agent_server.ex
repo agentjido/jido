@@ -43,6 +43,11 @@ defmodule Jido.AgentServer do
   Accepted work returns `{:ok, turn_result}`, including accepted failures.
   A rejected request returns `{:error, reason}`. An OTP call can exit on
   timeout or process loss. A caller timeout leaves accepted work running.
+
+  Check `turn_result.status` for the Turn outcome. For a committed Turn,
+  `turn_result.effects` can be `:pending` when the call returns. Use
+  `snapshot/2` to read the committed Agent state and
+  [Observe Agent Turns](observe-agent-turns.html) to follow effect delivery.
   """
   @spec call(server(), Signal.t(), timeout() | keyword()) ::
           {:ok, TurnResult.t()} | {:error, term()}
@@ -187,7 +192,13 @@ defmodule Jido.AgentServer do
     end
   end
 
-  @doc "Returns the semantic state of the resident activation. The default wait is 5,000 ms."
+  @doc """
+  Returns the semantic state of the resident activation. The default wait is
+  5,000 ms.
+
+  Read `work_state` for the current Turn state and `residency` for the
+  activation state. See `Jido.AgentServer.Status` for the fields.
+  """
   @spec status(server(), timeout()) :: Status.t() | {:error, term()}
   def status(server, timeout \\ 5_000), do: Worker.status(server, timeout)
 
