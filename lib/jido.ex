@@ -11,8 +11,8 @@ defmodule Jido do
   @shutdown_timeout_ms 10_000
 
   @moduledoc """
-  自動 (Jido) - A declarative actor and agent framework for Elixir, built for
-  workflows and multi-agent systems.
+  Jido is an Elixir SDK for durable OTP actors and Agents. This module starts
+  Jido instances and manages live Agent activations.
 
   ## Quick Start
 
@@ -64,8 +64,8 @@ defmodule Jido do
   optional OpenTelemetry spans. `Jido.Telemetry.set_debug/2` changes semantic
   log detail for one instance.
 
-  See [Runtime State and Debugging](runtime-state-and-debugging.html) and
-  [Telemetry, Tracing, and Logs](telemetry-tracing-and-logs.html).
+  See [Status and Snapshots](status-and-history.html) and
+  [Observe Agent Turns](observe-agent-turns.html).
 
   ## For Tests
 

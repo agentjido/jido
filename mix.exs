@@ -83,12 +83,30 @@ defmodule Jido.MixProject do
       source_ref: @source_ref,
       extra_section: "Guides",
       skip_code_autolink_to: &skip_internal_doc_link?/1,
+      groups_for_modules: module_groups(),
       extras: for({_section, guides} <- published_guides, {title, path} <- guides, do: {path, title: title}),
       groups_for_extras:
         for(
           {section, guides} <- published_guides,
           do: {section, Enum.map(guides, &elem(&1, 1))}
         )
+    ]
+  end
+
+  defp module_groups do
+    [
+      Deprecated: &(&1[:deprecated] != nil),
+      Exceptions: &(&1[:kind] == :exception),
+      "Jido Instances": [Jido, ~r/^Jido\.(?:Application|Instance)(?:\.|$)/],
+      "Agents and Agent Servers": ~r/^Jido\.(?:Agent|AgentOwnership|AgentServer)(?:\.|$)/,
+      "Actions and Flows": ~r/^Jido\.(?:Action|Exec|Flow|Instruction)(?:\.|$)/,
+      Signals: ~r/^Jido\.Signal(?:\.|$)/,
+      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|Plugin|Statechart)(?:\.|$)/,
+      "AI Agents": ~r/^Jido\.AI(?:\.|$)/,
+      "Persistence and Durability": ~r/^Jido\.(?:Durable|Persistence)(?:\.|$)/,
+      "Data and Contracts": ~r/^Jido\.(?:Catalog|Codec|Error|Expr|Id|Joi|Session|Thread)(?:\.|$)/,
+      "Telemetry and Tracing": ~r/^Jido\.(?:Telemetry|Trace)(?:\.|$)/,
+      "Persistence Tasks": ~r/^Mix\.Tasks\.Jido\.Persistence\./
     ]
   end
 
@@ -176,7 +194,7 @@ defmodule Jido.MixProject do
        [
          {"Execution", "guides/flow-runtime/execution.md"},
          {"Execute Flows", "guides/flow-runtime/flow-execution.livemd"},
-         {"Managed Execution", "guides/flow-runtime/managed-execution.md"},
+         {"Direct Runic Execution", "guides/flow-runtime/managed-execution.md"},
          {"Flow Waits", "guides/flow-runtime/flow-waits.md"},
          {"Flow Errors", "guides/flow-runtime/flow-errors.md"},
          {"Debug Flows", "guides/flow-runtime/debugging-flows.md"},
@@ -237,7 +255,7 @@ defmodule Jido.MixProject do
          {"Status and Snapshots", "guides/agent-servers/status-and-history.md"},
          {"Cancel Turns", "guides/agent-servers/cancel-turns.livemd"},
          {"Control Activations", "guides/agent-servers/inspect-and-control-activations.livemd"},
-         {"Child Agent Adoption", "guides/agent-servers/child-agents-and-adoption.md"}
+         {"Start and Transfer Child Agents", "guides/agent-servers/child-agents-and-adoption.md"}
        ]},
       {:Durability,
        [
