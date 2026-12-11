@@ -859,7 +859,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
-  defp durable_operation_result(:durable_start, {:ok, worker, id}, data) do
+  defp durable_operation_result(:durable_start, {start, worker, id}, data) when start in [:ok, :halted] do
     active = %{
       data.active
       | worker: worker,
@@ -870,6 +870,10 @@ defmodule Jido.AgentServer.Worker.Turns do
     }
 
     case ServerSupervisor.remember_execution(data.activation_state, data.runner, id, worker) do
+      # The restored Flow already halted. Settle it without another step.
+      :ok when start == :halted ->
+        Execution.settle_running_worker(%{data | active: active})
+
       :ok ->
         {:next_state, :running, %{data | active: active}, [{:next_event, :internal, :durable_advance}]}
 

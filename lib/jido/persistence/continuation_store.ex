@@ -334,13 +334,19 @@ defmodule Jido.Persistence.ContinuationStore do
 
   def save_fact(_id, _hash, _value, _jido), do: :ok
 
+  # Every fact value reaches storage here, before the batch that names it. A
+  # rejected value fails that save, so the Flow cannot go on from it.
   defp save_fact(id, hash, value, jido, contributions) do
-    digest = fact_digest(value)
-
-    with {:ok, owner, entry} <- registration(jido, id),
+    with :ok <- portable_fact(value),
+         {:ok, owner, entry} <- registration(jido, id),
+         digest = fact_digest(value),
          :ok <- save_fact_value(entry, id, hash, value, digest, contributions) do
       update_registration(jido, id, owner, fn entry -> %{entry | facts: Map.put(entry.facts, hash, digest)} end)
     end
+  end
+
+  defp portable_fact(value) do
+    if Jido.Codec.Term.valid?(value), do: :ok, else: {:error, :non_portable_flow_output}
   end
 
   def load_fact({:jido_execution, _, _, _, _} = id, hash, jido) do

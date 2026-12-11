@@ -1404,13 +1404,15 @@
         "jido.agent_server.I96": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a step output that storage cannot hold fails a durable Turn before the next step",
+            "test a wake-up that restores a halted Flow fails the Turn without another step",
             "test an accepted failure is a TurnResult and does not change Agent state",
             "test an oversized join fact fails a durable Turn with its original cause",
-            "test an oversized step fact fails a durable Turn with its original cause"
+            "test an oversized output fact fails a durable Turn with its original cause"
           ]
         },
         "jido.agent_server.I97": {
@@ -1438,10 +1440,11 @@
         "jido.agent_server.I99": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a wake-up that restores a halted Flow fails the Turn without another step",
             "test the Instance restores a saved timer and wakes a passivated Agent after restart"
           ]
         }
@@ -4224,14 +4227,15 @@
         "jido.execution.I22": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a checkpointed halt closes pending waits and keeps the original failure after resume",
             "test a direct Flow resumes its saved value after display or executable changes",
             "test a module-backed Flow rejects display and executable edits before resume",
-            "test independent waits retain partial joins through replay"
+            "test independent waits retain partial joins through replay",
+            "test resuming a halted Flow does not run the step that was still ready"
           ]
         },
         "jido.execution.I23": {

@@ -56,7 +56,10 @@ defmodule Jido.Durable.Runtime do
                  options,
                  on_started
                ) do
-          {:ok, worker, id}
+          # A halt that this Worker restored does not stop its admission. The
+          # caller must settle the execution without a step. A later halt stops
+          # admission, and `advance/3` reports it as complete.
+          {if(saved && halted?(saved), do: :halted, else: :ok), worker, id}
         end
       end
     end
@@ -64,12 +67,12 @@ defmodule Jido.Durable.Runtime do
 
   @doc false
   def advance(runner, id, before_step \\ fn -> :ok end) do
-    # No step can start before the preceding graph has a confirmed save.
-    with {:ok, workflow} <- Runner.get_workflow(runner, id),
-         :ok <- portable_facts(workflow),
-         :ok <- Runner.checkpoint(runner, id),
+    # No step can start before the preceding graph has a confirmed save. The
+    # save rejects a fact that storage cannot hold. This call does not read
+    # the workflow, because that copy grows with every completed step.
+    with :ok <- checkpoint(runner, id),
          :ok <- before_step.() do
-      if halted?(workflow), do: :complete, else: step(runner, id)
+      step(runner, id)
     end
   end
 
@@ -85,16 +88,23 @@ defmodule Jido.Durable.Runtime do
         # Native work can finish between the read and the step. Confirm and
         # save the settled graph instead of using the earlier active view.
         with {:ok, settled} <- Runner.get_workflow(runner, id),
-             :ok <- portable_facts(settled),
-             :ok <- Runner.checkpoint(runner, id) do
+             :ok <- checkpoint(runner, id) do
           if halted?(settled) or Runtime.pending_waits(settled) == [], do: :complete, else: waiting(settled)
         end
 
+      # A halting failure stops admission in the Worker that ran it.
       {:error, :admission_stopped} ->
         :complete
 
       error ->
         error
+    end
+  end
+
+  defp checkpoint(runner, id) do
+    case Runner.checkpoint(runner, id) do
+      {:error, {:persistence_failed, :non_portable_flow_output}} -> {:error, :non_portable_flow_output}
+      result -> result
     end
   end
 
@@ -262,7 +272,7 @@ defmodule Jido.Durable.Runtime do
                  run_context: options[:run_context],
                  scheduler_policies: options[:scheduler_policies]
                ),
-             :ok <- Runner.checkpoint(runner, id) do
+             :ok <- checkpoint(runner, id) do
           {:ok, worker}
         end
 
@@ -275,14 +285,6 @@ defmodule Jido.Durable.Runtime do
 
   defp waiting(workflow),
     do: {:waiting, Runtime.pending_waits(workflow), Runtime.next_wait_deadline(workflow)}
-
-  defp portable_facts(workflow) do
-    if Enum.all?(Workflow.facts(workflow), fn fact ->
-         Jido.Codec.Term.valid?(Jido.Exec.Fact.value(fact))
-       end),
-       do: :ok,
-       else: {:error, :non_portable_flow_output}
-  end
 
   defp accept_new_wait_input(workflow, input, now, receipts) do
     request = Enum.find(Runtime.pending_waits(workflow), &(&1.id == input.wait_id))

@@ -71,6 +71,53 @@ defmodule Jido.Durable.ApiTest do
     end
   end
 
+  defmodule LocalOutput do
+    use Jido.Action, name: "durable_local_output"
+
+    @impl true
+    def run(_params, _context), do: {:ok, %{owner: self()}}
+  end
+
+  defmodule CountRun do
+    use Jido.Action, name: "durable_count_run"
+
+    @impl true
+    def run(_params, _context) do
+      Agent.update(Jido.Durable.ApiTest.Runs, &(&1 + 1))
+      {:ok, %{counted: true}}
+    end
+  end
+
+  defmodule CountThenFail do
+    use Jido.Action, name: "durable_count_then_fail"
+
+    @impl true
+    def run(_params, _context) do
+      Agent.update(Jido.Durable.ApiTest.Runs, &(&1 + 1))
+      {:error, :expected_failure}
+    end
+  end
+
+  defmodule TwoFailuresFlow do
+    use Jido.Flow, name: "durable_two_failures_flow"
+
+    flow do
+      step "left", action: CountThenFail, params: %{}
+      step "right", action: CountThenFail, params: %{}
+      output %{left: result("left"), right: result("right")}
+    end
+  end
+
+  defmodule LocalOutputFlow do
+    use Jido.Flow, name: "durable_local_output_flow"
+
+    flow do
+      step "local", action: LocalOutput, params: %{}
+      step "later", action: CountRun, params: %{}, needs: "local"
+      output result("later")
+    end
+  end
+
   setup c do
     table = Module.concat(__MODULE__, Store)
     persistence = {Jido.Persistence.ETS, table: table}
@@ -206,6 +253,34 @@ defmodule Jido.Durable.ApiTest do
 
     assert {:ok, %{selected: "expired", value: %{fired_at: 1_100}}} =
              Durable.result(c.jido, ref)
+  end
+
+  @tag obligation: "jido.execution.I22"
+  test "resuming a halted Flow does not run the step that was still ready", c do
+    start_supervised!(%{id: Runs, start: {Agent, :start_link, [fn -> 0 end, [name: __MODULE__.Runs]]}})
+    input = signal("durable.start", %{value: 1})
+
+    # The first failure halts the Flow while the other step is still ready.
+    assert {:ok, %Status{state: :failed, ref: ref}} = Durable.start(c.jido, TwoFailuresFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+    failure = Durable.result(c.jido, ref)
+
+    assert {:ok, %Status{state: :failed}} = Durable.resume(c.jido, ref)
+    assert {:ok, %Status{state: :failed}} = Durable.start(c.jido, TwoFailuresFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+    assert Durable.result(c.jido, ref) == failure
+  end
+
+  test "a step output that storage cannot hold stops the Flow before the next step", c do
+    start_supervised!(%{id: Runs, start: {Agent, :start_link, [fn -> 0 end, [name: __MODULE__.Runs]]}})
+    input = signal("durable.start", %{value: 1})
+
+    assert {:error, :non_portable_flow_output} = Durable.start(c.jido, LocalOutputFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 0
+
+    # The rejected value was not saved, so a retry runs the same step again.
+    assert {:error, :non_portable_flow_output} = Durable.start(c.jido, LocalOutputFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 0
   end
 
   test "uses only instance persistence and requires portable context", c do

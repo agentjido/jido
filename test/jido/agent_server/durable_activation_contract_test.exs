@@ -71,6 +71,27 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     end
   end
 
+  defmodule LocalValue do
+    use Jido.Action, name: "durable_activation_local_value"
+
+    @impl true
+    def run(_params, _context), do: {:ok, %{value: self()}}
+  end
+
+  defmodule LocalOutput do
+    use Jido.Flow, name: "durable_activation_local_output"
+
+    flow do
+      step "local", action: LocalValue, params: %{}
+
+      step "finish", [_local <- result("local"), context <- context()] do
+        {:ok, %{count: context.agent_state.count + 1}}
+      end
+
+      output result("finish")
+    end
+  end
+
   defmodule Approval do
     use Jido.Flow,
       name: "durable_activation_approval",
@@ -108,6 +129,26 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
         {:ok, %{count: context.agent_state.count + 10}}
       end
 
+      output result("finish")
+    end
+  end
+
+  defmodule CountRun do
+    use Jido.Action, name: "durable_activation_count_run"
+
+    @impl true
+    def run(_params, context) do
+      Agent.update(Jido.AgentServer.DurableActivationContractTest.Runs, &(&1 + 1))
+      {:ok, %{count: context.agent_state.count + 10}}
+    end
+  end
+
+  defmodule DelayedCount do
+    use Jido.Flow, name: "durable_activation_delayed_count"
+
+    flow do
+      timer "delay", after_ms: 300
+      step "finish", action: CountRun, params: %{}, needs: "delay"
       output result("finish")
     end
   end
@@ -182,8 +223,10 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
       route "counter.fail", Fail
       route "counter.large_output", LargeOutput
       route "counter.large_join", LargeJoin
+      route "counter.local_output", LocalOutput
       route "counter.approval", Approval
       route "counter.delayed_increment", DelayedIncrement
+      route "counter.delayed_count", DelayedCount
     end
   end
 
@@ -326,6 +369,25 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
       assert {:ok, %TurnResult{status: :committed}} = Server.call(server, add(1))
       assert %Snapshot{agent: %{state: %{count: 1}}} = Server.snapshot(server)
     end
+  end
+
+  @tag obligation: "jido.agent_server.I96"
+  test "a step output that storage cannot hold fails a durable Turn before the next step", %{
+    instance: instance,
+    address: address
+  } do
+    assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+    assert :ok = Server.await_ready(server)
+
+    pending = Server.submit(server, Jido.Signal.new!("counter.local_output", %{}, source: "/test"))
+
+    assert {:ok, %TurnResult{status: :failed, error: %{details: %{reason: :non_portable_flow_output}}}} =
+             Server.await(pending, 10_000)
+
+    assert %Snapshot{agent: %{state: %{count: 0}}} = Server.snapshot(server)
+    assert {:ok, %TurnResult{status: :committed}} = Server.call(server, add(1))
+    assert %Snapshot{agent: %{state: %{count: 1}}} = Server.snapshot(server)
   end
 
   @tag obligation: "jido.agent_server.I105"
@@ -531,6 +593,49 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
       end)
 
     assert %Status{last_outcome: %{turn_id: ^turn_id}} = Jido.AgentServer.status(server)
+  end
+
+  @tag obligation: ["jido.agent_server.I96", "jido.agent_server.I99"]
+  test "a wake-up that restores a halted Flow fails the Turn without another step", %{
+    instance: instance,
+    namespace: namespace,
+    address: address
+  } do
+    start_supervised!(%{id: Runs, start: {Agent, :start_link, [fn -> 0 end, [name: __MODULE__.Runs]]}})
+    assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+    delayed_count = Jido.Signal.new!("counter.delayed_count", %{}, source: "/test")
+
+    assert {:ok, %TurnResult{status: :waiting, turn_id: turn_id}} =
+             Jido.call(instance, address, delayed_count)
+
+    # Save the state a crash can leave: the timer has fired, so the last step
+    # is ready, and a failure has halted the Flow.
+    store = Jido.Persistence.ContinuationStore
+    id = {:jido_execution, namespace, nil, address.id, turn_id}
+    failure = %Runic.Workflow.RunnableFailed{failure_action: :halt, error: :saved_halt}
+    later = System.system_time(:millisecond) + 60_000
+    assert {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
+    assert :ok = store.register(instance, id, profile)
+
+    assert {:ok, ready} = store.update_workflow(instance, id, &Jido.Durable.Runtime.resolve_wait_inputs(&1, later))
+    assert Runic.Workflow.is_runnable?(ready)
+    assert {:ok, _batch_count} = store.append(id, [failure], instance)
+    assert :ok = store.release_registration(instance, id)
+
+    outcome =
+      eventually(fn ->
+        with {:ok, pid} <- Jido.resolve_agent(instance, address),
+             %Status{last_outcome: %{turn_id: ^turn_id} = outcome} <- Jido.AgentServer.status(pid) do
+          outcome
+        else
+          _other -> nil
+        end
+      end)
+
+    assert %{status: :failed, committed?: false} = outcome
+    assert Agent.get(__MODULE__.Runs, & &1) == 0
+    assert {:ok, server} = Jido.resolve_agent(instance, address)
+    assert %Snapshot{agent: %{state: %{count: 0}}} = Jido.AgentServer.snapshot(server)
   end
 
   @tag obligation: "jido.agent_server.I100"
