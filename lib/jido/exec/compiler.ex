@@ -155,13 +155,7 @@ defmodule Jido.Exec.Compiler do
         location: Map.get(source_map, [:output])
       )
 
-    connections =
-      output_connections(
-        input.name,
-        Value.result_refs(flow.output),
-        Enum.map(analysis.ordered, &elem(&1, 0)),
-        analysis.terminals
-      )
+    connections = output_connections(input.name, Value.result_refs(flow.output), analysis.terminals)
 
     Workflow.add(workflow, output, connections: connections, input_mode: :all)
   end
@@ -288,7 +282,10 @@ defmodule Jido.Exec.Compiler do
       end)
   end
 
-  defp output_connections(input, result_sources, effect_sources, control_sources) do
+  # Every component is a terminal or has one downstream, so the terminals hold
+  # the Output node until all components finish. The Output node reads effects
+  # from the component facts, which keeps this join as narrow as the Flow's end.
+  defp output_connections(input, result_sources, control_sources) do
     input_connection = [from: {input, :input}, to: :bindings, target_path: [:input]]
 
     result_connections =
@@ -298,17 +295,12 @@ defmodule Jido.Exec.Compiler do
         [from: {source, :value}, to: :bindings, target_path: [:results, source]]
       end)
 
-    effect_connections =
-      Enum.map(effect_sources, fn source ->
-        [from: {source, :effects}, to: :bindings, target_path: [:effects, source]]
-      end)
-
     control_connections =
       Enum.map(control_sources, fn source ->
         [from: {source, :control}, to: :bindings, target_path: [:controls, source]]
       end)
 
-    [input_connection | result_connections ++ effect_connections ++ control_connections]
+    [input_connection | result_connections ++ control_connections]
   end
 
   defp validate_options(opts) when is_list(opts) do

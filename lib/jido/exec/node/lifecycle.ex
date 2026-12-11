@@ -42,13 +42,19 @@ defmodule Jido.Exec.Node.Lifecycle do
     do: publish({:ok, value, effects, :none}, node, input, context)
 
   defp publish({:ok, value, effects, control}, _node, input, context) do
-    metadata = if control == :handoff, do: %{jido: %{control: :handoff}}, else: %{}
     output = Fact.localize(%{value: value, effects: effects, control: control})
-    Fact.result(input, context, output, metadata)
+    Fact.result(input, context, output, metadata(effects, control))
   end
 
   defp publish({:error, error}, node, _input, _context),
     do: Result.failure(attach_source(error, node))
+
+  # The Output node reads effects from fact metadata. A restored fact reference
+  # keeps its metadata when its value is not loaded.
+  defp metadata([], :handoff), do: %{jido: %{control: :handoff}}
+  defp metadata([], _control), do: %{}
+  defp metadata(effects, :handoff), do: %{jido: %{control: :handoff, effects: effects}}
+  defp metadata(effects, _control), do: %{jido: %{effects: effects}}
 
   defp attach_source(error, node) do
     details = Map.get(error, :details, %{})

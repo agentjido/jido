@@ -47,6 +47,30 @@ defmodule Jido.Durable.ApiTest do
     end
   end
 
+  defmodule Note do
+    use Jido.Action, name: "durable_note"
+
+    @impl true
+    def run(%{label: label}, _context), do: {:ok, %{label: label}, [%{noted: label}]}
+  end
+
+  defmodule NoteWaitFlow do
+    use Jido.Flow, name: "durable_note_wait_flow"
+
+    flow do
+      step "before", action: Note, params: %{label: "before"}
+
+      selection "decision" do
+        await "approved",
+          event: "durable.approved",
+          match: %{request_id: input(:request_id)}
+      end
+
+      step "later", action: Note, params: %{label: "later"}, needs: "decision"
+      output result("later")
+    end
+  end
+
   setup c do
     table = Module.concat(__MODULE__, Store)
     persistence = {Jido.Persistence.ETS, table: table}
@@ -136,6 +160,21 @@ defmodule Jido.Durable.ApiTest do
     assert {:ok, %Status{state: :completed}} = Durable.status(c.jido, ref)
 
     assert {:ok, %{selected: "approved", value: %{request_id: "r1", actor: "operator"}}} =
+             Durable.result(c.jido, ref)
+  end
+
+  test "effects from before a wait are returned after the Flow resumes", c do
+    input = signal("durable.request", %{request_id: "r1"})
+
+    assert {:ok, %Status{state: :waiting, waits: [%{id: wait_id}], ref: ref}} =
+             Durable.start(c.jido, NoteWaitFlow, input, now: 100)
+
+    approval = signal("durable.approved", %{request_id: "r1"})
+
+    assert {:ok, %Status{state: :completed}} =
+             Durable.signal(c.jido, ref, wait_id, approval, now: 200)
+
+    assert {:ok, %{label: "later"}, [%{noted: "before"}, %{noted: "later"}]} =
              Durable.result(c.jido, ref)
   end
 
