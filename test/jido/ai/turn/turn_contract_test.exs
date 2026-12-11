@@ -423,7 +423,7 @@ defmodule Jido.AI.Turn.ContractTest do
   end
 
   @tag obligation: "jido.ai.turn.I7"
-  test "request start rejects Sessions that Runic cannot hash and keeps their storage format" do
+  test "request start admits portable Sessions that Runic canonical encoding cannot hash" do
     session = Session.new(id: "session", now: 10)
     date = ~D[2026-11-19]
 
@@ -441,7 +441,8 @@ defmodule Jido.AI.Turn.ContractTest do
             %{agent_state: %{session: portable}},
             %{jido_ai_session: session, agent_state: %{session: portable}}
           ] do
-        assert {:error, :invalid_session_identity} = StartRequest.run(request_params(), context)
+        assert {:ok, %{session: started}} = StartRequest.run(request_params(), context)
+        assert {:ok, _session} = Session.decode(started)
       end
     end
 
@@ -452,21 +453,17 @@ defmodule Jido.AI.Turn.ContractTest do
   end
 
   @tag obligation: "jido.ai.turn.I7"
-  test "an AI Agent command reports a Session identity error before model work" do
-    session = Session.new(id: "session", metadata: %{day: ~D[2026-11-19]})
+  test "an AI Agent command reports a Session error before model work" do
+    document =
+      Session.new(id: "session", now: 1)
+      |> Session.encode()
+      |> Map.put("metadata", %{pid: self()})
+
     signal = SimpleAgent.request_signal!(%{input: "question"})
     agent = SimpleAgent.instantiate!(id: "agent")
-    agent_with_session = SimpleAgent.instantiate!(id: "agent", state: %{session: session})
 
-    for {instance, context} <- [
-          {agent, %{jido_ai_session: Session.encode(session)}},
-          {agent_with_session, %{}}
-        ] do
-      context = Map.put(context, :jido_ai_inference_client, nil)
-
-      assert {:error, %Jido.Error.ExecutionError{details: %{reason: :invalid_session_identity}}} =
-               SimpleAgent.cmd(instance, signal, context: context)
-    end
+    assert {:error, %Jido.Error.ExecutionError{details: %{reason: :invalid_session}}} =
+             SimpleAgent.cmd(agent, signal, context: %{jido_ai_session: document, jido_ai_inference_client: nil})
   end
 
   @tag obligation: "jido.ai.turn.I2"

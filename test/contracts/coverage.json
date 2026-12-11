@@ -3566,8 +3566,8 @@
           "status": "active",
           "testable": true,
           "tests": [
-            "test an AI Agent command reports a Session identity error before model work",
-            "test request start rejects Sessions that Runic cannot hash and keeps their storage format",
+            "test an AI Agent command reports a Session error before model work",
+            "test request start admits portable Sessions that Runic canonical encoding cannot hash",
             "test request start requires a valid open Session from either owner"
           ]
         }
@@ -3816,13 +3816,14 @@
         "jido.conversation.I1": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test Session and Thread revisions survive versioned encoding",
             "test Session construction, encoding, and decoding keep exact ownership values",
             "test Session, Thread, and Entry expose complete immutable value operations",
+            "test a conversation-sized Session still encodes for a request and round-trips",
             "test builds from an existing Thread and keeps lifecycle immutable",
             "test constructors keep their identity and time defaults",
             "test owns one Agent Thread without an AI or runtime owner",
@@ -3833,12 +3834,14 @@
         "jido.conversation.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 4,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
             "test Agent state enforces portable Session and Thread invariants",
+            "test a conversation-sized Session still encodes for a request and round-trips",
             "test decode returns tagged errors for malformed Threads and unsupported versions",
+            "test request encoding rejects Session values that cannot cross a storage boundary",
             "test version 1 accepts both field key forms and equal duplicates",
             "test version 1 rejects conflicting keys, false defaults, and document struct markers"
           ]
