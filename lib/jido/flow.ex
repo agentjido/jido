@@ -1,6 +1,4 @@
 defmodule Jido.Flow do
-  alias Jido.Joi
-
   field_docs =
     for entity <- hd(Jido.Flow.DSL.Schema.sections()).entities do
       children = for {_, children} <- entity.entities, child <- children, do: {child, "####"}
@@ -160,11 +158,22 @@ defmodule Jido.Flow do
 
   alias Jido.Error
   alias Jido.Flow.DSL.ModuleCompiler
+  alias Jido.Flow.Defaults
   alias Jido.Flow.Definition
   alias Jido.Flow.Identity
   alias Jido.Flow.Inspection
+  alias Jido.Flow.Ref
+  alias Jido.Instruction
+  alias Jido.Instruction.Config
+  alias Jido.Joi
 
-  @max_flow_name_bytes 256
+  @jido_errors [
+    Error.ValidationError,
+    Error.ExecutionError,
+    Error.RoutingError,
+    Error.TimeoutError,
+    Error.InternalError
+  ]
 
   @schema Joi.struct(
             __MODULE__,
@@ -207,9 +216,6 @@ defmodule Jido.Flow do
     end
   end
 
-  @doc false
-  defmacro __before_compile__(env), do: ModuleCompiler.before_compile(env)
-
   @doc """
   Validates partial, portable input defaults for one Flow module.
 
@@ -219,7 +225,7 @@ defmodule Jido.Flow do
   """
   @spec normalize_defaults(term(), module()) ::
           {:ok, map()} | {:error, Error.ValidationError.t()}
-  def normalize_defaults(defaults, target), do: Jido.Flow.Defaults.normalize(defaults, target)
+  def normalize_defaults(defaults, target), do: Defaults.normalize(defaults, target)
 
   @doc """
   Encodes partial Flow defaults as JSON data after schema validation.
@@ -229,7 +235,7 @@ defmodule Jido.Flow do
   """
   @spec encode_defaults(term(), module()) ::
           {:ok, map()} | {:error, Error.ValidationError.t()}
-  def encode_defaults(defaults, target), do: Jido.Flow.Defaults.encode(defaults, target)
+  def encode_defaults(defaults, target), do: Defaults.encode(defaults, target)
 
   @doc """
   Decodes JSON Flow defaults with the selected Flow input schema.
@@ -239,7 +245,7 @@ defmodule Jido.Flow do
   """
   @spec decode_defaults(term(), module()) ::
           {:ok, map()} | {:error, Error.ValidationError.t()}
-  def decode_defaults(defaults, target), do: Jido.Flow.Defaults.decode(defaults, target)
+  def decode_defaults(defaults, target), do: Defaults.decode(defaults, target)
 
   @doc """
   Builds and validates one canonical Flow value from a data definition.
@@ -254,13 +260,11 @@ defmodule Jido.Flow do
   See the [data guide](flow-data.md) for component fields.
   """
   @spec new(map()) :: {:ok, t()} | {:error, Exception.t()}
-  def new(attrs) when is_map(attrs) and not is_struct(attrs) do
+  def new(attrs) do
     with {:ok, attrs} <- Definition.validate(attrs) do
       {:ok, struct!(__MODULE__, attrs)}
     end
   end
-
-  def new(value), do: invalid_flow_subject(value)
 
   @doc "Builds one canonical Flow value or raises its validation error."
   @spec new!(map()) :: t() | no_return()
@@ -280,28 +284,25 @@ defmodule Jido.Flow do
   """
   @spec from_action(module()) :: {:ok, t()} | {:error, Exception.t()}
   def from_action(action) when is_atom(action) and action not in [nil, true, false] do
-    with {:ok, %Jido.Instruction{kind: :action} = instruction} <- Jido.Instruction.resolve(action),
-         :ok <- Jido.Instruction.validate_resolved(instruction) do
+    with {:ok, %Instruction{kind: :action} = instruction} <- Instruction.resolve(action),
+         :ok <- Instruction.validate_resolved(instruction),
+         {:ok, name} <- one_step_name(action) do
       new(%{
-        name: one_step_name(action),
-        output_schema: Jido.Joi.any(),
-        components: [
-          %{
-            kind: :step,
-            name: "action",
-            action: action,
-            params: Jido.Flow.Ref.input([])
-          }
-        ],
-        output: Jido.Flow.Ref.result("action")
+        name: name,
+        output_schema: Joi.any(),
+        components: [%{kind: :step, name: "action", action: action, params: Ref.input([])}],
+        output: Ref.result("action")
       })
     else
-      {:ok, %Jido.Instruction{kind: kind}} ->
+      {:ok, %Instruction{kind: kind}} ->
         {:error,
          Error.validation_error("one-step Flow requires an Action module", %{
            kind: kind,
            target: action
          })}
+
+      {:name_error, error} ->
+        {:error, error}
 
       {:error, error} ->
         {:error,
@@ -310,23 +311,6 @@ defmodule Jido.Flow do
            reason: error
          })}
     end
-  rescue
-    error in [
-      Error.ValidationError,
-      Error.ExecutionError,
-      Error.RoutingError,
-      Error.TimeoutError,
-      Error.InternalError
-    ] ->
-      {:error, error}
-
-    error ->
-      {:error,
-       Error.validation_error("one-step Flow requires an Action module", %{
-         target: action,
-         exception: error.__struct__,
-         reason: Exception.message(error)
-       })}
   end
 
   def from_action(action) do
@@ -336,15 +320,28 @@ defmodule Jido.Flow do
      })}
   end
 
+  # `name/0` is the only Action callback that this conversion runs, so it is
+  # the only call that needs a rescue. Other failures keep their stacktrace.
   defp one_step_name(action) do
     raw = "one_step_#{action_name(action)}"
 
-    if byte_size(raw) <= @max_flow_name_bytes do
-      raw
+    if Config.validate_name(raw) == :ok do
+      {:ok, raw}
     else
       digest = :crypto.hash(:sha256, raw) |> Base.encode16(case: :lower) |> binary_part(0, 16)
-      "one_step_" <> digest
+      {:ok, "one_step_" <> digest}
     end
+  rescue
+    error in @jido_errors ->
+      {:name_error, error}
+
+    error ->
+      {:name_error,
+       Error.validation_error("one-step Flow requires an Action module", %{
+         target: action,
+         exception: error.__struct__,
+         reason: Exception.message(error)
+       })}
   end
 
   defp action_name(action) do
@@ -379,22 +376,27 @@ defmodule Jido.Flow do
   `:call`, with its Action target and parameters in `:call`. Keep the authored
   `:step` record for editing and rebuild it with `new/1`. Use `Jido.Codec` for
   database storage.
+
+  This function does not validate. It raises `ArgumentError` when the
+  components are not a valid graph. Use `explain/1` for a result tuple.
   """
   @spec to_map(t()) :: map()
-  def to_map(%__MODULE__{} = flow) do
+  def to_map(%__MODULE__{} = flow),
+    do: projection(flow, Definition.to_definition(flow.components))
+
+  defp projection(flow, components) do
     %{
       name: flow.name,
       description: flow.description,
       schema: flow.schema,
       output_schema: flow.output_schema,
-      components: Definition.to_map(flow.components),
+      components: components,
       output: flow.output
     }
   end
 
-  defp invalid_flow_subject(value) do
-    Definition.invalid_subject(value)
-  end
+  defp prepare(%__MODULE__{} = flow), do: Definition.prepare_canonical(Map.from_struct(flow))
+  defp prepare(value), do: Definition.invalid_subject(value)
 
   @doc """
   Returns explicit, reference, and effective dependencies for each component.
@@ -402,13 +404,9 @@ defmodule Jido.Flow do
   @spec dependencies(t()) ::
           {:ok, %{String.t() => dependency_info()}}
           | {:error, Error.ValidationError.t()}
-  def dependencies(%__MODULE__{} = flow) do
-    with {:ok, _attrs, analysis} <- Definition.prepare_canonical(Map.from_struct(flow)) do
-      {:ok, analysis.dependency_info}
-    end
+  def dependencies(flow) do
+    with {:ok, _attrs, analysis} <- prepare(flow), do: {:ok, analysis.dependency_info}
   end
-
-  def dependencies(value), do: invalid_flow_subject(value)
 
   @doc """
   Returns the versioned canonical inspection data for a Flow.
@@ -418,60 +416,49 @@ defmodule Jido.Flow do
   at runtime. Exec still checks the actual values and the selected host.
   """
   @spec explain(t()) :: {:ok, map()} | {:error, Error.ValidationError.t()}
-  def explain(%__MODULE__{} = flow) do
-    with {:ok, flow, analysis} <- Definition.prepare_canonical(Map.from_struct(flow)) do
+  def explain(flow) do
+    with {:ok, attrs, analysis} <- prepare(flow) do
+      components = Enum.map(analysis.ordered, &Definition.component_to_definition/1)
+
       {:ok,
-       %{
+       attrs
+       |> projection(components)
+       |> Map.merge(%{
          version: 1,
          kind: :flow,
-         name: flow.name,
-         description: flow.description,
-         schema: flow.schema,
-         output_schema: flow.output_schema,
-         components: Enum.map(analysis.ordered, &Definition.component_to_definition/1),
          dependencies: analysis.dependency_info,
-         output: flow.output,
          requirements: Inspection.requirements(analysis.ordered),
-         advisories: Inspection.advisories(flow.output, analysis.ordered),
-         identity: Identity.for_flow(flow, analysis.ordered)
-       }}
+         advisories: Inspection.advisories(attrs.output, analysis.ordered),
+         identity: Identity.for_flow(attrs, analysis.ordered)
+       })}
     end
   end
-
-  def explain(value), do: invalid_flow_subject(value)
 
   @doc """
   Returns the deterministic SHA-256 and UUIDv8 identity for a Flow.
   """
   @spec semantic_identity(t()) ::
           {:ok, map()} | {:error, Error.ValidationError.t()}
-  def semantic_identity(%__MODULE__{} = flow) do
-    with {:ok, flow, analysis} <- Definition.prepare_canonical(Map.from_struct(flow)) do
-      {:ok, Identity.for_flow(flow, analysis.ordered)}
+  def semantic_identity(flow) do
+    with {:ok, attrs, analysis} <- prepare(flow) do
+      {:ok, Identity.for_flow(attrs, analysis.ordered)}
     end
   end
-
-  def semantic_identity(value), do: invalid_flow_subject(value)
 
   @doc """
   Validates the exact canonical Flow structure.
 
   This function checks schemas, components, expressions, references,
-  dependencies, and graph cycles. It is inert: it does not load or check
-  Action targets. `Jido.Exec.compile/2` checks executable target contracts.
+  dependencies, and graph cycles. It applies the same checks to each Flow
+  that a Scope contains. It is inert: it does not load or check Action
+  targets. `Jido.Exec.compile/2` checks executable target contracts.
+
+  In an error path, a component is identified by its name.
   """
   @spec validate(t()) :: {:ok, t()} | {:error, Exception.t()}
-  def validate(%__MODULE__{} = flow) do
-    with {:ok, attrs} <- Definition.validate_canonical(Map.from_struct(flow)) do
-      {:ok, struct!(__MODULE__, attrs)}
-    end
+  def validate(flow) do
+    with {:ok, attrs, _analysis} <- prepare(flow), do: {:ok, struct!(__MODULE__, attrs)}
   end
-
-  def validate(value), do: invalid_flow_subject(value)
-
-  @doc false
-  @spec __validate_config__(map()) :: {:ok, map()} | {:error, Exception.t()}
-  def __validate_config__(attrs), do: Jido.Instruction.Config.validate_flow(attrs)
 end
 
 defimpl Runic.Identity.Projectable, for: Jido.Flow do

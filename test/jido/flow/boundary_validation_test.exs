@@ -203,7 +203,7 @@ defmodule Jido.Flow.BoundaryValidationTest do
                output: %{}
              })
 
-    assert {:error, _error} = Flow.__validate_config__(:bad)
+    assert {:error, _error} = Jido.Instruction.Config.validate_flow(:bad)
 
     invalid_target =
       Flow.new!(%{

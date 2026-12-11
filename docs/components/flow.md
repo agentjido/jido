@@ -1,7 +1,7 @@
 ---
 title: Jido.Flow component
 status: current
-last-reviewed: 2026-12-07
+last-reviewed: 2026-12-10
 ---
 
 # Jido.Flow component
@@ -9,6 +9,7 @@ last-reviewed: 2026-12-07
 Purpose: Record the full Flow contract, its consumers, and its design review.
 Review result: All four review checks are complete (R7). The user then approved
 the Flow fixes. F1 through F5 are applied locally; see the R8 checks below.
+R9 records the structural hardening that followed a later source review.
 
 ## Source state and boundary
 
@@ -40,7 +41,7 @@ The review traces these seams without completing those component reviews.
 | Module authoring | `use Jido.Flow`, a `flow` block, and the final `output` declaration. Normal Action metadata/schema options plus `extensions:` are supported. Generated modules expose `flow/0`, `compiled/0`, `run/2`, `step_action/1`, metadata, validators, and the authoring contract. `compiled/0` and `run/2` delegate to Exec. |
 | Components | Step and Subflow lower to `:call`; Timer, Await, and Selection lower to `:wait`. Choice, Map, Parallel, Reduce, Iterate, Invoke, and Handoff keep their canonical kinds. Each has closed fields, required values, and reference scopes. Choice has a fallback. Handoff is the sole terminal and its complete result is the output. |
 | Values and references | Portable scalars, maps and proper lists, `Jido.Flow.Ref`, and `Jido.Expr.Operation`. Ref constructors cover input/context/result, collection items, accumulator, and iteration data; `select/2` appends a checked path. Value data/object checks reject runtime handles, unsupported structs, and invalid keys. |
-| Validation and inspection | `validate/1` checks the exact canonical structure. `dependencies/1`, `explain/1`, and `semantic_identity/1` validate first and return tuples. `to_map/1` expects an artifact and preserves reference/operation/schema values. It returns deterministic component order. These calls do not run Action work. |
+| Validation and inspection | `validate/1` checks the exact canonical structure, including each Flow that a Scope contains. `dependencies/1`, `explain/1`, and `semantic_identity/1` validate first and return tuples. An error path names the component. `to_map/1` expects a validated artifact and preserves reference/operation/schema values. It returns deterministic component order and raises `ArgumentError` for an invalid graph. These calls do not run Action work. |
 | Action conversion | `from_action/1`, `from_action!/1` make a one-step Flow for Agent convenience syntax. They validate that the target is an Action. |
 | Partial defaults | `normalize_defaults/2`, `encode_defaults/2`, `decode_defaults/2` validate supplied fields against a Flow module's object input schema. They do not require omitted fields or add their defaults. JSON defaults use schema-based atom restoration without Catalog references. |
 | Inline host API | `use Jido.Flow.Inline`, `setup!/1`, `compile!/4`, `target!/2`. This compiles an ordinary Flow module, including extensions and inline Actions. It is not a fourth data form. Its body has generated-module scope. |
@@ -261,6 +262,52 @@ the nested-union guard passed **3,397 tests** and **325/325 obligations**.
 Compilation with warnings as errors passed on the final source. Final format,
 patch, and all 77 local file/section links passed. Live providers, external services, and other
 Elixir/OTP versions remain untested. No commit or push was made.
+
+## R9 — Structural hardening
+
+A source review on 2026-12-10 found three defects and nine minor items. All
+are repaired in the Flow component. No other component source changed.
+
+- **Scope Flows:** `new/1` and `validate/1` apply canonical validation to
+  each branch and failure Flow of a Scope, at every nesting level. Before
+  this repair, an invalid branch passed both calls and then raised in
+  `semantic_identity/1` and `explain/1`. An error path now continues into
+  the branch, for example `[:components, "s", :branches, 0, :components]`.
+- **Carried field errors:** Reader and authoring code carry field errors
+  inside the data as a `ValidationError` with `flow_field_errors`. Every
+  reader of that value now checks it. A malformed list is an error. A
+  record or definition with no error must hold every field, and a failed
+  list item always reports an error. A data definition can no longer use
+  this value to raise, to drop a field, or to drop a component.
+- **Action conversion:** `from_action/1` rescues only the Action `name/0`
+  callback. Another failure keeps its exception and stacktrace.
+- **Error paths:** `validate/1` and the other canonical calls identify a
+  component by name in graph errors, as they did in component errors. Data
+  authoring and stored documents keep the list index.
+- **Unvalidated structs:** `to_map/1` and the Runic identity raise
+  `ArgumentError` with the cause for an invalid graph.
+- **Executable digest:** A target module that is gone changes the digest
+  and does not raise. Digests of loaded targets keep their stored values.
+- **Lowered defaults:** A nil Iterate state schema reads as the map schema.
+  Before, it became `[]` and failed later validation. A nil `on_error`
+  reads as `:fail_fast`.
+- **Messages:** `new/1` reports "flow definition must be a map" for a value
+  that is not a plain map. A Selection without `options` reports a required
+  field.
+- **Removed:** `Jido.Flow.__before_compile__/1` and
+  `Jido.Flow.__validate_config__/1` had no caller. `Definition.to_map/1` and
+  `Definition.validate_canonical/1` duplicated other functions.
+  `Identity.identity/1` is private.
+- **Simplified:** One limit and one component kind list now have one
+  source. Value preparation walks the tree twice, not three times.
+  Component shares its duplicate-name check and call-record builder.
+  Definition and Component share one indexed error collector.
+
+`Instruction.Config.validate_flow/1` now has a test as its only caller. It
+belongs to the Instruction component and is not changed here. The Reader
+and Writer keep their own sequence helpers because they differ in path
+tracking and stop rules. The `max_binary_bytes` limit in `Value` is not
+changed; its intended value is an open question.
 
 ## R7 checks and proof gaps
 

@@ -20,17 +20,39 @@ defmodule Jido.Flow.Graph do
           terminals: [String.t()]
         }
 
-  @doc false
+  @doc """
+  Returns the components of a validated Flow in dependency order, then name.
+
+  Raises `ArgumentError` when the components are not a valid graph. Validate a
+  Flow that came from outside `Jido.Flow.new/1` or `Jido.Codec` first.
+  """
   @spec canonical_components(components()) :: [named_component()]
-  def canonical_components(components) when is_map(components) do
-    %{ordered: ordered, remaining: []} = analyze(components)
-    ordered
+  def canonical_components(components) when is_map(components) and not is_struct(components) do
+    case analyze(components) do
+      %{ordered: ordered, remaining: []} ->
+        ordered
+
+      %{remaining: names} ->
+        raise ArgumentError,
+              "Flow components #{inspect(names)} have a dependency cycle or an unknown dependency. " <>
+                "Check the Flow with Jido.Flow.validate/1."
+    end
+  end
+
+  def canonical_components(components) do
+    raise ArgumentError,
+          "expected a canonical Flow component map, got: #{inspect(components, limit: 5)}. " <>
+            "Check the Flow with Jido.Flow.validate/1."
   end
 
   @doc false
-  @spec analyze(components() | {components(), %{String.t() => dependency_info()}}) :: analysis()
-  def analyze(input) do
-    {components, info} = dependency_input(input)
+  @spec analyze(components(), %{String.t() => dependency_info()} | nil) :: analysis()
+  def analyze(components, info \\ nil)
+
+  def analyze(components, nil),
+    do: analyze(components, Map.new(components, fn {name, node} -> {name, dependency_info(node)} end))
+
+  def analyze(components, info) do
     dependencies = Map.new(info, fn {name, deps} -> {name, deps.effective} end)
 
     graph = dependency_graph(dependencies)
@@ -73,11 +95,6 @@ defmodule Jido.Flow.Graph do
       terminals: terminals
     }
   end
-
-  defp dependency_input({components, info}), do: {components, info}
-
-  defp dependency_input(components),
-    do: {components, Map.new(components, fn {name, node} -> {name, dependency_info(node)} end)}
 
   @doc false
   @spec needs(Component.component_node()) :: [String.t()]

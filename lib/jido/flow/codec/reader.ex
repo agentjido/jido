@@ -160,11 +160,7 @@ defmodule Jido.Flow.Codec.Reader do
   defp option_fields(:options), do: Component.option_fields()
 
   defp component(%{"kind" => kind} = value, registry, stored, canonical) do
-    kind =
-      Enum.find(
-        [:call, :choice, :map, :parallel, :scope, :reduce, :iterate, :invoke, :handoff, :wait],
-        &(Atom.to_string(&1) == kind)
-      )
+    kind = Enum.find(Component.kinds(), &(Atom.to_string(&1) == kind))
 
     if kind do
       with {:ok, value, paths} <-

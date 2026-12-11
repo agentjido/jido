@@ -1,7 +1,7 @@
 defmodule Jido.Flow.DSL.Lowerer do
   @moduledoc false
 
-  alias Jido.Flow.{Component, Definition}
+  alias Jido.Flow.{Component, Definition, Validation}
   alias Jido.Expr
   alias Jido.Error
   alias Jido.Flow.Ref
@@ -193,7 +193,7 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
-  defp lower_output(nil), do: {:error, Error.validation_error("Flow output is required")}
+  defp lower_output(nil), do: {:error, Validation.output_required_error()}
 
   defp lower_output(%Output{} = output) do
     with {:ok, %{value: value}} <- ValueParser.parse_fields(output, value: :value) do
@@ -302,10 +302,10 @@ defmodule Jido.Flow.DSL.Lowerer do
         {:ok, Expr.new!(:>=, [Ref.iteration_index(), count]), count}
 
       {condition, nil, _maximum} when not is_nil(condition) ->
-        {:error, Error.validation_error("iterate max_iterations must be an integer from 1 to 10000")}
+        {:error, Error.validation_error("iterate max_iterations must be an integer from 1 to #{@maximum_iterations}")}
 
       {nil, count, nil} when not is_nil(count) ->
-        {:error, Error.validation_error("iterate repeat must be an integer from 1 to 10000")}
+        {:error, Error.validation_error("iterate repeat must be an integer from 1 to #{@maximum_iterations}")}
 
       {nil, _count, maximum} when not is_nil(maximum) ->
         {:error, Error.validation_error("iterate repeat must not set max_iterations")}

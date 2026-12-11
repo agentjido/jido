@@ -70,6 +70,20 @@ defmodule Jido.Flow.Component do
   end
 
   @doc false
+  @spec carried_errors(term()) :: {:error, [Exception.t()]}
+  def carried_errors(errors) do
+    if is_list(errors) and not List.improper?(errors) and Enum.all?(errors, &field_error?/1),
+      do: {:error, errors},
+      else: failure("Flow field is invalid")
+  end
+
+  defp field_error?(error), do: is_exception(error) and is_map(Map.get(error, :details))
+
+  @doc false
+  @spec kinds() :: [atom()]
+  def kinds, do: Map.keys(@fields)
+
+  @doc false
   @spec fields(atom()) :: keyword() | nil
   def fields(kind), do: Map.get(@fields, kind)
 
@@ -156,7 +170,7 @@ defmodule Jido.Flow.Component do
   def diagnose(attrs, mode \\ :authoring)
 
   def diagnose(%ValidationError{details: %{flow_field_errors: errors}}, _mode),
-    do: {:error, errors}
+    do: carried_errors(errors)
 
   def diagnose(%{} = attrs, :authoring) when not is_struct(attrs),
     do: diagnose(authoring(attrs), :lowered)
@@ -202,14 +216,8 @@ defmodule Jido.Flow.Component do
     end
   end
 
-  def authoring(%{kind: :selection, options: options} = attrs) do
-    options =
-      if is_list(options) and not List.improper?(options),
-        do: Enum.map(options, &wait_option/1),
-        else: options
-
-    attrs |> Map.put(:kind, :wait) |> Map.put(:options, options)
-  end
+  def authoring(%{kind: :selection} = attrs),
+    do: attrs |> Map.put(:kind, :wait) |> map_items(:options, &wait_option/1)
 
   def authoring(%{kind: :call}) do
     field_error([
@@ -221,19 +229,11 @@ defmodule Jido.Flow.Component do
 
   def authoring(%{call: _}), do: unknown_call_field()
 
-  def authoring(%{kind: kind} = attrs) when kind in [:step, :subflow] do
-    target_field = if kind == :step, do: :action, else: :flow
-    target_kind = if kind == :step, do: :action, else: :flow
+  def authoring(%{kind: :step} = attrs),
+    do: attrs |> authoring_call(:action) |> Map.put(:kind, :call)
 
-    attrs
-    |> Map.drop([target_field, :params])
-    |> Map.put(:kind, :call)
-    |> Map.put(:call, %{
-      kind: target_kind,
-      target: Map.get(attrs, target_field),
-      params: Map.get(attrs, :params, %{})
-    })
-  end
+  def authoring(%{kind: :subflow} = attrs),
+    do: attrs |> authoring_call(:flow) |> Map.put(:kind, :call)
 
   def authoring(%{kind: :iterate} = attrs) do
     case Map.keys(Map.take(attrs, [:action, :flow])) do
@@ -246,21 +246,13 @@ defmodule Jido.Flow.Component do
     authoring_call(attrs)
   end
 
-  def authoring(%{kind: :parallel} = attrs) do
-    Map.update(attrs, :actions, nil, fn actions ->
-      if is_list(actions) and not List.improper?(actions),
-        do: Enum.map(actions, &authoring_call/1),
-        else: actions
-    end)
-  end
+  def authoring(%{kind: :parallel} = attrs),
+    do: attrs |> Map.put_new(:actions, nil) |> map_items(:actions, &authoring_call/1)
 
   def authoring(%{kind: :choice} = attrs) do
     attrs
-    |> Map.update(:options, nil, fn options ->
-      if is_list(options) and not List.improper?(options),
-        do: Enum.map(options, &authoring_call/1),
-        else: options
-    end)
+    |> Map.put_new(:options, nil)
+    |> map_items(:options, &authoring_call/1)
     |> Map.update(:fallback, nil, &authoring_target_call/1)
   end
 
@@ -269,23 +261,12 @@ defmodule Jido.Flow.Component do
   def authoring(%{kind: :invoke} = attrs) do
     attrs
     |> Map.delete(:params)
-    |> Map.put(:decision, %{
-      kind: :action,
-      target: Map.get(attrs, :decision),
-      params: Map.get(attrs, :params, %{})
-    })
+    |> Map.put(:decision, call_record(attrs, :decision, :action))
     |> Map.put(:expander, %{kind: :action, target: Map.get(attrs, :expander)})
   end
 
-  def authoring(%{kind: :handoff} = attrs) do
-    attrs
-    |> Map.delete(:params)
-    |> Map.put(:selector, %{
-      kind: :action,
-      target: Map.get(attrs, :selector),
-      params: Map.get(attrs, :params, %{})
-    })
-  end
+  def authoring(%{kind: :handoff} = attrs),
+    do: attrs |> Map.delete(:params) |> Map.put(:selector, call_record(attrs, :selector, :action))
 
   def authoring(attrs), do: attrs
 
@@ -325,14 +306,20 @@ defmodule Jido.Flow.Component do
   defp authoring_call(%{} = attrs) when not is_struct(attrs), do: authoring_call(attrs, :action)
   defp authoring_call(attrs), do: attrs
 
-  defp authoring_call(attrs, kind) do
-    attrs
-    |> Map.drop([kind, :params])
-    |> Map.put(:call, %{
-      kind: kind,
-      target: Map.get(attrs, kind),
-      params: Map.get(attrs, :params, %{})
-    })
+  defp authoring_call(attrs, kind),
+    do: attrs |> Map.drop([kind, :params]) |> Map.put(:call, call_record(attrs, kind, kind))
+
+  defp call_record(attrs, field, kind),
+    do: %{kind: kind, target: Map.get(attrs, field), params: Map.get(attrs, :params, %{})}
+
+  defp map_items(attrs, field, fun) do
+    case attrs do
+      %{^field => [_ | _] = items} ->
+        if List.improper?(items), do: attrs, else: %{attrs | field => Enum.map(items, fun)}
+
+      _ ->
+        attrs
+    end
   end
 
   defp authoring_target_call(%{} = attrs) when not is_struct(attrs) do
@@ -361,7 +348,7 @@ defmodule Jido.Flow.Component do
          _mode,
          _extra
        ),
-       do: {:error, errors}
+       do: carried_errors(errors)
 
   defp record(%{} = attrs, fields, mode, extra) when not is_struct(attrs) do
     allowed = Keyword.keys(fields) ++ extra
@@ -370,10 +357,7 @@ defmodule Jido.Flow.Component do
 
     {values, rev_errors} =
       Enum.reduce(fields, {%{}, rev_errors}, fn {field, type}, {values, rev_errors} ->
-        value = Map.get(attrs, field, default(field, mode))
-        value = if mode == :lowered and field == :params and is_nil(value), do: %{}, else: value
-
-        case validate(type, value, mode) do
+        case validate(type, field_value(attrs, field, mode), mode) do
           {:ok, value} ->
             {Map.put(values, field, value), rev_errors}
 
@@ -387,7 +371,13 @@ defmodule Jido.Flow.Component do
         end
       end)
 
-    if rev_errors == [], do: {:ok, values}, else: {:error, Enum.reverse(rev_errors)}
+    # A carried error list can be empty when a sibling field reports the cause.
+    # A record with no error must still hold every field.
+    case {rev_errors, Enum.find(Keyword.keys(fields), &(not is_map_key(values, &1)))} do
+      {[], nil} -> {:ok, values}
+      {[], field} -> failure("Flow field is invalid", %{path: [field]})
+      {rev_errors, _field} -> {:error, Enum.reverse(rev_errors)}
+    end
   end
 
   defp record(_attrs, _fields, _mode, _extra), do: failure("Flow field must be a map")
@@ -402,20 +392,31 @@ defmodule Jido.Flow.Component do
     end)
   end
 
-  defp default(_field, :canonical), do: {:__missing_flow_field__}
-  defp default(field, :lowered) when field in [:params, :meta], do: %{}
-  defp default(:needs, :lowered), do: []
-  defp default(:schema, :lowered), do: Jido.Joi.map()
-  defp default(:on_error, :lowered), do: :fail_fast
-  defp default(:on_failure, :lowered), do: nil
-  defp default(_field, :lowered), do: {:__missing_flow_field__}
+  # Lowered data can omit a defaulted field or set it to nil. Canonical data
+  # holds every field.
+  defp field_value(attrs, field, :lowered) do
+    case Map.fetch(attrs, field) do
+      {:ok, nil} -> lowered_default(field, nil)
+      {:ok, value} -> value
+      :error -> lowered_default(field, {:__missing_flow_field__})
+    end
+  end
+
+  defp field_value(attrs, field, :canonical), do: Map.get(attrs, field, {:__missing_flow_field__})
+
+  defp lowered_default(field, _unset) when field in [:params, :meta], do: %{}
+  defp lowered_default(:needs, _unset), do: []
+  defp lowered_default(:schema, _unset), do: Jido.Joi.map()
+  defp lowered_default(:on_error, _unset), do: :fail_fast
+  defp lowered_default(:on_failure, _unset), do: nil
+  defp lowered_default(_field, unset), do: unset
 
   defp validate(
          _type,
          %ValidationError{details: %{flow_field_errors: errors}},
          _mode
        ),
-       do: {:error, errors}
+       do: carried_errors(errors)
 
   defp validate(_type, {:__missing_flow_field__}, _mode), do: failure("Flow field is required")
 
@@ -429,27 +430,17 @@ defmodule Jido.Flow.Component do
     end
   end
 
-  defp validate(:needs, nil, :lowered), do: {:ok, []}
-
   defp validate(:needs, values, mode) when is_list(values) do
     if List.improper?(values) do
       failure("component needs must be a proper list")
     else
-      case sequence(values, fn value -> need_name(value, mode) end) do
-        {:ok, names} ->
-          case names -- Enum.uniq(names) do
-            [] -> {:ok, names}
-            [name | _] -> failure("component needs contains a duplicate", %{name: name})
-          end
-
-        error ->
-          error
+      with {:ok, names} <- sequence(values, fn value -> need_name(value, mode) end) do
+        unique(names, names, "component needs contains a duplicate")
       end
     end
   end
 
   defp validate(:needs, _value, _mode), do: failure("component needs must be a list")
-  defp validate(:meta, nil, :lowered), do: {:ok, %{}}
   defp validate(:meta, value, _mode), do: value_result(Value.validate_object(value), value)
 
   defp validate(:schema, value, mode) do
@@ -482,12 +473,8 @@ defmodule Jido.Flow.Component do
 
   defp validate({:target, kinds}, value, mode), do: target_record(value, kinds, mode)
 
-  defp validate({:call, kinds, scope}, %{} = value, mode) when not is_struct(value) do
-    case record(value, [kind: {:kind, kinds}, target: :module, params: {:params, scope}], mode) do
-      {:ok, call} -> {:ok, call}
-      error -> error
-    end
-  end
+  defp validate({:call, kinds, scope}, %{} = value, mode) when not is_struct(value),
+    do: record(value, [kind: {:kind, kinds}, target: :module, params: {:params, scope}], mode)
 
   defp validate({:call, _, _}, _value, _mode),
     do: failure("Flow call must be a kind, target, and params record")
@@ -523,15 +510,8 @@ defmodule Jido.Flow.Component do
         failure("parallel actions must be a proper list")
 
       true ->
-        case sequence(values, &record(&1, @parallel_action, mode)) do
-          {:ok, actions} ->
-            case Enum.map(actions, & &1.name) -- Enum.uniq(Enum.map(actions, & &1.name)) do
-              [] -> {:ok, actions}
-              [name | _] -> failure("parallel Action names must be unique", %{name: name})
-            end
-
-          error ->
-            error
+        with {:ok, actions} <- sequence(values, &record(&1, @parallel_action, mode)) do
+          unique(actions, Enum.map(actions, & &1.name), "parallel Action names must be unique")
         end
     end
   end
@@ -557,7 +537,7 @@ defmodule Jido.Flow.Component do
        do: {:ok, value}
 
   defp validate(:maximum_iterations, _value, _mode),
-    do: failure("iterate max_iterations must be an integer from 1 to 10000")
+    do: failure("iterate max_iterations must be an integer from 1 to #{@maximum_iterations}")
 
   defp validate(:event, nil, _mode), do: {:ok, nil}
 
@@ -583,7 +563,7 @@ defmodule Jido.Flow.Component do
               (is_binary(o.event) and is_nil(o.after_ms) and is_map(o.match))
           end)
 
-        if valid? and length(Enum.uniq_by(options, & &1.name)) == length(options),
+        if valid? and is_nil(duplicate(Enum.map(options, & &1.name))),
           do: {:ok, options},
           else: failure("wait options need unique names and exactly one timer or event")
       end
@@ -603,15 +583,8 @@ defmodule Jido.Flow.Component do
         failure("choice options must be a proper list")
 
       true ->
-        case sequence(values, &option(&1, mode)) do
-          {:ok, options} ->
-            case Enum.map(options, & &1.name) -- Enum.uniq(Enum.map(options, & &1.name)) do
-              [] -> {:ok, options}
-              [name | _] -> failure("choice option names must be unique", %{name: name})
-            end
-
-          error ->
-            error
+        with {:ok, options} <- sequence(values, &option(&1, mode)) do
+          unique(options, Enum.map(options, & &1.name), "choice option names must be unique")
         end
     end
   end
@@ -625,25 +598,41 @@ defmodule Jido.Flow.Component do
   @doc false
   @spec sequence(list(), (term() -> {:ok, term()} | {:error, term()})) ::
           {:ok, list()} | {:error, [Exception.t()]}
-  def sequence(values, validator) do
+  def sequence(values, validator), do: locate(Enum.with_index(values), validator)
+
+  @doc false
+  @spec locate([{term(), term()}], (term() -> {:ok, term()} | {:error, term()})) ::
+          {:ok, list()} | {:error, [Exception.t()]}
+  def locate(located, validator) do
     {values, errors} =
-      values
-      |> Enum.with_index()
-      |> Enum.reduce({[], []}, fn {value, index}, {values, errors} ->
+      Enum.reduce(located, {[], []}, fn {value, location}, {values, errors} ->
         case validator.(value) do
           {:ok, value} ->
             {[value | values], errors}
 
           {:error, nested} ->
-            {values,
-             Enum.reduce(List.wrap(nested), errors, fn error, acc ->
-               [Error.prefix_path(error, [index]) | acc]
-             end)}
+            # A failed item always reports an error. It is never dropped.
+            nested =
+              case List.wrap(nested) do
+                [] -> [Error.validation_error("Flow field is invalid")]
+                nested -> nested
+              end
+
+            {values, Enum.reduce(nested, errors, &[Error.prefix_path(&1, [location]) | &2])}
         end
       end)
 
     if errors == [], do: {:ok, Enum.reverse(values)}, else: {:error, Enum.reverse(errors)}
   end
+
+  defp unique(values, names, message) do
+    case duplicate(names) do
+      nil -> {:ok, values}
+      name -> failure(message, %{name: name})
+    end
+  end
+
+  defp duplicate(names), do: List.first(names -- Enum.uniq(names))
 
   defp value_result(:ok, value), do: {:ok, value}
   defp value_result({:error, error}, _value), do: {:error, error}

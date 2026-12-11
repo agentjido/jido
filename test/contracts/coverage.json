@@ -4843,14 +4843,22 @@
         "jido.flow.I8": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 16,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Flows that a Scope contains a nested Scope is checked at every level",
+            "test Flows that a Scope contains a valid branch and failure Flow are accepted",
+            "test Flows that a Scope contains an invalid branch fails with a path into the branch",
+            "test Flows that a Scope contains an invalid failure Flow fails with a path into that Flow",
+            "test Flows that a Scope contains inspection returns an error for an invalid branch in a canonical Flow",
             "test Handoff checks use graph sinks and the complete result",
             "test Handoff parameter references precede terminal graph rules",
             "test Selection child validation reports the child declaration",
             "test Selection records Timer and Await source locations by index and name",
+            "test a Flow struct that was not validated to_map/1 and the Runic identity raise a clear error",
+            "test a carried field error in a data definition is rejected in each position that reads one",
+            "test a carried field error in a data definition names the field that it replaced",
             "test a duplicate across component kinds points to the second occurrence",
             "test all component expression fields contribute static dependencies",
             "test cycle errors retain blocked nodes and point to the first authored blocked component",
@@ -4862,7 +4870,14 @@
             "test hydration rejects a registered module that is not available",
             "test lowering records component and option indices with their names and nested sources",
             "test missing references and cycles identify their source declaration",
-            "test nil output retains canonical and stored graph error precedence"
+            "test new/1 reads a nil Iterate state schema and a nil on_error as their defaults",
+            "test new/1 rejects a value that is not a plain definition map",
+            "test new/1 reports a Selection without options as a missing field",
+            "test nil output retains canonical and stored graph error precedence",
+            "test the executable digest changes, and does not raise, when a target module is gone",
+            "test the executable digest keeps the stored value for a Flow whose targets are loaded",
+            "test validate/1 error paths identify a component by its name",
+            "test validate/1 error paths identify an authored component by its index"
           ]
         },
         "jido.flow.I9": {

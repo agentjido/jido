@@ -8,42 +8,57 @@ defmodule Jido.Flow.Validation do
   @type issue :: %{kind: atom(), error: Exception.t(), location: list()}
 
   @doc false
-  @spec validate_graph([Graph.named_component()], Value.t()) ::
+  @spec output_required_error() :: Exception.t()
+  def output_required_error,
+    do: Error.validation_error("Flow output is required", %{path: [:output]})
+
+  @doc """
+  Validates the component graph and its output.
+
+  `locate` selects the component key in each error path: the list `:index`
+  for authored components, or the `:name` for a canonical component map.
+  """
+  @spec validate_graph([Graph.named_component()], Value.t(), :index | :name) ::
           {:ok, Graph.analysis()} | {:error, [issue()]}
-  def validate_graph(named_components, output) do
-    {known, duplicates} = duplicate_name_issues(named_components)
-    dependencies = Enum.map(named_components, fn {name, node} -> {name, Graph.dependency_info(node)} end)
-    references = unknown_dependency_issues(dependencies, output, known)
+  def validate_graph(named_components, output, locate \\ :index) do
+    entries =
+      named_components
+      |> Enum.with_index()
+      |> Enum.map(fn {{name, node}, index} ->
+        %{
+          name: name,
+          node: node,
+          key: if(locate == :name, do: name, else: index),
+          dependencies: Graph.dependency_info(node)
+        }
+      end)
 
-    case duplicates ++ references do
-      [] ->
-        analysis = Graph.analyze({Map.new(named_components), Map.new(dependencies)})
+    {known, duplicates} = duplicate_name_issues(entries)
+    references = unknown_dependency_issues(entries, output, known)
 
-        issues =
-          case analysis do
-            %{remaining: [], terminals: terminals} ->
-              handoff_issues(named_components, output, terminals)
+    {analysis, issues} =
+      case duplicates ++ references do
+        [] ->
+          info = Map.new(entries, &{&1.name, &1.dependencies})
+          analysis = Graph.analyze(Map.new(named_components), info)
+          {analysis, graph_issues(analysis, entries, output)}
 
-            %{remaining: names} ->
-              [
-                issue(
-                  :cycle,
-                  Error.validation_error("flow dependency graph contains a cycle", %{
-                    components: names
-                  }),
-                  [:components]
-                )
-              ]
-          end
+        issues ->
+          {nil, issues}
+      end
 
-        case output_issues(output) ++ issues do
-          [] -> {:ok, analysis}
-          issues -> {:error, issues}
-        end
-
-      issues ->
-        {:error, output_issues(output) ++ issues}
+    case output_issues(output) ++ issues do
+      [] -> {:ok, analysis}
+      issues -> {:error, issues}
     end
+  end
+
+  defp graph_issues(%{remaining: [], terminals: terminals}, entries, output),
+    do: handoff_issues(entries, output, terminals)
+
+  defp graph_issues(%{remaining: names}, _entries, _output) do
+    error = Error.validation_error("flow dependency graph contains a cycle", %{components: names})
+    [issue(:cycle, error, [:components])]
   end
 
   @doc false
@@ -125,10 +140,7 @@ defmodule Jido.Flow.Validation do
   defp resolve_target(call, expected, component) do
     case Instruction.new(kind: call.kind, target: call.target) do
       {:ok, %Instruction{kind: ^expected} = instruction} ->
-        case Instruction.validate_resolved(instruction) do
-          :ok -> {:ok, instruction}
-          {:error, error} -> {:error, error}
-        end
+        with :ok <- Instruction.validate_resolved(instruction), do: {:ok, instruction}
 
       {:error, %{details: %{actual: actual}}}
       when actual in [:action, :flow] ->
@@ -175,26 +187,16 @@ defmodule Jido.Flow.Validation do
 
   defp validation_field(_component, role), do: role
 
-  defp output_issues(nil) do
-    [
-      issue(
-        :output_required,
-        Error.validation_error("Flow output is required", %{path: [:output]}),
-        [:output]
-      )
-    ]
-  end
+  defp output_issues(nil), do: [issue(:output_required, output_required_error(), [:output])]
 
   defp output_issues(_output), do: []
 
-  defp duplicate_name_issues(named_components) do
+  defp duplicate_name_issues(entries) do
     {known, issues} =
-      named_components
-      |> Enum.with_index()
-      |> Enum.reduce({MapSet.new(), []}, fn {{name, _node}, index}, {known, issues} ->
+      Enum.reduce(entries, {MapSet.new(), []}, fn %{name: name, key: key}, {known, issues} ->
         if MapSet.member?(known, name) do
           error = Error.validation_error("duplicate component name", %{name: name})
-          {known, [issue(:duplicate_name, error, [:components, index, :name]) | issues]}
+          {known, [issue(:duplicate_name, error, [:components, key, :name]) | issues]}
         else
           {MapSet.put(known, name), issues}
         end
@@ -203,22 +205,12 @@ defmodule Jido.Flow.Validation do
     {known, Enum.reverse(issues)}
   end
 
-  defp unknown_dependency_issues(dependencies, output, known) do
+  defp unknown_dependency_issues(entries, output, known) do
     output_issues = unknown_refs(Value.result_refs(output), known, :output, [:output])
 
     component_issues =
-      dependencies
-      |> Enum.with_index()
-      |> Enum.flat_map(fn {{name, deps}, index} ->
-        unknown_refs(
-          deps.needs ++ deps.references,
-          known,
-          name,
-          [
-            :components,
-            index
-          ]
-        )
+      Enum.flat_map(entries, fn %{name: name, key: key, dependencies: deps} ->
+        unknown_refs(deps.needs ++ deps.references, known, name, [:components, key])
       end)
 
     output_issues ++ component_issues
@@ -239,27 +231,23 @@ defmodule Jido.Flow.Validation do
     end)
   end
 
-  defp handoff_issues(named_components, output, terminals) do
-    handoffs =
-      named_components
-      |> Enum.with_index()
-      |> Enum.filter(fn {{_name, node}, _index} -> node.kind == :handoff end)
+  defp handoff_issues(entries, output, terminals) do
+    handoffs = Enum.filter(entries, &(&1.node.kind == :handoff))
 
     errors =
       case handoffs do
         [] ->
           []
 
-        [{{name, _node}, index}] ->
-          handoff_sink_errors(terminals, name, index) ++
-            handoff_output_errors(output, name)
+        [%{name: name, key: key}] ->
+          handoff_sink_errors(terminals, name, key) ++ handoff_output_errors(output, name)
 
-        [_first, {{name, _node}, index} | _rest] ->
+        [_first, %{name: name, key: key} | _rest] ->
           [
             Error.validation_error("Flow can contain only one Handoff component", %{
               component: name,
-              components: Enum.map(handoffs, fn {{handoff_name, _node}, _index} -> handoff_name end),
-              path: [:components, index]
+              components: Enum.map(handoffs, & &1.name),
+              path: [:components, key]
             })
           ]
       end
@@ -267,7 +255,7 @@ defmodule Jido.Flow.Validation do
     Enum.map(errors, &issue(:handoff, &1, &1.details.path))
   end
 
-  defp handoff_sink_errors(sinks, handoff_name, handoff_index) do
+  defp handoff_sink_errors(sinks, handoff_name, handoff_key) do
     if sinks == [handoff_name] do
       []
     else
@@ -276,7 +264,7 @@ defmodule Jido.Flow.Validation do
           component: handoff_name,
           handoff: handoff_name,
           terminal_components: sinks,
-          path: [:components, handoff_index]
+          path: [:components, handoff_key]
         })
       ]
     end
