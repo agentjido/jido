@@ -12,6 +12,28 @@ defmodule Jido.Exec.FactTest do
     def run(params, _context), do: {:ok, params}
   end
 
+  test "the innermost large container below the fact root is stored once by digest" do
+    items = Enum.to_list(1..2_000)
+    ports = %{value: %{items: items}, effects: [], control: :none}
+
+    localized = JidoFact.localize(ports)
+
+    assert %{value: %{items: %JidoFact.LocalValue{}}, effects: [], control: :none} = localized
+    assert JidoFact.unwrap(localized) === ports
+    assert %RunicFact{} = RunicFact.new(value: List.duplicate(localized, 100), ancestry: {:join, :root})
+  end
+
+  test "a large fact root stays a plain container and keeps nested local values" do
+    reference = make_ref()
+    root = Map.new(1..2_000, &{&1, &1}) |> Map.put(:reference, reference)
+
+    localized = JidoFact.localize(%{outer: root})
+
+    assert is_map(localized) and not is_struct(localized)
+    assert JidoFact.unwrap(localized) === %{outer: root}
+    assert JidoFact.unwrap(JidoFact.localize(%{again: localized})) === %{again: %{outer: root}}
+  end
+
   test "local facts preserve improper lists at the root and in nested values" do
     reference = make_ref()
 
