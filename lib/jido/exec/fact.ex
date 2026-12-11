@@ -64,39 +64,74 @@ defmodule Jido.Exec.Fact do
     Map.update(meta, :jido, %{identity_mode: :local}, &Map.put(&1, :identity_mode, :local))
   end
 
-  defp wrap(value), do: wrap(value, 0)
+  # A container below the fact root with more identity items than this limit
+  # is stored once as a digest-addressed local value. Its identity cost is then
+  # constant, so joins and later facts do not encode it again.
+  #
+  # Values at or below the limit keep their canonical identity, so one join can
+  # hold about `100_000 / @compact_items` of them before it reaches Runic's
+  # item limit. Measured run time and memory do not change between 64 and 4_096.
+  @compact_items 256
 
+  defp wrap(value), do: value |> wrap(0) |> elem(0)
+
+  # Returns the wrapped value and its canonical identity item count.
   defp wrap(value, _depth)
        when is_nil(value) or is_boolean(value) or is_integer(value) or is_float(value) or
               is_binary(value) or is_atom(value),
-       do: value
+       do: {value, 1}
 
-  defp wrap(%Identity{} = value, _depth), do: value
-  defp wrap(%LocalValue{} = value, _depth), do: value
-  defp wrap(value, depth) when depth >= @max_local_depth, do: local_value(value)
+  defp wrap(%Identity{} = value, _depth), do: {value, 1}
+  defp wrap(%LocalValue{} = value, _depth), do: {value, 4}
+  defp wrap(value, depth) when depth >= @max_local_depth, do: {local_value(unwrap(value)), 4}
 
   defp wrap(%_{} = value, _depth) do
-    if portable_struct?(value), do: value, else: local_value(value)
+    if portable_struct?(value), do: {value, 1}, else: {local_value(value), 4}
   end
 
   defp wrap(value, depth) when is_list(value) do
-    if List.improper?(value),
-      do: local_value(value),
-      else: Enum.map(value, &wrap(&1, depth + 1))
+    if List.improper?(value) do
+      {local_value(value), 4}
+    else
+      value
+      |> Enum.map_reduce(1, fn item, items ->
+        {wrapped, count} = wrap(item, depth + 1)
+        {wrapped, items + count}
+      end)
+      |> compact(value, depth)
+    end
   end
 
   defp wrap(value, depth) when is_tuple(value) do
-    value
-    |> Tuple.to_list()
-    |> Enum.map(&wrap(&1, depth + 1))
-    |> List.to_tuple()
+    {wrapped, items} =
+      value
+      |> Tuple.to_list()
+      |> Enum.map_reduce(1, fn item, items ->
+        {wrapped, count} = wrap(item, depth + 1)
+        {wrapped, items + count}
+      end)
+
+    compact({List.to_tuple(wrapped), items}, value, depth)
   end
 
   defp wrap(value, depth) when is_map(value) do
-    Map.new(value, fn {key, item} -> {wrap(key, depth + 1), wrap(item, depth + 1)} end)
+    {entries, items} =
+      Enum.map_reduce(value, 1, fn {key, item}, items ->
+        {wrapped_key, key_count} = wrap(key, depth + 1)
+        {wrapped_item, item_count} = wrap(item, depth + 1)
+        {{wrapped_key, wrapped_item}, items + key_count + item_count}
+      end)
+
+    compact({Map.new(entries), items}, value, depth)
   end
 
-  defp wrap(value, _depth), do: local_value(value)
+  defp wrap(value, _depth), do: {local_value(value), 4}
+
+  # The fact root stays a plain container because Runic selects ports from it.
+  defp compact({_wrapped, items}, original, depth) when depth > 0 and items > @compact_items,
+    do: {local_value(unwrap(original)), 4}
+
+  defp compact(result, _original, _depth), do: result
 
   @doc false
   @spec unwrap(term()) :: term()
