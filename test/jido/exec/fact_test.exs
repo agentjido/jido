@@ -23,6 +23,41 @@ defmodule Jido.Exec.FactTest do
     assert %RunicFact{} = RunicFact.new(value: List.duplicate(localized, 100), ancestry: {:join, :root})
   end
 
+  test "a large binary below the fact root is stored once by digest" do
+    blob = :binary.copy(<<7>>, 70_000)
+    ports = %{value: %{blob: blob, name: "small"}, effects: [], control: :none}
+
+    localized = JidoFact.localize(ports)
+
+    assert %{value: %{blob: %JidoFact.LocalValue{digest: digest}, name: "small"}} = localized
+    assert digest == :crypto.hash(:sha256, :erlang.term_to_binary(blob, [:deterministic]))
+    assert JidoFact.unwrap(localized) === ports
+    assert JidoFact.localize(%{value: blob}) == %{value: JidoFact.local_value(blob)}
+  end
+
+  test "a container whose binaries exceed the byte limit is stored once by digest" do
+    chunks = List.duplicate(:binary.copy(<<7>>, 30_000), 3)
+    ports = %{value: %{chunks: chunks, tag: :binary.copy(<<1>>, 30_000)}, effects: [], control: :none}
+
+    localized = JidoFact.localize(ports)
+
+    assert %{value: %{chunks: %JidoFact.LocalValue{value: ^chunks}, tag: tag}} = localized
+    assert is_binary(tag)
+    assert JidoFact.unwrap(localized) === ports
+  end
+
+  test "a compacted parent hashes its compacted children once" do
+    blobs = List.duplicate(:binary.copy(<<7>>, 70_000), 300)
+    ports = %{value: %{messages: Enum.map(blobs, &%{content: &1})}, effects: [], control: :none}
+
+    localized = JidoFact.localize(ports)
+
+    # The list is compacted as a whole, so no binary gets its own local value.
+    assert %{value: %{messages: %JidoFact.LocalValue{value: messages}}} = localized
+    assert messages === ports.value.messages
+    assert JidoFact.unwrap(localized) === ports
+  end
+
   test "a large fact root stays a plain container and keeps nested local values" do
     reference = make_ref()
     root = Map.new(1..2_000, &{&1, &1}) |> Map.put(:reference, reference)

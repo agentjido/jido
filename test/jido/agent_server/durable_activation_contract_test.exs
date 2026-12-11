@@ -30,16 +30,29 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
   defmodule LargeValue do
     use Jido.Action, name: "durable_activation_large_value"
 
+    # A plain binary of this size is stored by digest. A Projectable struct keeps
+    # its canonical identity, so its content still counts against the fact limit.
     @impl true
-    def run(%{bytes: bytes}, _context), do: {:ok, %{value: :binary.copy(<<0>>, bytes)}}
+    def run(%{bytes: bytes}, _context) do
+      {:ok, %{value: Jido.Instruction.new!(target: __MODULE__, params: %{bytes: :binary.copy(<<0>>, bytes)})}}
+    end
   end
 
-  defmodule LargeStep do
-    use Jido.Flow, name: "durable_activation_large_step"
+  defmodule WideValue do
+    use Jido.Action, name: "durable_activation_wide_value"
+
+    # Each binary is small enough to stay inline. The Flow output is a fact
+    # root, which is never stored by digest, so together they exceed the limit.
+    @impl true
+    def run(_params, _context), do: {:ok, %{value: Map.new(1..300, &{&1, :binary.copy(<<0>>, 60_000)})}}
+  end
+
+  defmodule LargeOutput do
+    use Jido.Flow, name: "durable_activation_large_output"
 
     flow do
-      step "large", action: LargeValue, params: %{bytes: 17_000_000}
-      output result("large")
+      step "wide", action: WideValue, params: %{}
+      output result("wide", :value)
     end
   end
 
@@ -51,7 +64,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
       step "right", action: LargeValue, params: %{bytes: 9_000_000}
 
       step "combine", [left <- result("left", :value), right <- result("right", :value)] do
-        {:ok, %{count: byte_size(left) + byte_size(right)}}
+        {:ok, %{count: byte_size(left.params.bytes) + byte_size(right.params.bytes)}}
       end
 
       output result("combine")
@@ -167,7 +180,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     routes do
       route "counter.add", Add
       route "counter.fail", Fail
-      route "counter.large_step", LargeStep
+      route "counter.large_output", LargeOutput
       route "counter.large_join", LargeJoin
       route "counter.approval", Approval
       route "counter.delayed_increment", DelayedIncrement
@@ -292,7 +305,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert %Snapshot{agent: %{state: %{count: 0}}} = Jido.AgentServer.snapshot(server)
   end
 
-  for {name, type} <- [step: "counter.large_step", join: "counter.large_join"] do
+  for {name, type} <- [output: "counter.large_output", join: "counter.large_join"] do
     @tag obligation: "jido.agent_server.I96"
     test "an oversized #{name} fact fails a durable Turn with its original cause", %{
       instance: instance,

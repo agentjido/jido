@@ -17,6 +17,19 @@ defmodule Jido.Exec.IdentityLimitTest do
     def run(%{items: items}, _context), do: {:ok, %{size: length(items)}}
   end
 
+  defmodule Blob do
+    use Jido.Action, name: "identity_limit_blob"
+    @impl true
+    def run(%{bytes: bytes, count: count}, _context),
+      do: {:ok, %{blobs: List.duplicate(:binary.copy(<<7>>, bytes), count)}}
+  end
+
+  defmodule Pass do
+    use Jido.Action, name: "identity_limit_pass"
+    @impl true
+    def run(%{blobs: blobs}, _context), do: {:ok, %{blobs: blobs}}
+  end
+
   defp flow!(name, components, output),
     do: Flow.new!(%{name: name, components: components, output: output})
 
@@ -62,6 +75,28 @@ defmodule Jido.Exec.IdentityLimitTest do
     assert map_size(results) == 150
     assert length(effects) == 150
     assert Enum.all?(results, fn {_name, items} -> length(items) == 800 end)
+  end
+
+  defp blob_flow(name) do
+    flow!(
+      name,
+      [
+        %{kind: :step, name: "make", action: Blob, params: %{bytes: Ref.input(:bytes), count: Ref.input(:count)}},
+        %{kind: :step, name: "pass", action: Pass, params: %{blobs: Ref.result("make", :blobs)}}
+      ],
+      %{blobs: Ref.result("pass", :blobs)}
+    )
+  end
+
+  test "one binary result above the byte limit" do
+    assert {:ok, %{blobs: [blob]}} = Exec.run(blob_flow("limit_y"), %{bytes: 17_000_000, count: 1})
+    assert byte_size(blob) == 17_000_000
+  end
+
+  test "medium binaries that together exceed the byte limit" do
+    assert {:ok, %{blobs: blobs}} = Exec.run(blob_flow("limit_z"), %{bytes: 60_000, count: 200})
+    assert length(blobs) == 200
+    assert Enum.all?(blobs, &(byte_size(&1) == 60_000))
   end
 
   test "one fact above the item limit" do
