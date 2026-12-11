@@ -119,7 +119,7 @@ defmodule Jido.Exec do
       |> Runtime.caller_context()
       |> Runtime.inherit_tool_recorder()
       |> Map.put(:__jido_exec_max_concurrency__, limit)
-      |> Map.put(:__jido_exec_policy__, [{:default, Map.from_struct(policy)}])
+      |> Map.put(:__jido_exec_policy__, Runtime.immediate_policies(policy))
       |> put_deadline(deadline)
 
     {context, opts} = Runtime.workflow_execution(runtime, parallel?)

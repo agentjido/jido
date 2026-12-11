@@ -45,6 +45,25 @@ defmodule Jido.Exec.Runtime do
     :retry_if
   ]
 
+  # Runic adds Join and InputBinding nodes to connect a graph. They run no
+  # caller code, so the attempt policy covers only the nodes that Jido compiles.
+  # A finite timeout then starts one task for each of those nodes.
+  @policy_nodes [
+    Jido.Exec.Node.Action,
+    Jido.Exec.Node.Choice,
+    Jido.Exec.Node.Handoff,
+    Jido.Exec.Node.Input,
+    Jido.Exec.Node.Invoke,
+    Jido.Exec.Node.Iterate,
+    Jido.Exec.Node.Map,
+    Jido.Exec.Node.Output,
+    Jido.Exec.Node.Parallel,
+    Jido.Exec.Node.Reduce,
+    Jido.Exec.Node.Scope,
+    Jido.Exec.Node.Subflow,
+    Jido.Exec.Node.Wait
+  ]
+
   @doc false
   @spec execution_options(keyword(), keyword()) ::
           {:ok, SchedulerPolicy.t(), pos_integer()} | {:error, Exception.t()}
@@ -107,9 +126,15 @@ defmodule Jido.Exec.Runtime do
   @spec execution_policy(keyword(), keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def execution_policy(opts, defaults \\ []) do
     with {:ok, policy, _max_concurrency} <- execution_options(opts, defaults) do
-      {:ok, policy |> Map.from_struct() |> Map.take(@policy_keys)}
+      {:ok, policy_map(policy)}
     end
   end
+
+  @doc false
+  @spec immediate_policies(SchedulerPolicy.t()) :: [{{:type, [module()]}, map()}]
+  def immediate_policies(%SchedulerPolicy{} = policy), do: [{{:type, @policy_nodes}, policy_map(policy)}]
+
+  defp policy_map(policy), do: policy |> Map.from_struct() |> Map.take(@policy_keys)
 
   @doc false
   @spec immediate_options(keyword(), pos_integer()) ::
