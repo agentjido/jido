@@ -11,6 +11,7 @@ defmodule Jido.Test.Perf.Runner do
     "dsl_compile" => "test/perf/jido_flow/dsl_compile.exs",
     "flow_compile" => "test/perf/jido_flow/flow_compile.exs",
     "flow_run" => "test/perf/jido_exec/flow_run.exs",
+    "flow_scaling" => "test/perf/jido_exec/flow_scaling.exs",
     "react_stress" => "test/perf/jido_ai/react_stress.exs"
   }
 

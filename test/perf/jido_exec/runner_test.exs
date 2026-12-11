@@ -24,4 +24,21 @@ defmodule Jido.Exec.Perf.RunnerTest do
 
     assert reports |> Enum.map(&Result.case_inventory/1) |> Enum.uniq() |> length() == 1
   end
+
+  test "the scaling runner validates every shape and reports a growth exponent" do
+    root = Path.expand("tmp/perf/smoke")
+    File.mkdir_p!(root)
+
+    report = ScriptRunner.run!("test/perf/jido_exec/flow_scaling.exs", Path.join(root, "flow_scaling.json"))
+
+    assert Result.validate(report) == []
+    assert Enum.all?(report["cases"], &(&1["validated_before_measurement"] == true))
+    assert Enum.map(report["scaling"], & &1["shape"]) == ~w(chain wide loop map payload)
+
+    for shape <- report["scaling"] do
+      assert length(shape["points"]) == 2
+      assert is_float(shape["elapsed_exponent"])
+      assert is_float(shape["reductions_exponent"])
+    end
+  end
 end

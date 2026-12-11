@@ -72,6 +72,23 @@ families:
       quick: {input_size: "Flow width 4", concurrency: "bounded by the Flow runtime", warmup: 1, sample_count: 3}
       standard: {input_size: "Flow width 16", concurrency: "bounded by the Flow runtime", warmup: 3, sample_count: 15}
       stress: {input_size: "Flow width 64", concurrency: "bounded by the Flow runtime", warmup: 5, sample_count: 30}
+  - id: jido.exec.flow_scaling
+    mode: benchmark
+    component: jido.execution
+    components: [jido.execution]
+    owner: jido.execution
+    workload: Run serial chains, wide joins, history loops, Map collections, and binary payloads at doubling sizes
+    limiter: Runic graph traversal per component, join width, fact identity hashing, and binary size
+    command: MIX_ENV=test mix run test/perf/jido_exec/flow_scaling.exs --profile quick
+    evidence: test/perf/jido_exec/flow_scaling.exs
+    quick_profile: quick
+    supported_profiles: [quick, standard, stress]
+    metrics: [elapsed_us, system_reductions, elapsed_exponent, reductions_exponent]
+    units: [microseconds, reductions, exponent]
+    profiles:
+      quick: {input_size: "chain and wide 4 to 8; loop and Map 8 to 16; payload 64 to 128 KiB", concurrency: "bounded by the Flow runtime", warmup: 1, sample_count: 2}
+      standard: {input_size: "chain 10 to 80; wide 8 to 64; loop 50 to 400; Map 250 to 4,000; payload 1 to 16 MiB", concurrency: "bounded by the Flow runtime", warmup: 2, sample_count: 7}
+      stress: {input_size: "chain 40 to 320; wide 64 to 512; loop 400 to 3,200; Map 2,500 to 40,000; payload 4 to 64 MiB", concurrency: "bounded by the Flow runtime", warmup: 1, sample_count: 5}
   - id: jido.flow.dsl_compile
     mode: benchmark
     component: jido.flow
