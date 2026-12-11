@@ -54,6 +54,16 @@ defmodule Jido.Exec.IdentityLimitTest do
     assert {:ok, %{size: 50_100}, ["a", "b"]} = Exec.run(flow, %{})
   end
 
+  test "a wide join of medium results stays under the item limit" do
+    components = for index <- 1..150, do: big("s#{index}", 800)
+    output = Map.new(1..150, fn index -> {"s#{index}", Ref.result("s#{index}", :items)} end)
+
+    assert {:ok, results, effects} = Exec.run(flow!("limit_w", components, output), %{})
+    assert map_size(results) == 150
+    assert length(effects) == 150
+    assert Enum.all?(results, fn {_name, items} -> length(items) == 800 end)
+  end
+
   test "one fact above the item limit" do
     flow = flow!("limit_d", [big("a", 100_100)], %{done: true})
     assert {:ok, %{done: true}, ["a"]} = Exec.run(flow, %{})

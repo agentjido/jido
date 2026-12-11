@@ -67,7 +67,11 @@ defmodule Jido.Exec.Fact do
   # A container below the fact root with more identity items than this limit
   # is stored once as a digest-addressed local value. Its identity cost is then
   # constant, so joins and later facts do not encode it again.
-  @compact_items 1_024
+  #
+  # Values at or below the limit keep their canonical identity, so one join can
+  # hold about `100_000 / @compact_items` of them before it reaches Runic's
+  # item limit. Measured run time and memory do not change between 64 and 4_096.
+  @compact_items 256
 
   defp wrap(value), do: value |> wrap(0) |> elem(0)
 
