@@ -93,8 +93,6 @@ defmodule Jido.Exec do
       {:ok, %Instruction{kind: :flow} = instruction} -> Telemetry.flow_metadata(instruction)
       _other -> nil
     end
-  rescue
-    _exception -> nil
   catch
     _kind, _reason -> nil
   end
