@@ -255,6 +255,30 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     assert Task.await(task) == {:ok, %{released: true}}
   end
 
+  test "a task supervisor that is not running returns one error with and without a deadline" do
+    stopped = start_supervised!(Task.Supervisor)
+    :ok = stop_supervised(Task.Supervisor)
+
+    for supervisor <- [:exec_immediate_missing_supervisor, stopped], opts <- [[], [deadline_ms: 1_000]] do
+      assert {:error,
+              %Jido.Error.ExecutionError{
+                details: %{reason: :task_supervisor_unavailable, task_supervisor: ^supervisor, retry: false}
+              }} =
+               Exec.run(BlockingAction, %{}, %{observer: self()}, [task_supervisor: supervisor] ++ opts)
+    end
+
+    refute_received {:action_started, _pid, _group_leader}
+  end
+
+  test "run/4 rejects a boolean task supervisor" do
+    for value <- [true, false] do
+      assert {:error, %Jido.Error.ValidationError{}} =
+               Exec.run(BlockingAction, %{}, %{observer: self()}, task_supervisor: value)
+    end
+
+    refute_received {:action_started, _pid, _group_leader}
+  end
+
   @tag obligation: "jido.execution.I18"
   test "an expired call starts no work" do
     assert {:error, %Jido.Error.TimeoutError{timeout: 0, details: %{phase: :exec_deadline}}} =

@@ -175,7 +175,7 @@ defmodule Jido.Exec.Runtime do
   defp deadline(_ms, _started),
     do: option_error("deadline_ms must be a non-negative receive timeout or :infinity")
 
-  defp validate_supervisor(name) when is_atom(name) and not is_nil(name), do: :ok
+  defp validate_supervisor(name) when is_atom(name) and name not in [nil, true, false], do: :ok
   defp validate_supervisor(pid) when is_pid(pid) and node(pid) == node(), do: :ok
   defp validate_supervisor(_), do: option_error("task_supervisor must be a local name or PID")
 
@@ -377,6 +377,14 @@ defmodule Jido.Exec.Runtime do
     catch
       :exit, {:task_dispatch_failed, :max_children} ->
         {:error, Error.execution_error("Exec has reached its admission limit", %{reason: :exec_overloaded})}
+
+      :exit, {:noproc, {GenServer, :call, [^supervisor | _]}} when not is_nil(supervisor) ->
+        {:error,
+         Error.execution_error("Exec task supervisor is not running", %{
+           reason: :task_supervisor_unavailable,
+           task_supervisor: supervisor,
+           retry: false
+         })}
     after
       Process.demonitor(monitor, [:flush])
     end
