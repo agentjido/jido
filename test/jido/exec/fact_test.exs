@@ -2,6 +2,8 @@ defmodule Jido.Exec.FactTest do
   use ExUnit.Case, async: true
 
   alias Jido.Exec.Fact, as: JidoFact
+  alias Jido.Session
+  alias Runic.Identity.Canonical
   alias Runic.Identity.CanonicalError
   alias Runic.Workflow.Fact, as: RunicFact
 
@@ -32,6 +34,33 @@ defmodule Jido.Exec.FactTest do
     assert is_map(localized) and not is_struct(localized)
     assert JidoFact.unwrap(localized) === %{outer: root}
     assert JidoFact.unwrap(JidoFact.localize(%{again: localized})) === %{again: %{outer: root}}
+  end
+
+  test "localized turns bound Session document identity whatever its size" do
+    small_document =
+      Session.new(id: "session:small", now: 1)
+      |> Session.append(%{kind: "turn.note", payload: %{"text" => "hi"}})
+      |> Session.encode()
+
+    large_document =
+      Session.new(id: "session:large", now: 1)
+      |> Session.append(
+        Enum.map(1..1_000, fn index ->
+          fields = Map.new(1..48, fn field -> {"field_#{field}", index + field} end)
+          %{kind: "turn.note", payload: Map.put(fields, "index", index)}
+        end)
+      )
+      |> Session.encode()
+
+    for document <- [small_document, large_document] do
+      localized = JidoFact.localize(%{turn: %{session: document}})
+
+      # The identity budget stays fixed; only the digest depends on the document.
+      assert JidoFact.unwrap(localized) === %{turn: %{session: document}}
+      assert is_binary(Canonical.encode!(localized, max_items: 100, max_bytes: 4_096))
+    end
+
+    assert_raise CanonicalError, fn -> Canonical.encode!(%{turn: %{session: large_document}}) end
   end
 
   test "local facts preserve improper lists at the root and in nested values" do

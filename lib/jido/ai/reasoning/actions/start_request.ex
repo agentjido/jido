@@ -27,7 +27,6 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
 
     with {:ok, guards} <- Guards.capture(Map.get(params, :flow), context),
          {:ok, session, session_owner} <- session(agent_state, context, now),
-         :ok <- validate_retained_session(agent_state, session_owner),
          {:ok, dynamic_tools} <- ToolSource.load(context),
          {:ok, selection} <-
            Toolset.select(static_tools ++ dynamic_tools, Map.get(params, :tool_policy, %{})),
@@ -119,12 +118,6 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
       {:error, _reason} -> {:error, :invalid_session}
     end
   end
-
-  defp validate_retained_session(%{session: %Session{} = session}, :caller) do
-    with {:ok, _document} <- Session.encode_for_runic(session), do: :ok
-  end
-
-  defp validate_retained_session(_agent_state, _owner), do: :ok
 
   defp turn_agent_state(agent_state, :agent), do: Map.delete(agent_state, :session)
   defp turn_agent_state(agent_state, :caller), do: agent_state

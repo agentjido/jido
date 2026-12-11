@@ -88,6 +88,10 @@ The review evidence below describes the pinned release before these changes.
 - Runic projects the same document returned by `encode/1`. The Session ID
   names the Session across revisions. The Runic content identity also
   reflects the revision, status, Thread, times, and metadata.
+- Request start checks a Session document with `Jido.Codec.Term` portability
+  rules only. It does not run the Runic canonical codec on the document:
+  `Jido.Exec.Fact.localize/1` keeps a Turn fact's identity bounded, so a
+  conversation-sized Session does not hit a Turn identity limit.
 
 [Session source](../../lib/jido/session.ex) ·
 [Session guide](../../guides/data/sessions-and-threads.md)
