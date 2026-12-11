@@ -273,14 +273,16 @@ are repaired in the Flow component. No other component source changed.
   this repair, an invalid branch passed both calls and then raised in
   `semantic_identity/1` and `explain/1`. An error path now continues into
   the branch, for example `[:components, "s", :branches, 0, :components]`.
+  One validation call reuses the result for each shared child Flow.
 - **Carried field errors:** Reader and authoring code carry field errors
   inside the data as a `ValidationError` with `flow_field_errors`. Every
   reader of that value now checks it. A malformed list is an error. A
   record or definition with no error must hold every field, and a failed
   list item always reports an error. A data definition can no longer use
   this value to raise, to drop a field, or to drop a component.
-- **Action conversion:** `from_action/1` rescues only the Action `name/0`
-  callback. Another failure keeps its exception and stacktrace.
+- **Action conversion:** `from_action/1` returns callback errors from Action
+  classification and naming. Failures outside these boundaries keep their
+  exception and stacktrace.
 - **Error paths:** `validate/1` and the other canonical calls identify a
   component by name in graph errors, as they did in component errors. Data
   authoring and stored documents keep the list index.

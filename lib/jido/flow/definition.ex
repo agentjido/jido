@@ -36,10 +36,16 @@ defmodule Jido.Flow.Definition do
   @spec diagnose_body(map(), term(), term()) :: {:ok, map()} | {:error, [issue()]}
   def diagnose_body(config, components, output) do
     attrs = %{components: components, output: output}
-    without_analysis(diagnose_fields(attrs, body_fields(:lowered), :lowered, config, []))
+    {result, _cache} = diagnose_fields(attrs, body_fields(:lowered), :lowered, config, [], %{})
+    without_analysis(result)
   end
 
-  defp diagnose(%{} = attrs, mode) when not is_struct(attrs) do
+  defp diagnose(attrs, mode) do
+    {result, _cache} = diagnose(attrs, mode, %{})
+    result
+  end
+
+  defp diagnose(%{} = attrs, mode, cache) when not is_struct(attrs) do
     unknown =
       case known_keys(attrs) do
         :ok -> []
@@ -54,38 +60,48 @@ defmodule Jido.Flow.Definition do
         output_schema: &Config.schema(&1, "output_schema")
       ] ++ body_fields(mode)
 
-    diagnose_fields(attrs, fields, mode, %{}, unknown)
+    diagnose_fields(attrs, fields, mode, %{}, unknown, cache)
   end
 
-  defp diagnose(_attrs, _mode),
-    do: {:error, [issue(Error.validation_error("flow definition must be a map"))]}
+  defp diagnose(_attrs, _mode, cache),
+    do: {{:error, [issue(Error.validation_error("flow definition must be a map"))]}, cache}
 
   defp body_fields(mode) do
     [
-      components: &components(&1, mode),
+      components: &components(&1, mode, &2),
       output: &output(&1, mode)
     ]
   end
 
   # Each validator returns errors with paths relative to its field.
-  defp diagnose_fields(attrs, fields, mode, initial, unknown) do
-    {values, rev_errors} =
-      Enum.reduce(fields, {initial, Enum.reverse(unknown)}, fn {field, validator}, {values, rev_errors} ->
-        result =
-          case Map.get(attrs, field) do
-            %ValidationError{details: %{flow_field_errors: errors}} -> Component.carried_errors(errors)
-            value -> validator.(value)
-          end
-
-        case result do
-          {:ok, value} ->
-            {Map.put(values, field, value), rev_errors}
-
-          {:error, nested} ->
-            {values, Enum.reduce(List.wrap(nested), rev_errors, &[Error.prefix_path(&1, [field]) | &2])}
-        end
+  defp diagnose_fields(attrs, fields, mode, initial, unknown, cache) do
+    {values, rev_errors, cache} =
+      Enum.reduce(fields, {initial, Enum.reverse(unknown), cache}, fn {field, validator}, state ->
+        diagnose_field(Map.get(attrs, field), field, validator, state)
       end)
 
+    {diagnose_fields_result(attrs, fields, mode, values, rev_errors), cache}
+  end
+
+  defp diagnose_field(value, field, validator, {values, rev_errors, cache}) do
+    {result, cache} =
+      case value do
+        %ValidationError{details: %{flow_field_errors: errors}} -> {Component.carried_errors(errors), cache}
+        value when field == :components -> validator.(value, cache)
+        value -> {validator.(value), cache}
+      end
+
+    case result do
+      {:ok, value} ->
+        {Map.put(values, field, value), rev_errors, cache}
+
+      {:error, nested} ->
+        errors = Enum.reduce(List.wrap(nested), rev_errors, &[Error.prefix_path(&1, [field]) | &2])
+        {values, errors, cache}
+    end
+  end
+
+  defp diagnose_fields_result(attrs, fields, mode, values, rev_errors) do
     case {rev_errors, Enum.find(Keyword.keys(fields), &(not is_map_key(values, &1)))} do
       {[], nil} ->
         config = Map.take(values, [:name, :description, :schema, :output_schema])
@@ -123,9 +139,9 @@ defmodule Jido.Flow.Definition do
   @doc false
   @spec component(term()) :: {:ok, named_component()} | {:error, Exception.t()}
   def component(attrs) do
-    case attrs |> Component.diagnose() |> with_inline_flows() do
-      {:ok, value} -> {:ok, value}
-      {:error, [error | _]} -> {:error, error}
+    case with_inline_flows(Component.diagnose(attrs), %{}) do
+      {{:ok, value}, _cache} -> {:ok, value}
+      {{:error, [error | _]}, _cache} -> {:error, error}
     end
   end
 
@@ -154,35 +170,44 @@ defmodule Jido.Flow.Definition do
   @spec component_to_definition(named_component()) :: map()
   def component_to_definition({name, node}), do: Map.put(node, :name, name)
 
-  defp components(%{} = values, :canonical) when not is_struct(values) do
+  defp components(%{} = values, :canonical, cache) when not is_struct(values) do
     values
-    |> Enum.sort_by(fn {name, _} -> :erlang.term_to_binary(name) end)
-    |> parse_components(:canonical)
+    |> Enum.sort_by(fn {name, _node} -> :erlang.term_to_binary(name) end)
+    |> Enum.map(fn {name, _node} = entry -> {canonical_component(entry), name} end)
+    |> diagnose_components(cache)
   end
 
-  defp components(values, mode) when is_list(values) and mode in [:authoring, :lowered] do
-    if List.improper?(values),
-      do: {:error, Error.validation_error("flow components must be a proper list")},
-      else: parse_components(values, mode)
+  defp components(values, mode, cache) when is_list(values) and mode in [:authoring, :lowered] do
+    if List.improper?(values) do
+      component_failure("flow components must be a proper list", cache)
+    else
+      values
+      |> Enum.with_index(fn value, index -> {Component.diagnose(value, mode), index} end)
+      |> diagnose_components(cache)
+    end
   end
 
-  defp components(_values, :canonical),
-    do: {:error, Error.validation_error("Flow components must be a canonical component map")}
+  defp components(_values, :canonical, cache),
+    do: component_failure("Flow components must be a canonical component map", cache)
 
-  defp components(_values, _mode),
-    do: {:error, Error.validation_error("flow components must be a list")}
+  defp components(_values, _mode, cache),
+    do: component_failure("flow components must be a list", cache)
 
-  defp parse_components([], _mode),
-    do: {:error, Error.validation_error("Flow must declare at least one component")}
+  defp diagnose_components([], cache),
+    do: component_failure("Flow must declare at least one component", cache)
 
-  defp parse_components(entries, :canonical) do
-    entries
-    |> Enum.map(fn {name, _node} = entry -> {entry, name} end)
-    |> Component.locate(&(&1 |> canonical_component() |> with_inline_flows()))
+  defp diagnose_components(entries, cache) do
+    {entries, cache} =
+      Enum.map_reduce(entries, cache, fn {result, location}, cache ->
+        {result, cache} = with_inline_flows(result, cache)
+        {{result, location}, cache}
+      end)
+
+    {Component.locate(entries, &Function.identity/1), cache}
   end
 
-  defp parse_components(values, mode),
-    do: Component.sequence(values, &(&1 |> Component.diagnose(mode) |> with_inline_flows()))
+  defp component_failure(message, cache),
+    do: {{:error, Error.validation_error(message)}, cache}
 
   defp canonical_component({_name, %{name: _}}) do
     {:error,
@@ -198,32 +223,45 @@ defmodule Jido.Flow.Definition do
 
   defp canonical_component({_name, _node}), do: Component.diagnose(nil, :canonical)
 
-  # A Scope holds complete Flow values. Each one must be a valid Flow, or the
-  # parent cannot be ordered, identified, or compiled.
-  defp with_inline_flows({:ok, {_name, node}} = component) do
-    case inline_flow_errors(node) do
-      [] -> component
-      errors -> {:error, errors}
+  defp with_inline_flows({:ok, {_name, %{kind: :scope} = node}} = component, cache) do
+    targets = Enum.with_index(node.branches, &{&1, [:branches, &2]})
+    targets = if node.on_failure, do: targets ++ [{node.on_failure, [:on_failure]}], else: targets
+
+    case Enum.flat_map_reduce(targets, cache, &inline_flow_errors/2) do
+      {[], cache} -> {component, cache}
+      {errors, cache} -> {{:error, errors}, cache}
     end
   end
 
-  defp with_inline_flows(error), do: error
+  defp with_inline_flows(result, cache), do: {result, cache}
 
-  defp inline_flow_errors(%{kind: :scope, branches: branches, on_failure: on_failure}) do
-    branch_errors =
-      branches
-      |> Enum.with_index()
-      |> Enum.flat_map(fn {flow, index} -> inline_flow_errors(flow, [:branches, index]) end)
-
-    branch_errors ++ if(on_failure, do: inline_flow_errors(on_failure, [:on_failure]), else: [])
+  defp inline_flow_errors({flow, path}, cache) do
+    {issues, cache} = inline_flow_issues(flow, cache)
+    {Enum.map(issues, &Error.prefix_path(located(&1), path)), cache}
   end
 
-  defp inline_flow_errors(_node), do: []
+  # Names limit the search. Exact equality recognizes a shared value without
+  # hashing its nested branches and keeps different Flows with the same name
+  # distinct. Cache relative issues so each branch still gets its own path.
+  defp inline_flow_issues(flow, cache) do
+    name = Map.get(flow, :name)
+    key = if is_binary(name), do: name
+    entries = Map.get(cache, key, [])
 
-  defp inline_flow_errors(flow, path) do
-    case diagnose(Map.from_struct(flow), :canonical) do
-      {:ok, _attrs, _analysis} -> []
-      {:error, issues} -> Enum.map(issues, &Error.prefix_path(located(&1), path))
+    case Enum.find(entries, fn {cached, _issues} -> cached === flow end) do
+      {_cached, issues} ->
+        {issues, cache}
+
+      nil ->
+        {result, cache} = diagnose(Map.from_struct(flow), :canonical, cache)
+
+        issues =
+          case result do
+            {:ok, _attrs, _analysis} -> []
+            {:error, issues} -> issues
+          end
+
+        {issues, Map.update(cache, key, [{flow, issues}], &[{flow, issues} | &1])}
     end
   end
 

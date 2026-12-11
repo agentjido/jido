@@ -67,6 +67,38 @@ defmodule Jido.Flow.StructuralHardeningTest do
       end
     end
 
+    test "validates a shared child once across different branch paths" do
+      leaf = flow!()
+      template = flow!(scope(%{branches: [leaf]}))
+
+      flow =
+        Enum.reduce(1..12, leaf, fn _level, child ->
+          left = scope_with_branches(template, "left", [child])
+          right = scope_with_branches(template, "right", [child])
+          scope_with_branches(template, "parent", [left, right])
+        end)
+
+      {:reductions, before_check} = Process.info(self(), :reductions)
+      assert {:ok, ^flow} = Flow.validate(flow)
+      {:reductions, after_check} = Process.info(self(), :reductions)
+
+      assert after_check - before_check < 500_000
+    end
+
+    test "keeps each error path when a shared child has an invalid graph" do
+      valid = flow!()
+      invalid = %{cyclic_flow() | name: valid.name}
+      definition = scope(%{branches: [valid, invalid, invalid], on_failure: invalid})
+
+      assert {:error, issues} = Flow.Definition.diagnose(definition)
+
+      assert Enum.map(issues, & &1.location) == [
+               [:components, 0, :branches, 1, :components],
+               [:components, 0, :branches, 2, :components],
+               [:components, 0, :on_failure, :components]
+             ]
+    end
+
     test "a nested Scope is checked at every level" do
       inner = flow!(scope(%{branches: [flow!()]}))
       inner_scope = %{inner.components["load"] | branches: [cyclic_flow()]}
@@ -77,6 +109,11 @@ defmodule Jido.Flow.StructuralHardeningTest do
       assert error.details.path ==
                [:components, 0, :branches, 0, :components, "load", :branches, 0, :components]
     end
+  end
+
+  defp scope_with_branches(template, name, branches) do
+    component = %{template.components["load"] | branches: branches}
+    %{template | name: name, components: %{"load" => component}}
   end
 
   describe "a carried field error in a data definition" do

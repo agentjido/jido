@@ -284,7 +284,7 @@ defmodule Jido.Flow do
   """
   @spec from_action(module()) :: {:ok, t()} | {:error, Exception.t()}
   def from_action(action) when is_atom(action) and action not in [nil, true, false] do
-    with {:ok, %Instruction{kind: :action} = instruction} <- Instruction.resolve(action),
+    with {:ok, %Instruction{kind: :action} = instruction} <- resolve_action(action),
          :ok <- Instruction.validate_resolved(instruction),
          {:ok, name} <- one_step_name(action) do
       new(%{
@@ -301,7 +301,7 @@ defmodule Jido.Flow do
            target: action
          })}
 
-      {:name_error, error} ->
+      {:callback_error, error} ->
         {:error, error}
 
       {:error, error} ->
@@ -320,8 +320,12 @@ defmodule Jido.Flow do
      })}
   end
 
-  # `name/0` is the only Action callback that this conversion runs, so it is
-  # the only call that needs a rescue. Other failures keep their stacktrace.
+  defp resolve_action(action) do
+    Instruction.resolve(action)
+  rescue
+    error -> action_callback_error(action, error)
+  end
+
   defp one_step_name(action) do
     raw = "one_step_#{action_name(action)}"
 
@@ -332,16 +336,19 @@ defmodule Jido.Flow do
       {:ok, "one_step_" <> digest}
     end
   rescue
-    error in @jido_errors ->
-      {:name_error, error}
+    error -> action_callback_error(action, error)
+  end
 
-    error ->
-      {:name_error,
-       Error.validation_error("one-step Flow requires an Action module", %{
-         target: action,
-         exception: error.__struct__,
-         reason: Exception.message(error)
-       })}
+  defp action_callback_error(_action, %module{} = error) when module in @jido_errors,
+    do: {:callback_error, error}
+
+  defp action_callback_error(action, error) do
+    {:callback_error,
+     Error.validation_error("one-step Flow requires an Action module", %{
+       target: action,
+       exception: error.__struct__,
+       reason: Exception.message(error)
+     })}
   end
 
   defp action_name(action) do

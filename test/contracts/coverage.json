@@ -4843,7 +4843,7 @@
         "jido.flow.I8": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 31,
+          "passing": 33,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4852,6 +4852,8 @@
             "test Flows that a Scope contains an invalid branch fails with a path into the branch",
             "test Flows that a Scope contains an invalid failure Flow fails with a path into that Flow",
             "test Flows that a Scope contains inspection returns an error for an invalid branch in a canonical Flow",
+            "test Flows that a Scope contains keeps each error path when a shared child has an invalid graph",
+            "test Flows that a Scope contains validates a shared child once across different branch paths",
             "test Handoff checks use graph sinks and the complete result",
             "test Handoff parameter references precede terminal graph rules",
             "test Selection child validation reports the child declaration",
