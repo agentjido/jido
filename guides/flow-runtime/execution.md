@@ -122,15 +122,16 @@ With a limit above 1, a Flow runs ready components concurrently. With a limit of
 
 Result order does not depend on finish order. Map and Parallel results keep input and declaration order.
 
-The application Task Supervisor admits up to 64 top-level runs at a time. Set `config :jido, max_exec_runs: limit` before startup to change this limit. A host can also supply a local Task Supervisor with its own `:max_children`. When the supervisor is full, Exec immediately returns an execution error with `details.reason: :exec_overloaded`. Calls within an active Runic task scope use that scope's supervisor.
+The application Task Supervisor admits up to 64 top-level runs at a time. Set `config :jido, max_exec_runs: limit` before startup to change this limit. A host can also supply a local Task Supervisor with its own `:max_children`. When the supervisor is full, Exec immediately returns an execution error with `details.reason: :exec_overloaded`. When the supervisor is not running, the reason is `:task_supervisor_unavailable`. Calls within an active Runic task scope use that scope's supervisor.
 
 ## Understand the process model
 
-`Jido.Exec.run/4` starts a supervised temporary task and waits for its result.
+`Jido.Exec.run/4` starts a supervised temporary task and waits for its result. A serial Flow runs its components in that task. A finite `:timeout` runs each component attempt in its own task.
 
 - The task keeps the caller's group leader, so `IO.puts/1` and captured output still work.
 - Exec reports an Action crash to the caller. Map and Parallel can report item task exits through `:collect_errors`.
 - Exec cancels tasks in its ownership scope if the caller exits. The Action owns cleanup for other processes it starts.
+- The calling process reports the Flow telemetry span. The span stops when a deadline or an exit ends the task.
 
 Your Action does not run in the calling process. A PID passed through context still works during immediate execution, but `self()` inside the Action is not the caller.
 

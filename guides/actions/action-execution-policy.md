@@ -234,7 +234,7 @@ Long-running work that must survive the caller belongs under `Jido.Durable` or a
 
 ## Observe attempts
 
-Each attempt emits `[:jido, :action, :start]` and `[:jido, :action, :stop]` telemetry events with its own `attempt_id`. The `attempt` metadata value starts at `0`. Normal errors complete the span with `outcome: :error`. See Telemetry and Tracing.
+Each attempt emits `[:jido, :action, :start]` and `[:jido, :action, :stop]` telemetry events with its own `attempt_id`. The `attempt` metadata value starts at `0`. Normal errors complete the span with `outcome: :error`. An attempt that a timeout, a deadline, or an exit stops emits `:start` and no `:stop`, because the attempt's process reports the span. The caller still receives the error. See Telemetry and Tracing.
 
 ## Related
 
