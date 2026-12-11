@@ -222,6 +222,35 @@ defmodule Jido.Telemetry.ExecTest do
     assert metadata_for(events, @flow_exception) == []
   end
 
+  defmodule BlockedAction do
+    use Jido.Action, name: "telemetry_blocked"
+
+    @impl true
+    def run(_params, _context), do: Process.sleep(:infinity)
+  end
+
+  test "a Flow span stops when the call deadline expires" do
+    token = attach([@flow_start, @flow_stop, @flow_exception])
+
+    flow = one_step_flow("telemetry_deadline", BlockedAction, %{})
+
+    assert {:error, %Error.TimeoutError{details: %{phase: :exec_deadline}}} =
+             Exec.run(flow, %{}, %{}, deadline_ms: 50)
+
+    events = receive_events(token, 2)
+    assert [%{flow: "telemetry_deadline"}] = metadata_for(events, @flow_start)
+    assert [%{outcome: :error, retryable?: false}] = metadata_for(events, @flow_stop)
+    assert metadata_for(events, @flow_exception) == []
+  end
+
+  test "a Flow target that cannot be classified reports its error without a Flow span" do
+    token = attach([@flow_start, @flow_stop, @flow_exception])
+
+    assert {:error, %Error.ValidationError{}} = Exec.run(:telemetry_unknown_target)
+
+    refute_receive {^token, _event, _measurements, _metadata}, 50
+  end
+
   test "managed execution combines Jido Action spans with Runic runtime events" do
     runic_workflow_start = [:runic, :runner, :workflow, :start]
     runic_workflow_stop = [:runic, :runner, :workflow, :stop]

@@ -51,46 +51,48 @@ defmodule Jido.Exec do
   @doc """
   Runs an Action or Flow to completion with the in-memory Runic runtime.
 
-  The run uses temporary supervised tasks that keep the caller's group leader.
-  Set `:deadline_ms` to bound the whole call, or `:task_supervisor` to use a local
-  host's admission limit. The default is `Jido.Exec.TaskSupervisor`.
+  The run uses one temporary supervised task that keeps the caller's group
+  leader. The calling process reports the Flow telemetry span, so the span
+  stops when a deadline or an exit ends the task. Set `:deadline_ms` to bound
+  the whole call, or `:task_supervisor` to use a local host's admission limit.
+  The default is `Jido.Exec.TaskSupervisor`.
   """
   @spec run(term(), map() | keyword() | nil, map() | keyword() | nil, keyword()) :: exec_result()
   def run(target, params \\ %{}, context \\ %{}, opts \\ []) do
     with {:ok, policy, limit, deadline, supervisor} <-
            Runtime.immediate_options(opts, default_max_concurrency()) do
-      Runtime.run(supervisor, deadline, fn ->
-        with {:ok, instruction} <- resolve(target, params, context) do
-          span(instruction, supervisor, deadline, fn ->
-            do_run_instruction(instruction, policy, limit, deadline)
-          end)
-        end
-      end)
+      work = fn -> run_instruction(target, params, context, policy, limit, deadline) end
+      span(target, fn -> Runtime.run(supervisor, deadline, work) end)
     end
   end
 
-  defp resolve(target, params, context) do
-    case Instruction.resolve(target, params, context) do
-      {:ok, instruction} -> {:ok, instruction}
-      {:error, error} -> {:error, Result.normalize(error)}
+  # The caller owns the Flow span. A deadline, a cancellation, or an untrappable
+  # exit stops the execution task, never the process that reports `:flow, :stop`.
+  defp span(target, work) do
+    case flow_metadata(target) do
+      nil -> work.()
+      metadata -> Telemetry.span(:flow, metadata, work)
     end
   end
 
-  # Run the flow body in a nested scoped task (reusing the outer admission slot
-  # since TaskScope.current/0 is already active) so untrappable exits inside
-  # serial Flow Actions cannot terminate the span process before `:flow, :stop`.
-  defp span(%Instruction{kind: :flow} = instruction, supervisor, deadline, work) do
-    Telemetry.span(:flow, Telemetry.flow_metadata(instruction), fn ->
-      Runtime.run(supervisor, deadline, work)
-    end)
+  # Classification runs target callbacks. The execution task resolves the target
+  # again and reports its failure, so a failure here only omits the span.
+  defp flow_metadata(target) do
+    case Instruction.resolve(target) do
+      {:ok, %Instruction{kind: :flow} = instruction} -> Telemetry.flow_metadata(instruction)
+      _other -> nil
+    end
+  rescue
+    _exception -> nil
+  catch
+    _kind, _reason -> nil
   end
-
-  defp span(%Instruction{}, _supervisor, _deadline, work), do: work.()
 
   defp reject_waits(workflow), do: Jido.Exec.Node.Wait.validate_host(workflow)
 
-  defp do_run_instruction(%Instruction{} = instruction, policy, limit, deadline) do
-    with {:ok, workflow, parallel?} <- Compiler.compile_for_run(instruction, []),
+  defp run_instruction(target, params, context, policy, limit, deadline) do
+    with {:ok, instruction} <- Instruction.resolve(target, params, context),
+         {:ok, workflow, parallel?} <- Compiler.compile_for_run(instruction, []),
          :ok <- reject_waits(workflow) do
       {workflow, observation} = run_workflow(workflow, instruction, policy, limit, parallel?, deadline)
       result(workflow, observation)
