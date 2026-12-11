@@ -202,6 +202,21 @@ defmodule Jido.Exec.Runtime do
     {Map.put(runtime, :__jido_exec_max_concurrency__, component_limit), opts}
   end
 
+  # `Runic.Workflow.execute/3` observes the run itself, so the workflow that
+  # it returns keeps no event log.
+  @doc false
+  @spec execute(Workflow.t(), term(), map(), boolean()) :: Jido.Exec.exec_result()
+  def execute(%Workflow{} = workflow, params, runtime, parallel?) do
+    {context, opts} = workflow_execution(runtime, parallel?)
+
+    {workflow, observation} =
+      workflow
+      |> Workflow.put_run_context(%{_global: context})
+      |> Workflow.execute(Jido.Exec.Fact.local_value(params), opts)
+
+    Jido.Exec.Result.project(workflow, observation)
+  end
+
   defp policy_options(%{__jido_exec_policy__: policies}) when is_list(policies),
     do: [scheduler_policies: policies]
 

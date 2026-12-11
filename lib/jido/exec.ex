@@ -19,10 +19,9 @@ defmodule Jido.Exec do
   """
 
   alias Jido.Exec.{Compiler, Result, Runtime}
-  alias Jido.Telemetry.Exec, as: Telemetry
   alias Jido.Instruction
+  alias Jido.Telemetry.Exec, as: Telemetry
   alias Runic.Workflow
-
   alias Runic.Workflow.Execution
 
   @default_max_concurrency_ceiling 10
@@ -66,6 +65,18 @@ defmodule Jido.Exec do
     end
   end
 
+  @doc """
+  Projects a Runic execution observation.
+
+  With a workflow and observation from `Runic.Workflow.execute/3` or
+  `Runic.Runner.execution/3`, selects that input occurrence. Active work,
+  stopped admission, foreign observations, failures, and uncertain work return
+  errors. Store acknowledgement remains a separate Runic persistence status.
+  """
+  @spec result(Workflow.t(), Execution.t()) :: exec_result()
+  def result(%Workflow{} = workflow, %Execution{} = observation),
+    do: Result.project(workflow, observation)
+
   # The caller owns the Flow span. A deadline, a cancellation, or an untrappable
   # exit stops the execution task, never the process that reports `:flow, :stop`.
   defp span(target, work) do
@@ -88,48 +99,24 @@ defmodule Jido.Exec do
     _kind, _reason -> nil
   end
 
-  defp reject_waits(workflow), do: Jido.Exec.Node.Wait.validate_host(workflow)
-
   defp run_instruction(target, params, context, policy, limit, deadline) do
     with {:ok, instruction} <- Instruction.resolve(target, params, context),
          {:ok, workflow, parallel?} <- Compiler.compile_for_run(instruction, []),
-         :ok <- reject_waits(workflow) do
-      {workflow, observation} = run_workflow(workflow, instruction, policy, limit, parallel?, deadline)
-      result(workflow, observation)
+         :ok <- Jido.Exec.Node.Wait.validate_host(workflow) do
+      Runtime.quiet_failure_log()
+      Runtime.execute(workflow, instruction.params, runtime(instruction, policy, limit, deadline), parallel?)
     else
       {:error, error} -> {:error, Result.normalize(error)}
     end
   end
 
-  @doc """
-  Projects a Runic execution observation.
-
-  With a workflow and observation from `Runic.Workflow.execute/3` or
-  `Runic.Runner.execution/3`, selects that input occurrence. Active work,
-  stopped admission, foreign observations, failures, and uncertain work return
-  errors. Store acknowledgement remains a separate Runic persistence status.
-  """
-  @spec result(Workflow.t(), Execution.t()) :: exec_result()
-  def result(%Workflow{} = workflow, %Execution{} = observation),
-    do: Result.project(workflow, observation)
-
-  defp run_workflow(workflow, instruction, policy, limit, parallel?, deadline) do
-    runtime =
-      instruction.context
-      |> Runtime.caller_context()
-      |> Runtime.inherit_tool_recorder()
-      |> Map.put(:__jido_exec_max_concurrency__, limit)
-      |> Map.put(:__jido_exec_policy__, Runtime.immediate_policies(policy))
-      |> put_deadline(deadline)
-
-    {context, opts} = Runtime.workflow_execution(runtime, parallel?)
-
-    Runtime.quiet_failure_log()
-
-    workflow
-    |> Workflow.enable_event_emission()
-    |> Workflow.put_run_context(%{_global: context})
-    |> Workflow.execute(Jido.Exec.Fact.local_value(instruction.params), opts)
+  defp runtime(instruction, policy, limit, deadline) do
+    instruction.context
+    |> Runtime.caller_context()
+    |> Runtime.inherit_tool_recorder()
+    |> Map.put(:__jido_exec_max_concurrency__, limit)
+    |> Map.put(:__jido_exec_policy__, Runtime.immediate_policies(policy))
+    |> put_deadline(deadline)
   end
 
   defp put_deadline(context, :infinity), do: context

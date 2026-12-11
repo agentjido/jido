@@ -2,7 +2,7 @@ defmodule Jido.Exec.Node.FlowTarget do
   @moduledoc false
 
   alias Jido.Error
-  alias Jido.Exec.{Compiler, Result, Runtime}
+  alias Jido.Exec.{Compiler, Runtime}
   alias Jido.Instruction
   alias Runic.Workflow
 
@@ -27,17 +27,12 @@ defmodule Jido.Exec.Node.FlowTarget do
   defp workflow(instruction, nil), do: Compiler.compile(%{instruction | context: %{}}, [])
 
   defp execute(workflow, params, run_context, node) do
-    {run_context, opts} = Runtime.workflow_execution(run_context, false)
-
-    {workflow, observation} =
+    result =
       Runtime.with_quiet_failure_logging(fn ->
-        workflow
-        |> Workflow.enable_event_emission()
-        |> Workflow.put_run_context(%{_global: run_context})
-        |> Workflow.execute(Jido.Exec.Fact.local_value(params), opts)
+        Runtime.execute(workflow, params, run_context, false)
       end)
 
-    case Result.project(workflow, observation) do
+    case result do
       {:ok, value} ->
         {:ok, value, []}
 
