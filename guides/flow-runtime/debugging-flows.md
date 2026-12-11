@@ -153,7 +153,7 @@ events = traced.(traced, [])
 
 A retried Action emits a start and stop for each attempt, with `attempt` starting at 0. Normal errors end a span with `outcome: :error`. An attempt that a timeout, a deadline, or an exit stops emits no stop event. The `:exception` event is reserved for a raise, throw, or exit that escapes the span. An Action span covers resolving the component's params, so a failed reference shows up on the `assign` span even though its Action never ran.
 
-Flow spans come from `Jido.Exec.run/4` only. The calling process reports the span, so it stops with `outcome: :error` when a deadline or an exit ends the run. Under a Runner, correlate `[:jido, :action, ...]` events with Runic's `[:runic, :runner, ...]` events through `runnable_id`. See [Telemetry Events](../reference/telemetry-event-reference.md).
+Flow spans come from `Jido.Exec.run/4` only. The admitted task reports the Flow span. It can report `outcome: :error` if the Flow execution task exits. A whole-call deadline can interrupt the span. Under a Runner, correlate `[:jido, :action, ...]` events with Runic's `[:runic, :runner, ...]` events through `runnable_id`. See [Telemetry Events](../reference/telemetry-event-reference.md).
 
 ## Inspect a direct Runic run
 

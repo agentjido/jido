@@ -126,12 +126,12 @@ The application Task Supervisor admits up to 64 top-level runs at a time. Set `c
 
 ## Understand the process model
 
-`Jido.Exec.run/4` starts a supervised temporary task and waits for its result. A serial Flow runs its components in that task. A finite `:timeout` runs each component attempt in its own task.
+`Jido.Exec.run/4` starts a supervised temporary task and waits for its result. The admitted task runs a Flow body in a separate task that shares its admission slot. A finite `:timeout` runs each component attempt in its own task.
 
 - The task keeps the caller's group leader, so `IO.puts/1` and captured output still work.
 - Exec reports an Action crash to the caller. Map and Parallel can report item task exits through `:collect_errors`.
 - Exec cancels tasks in its ownership scope if the caller exits. The Action owns cleanup for other processes it starts.
-- The calling process reports the Flow telemetry span. The span stops when a deadline or an exit ends the task.
+- The deadline covers target callbacks and telemetry handlers. It can interrupt a Flow span.
 
 Your Action does not run in the calling process. A PID passed through context still works during immediate execution, but `self()` inside the Action is not the caller.
 

@@ -222,25 +222,61 @@ defmodule Jido.Telemetry.ExecTest do
     assert metadata_for(events, @flow_exception) == []
   end
 
-  defmodule BlockedAction do
-    use Jido.Action, name: "telemetry_blocked"
+  defmodule BlockingNameFlow do
+    use Jido.Flow, name: "telemetry_blocking_name"
 
-    @impl true
-    def run(_params, _context), do: Process.sleep(:infinity)
+    flow do
+      step "step", action: Add, params: %{value: input(:value)}
+      output result("step")
+    end
+
+    defoverridable name: 0
+
+    def name do
+      send(__MODULE__, {:flow_callback_started, self()})
+      Process.sleep(:infinity)
+    end
   end
 
-  test "a Flow span stops when the call deadline expires" do
-    token = attach([@flow_start, @flow_stop, @flow_exception])
+  @tag obligation: ["jido.execution.I18", "jido.execution.I23"]
+  test "the whole-call deadline bounds the Flow name callback" do
+    Process.register(self(), BlockingNameFlow)
 
-    flow = one_step_flow("telemetry_deadline", BlockedAction, %{})
+    caller = Task.async(fn -> Exec.run(BlockingNameFlow, %{value: 1}, %{}, deadline_ms: 250) end)
 
-    assert {:error, %Error.TimeoutError{details: %{phase: :exec_deadline}}} =
-             Exec.run(flow, %{}, %{}, deadline_ms: 50)
+    assert_receive {:flow_callback_started, callback_pid}, 1_000
+    assert_deadline(caller, callback_pid)
+  end
 
-    events = receive_events(token, 2)
-    assert [%{flow: "telemetry_deadline"}] = metadata_for(events, @flow_start)
-    assert [%{outcome: :error, retryable?: false}] = metadata_for(events, @flow_stop)
-    assert metadata_for(events, @flow_exception) == []
+  for event <- [@flow_start, @flow_stop] do
+    @tag obligation: ["jido.execution.I18", "jido.execution.I23"]
+    test "the whole-call deadline bounds a blocked Flow #{List.last(event)} handler" do
+      owner = self()
+      handler = {__MODULE__, make_ref()}
+      config = {owner, "telemetry_blocked_handler"}
+      :ok = :telemetry.attach(handler, unquote(event), &__MODULE__.block_flow_handler/4, config)
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      flow = one_step_flow("telemetry_blocked_handler", Add)
+      caller = Task.async(fn -> Exec.run(flow, %{value: 1}, %{}, deadline_ms: 250) end)
+
+      assert_receive {:flow_handler_started, handler_pid}, 1_000
+      assert_deadline(caller, handler_pid)
+    end
+  end
+
+  def block_flow_handler(_event, _measurements, %{flow: name}, {owner, name}) do
+    send(owner, {:flow_handler_started, self()})
+    Process.sleep(:infinity)
+  end
+
+  def block_flow_handler(_event, _measurements, _metadata, _config), do: :ok
+
+  defp assert_deadline(caller, worker) do
+    ref = Process.monitor(worker)
+
+    assert {:error, %Error.TimeoutError{details: %{phase: :exec_deadline}}} = Task.await(caller, 1_000)
+    assert_receive {:DOWN, ^ref, :process, ^worker, _reason}, 1_000
   end
 
   test "a Flow target that cannot be classified reports its error without a Flow span" do

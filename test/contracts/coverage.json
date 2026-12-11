@@ -4141,7 +4141,7 @@
         "jido.execution.I18": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 17,
+          "passing": 20,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4161,7 +4161,10 @@
             "test retry attempts keep one activation and one logical effect identity",
             "test serial Parallel starts no later Action after failure",
             "test the immediate attempt policy covers Jido nodes and leaves Runic plumbing inline",
-            "test the whole-call deadline applies while the admission supervisor is suspended"
+            "test the whole-call deadline applies while the admission supervisor is suspended",
+            "test the whole-call deadline bounds a blocked Flow start handler",
+            "test the whole-call deadline bounds a blocked Flow stop handler",
+            "test the whole-call deadline bounds the Flow name callback"
           ]
         },
         "jido.execution.I19": {
@@ -4183,7 +4186,7 @@
           "tests": [
             "test a full supervisor refuses a new run and admits nested work in the active run",
             "test a normal Action exit fails once under concurrent and timed execution",
-            "test a serial Flow runs its Actions in the admitted execution task",
+            "test a serial Flow uses one admission slot while its Actions run",
             "test a task supervisor that is not running returns one error with and without a deadline",
             "test an untrappable Action exit does not exit the caller",
             "test caller exit stops an Action that runs in the execution task",
@@ -4234,21 +4237,23 @@
         "jido.execution.I23": {
           "failing": 0,
           "kind": "functional",
-          "passing": 11,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
             "test Action retry spans keep one activation and identify each attempt",
             "test Invoke and Handoff Action metadata use authored component boundaries",
             "test a Flow span stops when its execution task is killed",
-            "test a Flow span stops when the call deadline expires",
             "test a Flow target that cannot be classified reports its error without a Flow span",
             "test a failed immediate Flow stops both semantic spans with error outcomes",
             "test a returned Action error stops its span with an error outcome",
             "test an Action span contains bounded semantic metadata",
             "test an immediate Flow emits one Flow span and Action attempt spans",
             "test lists the public Jido Exec telemetry events",
-            "test managed execution combines Jido Action spans with Runic runtime events"
+            "test managed execution combines Jido Action spans with Runic runtime events",
+            "test the whole-call deadline bounds a blocked Flow start handler",
+            "test the whole-call deadline bounds a blocked Flow stop handler",
+            "test the whole-call deadline bounds the Flow name callback"
           ]
         },
         "jido.execution.I25": {

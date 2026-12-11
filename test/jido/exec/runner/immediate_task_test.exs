@@ -78,7 +78,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     assert_caller_result(caller, {:ok, %{released: true}})
   end
 
-  test "a serial Flow runs its Actions in the admitted execution task" do
+  test "a serial Flow uses one admission slot while its Actions run" do
     flow =
       Flow.new!(%{
         name: "exec_immediate_serial",
@@ -89,7 +89,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     caller = run_blocking(flow, [])
 
     assert_receive {:action_started, action_pid, _group_leader}, 1_000
-    assert action_pid in Task.Supervisor.children(Jido.Exec.TaskSupervisor)
+    assert [_root] = Task.Supervisor.children(Jido.Exec.TaskSupervisor)
 
     send(action_pid, :release)
     assert_caller_result(caller, {:ok, %{released: true}})
