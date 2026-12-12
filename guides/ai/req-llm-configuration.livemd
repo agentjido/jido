@@ -136,7 +136,7 @@ options = ReqLLMGuide.Recorder.last_call().options
 }
 ```
 
-The cell returns `%{timeout_within_budget: true, telemetry_keys: [:conversation_id]}`.
+The cell returns `%{timeout_within_budget: true, telemetry_keys: [:conversation_id, :extra_metadata]}`.
 
 ## Request structured output
 
@@ -187,6 +187,47 @@ openai = ReqLLMGuide.Recorder.last_call().options[:provider_options]
 ```
 
 The cell returns `{%{anthropic_prompt_cache: true, anthropic_prompt_cache_ttl: "1h"}, [:prompt_cache_key]}`. Each attempt records what the provider reported in its `prompt_cache` field. See [Model Budgets and Usage](budgets-and-usage.md).
+
+## Inspect cache requests and reads
+
+Keep tools and instructions stable. Append variable text at the end. A matching cache key alone cannot restore a changed prefix. A summary rewrite can change the beginning of the conversation even if the Session ID stays the same.
+
+ReqLLM also accepts provider options. For example, the Anthropic adapter accepts an explicit message position. With `-1`, it targets the last message. This setting applies to each model call, including calls after a tool result. Check the selected model and adapter before you choose a position or a time to live.
+
+```elixir
+result =
+  run_request.(%{
+    input: "Triage ticket T-12.",
+    model: "anthropic:claude-haiku-4-5",
+    prompt_cache: %{enabled: true, ttl: "5m"},
+    options: %{provider_options: %{anthropic_cache_messages: -1}}
+  })
+
+%{anthropic_prompt_cache: true, anthropic_cache_messages: -1} =
+  ReqLLMGuide.Recorder.last_call().options[:provider_options]
+
+for attempt <- result.model_attempts do
+  Map.take(attempt.prompt_cache, [:requested, :requested_ttl, :read_tokens, :write_tokens])
+end
+```
+
+The local client returns no cache usage. The counters are zero. To see how Jido reads a write followed by a read, use these two **synthetic** usage records.
+
+```elixir
+samples = [
+  %{input_tokens: 1_280, output_tokens: 8, cache_write_tokens: 1_024},
+  %{input_tokens: 1_344, output_tokens: 8, cache_read_tokens: 1_024}
+]
+
+for usage <- samples do
+  Jido.AI.Usage.cache_observation(%{enabled: true, ttl: "5m"}, usage, 1_000)
+  |> Map.take([:requested, :read_tokens, :write_tokens])
+end
+```
+
+A positive read count indicates reported reuse. A requested TTL gives no guarantee of a later hit. Some providers can cache automatically. For actual measurements, keep the model and tool set fixed and inspect every attempt. Compare read tokens, write tokens, latency and billed cost before and after a summary change. Check whether input counts include cached tokens before you compute a ratio.
+
+Try [Control a long-running ReAct conversation](long-running-conversations.livemd) to change a history prefix, save 1,000 Turns and recover a message from disk.
 
 ## Run against a real provider
 

@@ -45,14 +45,15 @@ defmodule Jido.Examples.ContextMemory.LongRunning.Transcript do
 
   # A failed/blocked run points directly to the latest completed one.
   # The link and the immutable reply share a single DETS object.
-  def recent(table, last) do
+  def recent(table, last, through \\ 0) do
     Stream.unfold(last, fn
-      0 ->
+      number when number <= through ->
         nil
 
       number ->
         case completed(table, number) do
           {:ok, 0} -> nil
+          {:ok, {_, record}} when record.number <= through -> nil
           {:ok, {previous, record}} -> {record.entries, previous}
           error -> {error, 0}
         end
@@ -95,13 +96,13 @@ defmodule Jido.Examples.ContextMemory.LongRunning.Transcript do
     end
   end
 
-  def reserve(table, %{number: number} = request) do
+  def reserve(table, %{number: number} = request, expected \\ :any) do
     locked(table, fn ->
       cond do
         :dets.member(table, :pending) ->
           {:error, :already_exists}
 
-        number != row_count(table) + 1 ->
+        number != row_count(table) + 1 or (expected != :any and summary(table) != expected) ->
           {:error, :stale_revision}
 
         true ->
@@ -136,9 +137,14 @@ defmodule Jido.Examples.ContextMemory.LongRunning.Transcript do
     end
   end
 
-  def save_summary(table, summary) do
+  # Do not hold the archive lock while application code or a model prepares a summary.
+  def save_summary(table, previous, count, next) do
     locked(table, fn ->
-      with :ok <- :dets.insert(table, {:summary, summary}), do: :dets.sync(table)
+      cond do
+        :dets.member(table, :pending) -> {:error, :pending_turn}
+        row_count(table) != count or summary(table) != previous -> {:error, :stale_revision}
+        true -> with :ok <- :dets.insert(table, {:summary, next}), do: :dets.sync(table)
+      end
     end)
   end
 

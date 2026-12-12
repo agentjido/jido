@@ -167,6 +167,8 @@ nil = Projection.breakpoint(Jido.Session.new(id: "session:empty"))
 
 ## Run a long conversation
 
+Try the [long-running conversation Livebook](long-running-conversations.livemd) to keep a decision from Turn 1, choose a compaction interval and inspect cache counters before and after tool calls.
+
 For a new long conversation, keep the full transcript in the application.
 Give a durable Agent a caller-owned Session on each Turn. This limits the
 amount of history that enters Flow validation and checkpoints.

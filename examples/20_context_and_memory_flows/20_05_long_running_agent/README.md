@@ -4,13 +4,18 @@ Run one durable Agent across a long conversation. Keep the full committed
 transcript in a local DETS database. Send ReAct only a bounded Session, with an
 optional summary of older Turns. The final Turn reads Turn 1 with a tool.
 
+Open the [long-running conversation Livebook](../../../guides/ai/long-running-conversations.livemd)
+to compact only Turn 1, keep recent exchanges, and read the original text
+after an Agent restart. The short exercise runs 12 Turns. Change one setting
+to run 1,000.
+
 ## What you will learn
 
 - Store each reply's `session_entries` in a database by Turn number and ID.
 - Keep recent messages and request outcomes together. Keep attempt and review
   records in the archive.
-- Use deterministic trimming or add a model-generated summary with a source
-  range. Give ReAct a tool that can page through old messages, including tool
+- Choose when to trim, summarize with a model, or compact a range by hand.
+  Keep the source range. Give ReAct a tool that can page through old messages, including tool
   calls and results.
 - Recover a committed reply when its caller stops before writing the archive
   or acknowledging the result.
@@ -24,6 +29,9 @@ optional summary of older Turns. The final Turn reads Turn 1 with a tool.
 3. [Recall tool](recall_turn.ex) reads archived message pages from the same
    database. [Offline client](support/offline_client.ex) scripts the model
    calls and summary.
+4. [Offline conversation](offline_conversation.ex) opens the database and
+   Agent, runs your function, and closes both. Use `:new` once, then
+   `:resume` with the same directory.
 
 ## Run it
 
@@ -46,10 +54,80 @@ directory to keep the database and Agent checkpoint after the run.
 mix run examples/20_context_and_memory_flows/20_05_long_running_agent/demo.exs --turns 1000 --compaction model
 ```
 
+Run the manual policy and request prompt caching. Choose a new directory.
+The last Turn makes two model calls. Both report a cache request and zero
+cached tokens with the offline client.
+
+```sh
+mix run examples/20_context_and_memory_flows/20_05_long_running_agent/demo.exs --turns 1000 --compaction manual --prompt-cache --directory ./tmp/first-decision
+```
+
 The runner reports progress every 100 Turns. At the end, it checks the
 archive count, the Agent revision, and the recall tool result. It also checks
 that the original Turn 1 message has left the recent window. Without
 `--directory`, the runner removes the temporary database and checkpoint.
+
+## Choose the compaction boundary
+
+A rolling window drops the oldest Turn as each new Turn arrives. This can
+change the first history message on every call. To keep more of the prompt
+stable, let new messages accumulate and compact several Turns together.
+The CLI example saves the first observation in a short note every four
+Turns. The Livebook keeps two recent Turns after each batch and uses a
+six-Turn window.
+
+Choose `:manual` and call the example's `LongRunning.compact/3` between
+requests. Pass the last source Turn and a function. This example keeps
+a reviewed decision from the first Turn and discards incidental text from
+the active history.
+
+```elixir
+app = Map.merge(app, %{compaction: :manual, prompt_cache: %{enabled: true}})
+
+:ok =
+  LongRunning.compact(app, 1, fn
+    %{through: 0}, [%{status: :completed, messages: [%{"content" => "Export CSV." <> _} | _]}] ->
+      {:ok, "Turn 1 decision — export CSV."}
+
+    _, _ ->
+      {:error, :review_required}
+  end)
+
+{:ok, session} = LongRunning.window(app)
+{:ok, preview} = Jido.AI.Thread.Projection.explain(session, %{max_messages: 32, max_bytes: 20_000})
+```
+
+The first range starts at Turn 1. Later ranges start after the previous
+summary. Each source row contains `turn`, `status` and `messages`. Failed
+and blocked rows have no messages in the callback. The application keeps
+the original rows and saves one replacement summary. The source boundary
+stays on disk. If your callback keeps the same text, advancing the boundary
+leaves the visible note unchanged. The next window
+starts **after** the last summarized Turn. It never adds those same
+exchanges a second time.
+
+- Use batches of one to four Turns. Input including the previous summary
+  must fit in 16,000 JSON bytes. Return up to 768 bytes of nonempty UTF-8.
+- Return `{:error, reason}` to decline a change. Stop admissions if review
+  is mandatory. An in-flight Turn, a stale revision or an oversized
+  candidate Session prevents the update. Re-read the state before retrying.
+- A callback runs in the caller. Give external work a timeout and make it
+  safe to repeat. A callback can finish before a concurrent update makes
+  its result stale. No function is stored in the Agent or the transcript.
+
+## Check prompt caching
+
+Set `app.model`, `app.prompt_cache` and, if necessary, `app.options` for
+the selected provider. The example passes them to the Agent request.
+Keep credentials out of all three. Use a unique opaque Session ID in an application.
+The offline runner uses a fixed ID inside an isolated directory.
+
+Call `LongRunning.cache_report(record)` on a returned or archived Turn.
+Inspect each model attempt, including calls after tool results. The
+`requested` flag records the policy. A positive `read_tokens` count gives
+evidence of reuse. A stable key does not guarantee a hit. Missing counts
+normalize to zero. See [Configure ReqLLM](../../../guides/ai/req-llm-configuration.livemd#turn-on-prompt-caching)
+for provider options and sample counters.
 
 ## Important behavior
 
@@ -66,7 +144,7 @@ that the original Turn 1 message has left the recent window. Without
   A failed call keeps the last saved summary. Core ReAct still uses the
   deterministic window. The summary is conversation data. To use a real
   model in your application, set the model and inference client in
-  `app.compaction`. The included runner uses the offline client in both modes.
+  `app.compaction`. The included runner uses the offline client in all three modes.
 - **Recall.** `recall_turn` accepts a Turn number, message number, and byte
   offset. Follow `next_offset` to read the next page and `next_message` to
   move to the next message. The archive API returns the complete Turn
@@ -111,7 +189,9 @@ Turns pending for inspection.
 ## Core Fit and Gaps
 
 - **Application code.** The transcript, size budget, compaction policy, and
-  recall authorization belong to the application. A shared database needs
+  recall authorization belong to the application. The manual reducer is
+  an example function. The SDK supplies `Projection.window/2` and the
+  inference client boundary. A shared database needs
   transactional reservation and an Agent or tenant key.
 - **Candidate Jido core change.** A caller can retain an exact terminal
   result and acknowledge it after persistence. Acknowledgement currently

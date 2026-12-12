@@ -281,6 +281,7 @@ defmodule Jido.MixProject do
          {"AI Requests and Sessions", "guides/ai/requests-responses-and-sessions.livemd"},
          {"Model Context Lifecycle", "guides/ai/model-context-lifecycle.md"},
          {"Thread Projection", "guides/ai/thread-projection.md"},
+         {"Long-Running Conversations", "guides/ai/long-running-conversations.livemd"},
          {"Inference Clients", "guides/ai/inference-clients.md"},
          {"Configure ReqLLM", "guides/ai/req-llm-configuration.livemd"},
          {"Model Capabilities", "guides/ai/model-capabilities.md"},
