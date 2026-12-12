@@ -335,6 +335,7 @@ uses the persistence adapter of the named Jido instance.
 | `Jido.Durable.signal/5` | Saves one Signal for an addressed wait and continues the Flow. |
 | `Jido.Durable.status/2` | Reads the last committed state, waits, and next wake time. |
 | `Jido.Durable.result/2` | Reads the normal Exec result from the last committed state. |
+| `Jido.Durable.delete/2` | Deletes a completed or failed standalone Flow after you save its result. |
 
 One direct operation can own a reference at a time. If a call returns
 `{:error, :execution_busy}`, retry after the active call reaches its next

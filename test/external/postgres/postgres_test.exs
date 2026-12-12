@@ -12,6 +12,34 @@ defmodule Jido.Persistence.External.PostgresTest do
     use Ecto.Repo, otp_app: :jido, adapter: Ecto.Adapters.Postgres
   end
 
+  defmodule Increment do
+    use Jido.Action, name: "postgres_increment"
+
+    @impl true
+    def run(%{value: value}, _context), do: {:ok, %{value: value + 1}}
+  end
+
+  defmodule ExampleFlow do
+    use Jido.Flow, name: "postgres_delete_flow"
+
+    flow do
+      step "increment", action: Increment, params: %{value: input(:value)}
+      output result("increment")
+    end
+  end
+
+  test "a separate job deletes all standalone execution rows", %{store: store} do
+    name = :postgres_delete_test
+    start_supervised!({Jido, name: name, namespace: "postgres-delete", persistence: store}, id: name)
+    before_count = Repo.aggregate(Jido.Persistence.Ecto.Record, :count)
+    assert {:ok, %{ref: ref}} = Jido.Durable.start(name, ExampleFlow, signal("run", %{value: 1}))
+    assert {:ok, %{value: 2}} = Jido.Durable.result(name, ref)
+    assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) > before_count
+    assert :ok = Task.await(Task.async(fn -> Jido.Durable.delete(name, ref) end))
+    assert {:error, :not_found} = Jido.Durable.delete(name, ref)
+    assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) == before_count
+  end
+
   setup_all do
     container =
       Jido.Test.External.Docker.start!(

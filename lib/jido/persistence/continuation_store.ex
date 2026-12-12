@@ -260,20 +260,55 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   def collect_committed(jido, id, %Config{} = config) do
+    collect_unowned(jido, id, fn -> delete_execution(config, id) end)
+  end
+
+  def delete_durable(jido, {:jido_execution, _, :durable, :flow, _} = id, config, check) do
+    case collect_unowned(jido, id, fn -> delete_terminal(config, id, check) end) do
+      :aborted -> {:error, :execution_busy}
+      {:error, :execution_owner_replaced} -> {:error, :execution_busy}
+      result -> result
+    end
+  end
+
+  # Replace the index before deleting any data. Registration cannot read a
+  # marked index. A retry needs neither the original metadata nor the graph.
+  defp delete_terminal(config, id, check) do
+    index = fact_index_key(id)
+
+    with {:ok, bytes, condition} <- Store.read(config.store, index),
+         {:ok, record} <- decode(config, bytes) do
+      case record do
+        {:jido_deleting, 1, count, facts} when is_integer(count) and count >= 0 ->
+          with {:ok, hashes} <- decode_fact_index(facts),
+               do: delete_checkpoints(config, id, count, hashes)
+
+        facts ->
+          with {:ok, hashes} <- decode_fact_index(facts),
+               :ok <- check.(),
+               {:ok, count, _} <- read_batch_count(config, id, :read),
+               {:ok, marker} <- Config.encode(config, {:jido_deleting, 1, count, facts}),
+               :ok <- Store.compare_and_swap(config.store, index, condition, marker),
+               do: delete_checkpoints(config, id, count, hashes)
+      end
+    end
+  end
+
+  defp collect_unowned(jido, id, collect) do
     with_collection_lock(
       jido,
       id,
       fn ->
         case RuntimeStore.fetch(jido, __MODULE__, id) do
           :error ->
-            delete_execution(config, id)
+            collect.()
 
           {:ok, {owner, _entry}} ->
             if Process.alive?(owner) do
               {:error, :execution_owner_replaced}
             else
               with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
-                   do: delete_execution(config, id)
+                   do: collect.()
             end
 
           error ->
@@ -770,6 +805,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp decode_fact_index({:jido_fact_index, 2, entries}), do: decode_fact_hashes(entries, [])
+  defp decode_fact_index({:jido_deleting, 1, _, _}), do: {:error, :deletion_pending}
   defp decode_fact_index(_record), do: {:error, :invalid_execution_checkpoint}
 
   defp decode_fact_hashes([], reversed), do: {:ok, Enum.reverse(reversed)}
@@ -994,25 +1030,25 @@ defmodule Jido.Persistence.ContinuationStore do
   defp delete_execution(config, id) do
     with {:ok, batch_count, batch_condition} <- read_batch_count(config, id, :read),
          {:ok, indexed_hashes, fact_condition} <- read_fact_index(config, id) do
-      # Keep the indexes until the batch and fact deletes finish. A restart can
-      # then retry the same keys without adapter support for scans.
-      batch_keys = for index <- batch_count..1//-1, batch_count > 0, do: batch_key(id, index)
-      fact_keys = for hash <- Enum.uniq(indexed_hashes), do: fact_key(id, hash)
-      prepared = prepared_key(id)
+      if batch_condition == :not_found and fact_condition == :not_found and batch_count == 0 do
+        prepared = prepared_key(id)
 
-      case {batch_keys, fact_keys, batch_condition, fact_condition} do
-        {[], [], :not_found, :not_found} ->
-          # No indexes may also mean that this Turn only prepared an execution.
-          case Store.read(config.store, prepared) do
-            {:error, :not_found} -> :ok
-            {:ok, _bytes, _condition} -> delete_records(config, [prepared])
-            error -> error
-          end
-
-        _has_checkpoints ->
-          delete_records(config, batch_keys ++ fact_keys ++ [prepared, key(id), fact_index_key(id)])
+        case Store.read(config.store, prepared) do
+          {:error, :not_found} -> :ok
+          {:ok, _bytes, _condition} -> delete_records(config, [prepared])
+          error -> error
+        end
+      else
+        delete_checkpoints(config, id, batch_count, indexed_hashes)
       end
     end
+  end
+
+  defp delete_checkpoints(config, id, batch_count, hashes) do
+    # Keep the indexes until all referenced records have been removed.
+    batches = for index <- batch_count..1//-1, do: batch_key(id, index)
+    facts = for hash <- Enum.uniq(hashes), do: fact_key(id, hash)
+    delete_records(config, batches ++ facts ++ [prepared_key(id), key(id), fact_index_key(id)])
   end
 
   defp delete_records(config, keys) do
