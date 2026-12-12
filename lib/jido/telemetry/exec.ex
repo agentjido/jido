@@ -8,6 +8,11 @@ defmodule Jido.Telemetry.Exec do
 
   Normal Jido errors complete a span with `outcome: :error`. An `:exception`
   event is reserved for a raise, throw, or exit that escapes the span.
+
+  The admitted task reports the Flow span and can stop it when the Flow
+  execution task exits. A whole-call deadline can interrupt the span.
+  The process that runs an Action attempt reports its span. An attempt that
+  a timeout, a deadline, or an exit stops emits `:start` and no `:stop`.
   """
 
   alias Jido.Error

@@ -19,10 +19,9 @@ defmodule Jido.Exec do
   """
 
   alias Jido.Exec.{Compiler, Result, Runtime}
-  alias Jido.Telemetry.Exec, as: Telemetry
   alias Jido.Instruction
+  alias Jido.Telemetry.Exec, as: Telemetry
   alias Runic.Workflow
-
   alias Runic.Workflow.Execution
 
   @default_max_concurrency_ceiling 10
@@ -51,51 +50,26 @@ defmodule Jido.Exec do
   @doc """
   Runs an Action or Flow to completion with the in-memory Runic runtime.
 
-  The run uses temporary supervised tasks that keep the caller's group leader.
-  Set `:deadline_ms` to bound the whole call, or `:task_supervisor` to use a local
-  host's admission limit. The default is `Jido.Exec.TaskSupervisor`.
+  The run uses supervised tasks that keep the caller's group leader.
+  Set `:deadline_ms` to bound the call, including target callbacks and
+  telemetry handlers. Set `:task_supervisor` to use a local host's admission limit.
+  The default is `Jido.Exec.TaskSupervisor`.
   """
   @spec run(term(), map() | keyword() | nil, map() | keyword() | nil, keyword()) :: exec_result()
   def run(target, params \\ %{}, context \\ %{}, opts \\ []) do
     with {:ok, policy, limit, deadline, supervisor} <-
            Runtime.immediate_options(opts, default_max_concurrency()) do
       Runtime.run(supervisor, deadline, fn ->
-        with {:ok, instruction} <- resolve(target, params, context) do
-          span(instruction, supervisor, deadline, fn ->
-            do_run_instruction(instruction, policy, limit, deadline)
-          end)
+        case Instruction.resolve(target, params, context) do
+          {:ok, instruction} ->
+            span(instruction, supervisor, deadline, fn ->
+              run_instruction(instruction, policy, limit, deadline)
+            end)
+
+          {:error, error} ->
+            {:error, Result.normalize(error)}
         end
       end)
-    end
-  end
-
-  defp resolve(target, params, context) do
-    case Instruction.resolve(target, params, context) do
-      {:ok, instruction} -> {:ok, instruction}
-      {:error, error} -> {:error, Result.normalize(error)}
-    end
-  end
-
-  # Run the flow body in a nested scoped task (reusing the outer admission slot
-  # since TaskScope.current/0 is already active) so untrappable exits inside
-  # serial Flow Actions cannot terminate the span process before `:flow, :stop`.
-  defp span(%Instruction{kind: :flow} = instruction, supervisor, deadline, work) do
-    Telemetry.span(:flow, Telemetry.flow_metadata(instruction), fn ->
-      Runtime.run(supervisor, deadline, work)
-    end)
-  end
-
-  defp span(%Instruction{}, _supervisor, _deadline, work), do: work.()
-
-  defp reject_waits(workflow), do: Jido.Exec.Node.Wait.validate_host(workflow)
-
-  defp do_run_instruction(%Instruction{} = instruction, policy, limit, deadline) do
-    with {:ok, workflow, parallel?} <- Compiler.compile_for_run(instruction, []),
-         :ok <- reject_waits(workflow) do
-      {workflow, observation} = run_workflow(workflow, instruction, policy, limit, parallel?, deadline)
-      result(workflow, observation)
-    else
-      {:error, error} -> {:error, Result.normalize(error)}
     end
   end
 
@@ -111,23 +85,33 @@ defmodule Jido.Exec do
   def result(%Workflow{} = workflow, %Execution{} = observation),
     do: Result.project(workflow, observation)
 
-  defp run_workflow(workflow, instruction, policy, limit, parallel?, deadline) do
-    runtime =
-      instruction.context
-      |> Runtime.caller_context()
-      |> Runtime.inherit_tool_recorder()
-      |> Map.put(:__jido_exec_max_concurrency__, limit)
-      |> Map.put(:__jido_exec_policy__, [{:default, Map.from_struct(policy)}])
-      |> put_deadline(deadline)
+  # Keep telemetry inside the deadline. The Flow body shares the admission
+  # slot but uses a separate task so the span can report an execution task exit.
+  defp span(%Instruction{kind: :flow} = instruction, supervisor, deadline, work) do
+    Telemetry.span(:flow, Telemetry.flow_metadata(instruction), fn ->
+      Runtime.run(supervisor, deadline, work)
+    end)
+  end
 
-    {context, opts} = Runtime.workflow_execution(runtime, parallel?)
+  defp span(%Instruction{}, _supervisor, _deadline, work), do: work.()
 
-    Runtime.quiet_failure_log()
+  defp run_instruction(instruction, policy, limit, deadline) do
+    with {:ok, workflow, parallel?} <- Compiler.compile_for_run(instruction, []),
+         :ok <- Jido.Exec.Node.Wait.validate_host(workflow) do
+      Runtime.quiet_failure_log()
+      Runtime.execute(workflow, instruction.params, runtime(instruction, policy, limit, deadline), parallel?)
+    else
+      {:error, error} -> {:error, Result.normalize(error)}
+    end
+  end
 
-    workflow
-    |> Workflow.enable_event_emission()
-    |> Workflow.put_run_context(%{_global: context})
-    |> Workflow.execute(Jido.Exec.Fact.local_value(instruction.params), opts)
+  defp runtime(instruction, policy, limit, deadline) do
+    instruction.context
+    |> Runtime.caller_context()
+    |> Runtime.inherit_tool_recorder()
+    |> Map.put(:__jido_exec_max_concurrency__, limit)
+    |> Map.put(:__jido_exec_policy__, Runtime.immediate_policies(policy))
+    |> put_deadline(deadline)
   end
 
   defp put_deadline(context, :infinity), do: context

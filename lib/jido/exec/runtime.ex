@@ -45,6 +45,25 @@ defmodule Jido.Exec.Runtime do
     :retry_if
   ]
 
+  # Runic adds Join and InputBinding nodes to connect a graph. They run no
+  # caller code, so the attempt policy covers only the nodes that Jido compiles.
+  # A finite timeout then starts one task for each of those nodes.
+  @policy_nodes [
+    Jido.Exec.Node.Action,
+    Jido.Exec.Node.Choice,
+    Jido.Exec.Node.Handoff,
+    Jido.Exec.Node.Input,
+    Jido.Exec.Node.Invoke,
+    Jido.Exec.Node.Iterate,
+    Jido.Exec.Node.Map,
+    Jido.Exec.Node.Output,
+    Jido.Exec.Node.Parallel,
+    Jido.Exec.Node.Reduce,
+    Jido.Exec.Node.Scope,
+    Jido.Exec.Node.Subflow,
+    Jido.Exec.Node.Wait
+  ]
+
   @doc false
   @spec execution_options(keyword(), keyword()) ::
           {:ok, SchedulerPolicy.t(), pos_integer()} | {:error, Exception.t()}
@@ -107,9 +126,15 @@ defmodule Jido.Exec.Runtime do
   @spec execution_policy(keyword(), keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def execution_policy(opts, defaults \\ []) do
     with {:ok, policy, _max_concurrency} <- execution_options(opts, defaults) do
-      {:ok, policy |> Map.from_struct() |> Map.take(@policy_keys)}
+      {:ok, policy_map(policy)}
     end
   end
+
+  @doc false
+  @spec immediate_policies(SchedulerPolicy.t()) :: [{{:type, [module()]}, map()}]
+  def immediate_policies(%SchedulerPolicy{} = policy), do: [{{:type, @policy_nodes}, policy_map(policy)}]
+
+  defp policy_map(policy), do: policy |> Map.from_struct() |> Map.take(@policy_keys)
 
   @doc false
   @spec immediate_options(keyword(), pos_integer()) ::
@@ -150,7 +175,7 @@ defmodule Jido.Exec.Runtime do
   defp deadline(_ms, _started),
     do: option_error("deadline_ms must be a non-negative receive timeout or :infinity")
 
-  defp validate_supervisor(name) when is_atom(name) and not is_nil(name), do: :ok
+  defp validate_supervisor(name) when is_atom(name) and name not in [nil, true, false], do: :ok
   defp validate_supervisor(pid) when is_pid(pid) and node(pid) == node(), do: :ok
   defp validate_supervisor(_), do: option_error("task_supervisor must be a local name or PID")
 
@@ -175,6 +200,21 @@ defmodule Jido.Exec.Runtime do
         runtime_deadline_options(runtime)
 
     {Map.put(runtime, :__jido_exec_max_concurrency__, component_limit), opts}
+  end
+
+  # `Runic.Workflow.execute/3` observes the run itself, so the workflow that
+  # it returns keeps no event log.
+  @doc false
+  @spec execute(Workflow.t(), term(), map(), boolean()) :: Jido.Exec.exec_result()
+  def execute(%Workflow{} = workflow, params, runtime, parallel?) do
+    {context, opts} = workflow_execution(runtime, parallel?)
+
+    {workflow, observation} =
+      workflow
+      |> Workflow.put_run_context(%{_global: context})
+      |> Workflow.execute(Jido.Exec.Fact.local_value(params), opts)
+
+    Jido.Exec.Result.project(workflow, observation)
   end
 
   defp policy_options(%{__jido_exec_policy__: policies}) when is_list(policies),
@@ -352,6 +392,14 @@ defmodule Jido.Exec.Runtime do
     catch
       :exit, {:task_dispatch_failed, :max_children} ->
         {:error, Error.execution_error("Exec has reached its admission limit", %{reason: :exec_overloaded})}
+
+      :exit, {:noproc, {GenServer, :call, [^supervisor | _]}} when not is_nil(supervisor) ->
+        {:error,
+         Error.execution_error("Exec task supervisor is not running", %{
+           reason: :task_supervisor_unavailable,
+           task_supervisor: supervisor,
+           retry: false
+         })}
     after
       Process.demonitor(monitor, [:flush])
     end

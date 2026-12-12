@@ -78,6 +78,23 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     assert_caller_result(caller, {:ok, %{released: true}})
   end
 
+  test "a serial Flow uses one admission slot while its Actions run" do
+    flow =
+      Flow.new!(%{
+        name: "exec_immediate_serial",
+        components: [%{kind: :step, name: "only", action: BlockingAction, params: %{}}],
+        output: Ref.result("only")
+      })
+
+    caller = run_blocking(flow, [])
+
+    assert_receive {:action_started, action_pid, _group_leader}, 1_000
+    assert [_root] = Task.Supervisor.children(Jido.Exec.TaskSupervisor)
+
+    send(action_pid, :release)
+    assert_caller_result(caller, {:ok, %{released: true}})
+  end
+
   test "run/4 preserves the caller group leader" do
     group_leader = spawn(fn -> receive do: (:stop -> :ok) end)
     on_exit(fn -> if Process.alive?(group_leader), do: Process.exit(group_leader, :kill) end)
@@ -236,6 +253,30 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     refute_received {:action_started, _pid, _group_leader}
     send(pid, :release)
     assert Task.await(task) == {:ok, %{released: true}}
+  end
+
+  test "a task supervisor that is not running returns one error with and without a deadline" do
+    stopped = start_supervised!(Task.Supervisor)
+    :ok = stop_supervised(Task.Supervisor)
+
+    for supervisor <- [:exec_immediate_missing_supervisor, stopped], opts <- [[], [deadline_ms: 1_000]] do
+      assert {:error,
+              %Jido.Error.ExecutionError{
+                details: %{reason: :task_supervisor_unavailable, task_supervisor: ^supervisor, retry: false}
+              }} =
+               Exec.run(BlockingAction, %{}, %{observer: self()}, [task_supervisor: supervisor] ++ opts)
+    end
+
+    refute_received {:action_started, _pid, _group_leader}
+  end
+
+  test "run/4 rejects a boolean task supervisor" do
+    for value <- [true, false] do
+      assert {:error, %Jido.Error.ValidationError{}} =
+               Exec.run(BlockingAction, %{}, %{observer: self()}, task_supervisor: value)
+    end
+
+    refute_received {:action_started, _pid, _group_leader}
   end
 
   @tag obligation: "jido.execution.I18"

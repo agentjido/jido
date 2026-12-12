@@ -74,6 +74,60 @@ defmodule Jido.Exec.Runner.PolicyTest do
              Exec.run(TimeoutAction, %{}, %{}, timeout: 10)
   end
 
+  test "the immediate attempt policy covers Jido nodes and leaves Runic plumbing inline" do
+    {:ok, policy, _limit} = Jido.Exec.Runtime.execution_options(timeout: 1_000, max_attempts: 3)
+    policies = Jido.Exec.Runtime.immediate_policies(policy)
+
+    resolve = fn node ->
+      Runic.Workflow.SchedulerPolicy.resolve(struct(Runic.Workflow.Runnable, node: node), policies)
+    end
+
+    {:ok, modules} = :application.get_key(:jido, :modules)
+
+    nodes =
+      for module <- modules,
+          String.starts_with?(Atom.to_string(module), "Elixir.Jido.Exec.Node."),
+          Code.ensure_loaded?(module),
+          function_exported?(module, :__struct__, 0),
+          do: module
+
+    assert length(nodes) >= 13
+
+    for module <- nodes do
+      assert %{timeout_ms: 1_000, max_retries: 2} = resolve.(struct(module)), "#{inspect(module)} has no attempt policy"
+    end
+
+    for module <- [Runic.Workflow.Join, Runic.Workflow.InputBinding] do
+      assert %{timeout_ms: :infinity, max_retries: 0} = resolve.(struct(module))
+    end
+  end
+
+  defmodule ProcessAction do
+    use Jido.Action, name: "exec_v2_process"
+
+    @impl true
+    def run(_params, _context), do: {:ok, %{pid: self()}}
+  end
+
+  test "a timeout runs each Action attempt in its own task" do
+    flow =
+      Jido.Flow.new!(%{
+        name: "exec_v2_timeout_tasks",
+        components: [
+          %{kind: :step, name: "first", action: ProcessAction, params: %{}},
+          %{kind: :step, name: "second", action: ProcessAction, params: %{}, needs: ["first"]}
+        ],
+        output: %{
+          first: Jido.Flow.Ref.result("first", :pid),
+          second: Jido.Flow.Ref.result("second", :pid)
+        }
+      })
+
+    assert {:ok, %{first: inline, second: inline}} = Exec.run(flow)
+    assert {:ok, %{first: first, second: second}} = Exec.run(flow, %{}, %{}, timeout: 1_000)
+    refute first == second
+  end
+
   test "Runic PolicyDriver owns retry and backoff policy" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 
