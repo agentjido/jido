@@ -27,6 +27,7 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
 
     with {:ok, guards} <- Guards.capture(Map.get(params, :flow), context),
          {:ok, session, session_owner} <- session(agent_state, context, now),
+         :ok <- validate_retained_session(agent_state, session_owner),
          {:ok, dynamic_tools} <- ToolSource.load(context),
          {:ok, selection} <-
            Toolset.select(static_tools ++ dynamic_tools, Map.get(params, :tool_policy, %{})),
@@ -118,6 +119,14 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
       {:error, _reason} -> {:error, :invalid_session}
     end
   end
+
+  # A caller-owned conversation leaves the Agent's Session in the Turn.
+  # Validate that retained state without encoding a second document.
+  defp validate_retained_session(%{session: session}, :caller) when not is_nil(session) do
+    with {:ok, _session} <- Session.validate(session), do: :ok
+  end
+
+  defp validate_retained_session(_state, _owner), do: :ok
 
   defp turn_agent_state(agent_state, :agent), do: Map.delete(agent_state, :session)
   defp turn_agent_state(agent_state, :caller), do: agent_state

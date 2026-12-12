@@ -447,9 +447,32 @@ defmodule Jido.AI.Turn.ContractTest do
     end
 
     assert {:ok, %{session: document}} = StartRequest.run(request_params(), %{jido_ai_session: session})
+    invalid = %{session | metadata: %{pid: self()}}
+
+    assert {:error, :invalid_session} =
+             StartRequest.run(request_params(), %{jido_ai_session: document, agent_state: %{session: invalid}})
+
     hashed = Session.decode!(document)
     assert Runic.Identity.project(:payload, hashed) == Runic.Identity.digest(:payload, document)
     refute Runic.Identity.project(:payload, hashed) == Runic.Identity.project(:payload, session)
+  end
+
+  @tag obligation: "jido.ai.turn.I7"
+  test "request start preserves a conversation beyond the canonical item limit for either owner" do
+    entries = for i <- 1..1_000, do: %{kind: :note, payload: Map.new(1..48, &{"field_#{&1}", i})}
+    history = Session.new(id: "long", now: 10) |> Session.append(entries)
+    document = Session.encode(history)
+    assert_raise Runic.Identity.CanonicalError, fn -> Runic.Identity.Canonical.encode!(document) end
+
+    for context <- [%{agent_state: %{session: history}}, %{jido_ai_session: document}] do
+      assert {:ok, %{session: started} = turn} = StartRequest.run(request_params(), context)
+      assert {:ok, session} = Session.decode(started)
+      assert session.thread.rev == history.thread.rev + 1
+      assert Enum.take(session.thread.entries, 1_000) == history.thread.entries
+      localized = Jido.Exec.Fact.localize(%{turn: turn})
+      assert is_binary(Runic.Identity.Canonical.encode!(localized))
+      assert Jido.Exec.Fact.unwrap(localized) === %{turn: turn}
+    end
   end
 
   @tag obligation: "jido.ai.turn.I7"
