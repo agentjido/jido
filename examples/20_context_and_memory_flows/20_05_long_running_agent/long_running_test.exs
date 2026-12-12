@@ -44,7 +44,7 @@ defmodule Jido.Examples.ContextMemory.LongRunningTest do
       assert :ok = LongRunning.compact(model)
 
       assert :ok = Transcript.close(app.table)
-      assert {:ok, _table} = Transcript.open(app.table, database)
+      assert {:ok, _table} = Transcript.open(app.table, database, app.address)
       assert {:ok, ^original} = Transcript.read(app.table, 1)
       assert {:ok, deterministic} = LongRunning.window(app)
       assert {:ok, deterministic_messages} = Projection.messages(deterministic)
@@ -108,17 +108,18 @@ defmodule Jido.Examples.ContextMemory.LongRunningTest do
     end)
   end
 
-  test "the byte limit drops a whole Turn and recall can page its full message", %{tmp_dir: path} do
+  test "the Session limit rejects a whole Turn and recall can page its full message", %{tmp_dir: path} do
     with_app(path, fn app, _database ->
       content = String.duplicate("é", 7_000)
 
       session = Session.new()
-      {:ok, session} = Projection.append(session, %{role: :user, content: content})
+      {:ok, session} = Projection.append(session, %{role: :user, content: content}, %{run_id: "large"})
+      session = Projection.observe(session, :ai_request_outcome, %{status: :completed}, %{run_id: "large"})
+      assert :ok = Transcript.reserve(app.table, %{number: 1, turn_id: "large"})
       entries = Enum.map(session.thread.entries, &Thread.Entry.encode/1)
       assert :ok = Transcript.append(app.table, %{number: 1, turn_id: "large", status: :completed, entries: entries})
 
-      assert {:ok, window} = LongRunning.window(app)
-      assert {:ok, []} = Projection.messages(window)
+      assert {:error, {:session_too_large, _, 12_000}} = LongRunning.window(app)
 
       context = %{transcript_table: app.table}
       assert {:ok, %{excerpt: first, next_offset: next}} = Jido.Exec.run(RecallTurn, %{number: 1}, context)
@@ -132,15 +133,125 @@ defmodule Jido.Examples.ContextMemory.LongRunningTest do
     end)
   end
 
+  defmodule PausedClient do
+    @behaviour Jido.AI.InferenceClient
+
+    for {name, arity} <- Jido.AI.InferenceClient.behaviour_info(:callbacks), name != :generate_text do
+      args = Macro.generate_arguments(arity, __MODULE__)
+      @impl true
+      defdelegate unquote(name)(unquote_splicing(args)), to: OfflineClient
+    end
+
+    @impl true
+    def generate_text(model, context, options) do
+      send(__MODULE__, {:model_started, self()})
+
+      receive do
+        :continue -> OfflineClient.generate_text(model, context, options)
+      after
+        15_000 -> raise "model fixture did not resume"
+      end
+    end
+  end
+
+  test "a caller timeout cannot release the pending Turn", %{tmp_dir: path} do
+    with_app(path, fn app, _ ->
+      Process.register(self(), PausedClient)
+      assert {:ok, pending} = LongRunning.submit(%{app | inference: PausedClient}, "Pause")
+      id = pending.turn_id
+      assert_receive {:model_started, client}, 15_000
+      assert {:error, :timeout} = AgentServer.await(pending, 0)
+      assert {:error, {:unresolved_turn, ^id}} = LongRunning.recover(app)
+      assert {:error, {:pending_turn, ^id}} = LongRunning.submit(app, "Retry")
+      send(client, :continue)
+      assert {:ok, %{status: :committed}} = AgentServer.await(pending, 15_000)
+      assert {:ok, %{number: 1, turn_id: ^id}} = LongRunning.recover(app)
+      assert Transcript.count(app.table) == 1
+    end)
+  end
+
+  test "a tool review keeps the original reservation through approval", %{tmp_dir: path} do
+    with_app(path, fn app, _ ->
+      assert {:ok, %{number: 1}} = LongRunning.ask(app, "Source")
+      assert {:ok, pending} = LongRunning.submit(Map.put(app, :review_tools, true), "Recall turn 1")
+      id = pending.turn_id
+      assert {:ok, %{status: :waiting, turn_id: waiting_id}} = AgentServer.await(pending, 15_000)
+      assert {:error, {:pending_turn, ^id}} = LongRunning.submit(app, "Overlap")
+      assert {:error, :not_found} = Transcript.read(app.table, 2)
+      assert {:ok, pid} = Jido.resolve_agent(app.instance, app.address)
+      assert %{work_state: :waiting, waits: [wait]} = AgentServer.status(pid)
+      option = Enum.find(wait.options, &(&1.name == "approved"))
+      approval = Jido.Signal.new!("jido.ai.review.approved", option.match, source: "/tests")
+      assert {:ok, %{status: :committed, turn_id: resumed_id}} = AgentServer.call(pid, approval, 15_000)
+      refute waiting_id == id
+      refute resumed_id == id
+      assert {:error, :not_found} = Jido.turn_result(app.instance, app.address, id)
+      assert {:error, :not_found} = Jido.turn_result(app.instance, app.address, {:chain, waiting_id})
+      assert {:ok, %{turn_id: ^resumed_id}} = Jido.turn_result(app.instance, app.address, {:chain, id})
+      assert {:ok, %{number: 2, turn_id: ^id, terminal_turn_id: ^resumed_id} = record} = LongRunning.recover(app)
+      assert {:error, :not_found} = Jido.turn_result(app.instance, app.address, {:chain, id})
+      assert archived_tool_output(record)["excerpt"] =~ "Source"
+      assert {:ok, _} = LongRunning.window(app)
+    end)
+  end
+
+  test "only one caller can reserve a revision and a stale caller cannot overwrite it", %{tmp_dir: path} do
+    with_app(path, fn app, _database ->
+      results =
+        1..4
+        |> Task.async_stream(
+          fn n ->
+            with {:ok, pending} <- LongRunning.submit(app, "Request #{n}") do
+              assert {:ok, %{status: :committed}} = AgentServer.await(pending, 15_000)
+              {:ok, pending.turn_id}
+            end
+          end,
+          max_concurrency: 4,
+          timeout: 20_000
+        )
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert [old_id] = for({:ok, id} <- results, do: id)
+      assert Enum.count(results, &match?({:error, _}, &1)) == 3
+      assert {:ok, %{number: 1}} = LongRunning.recover(app)
+      assert {:error, :stale_revision} = Transcript.reserve(app.table, %{turn_id: "stale", number: 1})
+      assert :ok = Transcript.reserve(app.table, %{turn_id: "next", number: 2})
+      assert {:error, :conflicting_turn} = Transcript.clear_pending(app.table, old_id)
+      assert {:ok, %{turn_id: "next"}} = Transcript.pending(app.table)
+    end)
+  end
+
+  test "one archive is bound to one address and skips non-completed runs", %{tmp_dir: path} do
+    with_app(path, fn app, _database ->
+      assert {:ok, %{number: 1}} = LongRunning.ask(app, "Keep")
+      other = %{app | address: %{app.address | partition: "another-tenant"}}
+      assert {:error, :wrong_conversation} = LongRunning.window(other)
+      assert {:error, :wrong_conversation} = LongRunning.recover(other)
+
+      for n <- 2..65 do
+        request = %{number: n, turn_id: "skip-#{n}"}
+        status = if rem(n, 2) == 0, do: :failed, else: :blocked
+        assert :ok = Transcript.reserve(app.table, request)
+        assert :ok = Transcript.append(app.table, Map.merge(request, %{entries: [], status: status}))
+        assert :ok = Transcript.clear_pending(app.table, request.turn_id)
+      end
+
+      assert {:ok, %{status: :blocked}} = Transcript.read(app.table, 65)
+      assert {:ok, window} = LongRunning.window(app)
+      assert {:ok, messages} = Projection.messages(window)
+      assert user_messages(messages) == ["Keep"]
+    end)
+  end
+
   defp with_app(path, run) do
     instance = __MODULE__
     namespace = "example/long-running/test"
     database = Path.join(path, "test.dets")
-    {:ok, table} = Transcript.open(__MODULE__, database)
+    address = Jido.Agent.Address.new!(namespace: namespace, id: "conversation")
+    {:ok, table} = Transcript.open(__MODULE__, database, address)
 
     try do
       start_supervised!({Jido, name: instance, namespace: namespace, persistence: {Jido.Persistence.File, path: path}})
-      address = Jido.Agent.Address.new!(namespace: namespace, id: "conversation")
       assert {:ok, ^address} = Jido.create_agent(instance, address, Agent)
       assert {:ok, _server} = Jido.activate_agent(instance, address)
 

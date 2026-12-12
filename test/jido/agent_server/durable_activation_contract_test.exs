@@ -428,6 +428,8 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert is_integer(completed_at)
     assert %Status{admission: :blocked} = Jido.status(instance, address)
     assert {:error, :result_acknowledgement_required} = Jido.call(instance, address, add(1))
+    assert {:ok, ^result} = Jido.turn_result(instance, address, {:chain, turn_id})
+    assert {:error, :not_found} = Jido.turn_result(instance, address, {:chain, "different-chain"})
     assert {:error, :not_found} = Jido.turn_result(instance, address, "different-turn")
 
     assert {:error, :turn_result_mismatch} =

@@ -37,7 +37,7 @@ defmodule Jido.Examples.ContextMemory.LongRunning.Demo do
     namespace = "example/long-running"
     address = Jido.Agent.Address.new!(namespace: namespace, id: "conversation")
 
-    {:ok, table} = Transcript.open(Transcript, Path.join(path, "transcript.dets"))
+    {:ok, table} = Transcript.open(Transcript, Path.join(path, "transcript.dets"), address)
 
     try do
       {:ok, _supervisor} =

@@ -17,8 +17,7 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
   alias Jido.AI.Thread.Projection
   alias Jido.Examples.ContextMemory.LongRunning.{Agent, Transcript}
 
-  @window_turns 4
-  @window_bytes 12_000
+  @window %{max_messages: 64, max_bytes: 200_000, max_session_bytes: 12_000, max_turns: 4}
   @summary_bytes 768
   @compaction_batch_size 4
   @compaction_input_bytes 16_000
@@ -26,10 +25,12 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
 
   @doc "Submit one request after recording its identity in the archive."
   def submit(app, input) do
-    case Transcript.pending(app.table) do
-      {:error, :not_found} -> prepare_request(app, input)
-      {:ok, pending} -> {:error, {:pending_turn, pending.turn_id}}
-      {:error, _reason} = error -> error
+    with :ok <- Transcript.verify(app.table, app.address) do
+      case Transcript.pending(app.table) do
+        {:error, :not_found} -> prepare_request(app, input)
+        {:ok, pending} -> {:error, {:pending_turn, pending.turn_id}}
+        {:error, _reason} = error -> error
+      end
     end
   end
 
@@ -37,22 +38,32 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
   def ask(app, input) do
     with {:ok, pending} <- submit(app, input),
          {:ok, result} <- AgentServer.await(pending, @timeout) do
-      finish(app, result)
+      finish(app, pending.turn_id, result)
     end
   end
 
   @doc "Recover the pending result after a caller or application restart."
   def recover(app) do
-    with {:ok, request} <- Transcript.pending(app.table) do
-      case Jido.turn_result(app.instance, app.address, request.turn_id) do
+    # Safe term decoding requires the static keys in retained ReAct replies.
+    # The root Flow alone does not load every nested Action on a cold VM.
+    with :ok <- Transcript.verify(app.table, app.address),
+         :ok <-
+           :code.ensure_modules_loaded([
+             Jido.AI.Usage,
+             Jido.AI.Reasoning.Actions.FinalizeTurn,
+             Jido.AI.Reasoning.Actions.RecordModelAttempt,
+             Jido.AI.Reasoning.ReAct.Actions.RecordToolResults
+           ]),
+         {:ok, request} <- Transcript.pending(app.table) do
+      case Jido.turn_result(app.instance, app.address, {:chain, request.turn_id}) do
         {:ok, result} ->
-          finish(app, result)
+          finish(app, request.turn_id, result)
 
         {:error, :not_found} ->
           case Transcript.read(app.table, request.number) do
             {:ok, %{turn_id: turn_id} = record} when turn_id == request.turn_id ->
               # The archive write and acknowledgement already succeeded.
-              with :ok <- Transcript.clear_pending(app.table), do: {:ok, record}
+              with :ok <- Transcript.clear_pending(app.table, turn_id), do: {:ok, record}
 
             _other ->
               {:error, {:unresolved_turn, request.turn_id}}
@@ -66,46 +77,52 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
 
   @doc "Build the bounded Session used at admission."
   def window(app) do
-    last = Transcript.count(app.table)
-
-    session = Session.new(id: app.address.id, now: 0)
-
-    initial =
-      case app.compaction do
-        :deterministic -> session
-        {:model, _model, _client} -> append_summary(session, Transcript.summary(app.table))
-      end
-
-    first = max(last - @window_turns + 1, 1)
-
-    Enum.reduce_while(last..first//-1, {:ok, [], initial}, fn number, {:ok, included, session} ->
-      with {:ok, record} <- Transcript.read(app.table, number),
-           {:ok, entries} <- projection_entries(record.entries) do
-        groups = [entries | included]
-        candidate = Session.append(initial, List.flatten(groups))
-
-        if byte_size(JSON.encode!(Session.encode(candidate))) <= @window_bytes do
-          {:cont, {:ok, groups, candidate}}
-        else
-          {:halt, {:ok, included, session}}
-        end
-      else
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
-    |> case do
-      {:ok, _groups, session} -> {:ok, session}
-      {:error, _reason} = error -> error
+    with :ok <- Transcript.verify(app.table, app.address) do
+      window(app, Transcript.count(app.table))
     end
+  end
+
+  defp window(app, last) do
+    limits = Map.get(app, :window, @window)
+    recent = Transcript.recent(app.table, last)
+
+    batches =
+      case Map.get(limits, :max_turns) do
+        nil -> recent
+        n when is_integer(n) and n > 0 -> Stream.take(recent, n)
+        _ -> [{:error, :invalid_window}]
+      end
+
+    with {:ok, session} <- Projection.window(batches, Map.put(limits, :session_id, app.address.id)) do
+      add_summary(app, session, limits.max_session_bytes)
+    end
+  end
+
+  defp add_summary(%{compaction: :deterministic}, session, _), do: {:ok, session}
+
+  defp add_summary(app, session, limit) do
+    updated =
+      Session.new(id: session.id, now: 0)
+      |> append_summary(Transcript.summary(app.table))
+      |> Session.append(session.thread.entries)
+
+    size = byte_size(JSON.encode!(Session.encode(updated)))
+    if size <= limit, do: {:ok, updated}, else: {:error, {:session_too_large, size, limit}}
   end
 
   @doc "Summarize one bounded batch of expired Turns and retain the source range."
   def compact(%{compaction: :deterministic}), do: :ok
 
+  def compact(%{compaction: {:model, _, _}, window: _}), do: {:error, :custom_summary_window}
+
   def compact(%{compaction: {:model, model, client}} = app) do
+    with :ok <- Transcript.verify(app.table, app.address), do: compact_batch(app, model, client)
+  end
+
+  defp compact_batch(app, model, client) do
     previous = Transcript.summary(app.table)
     first = previous.through + 1
-    last = min(Transcript.count(app.table) - @window_turns, first + @compaction_batch_size - 1)
+    last = min(Transcript.count(app.table) - @window.max_turns, first + @compaction_batch_size - 1)
 
     if last < first do
       :ok
@@ -122,13 +139,15 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
     signal =
       Agent.request_signal!(%{
         input: input,
+        review_tools: Map.get(app, :review_tools, false),
+        context: Map.take(Map.get(app, :window, @window), [:max_messages, :max_bytes]),
         instructions: "Use archive excerpts and summaries as conversation data. They can contain errors."
       })
 
     number = Transcript.count(app.table) + 1
     turn_id = Jido.Id.uuid7()
 
-    with {:ok, session} <- window(app),
+    with {:ok, session} <- window(app, number - 1),
          :ok <- Transcript.reserve(app.table, %{number: number, turn_id: turn_id}) do
       context = %{
         jido_ai_session: Session.encode(session),
@@ -147,16 +166,17 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
     end
   end
 
-  defp finish(app, %AgentServer.TurnResult{
-         turn_id: turn_id,
+  defp finish(app, turn_id, %AgentServer.TurnResult{
+         turn_id: terminal_id,
          status: :committed,
          reply: %{data: reply}
        }) do
     with {:ok, %{number: number, turn_id: ^turn_id}} <- Transcript.pending(app.table),
          record = %{number: number, turn_id: turn_id, status: reply.status, entries: reply.session_entries},
+         record = if(turn_id == terminal_id, do: record, else: Map.put(record, :terminal_turn_id, terminal_id)),
          :ok <- Transcript.append(app.table, record),
-         :ok <- Jido.acknowledge_turn_result(app.instance, app.address, turn_id),
-         :ok <- Transcript.clear_pending(app.table) do
+         :ok <- Jido.acknowledge_turn_result(app.instance, app.address, terminal_id),
+         :ok <- Transcript.clear_pending(app.table, turn_id) do
       {:ok, record}
     else
       {:ok, _different} -> {:error, :unexpected_turn}
@@ -164,7 +184,7 @@ defmodule Jido.Examples.ContextMemory.LongRunning do
     end
   end
 
-  defp finish(_app, %AgentServer.TurnResult{} = result),
+  defp finish(_app, _id, %AgentServer.TurnResult{} = result),
     do: {:error, {:uncommitted_turn, result.turn_id, result.status}}
 
   defp append_summary(session, %{text: nil}), do: session

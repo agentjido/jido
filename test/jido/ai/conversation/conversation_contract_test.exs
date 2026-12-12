@@ -28,6 +28,80 @@ defmodule Jido.AI.Conversation.ContractTest do
     def run(_params, _context), do: {:ok, Jido.Action.Output.preserve(result())}
   end
 
+  @window %{session_id: "conversation", max_messages: 4, max_bytes: 200_000, max_session_bytes: 524_288}
+
+  @tag obligation: "jido.ai.conversation.I5"
+  test "admission reads a bounded prefix and preserves identity across local sequence changes" do
+    [first, second, third] = batches = Enum.map(1..3, &reply_batch/1)
+    stream = Stream.concat([third, second], Stream.map([first], fn _ -> flunk("unbounded read") end))
+    assert {:ok, session} = Projection.window(stream, @window)
+    assert {:ok, %{entries: actual}} = Projection.explain(session, @window)
+    full = Session.append(Session.new(), List.flatten(batches))
+    assert {:ok, %{entries: expected}} = Projection.explain(full, @window)
+    identity = &Map.drop(&1, [:seq])
+    assert Enum.map(actual, identity) == Enum.map(expected, identity)
+    assert length(session.thread.entries) == 6
+    assert Enum.count(session.thread.entries, &(&1.kind == :ai_request_outcome)) == 2
+    assert {:ok, empty} = Projection.window([], @window)
+    assert empty.thread.entries == []
+    encoded = Enum.map(third, &Thread.Entry.encode/1)
+    assert {:ok, single} = Projection.window([encoded, second], %{@window | max_bytes: 1})
+    assert Enum.map(single.thread.entries, & &1.id) == Enum.map(third, & &1.id)
+  end
+
+  @tag obligation: "jido.ai.conversation.I5"
+  test "invalid history or an insufficient Session budget stops admission" do
+    [user, answer, outcome] = batch = reply_batch(1)
+    assert {:error, :invalid_window} = Projection.window([], %{@window | max_messages: 0})
+    assert {:error, :unavailable} = Projection.window([{:error, :unavailable}], @window)
+    assert {:error, {:session_too_large, n, 1}} = Projection.window([batch], %{@window | max_session_bytes: 1})
+    assert n > 1
+    assert {:error, :invalid_context} = Projection.window([batch, batch], @window)
+
+    for invalid <- [
+          [],
+          [user, answer],
+          [user, user, outcome],
+          [user, %{}, outcome],
+          [user, answer, %{outcome | payload: %{"status" => "failed"}}],
+          [user, answer, %{outcome | refs: %{run_id: "another"}}]
+        ] do
+      assert {:error, :invalid_context} = Projection.window([invalid], @window)
+    end
+  end
+
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I5"]
+  test "a parallel tool exchange cannot cross a reply boundary" do
+    refs = %{run_id: "parallel"}
+    calls = for id <- ["one", "two"], do: %{name: "lookup", id: id, arguments: %{}}
+
+    session =
+      Session.new()
+      |> append!(%{role: :user, content: "lookup"}, 1, refs)
+      |> append!(%{role: :assistant, content: "", tool_calls: calls}, 2, refs)
+      |> append!(%{role: :tool, content: "2", name: "lookup", tool_call_id: "two"}, 3, refs)
+      |> append!(%{role: :tool, content: "1", name: "lookup", tool_call_id: "one"}, 4, refs)
+      |> append!(%{role: :assistant, content: "done"}, 5, refs)
+      |> Projection.observe(:ai_request_outcome, %{status: :completed}, refs, 6)
+
+    batch = session.thread.entries
+    assert {:ok, kept} = Projection.window([batch], @window)
+    assert kept.thread.entries == batch
+    assert {:error, :invalid_context} = Projection.window([List.delete_at(batch, 2)], @window)
+  end
+
+  defp reply_batch(number) do
+    refs = %{run_id: "run-#{number}"}
+
+    session =
+      Session.new()
+      |> append!(%{role: :user, content: "q#{number}"}, 1, refs)
+      |> append!(%{role: :assistant, content: "a#{number}"}, 2, refs)
+      |> Projection.observe(:ai_request_outcome, %{status: :completed}, refs, 3)
+
+    session.thread.entries
+  end
+
   @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I2"]
   test "projection reports the exact reason for each message decision" do
     session = Session.new(id: "contract-decisions", now: 1)

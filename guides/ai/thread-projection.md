@@ -167,10 +167,66 @@ nil = Projection.breakpoint(Jido.Session.new(id: "session:empty"))
 
 ## Run a long conversation
 
-A durable Agent can use a caller-owned Session. Archive the committed
-`session_entries`, then build a bounded Session for the next Turn. Keep each
-tool exchange intact and keep the outcome markers for the retained messages.
-The model can use an application tool to find an older message in the archive.
+For a new long conversation, keep the full transcript in the application.
+Give a durable Agent a caller-owned Session on each Turn. This limits the
+amount of history that enters Flow validation and checkpoints.
+
+Use an index of completed requests. Read their `session_entries` lazily,
+newest request first. Keep entries within a request in their original order.
+For a new conversation, pass an empty list. Return `{:error, reason}` in
+the stream if a read fails. A missing row must not look like the end of
+history.
+
+```elixir
+alias Jido.AI.Thread.Projection
+
+limits = %{max_messages: 64, max_bytes: 200_000}
+policy = Map.merge(limits, %{session_id: "conversation-42", max_session_bytes: 524_288})
+{:ok, session} = Projection.window([], policy)
+context = %{jido_ai_session: Jido.Session.encode(session)}
+```
+
+Pass `context` in the submission options. Set the request Signal's
+`context` field to `limits`. ReAct applies those limits again after it adds
+the new user message and after each tool round.
+
+The selector keeps messages and the outcome of each included request.
+It rejects incomplete tool exchanges and inconsistent run IDs. It reads
+at most one extra eligible request to detect the boundary. The newest
+complete request can exceed a model projection limit. If the JSON encoding
+of the selected Session exceeds the separate byte budget, admission returns
+`{:error, {:session_too_large, actual, limit}}`. Stop before submission and
+review the policy. Bound the new input and tool output separately. The
+Session limit does not cap total VM memory.
+
+Use the original entry ID and references for audit. A rebuilt Session
+assigns local sequence numbers. Keep failed and blocked replies in the
+archive. Skip them in the index. Scope each archive to its tenant, Agent
+address and conversation. Authorize recall separately.
+
+### Adoption and rollback
+
+Start with a fresh Agent address. A retained Agent-owned Session still
+requires validation. Do not switch owners during an active request.
+Reserve one Turn ID against the current archive revision. Submit with
+`result_handoff: true`. Store the exact committed entries and their index
+link together, then call `Jido.acknowledge_turn_result/3` and release the
+reservation. After a timeout, reconcile the reserved ID with the archive.
+A repeated ID does not suppress a second submission. Keep an unresolved
+reservation until the outcome is known.
+
+A tool review can transfer execution to a successor Turn. Keep the first
+ID during the wait. Call
+`Jido.turn_result(instance, address, {:chain, first_id})` to read a retained
+terminal result. Acknowledge only the returned `result.turn_id`. A binary
+lookup still requires the exact terminal ID. Upgrade the home node before
+a remote caller uses the chain lookup.
+
+To roll back, stop admissions and reconcile pending replies. Keep the
+archive. Use the previous caller-owned Session builder on the next request
+only if it can represent the required context within its budget. Otherwise
+keep that conversation paused. New conversations can use the default
+Agent-owned Session. No Jido checkpoint migration is required.
 
 The [long-running ReAct example](https://github.com/agentjido/jido/blob/main/examples/20_context_and_memory_flows/20_05_long_running_agent/README.md)
 shows deterministic trimming, optional model summaries, and reply recovery.

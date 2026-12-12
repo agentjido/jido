@@ -39,6 +39,95 @@ defmodule Jido.AI.Thread.Projection do
     Session.append(session, Thread.Entry.new(kind: kind, payload: json(payload), refs: refs, at: at))
   end
 
+  @doc """
+  Builds a caller-owned Session from newest-first, indexed ReAct replies.
+
+  Each item is one completed request's `session_entries` in original order,
+  or `{:error, reason}` for an archive read failure. Index only completed
+  requests. A missing outcome, a mixed run or an incomplete exchange is an
+  error. The empty stream starts a new conversation.
+
+  Supply `:session_id` and positive `:max_messages`, `:max_bytes` and
+  `:max_session_bytes`. The first two limits use the same whole-Turn rule
+  as `project/2`. The last limits the JSON size of the encoded Session and
+  never silently removes required history. Entry IDs and references survive
+  reconstruction. Sequence numbers are local to this Session.
+  """
+  @spec window(Enumerable.t(), map()) :: {:ok, Session.t()} | {:error, term()}
+  def window(batches, %{session_id: id, max_messages: count, max_bytes: bytes, max_session_bytes: size} = limits)
+      when is_binary(id) and id != "" and is_integer(count) and count > 0 and
+             is_integer(bytes) and bytes > 0 and is_integer(size) and size > 0 do
+    with {:ok, groups, _, _} <- Enum.reduce_while(batches, {:ok, [], 0, 0}, &take_batch(&1, &2, limits)),
+         entries = Enum.concat(groups),
+         true <- length(Enum.uniq_by(entries, & &1.id)) == length(entries) do
+      session = Session.append(Session.new(id: id, now: 0), entries)
+      actual = byte_size(JSON.encode!(Session.encode(session)))
+
+      if actual <= size,
+        do: {:ok, session},
+        else: {:error, {:session_too_large, actual, size}}
+    else
+      false -> {:error, :invalid_context}
+      error -> error
+    end
+  rescue
+    _error in [ArgumentError, Protocol.UndefinedError] -> {:error, :invalid_context}
+  end
+
+  def window(_, _), do: {:error, :invalid_window}
+
+  defp take_batch({:error, _} = error, _, _), do: {:halt, error}
+
+  defp take_batch(batch, {:ok, groups, messages, bytes} = acc, limits) when is_list(batch) do
+    with {:ok, entries} <- decode_batch(batch),
+         {history, [outcome]} <- Enum.split(entries, -1),
+         true <- outcome.kind in [:ai_request_outcome, "ai_request_outcome"],
+         [{run, true}] <- Map.to_list(request_outcomes([outcome])),
+         true <- Enum.all?(history, &(message_entry?(&1) and field(&1.refs, :run_id) == run)),
+         {:ok, [{_, %{role: :user}} | _] = pairs} <- decode_entry_pairs(history),
+         [^pairs] <- conversation_turns(pairs),
+         ^pairs <- complete_exchanges(pairs) do
+      count = messages + length(pairs)
+      total = bytes + turn_bytes(pairs)
+
+      cond do
+        groups != [] and exceeds?(count, total, limits) -> {:halt, acc}
+        count >= limits.max_messages or total >= limits.max_bytes -> {:halt, {:ok, [entries | groups], count, total}}
+        true -> {:cont, {:ok, [entries | groups], count, total}}
+      end
+    else
+      _ -> {:halt, {:error, :invalid_context}}
+    end
+  end
+
+  defp take_batch(_, _, _), do: {:halt, {:error, :invalid_context}}
+
+  defp decode_batch(batch) do
+    Enum.reduce_while(Enum.reverse(batch), {:ok, []}, fn value, {:ok, entries} ->
+      case Thread.Entry.decode(value) do
+        {:ok, %{kind: kind} = entry}
+        when kind in [:ai_message, "ai_message", :ai_request_outcome, "ai_request_outcome"] ->
+          {:cont, {:ok, [entry | entries]}}
+
+        # Name the supported kinds here so Entry.decode/1 can resolve
+        # them on a fresh VM without creating atoms from archive data.
+        {:ok, %{kind: kind}}
+        when kind in [
+               :ai_model_attempt,
+               :ai_tool_attempt,
+               :ai_review,
+               "ai_model_attempt",
+               "ai_tool_attempt",
+               "ai_review"
+             ] ->
+          {:cont, {:ok, entries}}
+
+        _invalid ->
+          {:halt, {:error, :invalid_context}}
+      end
+    end)
+  end
+
   @doc "Projects complete model exchanges from a Session."
   @spec messages(Session.t()) :: {:ok, [map()]} | {:error, :invalid_context}
   def messages(%Session{} = session) do

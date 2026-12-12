@@ -55,7 +55,11 @@ that the original Turn 1 message has left the recent window. Without
 
 - **Deterministic compaction.** Select up to four recent complete Turns under
   a 12 KB encoded window budget. Keep each selected Turn's messages and
-  outcomes as a group. If a group does not fit, leave it in the archive.
+  outcomes as a group. A Session over the budget returns
+  `{:error, {:session_too_large, actual, limit}}` before submission.
+  For deterministic selection by model limits alone, set `app.window`
+  to `%{max_messages: 64, max_bytes: 200_000, max_session_bytes: 524_288}`.
+  The optional model summary uses the fixed four-Turn policy.
 - **Model compaction.** Between Turns, send the previous summary and up to
   four newly expired Turns to a separate inference call. Cap its input and
   output. Store the replacement summary with the last source Turn number.
@@ -72,13 +76,30 @@ that the original Turn 1 message has left the recent window. Without
   It writes the terminal reply to the archive before acknowledging it. A
   repeat archive write for the same data is safe. If the Turn's outcome is
   unknown, recovery reports the pending ID for reconciliation.
+  A fresh VM loads the trusted modules that define the reply keys before
+  safe term decoding. Applications with custom replies must load the
+  corresponding modules in their release.
+- **Tool review.** Set `review_tools: true` on the example application map
+  and use `submit/2`. Keep the reservation while approval is pending.
+  After a decision, `recover/1` uses the original chain ID to retrieve
+  the successor result. The row keeps both IDs. Acknowledgement uses
+  only the terminal Turn ID.
 
 ## Limits
 
-This local example uses one archive writer and one durable Agent address.
+Use one durable Agent address per conversation and one local BEAM per
+database. Bind the database to the full address, including the tenant
+partition. The local lock serializes reservations. Each synced row links
+to the previous completed request. This skips failed and blocked replies
+without scanning the archive.
+
+Start with a new file. Earlier demo files have no address binding or
+index. Opening one returns `:unbound_archive`. Keep the old reader to
+export those files. Jido Agent checkpoints use the same format as before.
+
 DETS stands in for an application database. The offline model measures local
 execution and storage. Provider latency, summary quality, and provider token
-counts require separate checks. The 12 KB budget bounds the supplied history
+counts require separate checks. The default 12 KB budget bounds the supplied history
 and summary. New input, tool output, and the rest of the Flow payload need
 their own budgets.
 
@@ -96,9 +117,8 @@ Turns pending for inspection.
   result and acknowledge it after persistence. Acknowledgement currently
   stops and restores a resident Agent. This cost applies to every Turn in
   this example.
-- **Candidate Jido core change.** A prompt limit applies at projection.
-  Application code currently builds the smaller Session before the Turn
-  enters the graph.
+- **Core API.** `Projection.window/2` selects whole completed replies.
+  See the [adoption and rollback guide](../../../guides/ai/thread-projection.md#adoption-and-rollback).
 
 ## Files
 

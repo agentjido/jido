@@ -24,6 +24,7 @@ state, Elixir and OTP versions, seed, workload, profile, and measurement units.
 | Flow, Exec and Durable cost | `MIX_ENV=test mix run test/perf/jido_exec/flow_cost.exs --profile quick` |
 | Flow scaling by shape | `MIX_ENV=test mix run test/perf/jido_exec/flow_scaling.exs --profile quick` |
 | Action and Flow DSL compile | `MIX_ENV=test mix run test/perf/jido_flow/dsl_compile.exs --profile quick` |
+| [Durable ReAct conversations](jido_ai/README.md#durable-conversations) | `MIX_ENV=test mix run test/perf/jido_ai/react_conversation.exs --profile quick` |
 | ReAct isolated stress | `MIX_ENV=test mix run test/perf/jido_ai/react_stress.exs --profile quick` |
 | ReAct retained state | `MIX_ENV=test mix bench.ai.state_growth --profile quick` |
 | ReAct fresh workflow | `MIX_ENV=test mix bench.ai.fresh_workflow --profile quick` |
