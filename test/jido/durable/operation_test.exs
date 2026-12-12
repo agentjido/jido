@@ -60,6 +60,7 @@ defmodule Jido.Durable.OperationTest do
     active = Task.async(fn -> Durable.signal(c.jido, ref, wait_id, approval, now: 101) end)
     assert_receive {:gate, 1, action}, 2_000
 
+    assert {:error, :execution_busy} = Durable.delete(c.jido, ref)
     assert {:error, :execution_busy} = Durable.start(c.jido, MixedFlow, input, now: 101, operation_timeout: 20)
     assert {:error, :execution_busy} = Durable.resume(c.jido, ref, now: 101, operation_timeout: 20)
     assert {:error, :execution_busy} = Durable.signal(c.jido, ref, wait_id, approval, now: 101, operation_timeout: 20)
@@ -164,6 +165,7 @@ defmodule Jido.Durable.OperationTest do
     assert {:ok, %Status{state: :ready, waits: [timer], next_wake_at: 60_100}} =
              Durable.status(c.jido, ref)
 
+    assert {:error, :not_finished} = Durable.delete(c.jido, ref)
     resumed = Task.async(fn -> Durable.resume(c.jido, ref, now: 102) end)
     assert_receive {:gate, 1, next}, 2_000
     send(next, :release)
@@ -216,6 +218,24 @@ defmodule Jido.Durable.OperationTest do
 
     assert {:ok, %Status{state: :waiting}} = Durable.resume(c.jido, ref, now: 101)
     assert {:ok, _bytes, _condition} = Store.read(profile.store, count_key)
+  end
+
+  @tag obligation: "jido.durable.I5"
+  test "another process can delete a finished run and retry without touching other runs", c do
+    {ref, wait_id} = open_waits(c.jido, signal("durable.start"))
+    assert {:error, :not_finished} = Durable.delete(c.jido, ref)
+    {other, _} = open_waits(c.jido, signal("durable.other"))
+    task = Task.async(fn -> Durable.signal(c.jido, ref, wait_id, signal("durable.release"), now: 101) end)
+    assert_receive {:gate, 1, action}, 2_000
+    send(action, :release)
+    assert {:ok, %Status{state: :waiting}} = Task.await(task)
+    assert {:ok, %Status{state: :completed}} = Durable.resume(c.jido, ref, now: 60_100)
+    assert :ok = Task.await(Task.async(fn -> Durable.delete(c.jido, ref) end))
+    assert {:error, :not_found} = Durable.delete(c.jido, ref)
+    assert {:error, :not_found} = Durable.result(c.jido, ref)
+    assert {:error, :not_found} = Durable.status(c.jido, ref)
+    assert {:error, :not_found} = Durable.resume(c.jido, ref)
+    assert {:ok, %Status{state: :waiting}} = Durable.status(c.jido, other)
   end
 
   defp open_waits(jido, input) do

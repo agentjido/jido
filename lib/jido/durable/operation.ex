@@ -14,7 +14,6 @@ defmodule Jido.Durable.Operation do
   def with_owner(jido, ref, opts, work) do
     id = Ref.execution_id(ref)
     deadline = deadline(id, Keyword.get(opts, :operation_timeout, :infinity))
-    lock = {{__MODULE__, ref}, make_ref()}
 
     operation = fn ->
       try do
@@ -27,7 +26,11 @@ defmodule Jido.Durable.Operation do
       end
     end
 
-    case :global.trans(lock, operation, [node()], 0) do
+    exclusive(ref, operation)
+  end
+
+  def exclusive(ref, operation) do
+    case :global.trans({{__MODULE__, ref}, make_ref()}, operation, [node()], 0) do
       :aborted -> {:error, :execution_busy}
       result -> result
     end

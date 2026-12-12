@@ -18,6 +18,7 @@ defmodule Jido.Durable do
 
   Each execution reference admits one direct operation at a time. A competing
   operation returns `{:error, :execution_busy}` and can retry later.
+  Use `delete/2` after you save a completed or failed result.
   Set `:operation_timeout` in milliseconds to limit the operation. The
   default is `:infinity`. An in-progress storage call and worker cleanup can
   finish after expiry. A timeout stops the worker and leaves the last
@@ -134,6 +135,44 @@ defmodule Jido.Durable do
   end
 
   def result(_jido, _ref), do: invalid_ref()
+
+  @doc """
+  Deletes a completed or failed standalone Flow and its stored result.
+
+  Any process on the owning node can call `delete/2`. Save the result first.
+  A successful call returns `:ok`. A missing execution returns
+  `{:error, :not_found}`. A live operation returns `{:error, :execution_busy}`.
+  Ready, waiting, and uncertain executions return `{:error, :not_finished}`.
+
+  If storage fails during deletion, retry with the same reference. A pending
+  deletion blocks new work until cleanup finishes. After deletion, `start/4`
+  can run the Flow again. Use a fresh ID to prevent a late delete retry from
+  deleting a new result. Serialize operations for each ID on one node.
+  """
+  @spec delete(atom(), Ref.t()) :: :ok | {:error, term()}
+  def delete(jido, %Ref{} = ref) do
+    with :ok <- validate_ref_instance(jido, ref),
+         {:ok, config} <- persistence(jido) do
+      Operation.exclusive(ref, fn ->
+        id = Ref.execution_id(ref)
+
+        if Runic.Runner.lookup(Jido.Instance.Names.exec_runner(jido), id) do
+          {:error, :execution_busy}
+        else
+          ContinuationStore.delete_durable(jido, id, config, fn -> check_finished(config, ref) end)
+        end
+      end)
+    end
+  end
+
+  def delete(_jido, _ref), do: invalid_ref()
+
+  defp check_finished(config, ref) do
+    with {:ok, _execution} <- load_execution(config, ref),
+         {:ok, workflow} <- ContinuationStore.read_workflow(config, Ref.execution_id(ref)) do
+      if Status.new(ref, workflow).state in [:completed, :failed], do: :ok, else: {:error, :not_finished}
+    end
+  end
 
   defp read_checkpoint(jido, ref) do
     with :ok <- validate_ref_instance(jido, ref),

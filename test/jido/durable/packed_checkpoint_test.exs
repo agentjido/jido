@@ -104,7 +104,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     :ok
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "one insert per checkpoint groups the writes and serves the result with two reads" do
     separate = start_instance(:packed_test_separate, :separate)
     packed = start_instance(:packed_test_packed, :packed)
@@ -131,7 +131,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     end
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "packed checkpoint reads grow with the number of Actions" do
     instance = start_instance(:packed_test_growth, :packed)
 
@@ -157,7 +157,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     for [small, large] <- Enum.chunk_every(totals, 2, 1, :discard), do: assert(large < 2.3 * small)
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "packed mode requires Ecto and detects a missing checkpoint", _context do
     assert {:error, {:packed_execution_requires_ecto, Jido.Persistence.ETS}} =
              Jido.Persistence.Config.open(
@@ -183,7 +183,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert {:error, :invalid_execution_checkpoint} = Durable.resume(instance, ref)
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "each execution keeps its stored layout across configuration changes" do
     instance = start_instance(:packed_test_restart, :separate)
     {:ok, %{ref: legacy}} = Durable.start(instance, OneAction, signal(%{value: 1}))
@@ -205,7 +205,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "a Session beyond the Runic item limit survives a packed wait and restart" do
     entries = for i <- 1..100, do: %{kind: :note, payload: %{index: i, values: List.duplicate(i, 1_000)}}
     history = Jido.Session.new(id: "packed", now: 10) |> Jido.Session.append(entries)
@@ -225,7 +225,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert last == List.last(entries).payload
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "a new owner resumes the packed checkpoint after the caller exits" do
     Process.register(self(), __MODULE__)
     instance = start_instance(:packed_test_recovery, :packed)
@@ -246,7 +246,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert {:ok, %{step: 2}} = Durable.result(instance, ref)
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "a rejected checkpoint leaves the last committed record readable" do
     instance = start_instance(:packed_test_rejected_write, :packed)
     input = signal(%{value: 1})
@@ -268,7 +268,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert execution_rows() == 10
   end
 
-  @tag obligation: "jido.durable.I5"
+  @tag obligation: "jido.durable.I6"
   test "an oversized packed record is refused before writing it" do
     instance = start_instance(:packed_test_limit, :packed)
     input = signal(%{value: :binary.copy("x", 1_048_576)})

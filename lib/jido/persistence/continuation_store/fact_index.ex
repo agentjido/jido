@@ -100,6 +100,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
              {:ok, count, hashes} <- decode_head(record) do
           {:ok, {count, hashes, condition}}
         else
+          {:error, :deletion_pending} = pending -> pending
           _invalid -> @invalid
         end
 
@@ -147,6 +148,43 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
     end
   end
 
+  def check(record) do
+    with {:ok, _count, _hashes} <- decode_head(record), do: :ok
+  end
+
+  # A deletion marker replaces the head and holds its record, so no writer can
+  # change the pages. Remove the facts of each page before the page. A retry
+  # finds the newest pages gone and continues at the first page that remains.
+  def drain(config, key, record, delete) do
+    with {:ok, count, hashes} <- decode_head(record),
+         :ok <- delete.(hashes),
+         :ok <- delete_duplicate(config, key, count, hashes) do
+      drain_pages(config, key, count, delete, true)
+    end
+  end
+
+  defp drain_pages(_config, _key, 0, _delete, _newer_removed?), do: :ok
+
+  defp drain_pages(config, key, number, delete, newer_removed?) do
+    page_key = page_key(key, number)
+
+    case head(config, page_key) do
+      {:ok, :not_found} when newer_removed? ->
+        drain_pages(config, key, number - 1, delete, true)
+
+      {:ok, {0, hashes, _condition}} when length(hashes) >= @page_size ->
+        with :ok <- delete.(hashes),
+             :ok <- remove(config, page_key),
+             do: drain_pages(config, key, number - 1, delete, false)
+
+      {:ok, _invalid} ->
+        @invalid
+
+      error ->
+        error
+    end
+  end
+
   defp delete_duplicate(config, key, count, hashes) when length(hashes) >= @page_size,
     do: remove(config, page_key(key, count + 1))
 
@@ -172,6 +210,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
   end
 
   defp decode_fact_index({:jido_fact_index, 2, entries}), do: decode_fact_hashes(entries, [])
+  defp decode_fact_index({:jido_deleting, 1, _, _}), do: {:error, :deletion_pending}
   defp decode_fact_index(_record), do: {:error, :invalid_execution_checkpoint}
 
   defp decode_fact_hashes([], reversed), do: {:ok, Enum.reverse(reversed)}

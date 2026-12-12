@@ -118,6 +118,119 @@ defmodule Jido.Durable.ApiTest do
     end
   end
 
+  defmodule InterruptedStore do
+    alias Jido.Persistence.ETS
+
+    defdelegate validate_options(opts), to: ETS
+    defdelegate get(key, opts), to: ETS
+    defdelegate compare_and_swap(key, condition, value, opts), to: ETS
+
+    def delete(key, opts) do
+      with true <- String.ends_with?(key, ":facts:index"),
+           pid when is_pid(pid) <- Process.get(:interrupt_delete) do
+        send(pid, :deleting_index)
+
+        receive do
+          :interrupt -> {:error, :interrupted}
+        end
+      else
+        _ -> ETS.delete(key, opts)
+      end
+    end
+  end
+
+  test "an interrupted deletion blocks restart until a retry removes the last record" do
+    name = :durable_interrupted_delete
+    opts = [table: __MODULE__.InterruptedStore]
+    start_supervised!({Jido, name: name, namespace: "interrupted", persistence: {InterruptedStore, opts}}, id: name)
+    input = signal("durable.start", %{value: 1})
+    assert {:ok, %{ref: ref}} = Durable.start(name, DirectFlow, input)
+    assert {:error, %Jido.Error.ValidationError{}} = Durable.delete(name, %{ref | namespace: "other"})
+    caller = self()
+
+    deletion =
+      Task.async(fn ->
+        Process.put(:interrupt_delete, caller)
+        Durable.delete(name, ref)
+      end)
+
+    assert_receive :deleting_index, 2_000
+    assert {:error, :execution_busy} = Durable.start(name, DirectFlow, input)
+    assert {:error, :execution_busy} = Durable.delete(name, ref)
+    send(deletion.pid, :interrupt)
+    assert {:error, {:indeterminate, :interrupted}} = Task.await(deletion)
+    assert {:error, :deletion_pending} = Durable.start(name, DirectFlow, input)
+    assert :ok = Durable.delete(name, ref)
+    assert {:ok, [], nil} = Jido.Persistence.ETS.scan("jido:execution:", nil, 100, opts)
+    assert {:ok, %{state: :completed}} = Durable.start(name, DirectFlow, input)
+    assert :ok = Durable.delete(name, ref)
+  end
+
+  defmodule Increment do
+    use Jido.Action, name: "durable_increment"
+
+    @impl true
+    def run(%{value: value}, _context), do: {:ok, %{value: value + 1}}
+  end
+
+  defmodule PageFaultStore do
+    alias Jido.Persistence.ETS
+
+    defdelegate validate_options(opts), to: ETS
+    defdelegate get(key, opts), to: ETS
+    defdelegate compare_and_swap(key, condition, value, opts), to: ETS
+
+    # Fail the removal of a fact index page after the allowed number of removals.
+    def delete(key, opts) do
+      case {key =~ ":pages:", Process.get(:page_removals_before_fault)} do
+        {true, 0} ->
+          {:error, :interrupted}
+
+        {true, left} when is_integer(left) ->
+          Process.put(:page_removals_before_fault, left - 1)
+          ETS.delete(key, opts)
+
+        _other ->
+          ETS.delete(key, opts)
+      end
+    end
+  end
+
+  test "a retry finishes an interrupted deletion of an execution with fact index pages" do
+    name = :durable_interrupted_paged_delete
+    opts = [table: __MODULE__.PageFaultStore]
+    start_supervised!({Jido, name: name, namespace: "paged", persistence: {PageFaultStore, opts}}, id: name)
+
+    components =
+      for index <- 1..24 do
+        source = if index == 1, do: Jido.Flow.Ref.input(:value), else: Jido.Flow.Ref.result("s#{index - 1}", :value)
+        %{kind: :step, name: "s#{index}", action: Increment, params: %{value: source}}
+      end
+
+    flow =
+      Jido.Flow.new!(%{
+        name: "durable_paged_flow",
+        components: components,
+        output: %{value: Jido.Flow.Ref.result("s24", :value)}
+      })
+
+    input = signal("durable.start", %{value: 0})
+    assert {:ok, %{state: :completed, ref: ref}} = Durable.start(name, flow, input)
+    assert {:ok, records, nil} = Jido.Persistence.ETS.scan("jido:execution:", nil, 10_000, opts)
+    assert Enum.count(records, fn {key, _bytes} -> key =~ ":pages:" end) >= 3
+
+    # The newest page is removed. The fault follows the facts of the next page.
+    Process.put(:page_removals_before_fault, 1)
+    assert {:error, {:indeterminate, :interrupted}} = Durable.delete(name, ref)
+    assert {:error, :deletion_pending} = Durable.start(name, flow, input)
+
+    Process.delete(:page_removals_before_fault)
+    assert :ok = Durable.delete(name, ref)
+    assert {:ok, [], nil} = Jido.Persistence.ETS.scan("jido:execution:", nil, 100, opts)
+    assert {:error, :not_found} = Durable.delete(name, ref)
+    assert {:ok, %{state: :completed}} = Durable.start(name, flow, input)
+  end
+
   setup c do
     table = Module.concat(__MODULE__, Store)
     persistence = {Jido.Persistence.ETS, table: table}
@@ -181,7 +294,9 @@ defmodule Jido.Durable.ApiTest do
     assert :error = Jido.Instance.RuntimeStore.fetch(c.jido, store, id)
     assert :ok = store.register(c.jido, id, profile)
     assert store.stream(id, c.jido) == {:ok, events}
+    assert {:error, :execution_busy} = Durable.delete(c.jido, ref)
     assert :ok = store.release_registration(c.jido, id)
+    assert :ok = Durable.delete(c.jido, ref)
   end
 
   test "a wait Signal resumes the Flow and equal retries are inert", c do

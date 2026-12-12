@@ -2,15 +2,21 @@ defmodule Jido.Flow.Inspection do
   @moduledoc false
 
   alias Jido.Action.Output
-  alias Jido.Flow.{Component, Value}
+  alias Jido.Flow.{Component, Graph, Value}
   alias Jido.Joi.Schema
 
   @output_envelope Output.__struct__()
 
+  @doc false
+  @spec requirements([Graph.named_component()]) :: [:waits]
   def requirements(ordered) do
     if Enum.any?(ordered, fn {_name, node} -> node.kind == :wait end), do: [:waits], else: []
   end
 
+  @doc false
+  @spec advisories(Value.t(), [Graph.named_component()]) :: [
+          %{code: :unknown_result_field, component: String.t(), path: list()}
+        ]
   def advisories(output, ordered) do
     producers =
       for {name, %{kind: :call, call: %{kind: :action, target: target}}} <- ordered,

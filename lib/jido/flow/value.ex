@@ -43,25 +43,16 @@ defmodule Jido.Flow.Value do
 
   @doc false
   @spec normalize(term()) :: {:ok, term()} | {:error, Exception.t()}
-  def normalize(expression) do
-    with {:ok, expression} <-
-           Expr.normalize(
-             expression,
-             Keyword.merge(@tree_options,
-               normalize_leaf: &normalize_leaf/2,
-               validate_leaf: &validate_normalized_leaf/2
-             )
-           ),
-         :ok <- validate_expression_limits(expression) do
-      {:ok, expression}
-    end
-    |> operation_result([])
-  end
+  def normalize(expression), do: prepare(expression, :any)
 
   @doc false
   @spec validate(term(), Ref.scope()) :: :ok | {:error, Exception.t()}
   def validate(expression, scope \\ :flow) do
-    validate_tree(expression, scope, true)
+    state = %{expression_root: nil, scope: scope}
+
+    expression
+    |> Expr.reduce(state, &validate_node/3, @tree_options)
+    |> validation_result()
   end
 
   @doc "Validates portable Flow data without references or expressions."
@@ -88,10 +79,20 @@ defmodule Jido.Flow.Value do
   @doc false
   @spec prepare(term(), Ref.scope()) :: {:ok, term()} | {:error, Exception.t()}
   def prepare(expression, scope \\ :flow) do
-    with {:ok, expression} <- normalize(expression),
-         :ok <- validate_tree(expression, scope, false) do
+    with {:ok, expression} <- normalize_tree(expression),
+         :ok <- validate(expression, scope) do
       {:ok, expression}
     end
+  end
+
+  defp normalize_tree(expression) do
+    options =
+      Keyword.merge(@tree_options,
+        normalize_leaf: &normalize_leaf/2,
+        validate_leaf: &validate_normalized_leaf/2
+      )
+
+    expression |> Expr.normalize(options) |> operation_result([])
   end
 
   @doc false
@@ -129,22 +130,16 @@ defmodule Jido.Flow.Value do
     end
   end
 
-  defp validate_tree(expression, scope, validate_expressions?) do
-    state = %{expression_root: nil, scope: scope, validate_expressions?: validate_expressions?}
-
-    expression
-    |> Expr.reduce(state, &validate_node/3, @tree_options)
-    |> validation_result()
-  end
-
+  # `Expr.validate/2` checks a complete expression. Each outermost expression
+  # is checked once, when the walk reaches its root.
   defp validate_node(%Jido.Expr.Operation{} = expression, path, state) do
-    if state.validate_expressions? and not inside_expression?(path, state.expression_root) do
+    if inside_expression?(path, state.expression_root) do
+      {:cont, state}
+    else
       case validate_expression(expression, path) do
         :ok -> {:cont, %{state | expression_root: path}}
         {:error, error} -> {:error, error}
       end
-    else
-      {:cont, state}
     end
   end
 
@@ -184,26 +179,6 @@ defmodule Jido.Flow.Value do
       {:error, error} -> {:error, error}
     end
   end
-
-  defp validate_expression_limits(expression) do
-    expression
-    |> Expr.reduce(nil, &validate_expression_root/3, @tree_options)
-    |> validation_result()
-  end
-
-  defp validate_expression_root(%Jido.Expr.Operation{} = expression, path, expression_root) do
-    if inside_expression?(path, expression_root) do
-      {:cont, expression_root}
-    else
-      case validate_expression(expression, path) do
-        :ok -> {:cont, path}
-        {:error, error} -> {:error, error}
-      end
-    end
-  end
-
-  defp validate_expression_root(_value, _path, expression_root),
-    do: {:cont, expression_root}
 
   defp validate_expression(expression, path) do
     expression

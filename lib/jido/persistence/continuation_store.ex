@@ -294,20 +294,54 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   def collect_committed(jido, id, %Config{} = config) do
+    collect_unowned(jido, id, fn -> delete_execution(config, id) end)
+  end
+
+  def delete_durable(jido, {:jido_execution, _, :durable, :flow, _} = id, config, check) do
+    case collect_unowned(jido, id, fn -> delete_terminal(config, id, check) end) do
+      :aborted -> {:error, :execution_busy}
+      {:error, :execution_owner_replaced} -> {:error, :execution_busy}
+      result -> result
+    end
+  end
+
+  # Replace the index before deleting any data. Registration cannot read a
+  # marked index. A retry needs neither the original metadata nor the graph.
+  defp delete_terminal(config, id, check) do
+    index = fact_index_key(id)
+
+    with {:ok, bytes, condition} <- Store.read(config.store, index),
+         {:ok, record} <- decode(config, bytes) do
+      case record do
+        {:jido_deleting, 1, count, facts} when is_integer(count) and count >= 0 ->
+          delete_checkpoints(config, id, count, facts)
+
+        facts ->
+          with :ok <- FactIndex.check(facts),
+               :ok <- check.(),
+               {:ok, count, _} <- read_batch_count(config, id, :read),
+               {:ok, marker} <- Config.encode(config, {:jido_deleting, 1, count, facts}),
+               :ok <- Store.compare_and_swap(config.store, index, condition, marker),
+               do: delete_checkpoints(config, id, count, facts)
+      end
+    end
+  end
+
+  defp collect_unowned(jido, id, collect) do
     with_collection_lock(
       jido,
       id,
       fn ->
         case RuntimeStore.fetch(jido, __MODULE__, id) do
           :error ->
-            delete_execution(config, id)
+            collect.()
 
           {:ok, {owner, _entry}} ->
             if Process.alive?(owner) do
               {:error, :execution_owner_replaced}
             else
               with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
-                   do: delete_execution(config, id)
+                   do: collect.()
             end
 
           error ->
@@ -1110,6 +1144,21 @@ defmodule Jido.Persistence.ContinuationStore do
           delete_records(config, [prepared, key(id)])
         end
       end
+    end
+  end
+
+  # The deletion marker holds the head of the fact index. Keep the marker until
+  # all records that the head and its pages name have been removed.
+  defp delete_checkpoints(config, id, batch_count, facts) do
+    index = fact_index_key(id)
+    batches = for number <- batch_count..1//-1, do: batch_key(id, number)
+
+    with :ok <- delete_records(config, batches),
+         :ok <-
+           FactIndex.drain(config, index, facts, fn hashes ->
+             delete_records(config, Enum.map(hashes, &fact_key(id, &1)))
+           end) do
+      delete_records(config, [prepared_key(id), key(id), index])
     end
   end
 
