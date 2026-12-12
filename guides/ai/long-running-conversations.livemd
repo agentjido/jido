@@ -1,0 +1,229 @@
+# Control a long-running ReAct conversation
+
+Keep the complete transcript on disk. Choose when to rewrite older history, inspect the next Session and recall the original text through a tool. Compare the history that two calls can share with the cache use that a provider reports.
+
+This notebook uses the application in [example 20_05](https://github.com/agentjido/jido/tree/main/examples/20_context_and_memory_flows/20_05_long_running_agent). Open it with a local Jido checkout. Start Livebook in the repository root or replace `root` with the absolute path to the checkout. The first install can download dependencies. All model calls use a local client. No API key is necessary.
+
+## Load the example
+
+```elixir
+root = Path.expand(System.get_env("JIDO_SOURCE", File.cwd!()))
+example = Path.join(root, "examples/20_context_and_memory_flows/20_05_long_running_agent")
+
+unless File.regular?(Path.join(example, "offline_conversation.ex")) do
+  raise "Set root to the absolute path of your Jido checkout with example 20_05."
+end
+
+Mix.install([{:jido, path: root}], lockfile: :jido, config: [req_llm: [load_dotenv: false]])
+```
+
+```elixir
+for file <- ~w(transcript.ex recall_turn.ex long_running.ex support/offline_client.ex offline_conversation.ex) do
+  Code.require_file(file, example)
+end
+
+alias Jido.AI.Thread.Projection
+alias Jido.Examples.ContextMemory.LongRunning
+alias Jido.Examples.ContextMemory.LongRunning.{OfflineConversation, Transcript}
+```
+
+## Choose the limits
+
+Start with 12 Turns. Change `turns` to `1_000` for the full exercise. Use a new directory for each run. Choose a private directory on persistent storage if you need the files after a machine restart.
+
+```elixir
+turns = 12
+true = turns in 8..1_000
+
+policy = %{
+  compaction: :manual,
+  model: "openai:gpt-4o-mini",
+  prompt_cache: %{enabled: true},
+  window: %{max_turns: 6, max_messages: 32, max_bytes: 20_000, max_session_bytes: 32_768}
+}
+
+open = fn directory, mode, work ->
+  OfflineConversation.with_app(directory, mode, fn base -> work.(Map.merge(base, policy)) end)
+end
+
+policy
+```
+
+The application owns the archive and the six-Turn limit. Jido checks the size of the encoded Session before submission. ReAct applies the message and byte limits again after new input and tool results arrive. Set separate limits for large requests and tool output. A brief summary can also fall outside a very small model context.
+
+## Inspect a growing prefix
+
+The next cell compares consecutive history windows. For this text-only comparison, two messages match when their roles and text match. The provider also sees instructions, tool definitions and model settings. This count cannot predict a token charge.
+
+```elixir
+preview = fn app ->
+  {:ok, session} = LongRunning.window(app)
+  {:ok, projection} = Projection.explain(session, app.window)
+
+  %{
+    bytes: byte_size(JSON.encode!(Jido.Session.encode(session))),
+    messages: Enum.map(projection.messages, &Map.take(&1, [:role, :content])),
+    dropped: projection.dropped_messages
+  }
+end
+
+common = fn left, right ->
+  Enum.zip(left.messages, right.messages)
+  |> Enum.take_while(fn {a, b} -> a == b end)
+  |> length()
+end
+
+directory = Path.join(System.tmp_dir!(), "jido-history-#{Jido.Id.uuid7()}")
+
+{two, three, cache} =
+  open.(directory, :new, fn app ->
+    {:ok, _} = LongRunning.ask(app, "Export CSV. Temporary draft 17.")
+    {:ok, _} = LongRunning.ask(app, "Use UTF-8.")
+    two = preview.(app)
+    {:ok, third} = LongRunning.ask(app, "Add a header.")
+    {two, preview.(app), LongRunning.cache_report(third)}
+  end)
+
+4 = common.(two, three)
+%{disk: directory, unchanged_history_messages: common.(two, three), model_calls: cache}
+```
+
+Each cell closes the Agent instance and the DETS database. The next cell opens both from disk. A real provider can reuse an eligible identical prefix. Keep instructions and tool schemas stable. Append new input last. A change near the start can reduce reuse for everything that follows. See [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) and [Claude prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
+
+The local client reports zero cache tokens. `requested: true` records the request setting. Only a positive `read_tokens` count gives evidence of a reported cache read. Missing counts normalize to zero. [Configure ReqLLM](req-llm-configuration.livemd#turn-on-prompt-caching) shows the provider options and sample usage.
+
+## Compact only Turn 1
+
+Keep the decision to export CSV. Omit the temporary draft number. The callback receives the previous summary and the consecutive source rows through the chosen Turn. It runs in the caller between Turns. The application saves only the resulting text and source boundary. The moving boundary stays on disk. Include a source in the note when the model needs it.
+
+```elixir
+keep_decision = fn
+  %{through: 0}, [%{turn: 1, status: :completed, messages: [first | _]}] ->
+    case first["content"] do
+      "Export CSV." <> _ -> {:ok, "Turn 1 decision — export CSV."}
+      _ -> {:error, :review_required}
+    end
+
+  previous, _batch ->
+    # This policy deliberately keeps only the first decision.
+    {:ok, previous.text}
+end
+
+compacted =
+  open.(directory, :resume, fn app ->
+    :ok = LongRunning.compact(app, 1, keep_decision)
+    preview.(app)
+  end)
+
+0 = common.(three, compacted)
+%{before: three, after_compaction: compacted}
+```
+
+The first history message changed. The instructions and tools can still match. Turn 1 now appears once as a user-role note. Turns 2 and 3 remain verbatim. The original Turn 1 stays on disk. A summary is untrusted conversation data. Keep it out of system instructions.
+
+Try returning `{:error, :review_required}` for an unknown decision. If review is necessary, pause submission. After approval, call `compact/3` with the reviewed text. A failed callback leaves the saved summary unchanged. Start again at the directory creation cell to repeat the exercise.
+
+## Check a tight context budget
+
+Preview a two-message limit without submitting a request. The latest exchange fits. The summary and the older exchange fall outside this limit. All three Turns remain available on disk.
+
+```elixir
+open.(directory, :resume, fn app ->
+  {:ok, session} = LongRunning.window(app)
+  {:ok, tight} = Projection.explain(session, %{max_messages: 2})
+  2 = tight.included_messages
+  3 = tight.dropped_messages
+
+  %{
+    archived: Transcript.count(app.table),
+    decisions: Enum.frequencies_by(tight.decisions, & &1.reason),
+    visible: Enum.map(tight.messages, & &1.content)
+  }
+end)
+```
+
+This preview covers the history you supply. A new user message or a tool exchange can move the boundary again. Keep mandatory application rules in trusted instructions. Keep user notes in conversation data.
+
+## Control the next compaction
+
+Keep two recent Turns verbatim after each compaction. Let four more accumulate before rewriting the note. This lets the history grow by appending messages between compactions. A sliding window that drops the oldest message on every Turn changes the beginning of the history every time.
+
+```elixir
+keep = 2
+batch = 4
+true = batch in 1..4 and keep >= 2 and keep + batch <= policy.window.max_turns
+
+result =
+  open.(directory, :resume, fn app ->
+    3 = Transcript.count(app.table)
+
+    for n <- 4..turns, reduce: nil do
+      _previous ->
+        input = if n == turns, do: "Recall turn 1", else: "Observation #{n}"
+        {:ok, %{status: :completed, number: ^n} = record} = LongRunning.ask(app, input)
+        through = Transcript.summary(app.table).through
+
+        if n - through >= keep + batch do
+          :ok = LongRunning.compact(app, through + batch, keep_decision)
+        end
+
+        if rem(n, 100) == 0, do: IO.puts("Archived #{n} Turns")
+        LongRunning.cache_report(record)
+    end
+  end)
+
+[before_tool, after_tool] = result
+%{first_call: before_tool, after_recall: after_tool}
+```
+
+The final Turn uses the recall tool and makes another model call. Count both attempts. Inspect the tool result separately from the summary. A tool can reintroduce old text into the active window. Apply access checks and a byte limit before returning any archived text.
+
+## Verify exact recall after restart
+
+```elixir
+open.(directory, :resume, fn app ->
+  ^turns = Transcript.count(app.table)
+  {:ok, original} = Transcript.read(app.table, 1)
+  {:ok, final} = Transcript.read(app.table, turns)
+
+  [excerpt] =
+    for entry <- final.entries,
+        {:ok, %{kind: :ai_message, payload: %{"role" => "tool"} = tool}} <-
+          [Jido.Thread.Entry.decode(entry)] do
+      tool["output"]["excerpt"]
+    end
+
+  original_text = hd(original.entries)["payload"]["content"]
+  ^original_text = JSON.decode!(excerpt)["content"]
+
+  %{
+    archived_turns: turns,
+    summary: Transcript.summary(app.table),
+    recalled: original_text,
+    stable_history_messages: common.(compacted, preview.(app)),
+    session_bytes: preview.(app).bytes,
+    directory: directory
+  }
+end)
+```
+
+With the default policy the first message still contains exactly the same note even though the saved boundary moved. The later messages changed. For this short fixture, one tool page holds the whole message. Follow `next_offset` for longer values. The database and Agent files remain in the displayed directory. Remove that directory when you finish. To continue, open the same directory in `:resume` mode with the same policy. If `Transcript.pending/1` returns a request, use `LongRunning.recover/1` before you admit another Turn.
+
+## Choose who owns compaction
+
+In this example, your function writes a small, readable note. You can also call a model to write that note. Both choices reduce the history that enters the next Jido Turn.
+
+Some providers support a separate compacted context. A custom Action can call the [inference client](model-capabilities.md) through `compact_context/3`. For example, ReqLLM can return provider-specific replay data. Keep that returned context intact for the matching provider. It cannot serve as the text returned by this reducer. ReAct does not call this operation automatically. A provider operation leaves the local transcript and Session policy under your control.
+
+## Adapt the policy
+
+| Goal | Control |
+| --- | --- |
+| Keep exact recent exchanges | Set the window on the application. Check the projected messages with `Projection.explain/2`. |
+| Change the summary after a milestone | Call `LongRunning.compact/3` with the last source Turn and your reducer. Each batch accepts up to four Turns, 16,000 input bytes and a 768-byte summary. |
+| Require human review | Verify the source rows in the reducer. Return an error on a mismatch. Keep the original transcript for audit. |
+| Use model summaries | Use the separate bounded model call in [example 20_05](https://github.com/agentjido/jido/tree/main/examples/20_context_and_memory_flows/20_05_long_running_agent). Give the summary model its own budgets. |
+| Measure cache performance | Track read and write tokens per attempt, input tokens, latency and cost. Compare the calls before and after a rewrite with the same model, tools and input. |
+| Test automatic trimming alone | Start a new run with `:deterministic` and omit the manual compaction calls. Compare the first visible message after the window fills. |
+
+A fixed window bounds recent history. It can omit older rows before you summarize them. Use smaller batches or pause earlier when large tool results fill the byte budget. See [Thread Projection](thread-projection.md#run-a-long-conversation) for the archive contract and recovery steps.

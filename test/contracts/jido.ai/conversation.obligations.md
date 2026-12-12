@@ -40,3 +40,10 @@ bounded context selection. It uses the portable Session from
 - **must:** Preserve valid text, image, and file content parts, structured tool output metadata, tool call identity, and reasoning details through Thread storage and context restoration. Restore inline images and files with their original bytes and media metadata. Preserve file references when a saved part also has inline data.
 - **kind:** persisted-format
 - **status:** active
+
+### jido.ai.conversation.I5 — Bounded caller-owned Session
+
+- **scope:** `Jido.AI.Thread.Projection.window/2`
+- **must:** Read only a newest-first prefix of indexed completed requests. Preserve complete exchanges, outcome markers, entry IDs and references in chronological order. Reject invalid batches and report an encoded Session overflow without silently dropping required context.
+- **kind:** functional
+- **status:** active

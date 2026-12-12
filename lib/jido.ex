@@ -851,28 +851,43 @@ defmodule Jido do
   Returns the exact retained terminal result for one durable Agent Turn.
 
   The read does not activate a passivated Agent. A submission retains a result
-  only when `result_handoff: true` is set. The exact turn identifier is
-  required. A different or acknowledged identifier returns `:not_found`.
+  only when `result_handoff: true` is set. A binary ID matches only that
+  exact Turn. A different or acknowledged ID returns `:not_found`.
+
+  A Flow Handoff can finish in a successor Turn. Use `{:chain, initial_id}`
+  to look up the retained result of that chain by the original submission
+  ID. A direct Turn is its own chain. Always acknowledge the returned
+  `result.turn_id`, which can differ from the initial ID.
   """
-  @spec turn_result(atom(), Address.t(), String.t()) ::
+  @spec turn_result(atom(), Address.t(), String.t() | {:chain, String.t()}) ::
           {:ok, Jido.AgentServer.TurnResult.t()} | {:error, term()}
   def turn_result(instance, %Address{} = address, turn_id) when is_binary(turn_id) do
     route_address(instance, address, :turn_result, [turn_id])
   end
 
+  def turn_result(instance, %Address{} = address, {:chain, id} = lookup) when is_binary(id) do
+    route_address(instance, address, :turn_result, [lookup])
+  end
+
   def turn_result(_instance, address, turn_id),
     do: invalid_runtime_input(:turn_result, %{agent_address: address, turn_id: turn_id})
 
-  defp local_turn_result(instance, address, turn_id) do
+  defp local_turn_result(instance, address, lookup) do
+    turn_id =
+      case lookup do
+        {:chain, id} -> id
+        id -> id
+      end
+
     with {:ok, address} <- validate_instance_address(instance, address),
          :ok <- validate_turn_id(:turn_result, turn_id),
          {:ok, _agent, _persistence_revision, _agent_revision, receipt} <-
            Jido.Persistence.load_agent_address(instance, address, instance: instance),
-         {:ok, %{turn_id: ^turn_id} = result} <- Continuation.terminal_result(receipt) do
-      {:ok, result}
+         {:ok, result} <- Continuation.terminal_result(receipt) do
+      chain = Map.get(receipt, :chain_id, result.turn_id)
+      if lookup == result.turn_id or lookup == {:chain, chain}, do: {:ok, result}, else: {:error, :not_found}
     else
       :error -> {:error, :not_found}
-      {:ok, %Jido.AgentServer.TurnResult{}} -> {:error, :not_found}
       {:error, _reason} = error -> error
     end
   end
@@ -1062,6 +1077,9 @@ defmodule Jido do
 
   defp cluster_request(:turn_result, [id], limit) when is_binary(id) and byte_size(id) > 0,
     do: {:ok, [id], limit}
+
+  defp cluster_request(:turn_result, [{:chain, id} = lookup], limit) when is_binary(id) and byte_size(id) > 0,
+    do: {:ok, [lookup], limit}
 
   defp cluster_request(_operation, _args, _limit), do: {:error, :invalid_cluster_request}
 

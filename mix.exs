@@ -281,6 +281,7 @@ defmodule Jido.MixProject do
          {"AI Requests and Sessions", "guides/ai/requests-responses-and-sessions.livemd"},
          {"Model Context Lifecycle", "guides/ai/model-context-lifecycle.md"},
          {"Thread Projection", "guides/ai/thread-projection.md"},
+         {"Long-Running Conversations", "guides/ai/long-running-conversations.livemd"},
          {"Inference Clients", "guides/ai/inference-clients.md"},
          {"Configure ReqLLM", "guides/ai/req-llm-configuration.livemd"},
          {"Model Capabilities", "guides/ai/model-capabilities.md"},
@@ -520,7 +521,7 @@ defmodule Jido.MixProject do
       fn path ->
         String.starts_with?(path, "examples/") and not String.ends_with?(path, "_test.exs")
       end,
-      ~r{^test/perf/(?:jido_ai/(?:react_fresh_workflow|react_memory|react_state_growth|react_stress|react_support)|jido_exec/(?:flow_run|flow_scaling|flow_cost)|jido_flow/(?:dsl_compile|flow_compile)|jido_signal/run)\.exs$},
+      ~r{^test/perf/(?:jido_ai/(?:conversation_report|react_conversation|react_restart|react_fresh_workflow|react_memory|react_state_growth|react_stress|react_support)|jido_exec/(?:flow_run|flow_scaling|flow_cost)|jido_flow/(?:dsl_compile|flow_compile)|jido_signal/run)\.exs$},
       ~r{^test/perf/(?:jido_signal/support|support)/},
       ~r{^test/property/(?:support|[^/]+/support)/},
       ~r{^test/external/(?:support|(?:minio|redis)/support\.exs)}

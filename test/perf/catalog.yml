@@ -123,6 +123,23 @@ families:
       quick: {input_size: "2 generated Flow modules", concurrency: "1 compiler caller", warmup: 1, sample_count: 2}
       standard: {input_size: "10 generated Flow modules", concurrency: "1 compiler caller", warmup: 1, sample_count: 10}
       stress: {input_size: "25 generated Flow modules", concurrency: "1 compiler caller", warmup: 1, sample_count: 25}
+  - id: jido.ai.react.conversation
+    mode: benchmark
+    component: jido.ai.conversation
+    components: [jido.ai.conversation, jido.ai.react, jido.agent_server.durable_turn]
+    owner: jido.ai.conversation
+    command: MIX_ENV=test mix run test/perf/jido_ai/react_conversation.exs --profile quick
+    evidence: test/perf/jido_ai/react_conversation.exs
+    workload: Durable caller-owned ReAct with disk archive and result acknowledgement
+    limiter: History admission, projection, checkpoint writes and Agent reactivation
+    quick_profile: quick
+    supported_profiles: [quick, full, bounded]
+    metrics: [reductions, written, archive, history_reads, session_bytes, vm_bytes, us]
+    units: [reductions, bytes, reads, microseconds]
+    profiles:
+      quick: {input_size: 2 tool-heavy Turns, concurrency: 1, warmup: 0, sample_count: 1}
+      full: {input_size: 16 Turns, concurrency: 1, warmup: 0, sample_count: 1}
+      bounded: {input_size: 1000 Turns, concurrency: 1, warmup: 0, sample_count: 1}
   - id: jido.ai.react_stress
     mode: benchmark
     component: jido.ai.react

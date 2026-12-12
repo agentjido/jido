@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 48,
+      "active": 49,
       "coverage": 1.0,
-      "covered": 48
+      "covered": 49
     },
     "jido.catalog": {
       "active": 1,
@@ -2411,19 +2411,20 @@
       }
     },
     "jido.ai.conversation": {
-      "active": 4,
+      "active": 5,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 4,
+      "covered": 5,
       "form": "light",
       "obligations": {
         "jido.ai.conversation.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a parallel tool exchange cannot cross a reply boundary",
             "test a small window keeps the latest complete exchange in a long Thread",
             "test builtin tool calls and simple tool outputs restore to ReqLLM values",
             "test projection completes multi-call exchanges and preserves tool-call metadata",
@@ -2471,6 +2472,18 @@
             "test file references take precedence over inline data in saved messages",
             "test projection completes multi-call exchanges and preserves tool-call metadata",
             "test projection restores rich content, reasoning, and thread source metadata"
+          ]
+        },
+        "jido.ai.conversation.I5": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a parallel tool exchange cannot cross a reply boundary",
+            "test admission reads a bounded prefix and preserves identity across local sequence changes",
+            "test invalid history or an insufficient Session budget stops admission"
           ]
         }
       }
@@ -7567,8 +7580,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 311,
+    "active": 312,
     "coverage": 1.0,
-    "covered": 311
+    "covered": 312
   }
 }
