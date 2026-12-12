@@ -269,6 +269,18 @@ concurrent shard write. Failed recovery reads and cleanup writes retry with an
 observable warning. Runtime recovery does not scan the Store. Continuation
 Storage lists the Flow records.
 
+For direct Durable executions on Ecto, you can opt in to
+[packed checkpoints](ecto-persistence.md#pack-checkpoints-for-direct-durable-executions).
+The default layout keeps separate keys. In that layout, recovery reads
+the event history and loads pending inputs on demand. A large binary can
+refer to an earlier full fact in the same execution. Keep that fact until
+you remove the execution.
+
+Upgrade all readers and writers of a shared store together. The current
+reader accepts versions 1 and 2 of the fact index. Older readers cannot
+read the version 3 index with sealed pages or the new fact references.
+The namespace manifest does not check these internal formats.
+
 ## Inspect and export records
 
 Two read-only Mix tasks read stored records:

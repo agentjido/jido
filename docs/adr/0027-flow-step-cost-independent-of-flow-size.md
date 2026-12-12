@@ -63,6 +63,22 @@ Collection deletes the facts in the current page before it replaces the
 head with the previous page. After a crash, the head still identifies the
 remaining work. Recovery and inspection fail if a required page is missing.
 
+During Worker recovery, resolve input facts for pending dispatches.
+Keep completed lifecycle values as references. A request for the full
+event stream still returns the values. With separate Term records and
+no tool payload catalogue, remember up to 16 digests for binary values
+larger than 64 KiB. A reference can point only to a committed full fact
+in the same execution. Verify the source digest on read. A miss writes
+the value again. The cache keeps no payload bytes.
+
+For direct Durable executions, support an optional
+[packed Ecto layout](../../guides/storage/ecto-persistence.md#pack-checkpoints-for-direct-durable-executions).
+Insert the changed keys and deletions at the next ordinal in one row.
+The first row reserves the execution ID for its layout. A Worker keeps
+its committed view and reads later rows before each append. It advances
+its cursor only after the insert succeeds. An insert conflict leaves the
+previous checkpoint intact. A new owner rebuilds the view from storage.
+
 ## Consequences
 
 - An immediate 320-step chain needs 681 ms instead of 1,520 ms. A durable
@@ -83,6 +99,12 @@ remaining work. Recovery and inspection fail if a required page is missing.
 - The index limits entries per append. Recovery still reads the full index
   and event history. A digest cache miss can add an individual value read.
   Tool receipts and their payload catalogues have separate costs.
+- Earlier readers also cannot load binary references to other facts or
+  packed checkpoints. Upgrade the entire shared store fleet together.
+- Binary references save writes at the cost of checking digests and
+  reading the source on demand. A packed Worker holds the current record
+  map in memory. Cold recovery and result queries read every packed row.
+  Keep the separate layout for checkpoints larger than 1 MiB.
 - Measure growth with the [Flow cost benchmark](../../test/perf/jido_exec/README.md).
   The target is a reductions exponent of at most 1.1 over 16 to 256 steps
   for immediate and durable chains and wide Flows. Also review each

@@ -86,6 +86,37 @@ Then use the instance as you would with any other adapter:
 :ok = Jido.AgentServer.await_ready(invoice)
 ```
 
+## Pack checkpoints for direct Durable executions
+
+By default, Jido writes separate records for the facts, index and events.
+For small checkpoints, you can store the changes from each checkpoint in
+one new row. Set the layout on the persistence profile. Keep the repository
+in the adapter options.
+
+<!-- partial -->
+```elixir
+persistence = [
+  store: {Jido.Persistence.Ecto, repo: MyApp.Repo},
+  direct_execution_layout: :packed
+]
+```
+
+Pass this list as the `:persistence` option of the instance. The setting
+applies to new direct Durable executions. Existing executions keep their
+stored layout after a restart or a change back to `:separate`. Agent
+checkpoints and Flow Turns keep their usual formats. No migration is needed.
+
+Use `:separate` if one checkpoint can exceed 1 MiB. The packed limit applies
+to the changes in a single checkpoint before the outer compression and to
+the final encoded row. An oversized checkpoint fails with
+`:packed_checkpoint_too_large`. Jido does not switch layouts after a failure.
+
+A running Worker reads only the rows added since its last checkpoint.
+A new Worker or result query must read the full sequence of rows.
+A missing intermediate row stops recovery. Upgrade all readers of a
+shared store before you enable this layout. Older versions cannot read
+packed rows.
+
 ## Adapter options
 
 | Option | Default | Meaning |

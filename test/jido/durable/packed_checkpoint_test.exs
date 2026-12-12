@@ -43,6 +43,27 @@ defmodule Jido.Durable.PackedCheckpointTest do
     end
   end
 
+  defmodule ReadHistory do
+    use Jido.Action, name: "packed_checkpoint_read_history"
+
+    @impl true
+    def run(%{document: document, approval: %{value: true}}, _context) do
+      with {:ok, session} <- Jido.Session.decode(document) do
+        {:ok, %{entries: length(session.thread.entries), last: List.last(session.thread.entries).payload}}
+      end
+    end
+  end
+
+  defmodule HistoryFlow do
+    use Jido.Flow, name: "packed_checkpoint_history"
+
+    flow do
+      await "approve", event: "packed.approved"
+      step "read", action: ReadHistory, params: %{document: input(:document), approval: result("approve")}
+      output result("read")
+    end
+  end
+
   defmodule Observe do
     use Jido.Action, name: "packed_checkpoint_observe"
 
@@ -182,6 +203,26 @@ defmodule Jido.Durable.PackedCheckpointTest do
              Durable.signal(instance, ref, wait, %{approval | data: %{value: 3}})
 
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+  end
+
+  @tag obligation: "jido.durable.I5"
+  test "a Session beyond the Runic item limit survives a packed wait and restart" do
+    entries = for i <- 1..100, do: %{kind: :note, payload: %{index: i, values: List.duplicate(i, 1_000)}}
+    history = Jido.Session.new(id: "packed", now: 10) |> Jido.Session.append(entries)
+    assert {:ok, document} = Jido.Session.encode_for_runic(history)
+    assert_raise Runic.Identity.CanonicalError, fn -> Runic.Identity.Canonical.encode!(document) end
+
+    instance = start_instance(:packed_test_history, :packed)
+
+    assert {:ok, %{state: :waiting, ref: ref, waits: [%{id: wait}]}} =
+             Durable.start(instance, HistoryFlow, signal(%{document: document}))
+
+    stop_supervised!(instance)
+    start_instance(instance, :separate)
+    approval = Jido.Signal.new!("packed.approved", %{value: true}, source: "/test/packed")
+    assert {:ok, %{state: :completed}} = Durable.signal(instance, ref, wait, approval)
+    assert {:ok, %{entries: 100, last: last}} = Durable.result(instance, ref)
+    assert last == List.last(entries).payload
   end
 
   @tag obligation: "jido.durable.I5"

@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 152,
+      "active": 153,
       "coverage": 1.0,
-      "covered": 152
+      "covered": 153
     },
     "jido.action": {
       "active": 8,
@@ -1838,12 +1838,13 @@
         "jido.agent_server.durable_turn.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 30,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
             "test Runic appends each event batch once and streams committed events in order",
             "test Session, attempts, and reply reuse tool payloads across execution records",
+            "test a large binary has one independent source across three facts",
             "test a sealed page survives a failed head update and interrupted collection",
             "test accepts concurrent idempotent writes for one fact",
             "test an unchanged workflow transition preserves the saved graph",
@@ -3562,12 +3563,13 @@
         "jido.ai.turn.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test an AI Agent command reports a Session error before model work",
             "test request start admits portable Sessions that Runic canonical encoding cannot hash",
+            "test request start preserves a conversation beyond the canonical item limit for either owner",
             "test request start requires a valid open Session from either owner"
           ]
         }
@@ -3849,10 +3851,10 @@
       }
     },
     "jido.durable": {
-      "active": 4,
+      "active": 5,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 4,
+      "covered": 5,
       "form": "light",
       "obligations": {
         "jido.durable.I1": {
@@ -3898,6 +3900,23 @@
             "test reads committed batches beyond a missing count without repairing it",
             "test status and result leave the continuation registration and stream intact",
             "test status and result return the same missing-reference error"
+          ]
+        },
+        "jido.durable.I5": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a Session beyond the Runic item limit survives a packed wait and restart",
+            "test a new owner resumes the packed checkpoint after the caller exits",
+            "test a rejected checkpoint leaves the last committed record readable",
+            "test an oversized packed record is refused before writing it",
+            "test each execution keeps its stored layout across configuration changes",
+            "test one insert per checkpoint groups the writes and serves the result with two reads",
+            "test packed checkpoint reads grow with the number of Actions",
+            "test packed mode requires Ecto and detects a missing checkpoint"
           ]
         }
       }
@@ -7516,8 +7535,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 309,
+    "active": 310,
     "coverage": 1.0,
-    "covered": 309
+    "covered": 310
   }
 }

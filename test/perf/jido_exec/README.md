@@ -98,3 +98,19 @@ waits for the execution task supervisor to return to its initial child set.
   Jido source digest and Runic version when repeating a measurement.
   The 30-second operation deadline limits stalled work. There is no
   timing target for passing a benchmark.
+
+### Check storage and recovery
+
+```sh
+mix test test/jido/durable/packed_checkpoint_test.exs
+mix test test/jido/agent_server/durable_turn/checkpoint_store_test.exs
+mix test.bench test/perf/jido_exec/runner_test.exs
+```
+
+The SQLite test counts rows returned by queries for chains of 8, 16 and
+32 Actions. It checks that a running Worker does not read the full prefix
+at every checkpoint. It also checks the result, a restart, a missing row
+and the size limit. The ETS benchmark uses the default separate layout.
+Its tests allow up to 64 KiB of extra reads when inactive data grows from
+1 KiB to 4 MiB. The 17 MiB result must write less than 1.1 times its size.
+This byte ratio is separate from the exponent for BEAM reductions.
