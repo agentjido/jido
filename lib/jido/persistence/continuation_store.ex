@@ -5,7 +5,7 @@ defmodule Jido.Persistence.ContinuationStore do
   alias Jido.Persistence.{Config, Store}
   alias Jido.Persistence.Codec.Term
   alias Jido.Exec.Runtime
-  alias __MODULE__.{BinaryDictionary, FactIndex, JoinCompletedRef, SharedToolPayload, ToolPayload, ToolReceipt}
+  alias __MODULE__.{BinaryDictionary, FactIndex, JoinCompletedRef, Packed, SharedToolPayload, ToolPayload, ToolReceipt}
   alias Jido.Instance.RuntimeStore
   alias Runic.Workflow.{Fact, FactRef, FactResolver, Rehydration, RunnableCompleted, RunnableDispatched}
   alias Runic.Workflow.Events.{FactProduced, JoinCompleted}
@@ -30,6 +30,12 @@ defmodule Jido.Persistence.ContinuationStore do
   def load(_id, _state), do: {:error, :not_found}
 
   @impl true
+  def save_fact(hash, value, {{:jido_execution, _, :durable, :flow, _} = id, jido}) do
+    with {:ok, _owner, %{config: profile}} <- registration(jido, id) do
+      if Packed.packed?(profile), do: Packed.stage_fact(id, hash, value), else: save_fact(id, hash, value, jido)
+    end
+  end
+
   def save_fact(hash, value, {id, jido}), do: save_fact(id, hash, value, jido)
 
   @impl true
@@ -37,6 +43,30 @@ defmodule Jido.Persistence.ContinuationStore do
   def load_fact(hash, {id, jido}), do: load_fact(id, hash, jido)
 
   def read_fact(%Config{} = profile, id, hash), do: load_fact_value(profile, id, hash)
+
+  def direct_profile(%Config{store: {Jido.Persistence.Ecto, _opts}} = profile, id, metadata, access) do
+    metadata_key = fact_key(id, metadata)
+    packed = Packed.profile(profile, metadata_key)
+
+    case Store.read(profile.store, metadata_key) do
+      {:ok, bytes, _condition} ->
+        if Packed.packed_record?(bytes) do
+          if access == :read, do: Packed.snapshot(packed), else: {:ok, packed}
+        else
+          {:ok, profile}
+        end
+
+      {:error, :not_found} ->
+        if profile.direct_execution_layout == :packed and access == :write,
+          do: {:ok, packed},
+          else: {:ok, profile}
+
+      error ->
+        error
+    end
+  end
+
+  def direct_profile(%Config{} = profile, _id, _metadata, _access), do: {:ok, profile}
 
   def register(jido, id, config, owner \\ self()) do
     with {:ok, %Config{} = profile} <- Config.open(config) do
@@ -52,9 +82,10 @@ defmodule Jido.Persistence.ContinuationStore do
         :ok
 
       _unregistered ->
-        with {:ok, hashes} <- FactIndex.read(profile, fact_index_key(id)),
-             {:ok, catalogue} <- restore_tool_catalogue(profile, id, hashes),
-             {:ok, catalogue} <- restore_prepared_catalogue(profile, id, catalogue) do
+        with {:ok, view} <- Packed.view(profile),
+             {:ok, hashes} <- FactIndex.read(view, fact_index_key(id)),
+             {:ok, catalogue} <- restore_tool_catalogue(view, id, hashes),
+             {:ok, catalogue} <- restore_prepared_catalogue(view, id, catalogue) do
           entry = %{config: profile, catalogue: catalogue, facts: []}
           RuntimeStore.put(jido, __MODULE__, id, {owner, entry})
         end
@@ -115,6 +146,10 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp save_tool_receipt(profile, id, slot, signature, result) do
+    Packed.transaction(profile, fn -> write_tool_receipt(profile, id, slot, signature, result) end)
+  end
+
+  defp write_tool_receipt(profile, id, slot, signature, result) do
     hash = tool_hash(slot)
     key = fact_key(id, hash)
 
@@ -288,6 +323,16 @@ defmodule Jido.Persistence.ContinuationStore do
     do: :global.trans({{__MODULE__, jido, id}, self()}, fun, [node()], retries)
 
   @impl true
+  def append({:jido_execution, _, :durable, :flow, _} = id, events, {id, jido}) do
+    with {:ok, profile} <- config(jido, id) do
+      facts = Packed.take_facts(id)
+
+      Packed.checkpoint(profile, fn ->
+        with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
+      end)
+    end
+  end
+
   def append(id, events, {id, jido}), do: append(id, events, jido)
 
   def append({:jido_execution, _, _, _, _} = id, events, jido) when is_list(events) do
@@ -302,13 +347,23 @@ defmodule Jido.Persistence.ContinuationStore do
   # Non-durable Turns share the Runner Store but do not persist execution events.
   def append(_id, _events, _jido), do: {:ok, 0}
 
+  defp save_checkpoint_facts(id, facts, jido) do
+    Enum.reduce_while(facts, :ok, fn {hash, value}, :ok ->
+      case save_fact(id, hash, value, jido) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
   @impl true
   def stream(id, {id, jido}), do: stream(id, jido)
 
   def stream({:jido_execution, _, _, _, _} = id, jido) do
     with {:ok, config} <- config(jido, id),
-         {:ok, events} <- read_events(config, id, :repair) do
-      restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, config}}))
+         {:ok, view} <- Packed.view(config),
+         {:ok, events} <- read_events(view, id, read_mode(config)) do
+      restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, view}}))
     end
   end
 
@@ -339,8 +394,14 @@ defmodule Jido.Persistence.ContinuationStore do
     with :ok <- portable_fact(value),
          {:ok, owner, entry} <- registration(jido, id),
          digest = fact_digest(value),
-         :ok <- save_fact_value(entry, id, hash, value, digest, contributions) do
-      update_registration(jido, id, owner, fn entry -> %{entry | facts: remember(entry.facts, hash, digest)} end)
+         :ok <-
+           Packed.transaction(entry.config, fn -> save_fact_value(entry, id, hash, value, digest, contributions) end) do
+      # A nested packed write may still roll back. Only cache committed digests.
+      if Packed.packed?(entry.config) do
+        :ok
+      else
+        update_registration(jido, id, owner, fn entry -> %{entry | facts: remember(entry.facts, hash, digest)} end)
+      end
     end
   end
 
@@ -479,11 +540,16 @@ defmodule Jido.Persistence.ContinuationStore do
   defp lifecycle_ref(%RunnableCompleted{result_fact: %FactRef{} = ref}), do: {:result_fact, ref}
   defp lifecycle_ref(_event), do: nil
 
-  def read_workflow(%Config{} = profile, id), do: load_workflow(profile, id, :read)
+  def read_workflow(%Config{} = profile, id) do
+    with {:ok, view} <- Packed.view(profile), do: load_workflow(view, id, :read)
+  end
+
+  defp read_mode(config), do: if(Packed.packed?(config), do: :read, else: :repair)
 
   def update_workflow(jido, id, transition) do
     with {:ok, profile} <- config(jido, id),
-         {:ok, workflow} <- load_workflow(profile, id, :repair) do
+         {:ok, view} <- Packed.view(profile),
+         {:ok, workflow} <- load_workflow(view, id, read_mode(profile)) do
       case transition.(workflow) do
         {:ok, ^workflow} ->
           {:ok, workflow}
@@ -491,7 +557,7 @@ defmodule Jido.Persistence.ContinuationStore do
         {:ok, next} ->
           events = Enum.reverse(next.uncommitted_events)
 
-          with {:ok, _batch_count} <- persist_events(id, events, jido) do
+          with {:ok, _batch_count} <- Packed.transaction(profile, fn -> persist_events(id, events, jido) end) do
             {:ok, %{next | uncommitted_events: []}}
           end
 

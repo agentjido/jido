@@ -12,6 +12,11 @@ defmodule Jido.Persistence.Config do
   With the Term codec, set `:execution_compression` to `true` to compress
   prepared execution records, fact values, and event batches. It defaults to
   `false`. Both settings read compressed and uncompressed Term records.
+
+  For the Ecto store, set `:direct_execution_layout` to `:packed` to try
+  one immutable record per checkpoint for new direct Durable executions.
+  Each packed checkpoint is limited to 1 MiB. Existing direct executions
+  keep their stored layout when the setting changes.
   """
 
   alias Jido.Persistence.Codec
@@ -19,10 +24,15 @@ defmodule Jido.Persistence.Config do
   alias Jido.Persistence.Store
 
   @enforce_keys [:store, :codec]
-  defstruct [:store, :codec, execution_compression: false]
+  defstruct [:store, :codec, execution_compression: false, direct_execution_layout: :separate]
 
-  @type t :: %__MODULE__{store: Store.config(), codec: module(), execution_compression: boolean()}
-  @profile_keys [:store, :codec, :execution_compression]
+  @type t :: %__MODULE__{
+          store: Store.config(),
+          codec: module(),
+          execution_compression: boolean(),
+          direct_execution_layout: :separate | :packed
+        }
+  @profile_keys [:store, :codec, :execution_compression, :direct_execution_layout]
 
   @doc """
   Opens the Store and validates the codec and compression options.
@@ -43,7 +53,8 @@ defmodule Jido.Persistence.Config do
         validate(%__MODULE__{
           store: Keyword.fetch!(declaration, :store),
           codec: Keyword.get(declaration, :codec, Term),
-          execution_compression: Keyword.get(declaration, :execution_compression, false)
+          execution_compression: Keyword.get(declaration, :execution_compression, false),
+          direct_execution_layout: Keyword.get(declaration, :direct_execution_layout, :separate)
         })
       end
     else
@@ -73,7 +84,8 @@ defmodule Jido.Persistence.Config do
   defp validate(%__MODULE__{} = config) do
     with {:ok, store} <- Store.open(config.store),
          {:ok, codec} <- Codec.open(config.codec),
-         :ok <- validate_compression(config.execution_compression, codec) do
+         :ok <- validate_compression(config.execution_compression, codec),
+         :ok <- validate_layout(config.direct_execution_layout, store) do
       {:ok, %{config | store: store, codec: codec}}
     end
   end
@@ -82,6 +94,12 @@ defmodule Jido.Persistence.Config do
   defp validate_compression(true, Term), do: :ok
   defp validate_compression(true, codec), do: {:error, {:execution_compression_requires_term_codec, codec}}
   defp validate_compression(value, _codec), do: {:error, {:invalid_execution_compression, value}}
+
+  defp validate_layout(:separate, _store), do: :ok
+  defp validate_layout(:packed, {Jido.Persistence.Ecto, _opts}), do: :ok
+
+  defp validate_layout(:packed, {adapter, _opts}), do: {:error, {:packed_execution_requires_ecto, adapter}}
+  defp validate_layout(layout, _store), do: {:error, {:invalid_direct_execution_layout, layout}}
 
   defp validate_profile_keys(opts) do
     keys = Keyword.keys(opts)

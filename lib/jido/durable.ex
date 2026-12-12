@@ -59,6 +59,7 @@ defmodule Jido.Durable do
              {:ok, exec_opts} <- exec_options(Keyword.get(opts, :exec_opts, [])),
              {:ok, instruction} <- durable_instruction(target, params, context),
              {:ok, execution} <- Execution.new(ref, instruction, signal, context, exec_opts),
+             {:ok, config} <- execution_profile(config, ref, :write),
              :ok <- Runtime.register(jido, Ref.execution_id(ref), config),
              :ok <- save_execution(jido, execution) do
           Operation.execute(jido, execution, config, opts, deadline)
@@ -79,7 +80,8 @@ defmodule Jido.Durable do
          :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
       Operation.with_owner(jido, ref, opts, fn deadline ->
-        with {:ok, execution} <- load_execution(config, ref),
+        with {:ok, config} <- execution_profile(config, ref, :write),
+             {:ok, execution} <- load_execution(config, ref),
              do: Operation.execute(jido, execution, config, opts, deadline)
       end)
     end
@@ -97,7 +99,8 @@ defmodule Jido.Durable do
          :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
       Operation.with_owner(jido, ref, opts, fn deadline ->
-        with {:ok, execution} <- load_execution(config, ref),
+        with {:ok, config} <- execution_profile(config, ref, :write),
+             {:ok, execution} <- load_execution(config, ref),
              {:ok, input} <- Jido.Exec.Wait.input(wait_id, signal),
              :ok <- Runtime.accept_input(jido, Ref.execution_id(ref), config, input, now_option(opts)) do
           Operation.execute(jido, execution, config, opts, deadline)
@@ -135,9 +138,13 @@ defmodule Jido.Durable do
   defp read_checkpoint(jido, ref) do
     with :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido),
+         {:ok, config} <- execution_profile(config, ref, :read),
          {:ok, _execution} <- load_execution(config, ref),
          do: ContinuationStore.read_workflow(config, Ref.execution_id(ref))
   end
+
+  defp execution_profile(config, ref, access),
+    do: ContinuationStore.direct_profile(config, Ref.execution_id(ref), @metadata_fact, access)
 
   defp save_execution(jido, %Execution{ref: ref} = execution),
     do: save_execution(jido, Ref.execution_id(ref), execution, 1)
