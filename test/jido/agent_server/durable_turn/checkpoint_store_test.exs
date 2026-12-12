@@ -282,6 +282,57 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "a sealed page survives a failed head update and interrupted collection", c do
+    alias Jido.Persistence.{Config, Inspector}
+    assert {:ok, profile} = Config.open(c.config)
+
+    for n <- 1..16, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    original = Agent.get(c.store, & &1)
+    head = Enum.find(Map.keys(original), &String.ends_with?(&1, ":facts:index"))
+    assert :ok = Store.save_fact(c.id, 17, 17, c.jido)
+    page = Agent.get(c.store, &Enum.find(Map.keys(&1), fn k -> String.contains?(k, ":pages:") end))
+
+    # Only the archive write succeeded. Retry the fact on the original head.
+    Agent.update(c.store, &Map.put(original, page, Map.fetch!(&1, page)))
+    for n <- 17..49, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    assert :ok = Store.release_registration(c.jido, c.id)
+    assert :ok = Store.register(c.jido, c.id, c.config)
+    assert {:ok, {:jido_fact_index, 1, hashes}} = Inspector.read(profile, head, full: true)
+    assert hashes == Enum.to_list(49..1//-1)
+    for n <- [1, 16, 17, 49], do: assert({:ok, ^n} = Store.load_fact(c.id, n, c.jido))
+
+    records = Agent.get(c.store, & &1)
+    for n <- 1..49, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    assert Agent.get(c.store, & &1) == records
+
+    # Interrupt collection after rewinding the head. Restore the missing
+    # archive and check that a second attempt removes all rows.
+    assert :ok = Store.release_registration(c.jido, c.id)
+    archive = Agent.get(c.store, &Map.fetch!(&1, page))
+    Agent.update(c.store, &Map.delete(&1, page))
+    assert {:error, :invalid_execution_checkpoint} = Inspector.read(profile, head, full: true)
+    assert {:error, :invalid_execution_checkpoint} = Store.register(c.jido, c.id, c.config)
+    assert {:error, :invalid_execution_checkpoint} = Store.collect_committed(c.jido, c.id, profile)
+    Agent.update(c.store, &Map.put(&1, page, archive))
+    assert :ok = Store.collect_committed(c.jido, c.id, profile)
+    assert Agent.get(c.store, & &1) == %{}
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "two writers can seal the same full index without losing a fact", c do
+    for n <- 1..16, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    use_barrier_store(c, :index)
+    writers = for n <- [17, 18], do: Task.async(fn -> Store.save_fact(c.id, n, n, c.jido) end)
+    release_fact_barrier(:index, 2)
+    for writer <- writers, do: assert(:ok = Task.await(writer))
+
+    assert :ok = Store.release_registration(c.jido, c.id)
+    assert {:ok, config} = Jido.Persistence.Config.open(c.config)
+    assert :ok = Store.collect_committed(c.jido, c.id, config)
+    assert Agent.get(c.store, & &1) == %{}
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
   test "execution references require a saved preparation and reject a missing source", c do
     input = :binary.copy("durable AI input / ", 64)
     signal = Jido.Signal.new!("jido.ai.request", %{input: input}, source: "/test")
@@ -658,6 +709,8 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert :ok = Store.save_fact(c.id, :left, left, c.jido)
     assert :ok = Store.save_fact(c.id, :right, right, c.jido)
     assert :ok = Store.save_fact(c.id, :empty, nil, c.jido)
+    # Force the right and empty contributions out of the digest cache.
+    for i <- 1..40, do: assert(:ok = Store.save_fact(c.id, i, i, c.jido))
 
     first = %JoinCompleted{
       join_hash: :join,

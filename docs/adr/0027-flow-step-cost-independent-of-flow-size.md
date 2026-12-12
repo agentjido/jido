@@ -43,6 +43,26 @@ restored workflow already holds a halting failure, and the caller settles
 the execution without a step. A halt that happens later stops admission in
 the Runic Worker that ran the node, and `advance/3` reports it as complete.
 
+Use the single-activation option in [Runic PR 56](https://github.com/zblanco/runic/pull/56)
+for manual steps. Each checkpoint still persists the event delta before the
+next step. An execution query still reports live progress. Runic 0.1.0-alpha.13
+ignores the new option and prepares all candidates.
+
+Keep the first fact digest and up to 16 recent digests in the registration.
+When a digest is absent, compare the stored fact with the requested value
+before using a reference. Only check Join contributions if a recipe would
+be smaller than the full value.
+
+Keep at most 16 new fact keys in the current index page. Seal a full page
+under a deterministic key before the conditional update of the head. A
+second writer must find the same page contents. On retry, an existing fact
+only needs a value check because its key was reserved before publication.
+A reservation without a fact is insufficient to confirm a reference.
+
+Collection deletes the facts in the current page before it replaces the
+head with the previous page. After a crash, the head still identifies the
+remaining work. Recovery and inspection fail if a required page is missing.
+
 ## Consequences
 
 - An immediate 320-step chain needs 681 ms instead of 1,520 ms. A durable
@@ -54,7 +74,16 @@ the Runic Worker that ran the node, and `advance/3` reports it as complete.
   before it in the same save. No event batch names them. The store already
   accepts such rows after a crash between the value writes and the append.
 - A durable caller must handle `{:halted, worker, id}` from `open/5`.
-- Three per-step costs still grow with the Flow: Runic prepares and
-  observes every pending join on each manual step, the store copies its
-  registration entry for each saved fact, and the store rewrites the fact
-  index for each new fact.
+- Readers accept versions 1 and 2 of the fact index. A version 3 head
+  names sealed pages. Upgrade all readers before a writer creates a paged
+  index. The older reader cannot load it. The namespace manifest does not
+  detect this internal format difference.
+- An old, oversized index can become one large sealed page on its next
+  append. Subsequent pages use the new bound.
+- The index limits entries per append. Recovery still reads the full index
+  and event history. A digest cache miss can add an individual value read.
+  Tool receipts and their payload catalogues have separate costs.
+- Measure growth with the [Flow cost benchmark](../../test/perf/jido_exec/README.md).
+  The target is a reductions exponent of at most 1.1 over 16 to 256 steps
+  for immediate and durable chains and wide Flows. Also review each
+  doubling and measure bytes separately.

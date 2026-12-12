@@ -615,12 +615,20 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     failure = %Runic.Workflow.RunnableFailed{failure_action: :halt, error: :saved_halt}
     later = System.system_time(:millisecond) + 60_000
     assert {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
-    assert :ok = store.register(instance, id, profile)
+    # Keep the real timer queued until the simulated crash checkpoint is
+    # complete. Otherwise delivery can replace the test owner during a write.
+    wake = Jido.Instance.Names.wake(instance)
+    :ok = :sys.suspend(wake)
 
-    assert {:ok, ready} = store.update_workflow(instance, id, &Jido.Durable.Runtime.resolve_wait_inputs(&1, later))
-    assert Runic.Workflow.is_runnable?(ready)
-    assert {:ok, _batch_count} = store.append(id, [failure], instance)
-    assert :ok = store.release_registration(instance, id)
+    try do
+      assert :ok = store.register(instance, id, profile)
+      assert {:ok, ready} = store.update_workflow(instance, id, &Jido.Durable.Runtime.resolve_wait_inputs(&1, later))
+      assert Runic.Workflow.is_runnable?(ready)
+      assert {:ok, _batch_count} = store.append(id, [failure], instance)
+    after
+      store.release_registration(instance, id)
+      :sys.resume(wake)
+    end
 
     outcome =
       eventually(fn ->

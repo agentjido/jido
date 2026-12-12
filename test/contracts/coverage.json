@@ -1838,12 +1838,13 @@
         "jido.agent_server.durable_turn.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 28,
+          "passing": 30,
           "status": "active",
           "testable": true,
           "tests": [
             "test Runic appends each event batch once and streams committed events in order",
             "test Session, attempts, and reply reuse tool payloads across execution records",
+            "test a sealed page survives a failed head update and interrupted collection",
             "test accepts concurrent idempotent writes for one fact",
             "test an unchanged workflow transition preserves the saved graph",
             "test checkpoint keys use the stable unpadded encoding",
@@ -1867,6 +1868,7 @@
             "test stores repeated batch identities once and replays the original events",
             "test stores repeated bytes once inside a fact and verifies the restored value",
             "test the fact index compacts occurrence keys and preserves legacy and opaque keys after restart",
+            "test two writers can seal the same full index without losing a fact",
             "test workflow transitions hydrate the active frontier and keep history as references",
             "test workflow transitions reject a missing frontier fact",
             "test writes plain execution records by default and reads both encodings after opt-in"

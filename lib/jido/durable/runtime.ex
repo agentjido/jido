@@ -25,6 +25,7 @@ defmodule Jido.Durable.Runtime do
     options = [
       owner: owner,
       dispatch_mode: :manual,
+      prepare_one: true,
       checkpoint_strategy: :manual,
       rehydration: :hybrid,
       scheduler_policies: [{:default, policy}],
