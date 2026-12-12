@@ -55,3 +55,13 @@ This contract covers the direct API. AgentServer owns admission for its Turns.
   authority.
 - **kind:** functional
 - **status:** active
+
+### jido.durable.I5 — Explicit terminal cleanup
+
+- **scope:** `Jido.Durable.delete/2`
+- **must:** Admit deletion under the same operation lock. Allow any caller to
+  delete a completed or failed execution. Preserve all other executions.
+  Permit a retry after interrupted cleanup. Report a missing run as `:not_found`.
+- **why:** Hosts must be able to reclaim storage after they save the result.
+- **kind:** functional
+- **status:** active

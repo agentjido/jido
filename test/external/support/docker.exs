@@ -1,8 +1,6 @@
 defmodule Jido.Test.External.Docker do
   @moduledoc false
 
-  import ExUnit.Assertions
-
   def start!(image, container_port, opts, on_exit)
       when is_binary(image) and is_integer(container_port) and is_function(on_exit, 1) do
     docker = System.find_executable("docker") || raise "service tests require Docker"
@@ -32,10 +30,15 @@ defmodule Jido.Test.External.Docker do
     on_exit.(fn ->
       {_output, _status} = System.cmd(docker, ["stop", "--time", "5", name], stderr_to_stdout: true)
 
-      {_output, status} =
-        System.cmd(docker, ["container", "inspect", name], stderr_to_stdout: true)
-
-      assert status != 0, "owned service container survived cleanup: #{name}"
+      # Docker can return from stop before --rm finishes.
+      Jido.Test.Eventually.eventually(
+        fn ->
+          {_output, status} = System.cmd(docker, ["container", "inspect", name], stderr_to_stdout: true)
+          status != 0
+        end,
+        timeout: 5_000,
+        interval: 50
+      )
     end)
 
     port = mapped_port!(docker, name, container_port)

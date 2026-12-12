@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 152,
+      "active": 153,
       "coverage": 1.0,
-      "covered": 152
+      "covered": 153
     },
     "jido.action": {
       "active": 8,
@@ -3841,10 +3841,10 @@
       }
     },
     "jido.durable": {
-      "active": 4,
+      "active": 5,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 4,
+      "covered": 5,
       "form": "light",
       "obligations": {
         "jido.durable.I1": {
@@ -3890,6 +3890,16 @@
             "test reads committed batches beyond a missing count without repairing it",
             "test status and result leave the continuation registration and stream intact",
             "test status and result return the same missing-reference error"
+          ]
+        },
+        "jido.durable.I5": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 1,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test another process can delete a finished run and retry without touching other runs"
           ]
         }
       }
@@ -7524,8 +7534,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 309,
+    "active": 310,
     "coverage": 1.0,
-    "covered": 309
+    "covered": 310
   }
 }
