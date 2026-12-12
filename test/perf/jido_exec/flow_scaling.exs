@@ -125,7 +125,7 @@ defmodule Jido.Test.Perf.Exec.FlowScaling do
   def main(argv) do
     options = Runner.options!(argv, "flow_scaling")
     settings = Runner.profile!(options.profile, @profiles)
-    await_catalog!()
+    Runner.await_catalog!()
     baseline = Runner.task_children()
 
     measured =
@@ -144,20 +144,6 @@ defmodule Jido.Test.Perf.Exec.FlowScaling do
         task_children_after: MapSet.size(after_run)
       }
     })
-  end
-
-  # The application scans every loaded module after it starts. That work
-  # competes with the first samples, so measurement waits for it to finish.
-  defp await_catalog!(attempts \\ 600)
-  defp await_catalog!(0), do: raise("the Catalog scan did not finish before measurement")
-
-  defp await_catalog!(attempts) do
-    if Jido.Catalog.Discovery.ready?() do
-      :ok
-    else
-      Process.sleep(50)
-      await_catalog!(attempts - 1)
-    end
   end
 
   defp workload(:chain, size) do

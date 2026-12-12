@@ -1,5 +1,6 @@
 Code.require_file("../support/script_runner.exs", __DIR__)
 Code.require_file("../support/result.exs", __DIR__)
+Code.require_file("../support/flow_meter.exs", __DIR__)
 
 defmodule Jido.Exec.Perf.RunnerTest do
   use ExUnit.Case, async: false
@@ -7,6 +8,98 @@ defmodule Jido.Exec.Perf.RunnerTest do
   @moduletag :bench
 
   alias Jido.Test.Perf.{Result, ScriptRunner}
+  alias Jido.Test.Perf.Flow.Meter
+
+  test "the meter counts confirmed bytes and preserves the prefix when a wait opens" do
+    Meter.open()
+    opts = [table: Meter]
+
+    try do
+      assert :ok = Meter.compare_and_swap("x:facts:index", :not_found, "abc", opts)
+      assert {:error, :conflict} = Meter.compare_and_swap("x:facts:index", :not_found, "ignored", opts)
+      assert :ok = Meter.compare_and_swap("x:facts:index", "abc", "abcd", opts)
+      assert Meter.io_counts() == %{read_bytes: 0, writes: 2, written_bytes: 7, fact_index_bytes: 7}
+      assert Meter.stored_bytes() == 4
+      Meter.enter(1)
+      Meter.reset_io()
+      assert {:ok, "abcd"} = Meter.get("x:facts:index", opts)
+      assert Meter.io_counts() == %{read_bytes: 4, writes: 0, written_bytes: 0, fact_index_bytes: 0}
+      Meter.enter(1)
+      assert_raise RuntimeError, ~r/repeated Action/, fn -> Meter.check_entries!([1]) end
+      Meter.reset([])
+      assert Meter.stored_bytes() == 0
+      assert_raise RuntimeError, ~r/missing/, fn -> Meter.check_entries!([1]) end
+    after
+      Meter.close()
+    end
+  end
+
+  @tag timeout: 125_000
+  test "Flow cost separates setup, execution, storage and fixed-tail recovery" do
+    output = Path.expand("tmp/perf/smoke/flow_cost.json")
+    report = ScriptRunner.run!("test/perf/jido_exec/flow_cost.exs", output)
+    assert Result.validate(report) == []
+    assert report["failures"] == 0
+    assert is_binary(report["runic_version"]) and report["runic_version"] != ""
+    cases = Map.new(report["cases"], &{&1["id"], &1})
+
+    for shape <- ~w(chain wide), mode <- ~w(build exec durable resume), size <- [4, 8, 16] do
+      row = Map.fetch!(cases, "#{mode}/#{shape}/#{size}")
+      assert row["validated_before_measurement"]
+      assert length(row["raw"]) == 2
+      assert row["median"]["system_reductions"] == row["system_reductions"]["median"]
+
+      for sample <- row["raw"] do
+        if mode in ~w(durable resume) do
+          assert sample["writes"] > 0
+          assert sample["written_bytes"] > 0
+          assert sample["fact_index_bytes"] in 0..sample["written_bytes"]
+          assert sample["read_bytes"] > 0
+          assert sample["stored_bytes"] > 0
+        else
+          assert sample["written_bytes"] == 0
+          assert sample["stored_bytes"] == 0
+        end
+
+        if shape == "chain" and mode in ~w(exec durable) do
+          assert sample["intervals"] == div(size, 4)
+          assert is_integer(sample["early_reductions"])
+          assert is_integer(sample["late_reductions"])
+          assert is_integer(sample["before_first_reductions"])
+          assert is_integer(sample["from_last_reductions"])
+        end
+      end
+    end
+
+    assert is_boolean(report["runic_prepare_one"])
+    assert length(report["span"]) == 8
+
+    for point <- report["span"] do
+      first = cases[point["from"]]
+      last = cases[point["to"]]
+      assert first["size"] == 4
+      assert last["size"] == 16
+      ratio = last["median"]["system_reductions"] / first["median"]["system_reductions"]
+      assert point["metrics"]["system_reductions"]["exponent"] == Float.round(:math.log(ratio) / :math.log(4), 3)
+    end
+
+    assert length(report["growth"]) == 16
+
+    for point <- report["growth"] do
+      a = cases[point["from"]]
+      b = cases[point["to"]]
+      delta = b["median"]["system_reductions"] - a["median"]["system_reductions"]
+      assert point["metrics"]["system_reductions"]["delta_per_added_step"] == delta / (b["size"] - a["size"])
+    end
+
+    for mode <- ~w(exec durable) do
+      assert Map.has_key?(cases, "#{mode}/list/50100")
+      assert Map.has_key?(cases, "#{mode}/binary/17825792")
+    end
+
+    for n <- [1, 4, 8], do: assert(is_number(cases["batch/exec/#{n}"]["indicators"]["flows_per_second"]))
+    for n <- [1024, 65536, 4_194_304], do: assert(Map.has_key?(cases, "resume/inactive/#{n}"))
+  end
 
   test "the execution runner validates its work and writes a complete report" do
     root = Path.expand("tmp/perf/smoke")
