@@ -106,6 +106,31 @@ defmodule Jido.AI.Perf.ReActTest do
     assert reports |> Enum.map(&Result.case_inventory/1) |> Enum.uniq() |> length() == 1
   end
 
+  test "both ReAct strategies complete the base memory comparison" do
+    output = Path.expand("tmp/perf/jido_ai/memory-smoke/base.json")
+
+    report =
+      run_mix_report!(
+        ["run", "--no-compile", "--no-deps-check", "test/perf/jido_ai/react_memory.exs"],
+        output,
+        [
+          {"JIDO_MEMORY_BENCH_PROFILE", "base"},
+          {"JIDO_MEMORY_BENCH_OUTPUT", "json"},
+          {"JIDO_MEMORY_BENCH_FILE", output}
+        ]
+      )
+
+    expected = for strategy <- ~w(recursive iterative), rounds <- [1, 3, 5], do: {strategy, rounds}
+    assert Enum.map(report["cases"], &{&1["strategy"], &1["rounds"]}) == expected
+
+    for row <- report["cases"] do
+      assert row["outcome"] == "completed", inspect(row["failure"])
+      assert row["tool_rounds"] == row["rounds"]
+      assert row["tool_calls"] == row["rounds"]
+      assert row["model_calls"] == row["rounds"] + 1
+    end
+  end
+
   test "memory metadata records resolved workload overrides" do
     output = Path.expand("tmp/perf/jido_ai/memory-smoke/overrides.json")
 

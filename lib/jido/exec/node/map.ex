@@ -59,14 +59,16 @@ defmodule Jido.Exec.Node.Map do
            {:ok, collection} <- ValueResolver.resolve(node.definition.collection, state),
            {:ok, items} <-
              CollectionSupport.enumerable(collection, node, "Map collection is not enumerable", :map_collection) do
+        # Resolve in the caller as the stream admits each item. Capturing
+        # state in the task would copy the entire collection for every item.
+        worker = %{node | definition: Map.delete(node.definition, :collection)}
+
         items
-        |> Enum.with_index()
-        |> Collection.run(node.definition.on_error, fn {item, index} ->
-          run_item(item, index, state, node, context)
-        end)
+        |> Stream.with_index()
+        |> Stream.map(fn {item, index} -> prepare_item(item, index, state, node) end)
+        |> Collection.run(node.definition.on_error, &run_item(&1, worker, context))
         |> Enum.map(fn
-          {:task_exit, {_item, index}, reason} ->
-            item_id = CollectionSupport.item_id(node.id, index)
+          {:task_exit, {_params, index, item_id}, reason} ->
             error = ExecResult.normalize({:task_crashed, reason})
             {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
 
@@ -78,22 +80,22 @@ defmodule Jido.Exec.Node.Map do
     end)
   end
 
-  defp run_item(item, index, state, node, context) do
+  defp prepare_item(item, index, state, node) do
     item_id = CollectionSupport.item_id(node.id, index)
     resolver = Map.merge(state, %{item: item, item_index: index, item_id: item_id})
+    {ValueResolver.resolve(node.definition.call.params, resolver), index, item_id}
+  end
 
-    case ValueResolver.resolve(node.definition.call.params, resolver) do
-      {:ok, params} ->
-        case ActionBoundary.call(node.definition.call, params, node, context, {:map, index}) do
-          {:ok, value, effects} ->
-            {:ok, value, effects}
+  defp run_item({{:error, error}, index, item_id}, _node, _context),
+    do: {:reference_error, error, index, item_id}
 
-          {:error, error} ->
-            {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
-        end
+  defp run_item({{:ok, params}, index, item_id}, node, context) do
+    case ActionBoundary.call(node.definition.call, params, node, context, {:map, index}) do
+      {:ok, value, effects} ->
+        {:ok, value, effects}
 
       {:error, error} ->
-        {:reference_error, error, index, item_id}
+        {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
     end
   end
 

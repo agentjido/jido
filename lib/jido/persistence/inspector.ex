@@ -9,7 +9,7 @@ defmodule Jido.Persistence.Inspector do
   """
 
   alias Jido.Persistence.{Config, ContinuationStore, Store}
-  alias Jido.Persistence.ContinuationStore.{SharedToolPayload, ToolReceipt}
+  alias Jido.Persistence.ContinuationStore.{Packed, SharedToolPayload, ToolReceipt}
 
   @redacted "[REDACTED]"
 
@@ -112,10 +112,14 @@ defmodule Jido.Persistence.Inspector do
   end
 
   defp decode(config, "jido:execution:v3:" <> _rest = key, bytes, _opts) when is_binary(bytes) do
-    with {:ok, encoded} <- Config.decode(config, bytes),
-         {:ok, value} <- ContinuationStore.inspect_record(config, key, encoded),
-         :ok <- validate_execution_record(key, value) do
-      {:ok, value}
+    if Packed.packed_record?(bytes) do
+      Packed.inspect_record(bytes)
+    else
+      with {:ok, encoded} <- Config.decode(config, bytes),
+           {:ok, value} <- ContinuationStore.inspect_record(config, key, encoded),
+           :ok <- validate_execution_record(key, value) do
+        {:ok, value}
+      end
     end
   end
 
@@ -216,6 +220,10 @@ defmodule Jido.Persistence.Inspector do
     else
       project_redacted(value, opts)
     end
+  end
+
+  defp project_redacted({:jido_packed_checkpoint, 1, changes, removed}, _opts) do
+    %{kind: "packed_checkpoint", version: 1, changed: map_size(changes), removed: length(removed)}
   end
 
   defp project_redacted({:jido_shared_tool_payload, bytes}, _opts) do

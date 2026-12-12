@@ -64,6 +64,6 @@ outcome observation. It does not own strategy-specific routing.
 ### jido.ai.turn.I7 — Admit Sessions before Turn creation
 
 - **scope:** `Jido.AI.Reasoning.Actions.StartRequest`
-- **must:** Require a valid open Session for either owner. Return a tagged error when a Session in the Turn cannot cross the Runic identity boundary.
+- **must:** Require a valid open Session for either owner. Return a tagged error when a Session in the Turn cannot cross a storage boundary.
 - **kind:** functional
 - **status:** active

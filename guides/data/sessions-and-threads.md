@@ -160,12 +160,15 @@ These maps use a `"version"` field and are not routed by `Jido.Codec`. Call `Jid
 
 ### Use a Session in a Runic Turn
 
-Runic hashes the complete Session document, including the Thread, entry
-payloads, refs, and metadata. A struct in those fields needs a Runic identity
-projection. For example, BEAM storage accepts a `Date`. Use an ISO date
-string when that value must enter a Runic Turn. AI request start returns
-`{:error, :invalid_session_identity}` when the Session document fails the
-Runic canonical codec.
+A Turn carries the complete Session document, including the Thread, entry
+payloads, refs, and metadata. Runic identity stays bounded: a container below
+the fact root with more than 256 identity items is stored once by digest, and
+a struct without a Runic identity projection, such as a `Date`, is stored that
+way too. A conversation-sized Session therefore enters a Turn without hitting
+Runic's canonical item or byte limit. AI request start returns
+`{:error, :invalid_session}` for a Session document that Session decoding
+rejects, such as one holding a process-local value, which Session storage
+already refuses.
 
 ### Choose string kinds for stored data
 

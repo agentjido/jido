@@ -10,7 +10,6 @@ defmodule Jido.Session do
   """
 
   alias Jido.Thread
-  alias Runic.Identity.{Canonical, CanonicalError}
 
   @version 1
   @fields %{
@@ -149,13 +148,12 @@ defmodule Jido.Session do
   end
 
   @doc false
-  @spec encode_for_runic(t()) :: {:ok, map()} | {:error, :invalid_session | :invalid_session_identity}
+  @spec encode_for_runic(t()) :: {:ok, map()} | {:error, :invalid_session}
   def encode_for_runic(%__MODULE__{} = session) do
     document = encode(session)
-    _canonical = Canonical.encode!(document)
-    {:ok, document}
+
+    if Jido.Codec.Term.valid?(document), do: {:ok, document}, else: {:error, :invalid_session}
   rescue
-    CanonicalError -> {:error, :invalid_session_identity}
     ArgumentError -> {:error, :invalid_session}
   end
 

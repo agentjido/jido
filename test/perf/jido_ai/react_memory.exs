@@ -7,9 +7,8 @@
 # The default quick profile runs one iterative round. The base profile runs
 # direct, serial ReAct turns with one empty tool result
 # per round. It uses isolated BEAM VMs for 1, 3, and 5 rounds. It does not use
-# a model provider or make a network call. Runic 0.1.0-alpha.13 completes the
-# first two cases and reaches its canonical identity item limit in the
-# five-round case.
+# a model provider or make a network call. Check each case's outcome before
+# comparing the two strategies.
 #
 # Use JIDO_MEMORY_BENCH_PROFILE=expanded to run the larger comparison matrix.
 
@@ -41,7 +40,7 @@ defmodule Jido.Test.Perf.AI.ReActMemory.Tool do
 end
 
 defmodule Jido.Test.Perf.AI.ReActMemory.Recursive do
-  alias Jido.AI.Reasoning.Actions.{DecideInput, FinalizeTurn, GuardInput, StartRequest}
+  alias Jido.AI.Reasoning.Actions.{DecideInput, GuardInput, StartRequest}
   alias Jido.AI.Reasoning.ReAct.Actions.ExpandNext
 
   use Jido.Flow,
@@ -100,11 +99,8 @@ defmodule Jido.Test.Perf.AI.ReActMemory.Recursive do
         }
       }
 
-    step "finalize",
-      action: FinalizeTurn,
-      params: %{outcome: result("loop")}
-
-    output result("finalize")
+    # ExpandNext already routes a completed request through FinalizeTurn.
+    output result("loop")
   end
 end
 

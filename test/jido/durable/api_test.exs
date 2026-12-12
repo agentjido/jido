@@ -47,6 +47,77 @@ defmodule Jido.Durable.ApiTest do
     end
   end
 
+  defmodule Note do
+    use Jido.Action, name: "durable_note"
+
+    @impl true
+    def run(%{label: label}, _context), do: {:ok, %{label: label}, [%{noted: label}]}
+  end
+
+  defmodule NoteWaitFlow do
+    use Jido.Flow, name: "durable_note_wait_flow"
+
+    flow do
+      step "before", action: Note, params: %{label: "before"}
+
+      selection "decision" do
+        await "approved",
+          event: "durable.approved",
+          match: %{request_id: input(:request_id)}
+      end
+
+      step "later", action: Note, params: %{label: "later"}, needs: "decision"
+      output result("later")
+    end
+  end
+
+  defmodule LocalOutput do
+    use Jido.Action, name: "durable_local_output"
+
+    @impl true
+    def run(_params, _context), do: {:ok, %{owner: self()}}
+  end
+
+  defmodule CountRun do
+    use Jido.Action, name: "durable_count_run"
+
+    @impl true
+    def run(_params, _context) do
+      Agent.update(Jido.Durable.ApiTest.Runs, &(&1 + 1))
+      {:ok, %{counted: true}}
+    end
+  end
+
+  defmodule CountThenFail do
+    use Jido.Action, name: "durable_count_then_fail"
+
+    @impl true
+    def run(_params, _context) do
+      Agent.update(Jido.Durable.ApiTest.Runs, &(&1 + 1))
+      {:error, :expected_failure}
+    end
+  end
+
+  defmodule TwoFailuresFlow do
+    use Jido.Flow, name: "durable_two_failures_flow"
+
+    flow do
+      step "left", action: CountThenFail, params: %{}
+      step "right", action: CountThenFail, params: %{}
+      output %{left: result("left"), right: result("right")}
+    end
+  end
+
+  defmodule LocalOutputFlow do
+    use Jido.Flow, name: "durable_local_output_flow"
+
+    flow do
+      step "local", action: LocalOutput, params: %{}
+      step "later", action: CountRun, params: %{}, needs: "local"
+      output result("later")
+    end
+  end
+
   defmodule InterruptedStore do
     alias Jido.Persistence.ETS
 
@@ -93,6 +164,71 @@ defmodule Jido.Durable.ApiTest do
     assert {:ok, [], nil} = Jido.Persistence.ETS.scan("jido:execution:", nil, 100, opts)
     assert {:ok, %{state: :completed}} = Durable.start(name, DirectFlow, input)
     assert :ok = Durable.delete(name, ref)
+  end
+
+  defmodule Increment do
+    use Jido.Action, name: "durable_increment"
+
+    @impl true
+    def run(%{value: value}, _context), do: {:ok, %{value: value + 1}}
+  end
+
+  defmodule PageFaultStore do
+    alias Jido.Persistence.ETS
+
+    defdelegate validate_options(opts), to: ETS
+    defdelegate get(key, opts), to: ETS
+    defdelegate compare_and_swap(key, condition, value, opts), to: ETS
+
+    # Fail the removal of a fact index page after the allowed number of removals.
+    def delete(key, opts) do
+      case {key =~ ":pages:", Process.get(:page_removals_before_fault)} do
+        {true, 0} ->
+          {:error, :interrupted}
+
+        {true, left} when is_integer(left) ->
+          Process.put(:page_removals_before_fault, left - 1)
+          ETS.delete(key, opts)
+
+        _other ->
+          ETS.delete(key, opts)
+      end
+    end
+  end
+
+  test "a retry finishes an interrupted deletion of an execution with fact index pages" do
+    name = :durable_interrupted_paged_delete
+    opts = [table: __MODULE__.PageFaultStore]
+    start_supervised!({Jido, name: name, namespace: "paged", persistence: {PageFaultStore, opts}}, id: name)
+
+    components =
+      for index <- 1..24 do
+        source = if index == 1, do: Jido.Flow.Ref.input(:value), else: Jido.Flow.Ref.result("s#{index - 1}", :value)
+        %{kind: :step, name: "s#{index}", action: Increment, params: %{value: source}}
+      end
+
+    flow =
+      Jido.Flow.new!(%{
+        name: "durable_paged_flow",
+        components: components,
+        output: %{value: Jido.Flow.Ref.result("s24", :value)}
+      })
+
+    input = signal("durable.start", %{value: 0})
+    assert {:ok, %{state: :completed, ref: ref}} = Durable.start(name, flow, input)
+    assert {:ok, records, nil} = Jido.Persistence.ETS.scan("jido:execution:", nil, 10_000, opts)
+    assert Enum.count(records, fn {key, _bytes} -> key =~ ":pages:" end) >= 3
+
+    # The newest page is removed. The fault follows the facts of the next page.
+    Process.put(:page_removals_before_fault, 1)
+    assert {:error, {:indeterminate, :interrupted}} = Durable.delete(name, ref)
+    assert {:error, :deletion_pending} = Durable.start(name, flow, input)
+
+    Process.delete(:page_removals_before_fault)
+    assert :ok = Durable.delete(name, ref)
+    assert {:ok, [], nil} = Jido.Persistence.ETS.scan("jido:execution:", nil, 100, opts)
+    assert {:error, :not_found} = Durable.delete(name, ref)
+    assert {:ok, %{state: :completed}} = Durable.start(name, flow, input)
   end
 
   setup c do
@@ -189,6 +325,21 @@ defmodule Jido.Durable.ApiTest do
              Durable.result(c.jido, ref)
   end
 
+  test "effects from before a wait are returned after the Flow resumes", c do
+    input = signal("durable.request", %{request_id: "r1"})
+
+    assert {:ok, %Status{state: :waiting, waits: [%{id: wait_id}], ref: ref}} =
+             Durable.start(c.jido, NoteWaitFlow, input, now: 100)
+
+    approval = signal("durable.approved", %{request_id: "r1"})
+
+    assert {:ok, %Status{state: :completed}} =
+             Durable.signal(c.jido, ref, wait_id, approval, now: 200)
+
+    assert {:ok, %{label: "later"}, [%{noted: "before"}, %{noted: "later"}]} =
+             Durable.result(c.jido, ref)
+  end
+
   test "rejects a conflicting retry with the same Signal ID", c do
     input = signal("durable.request", %{request_id: "r1"})
 
@@ -217,6 +368,34 @@ defmodule Jido.Durable.ApiTest do
 
     assert {:ok, %{selected: "expired", value: %{fired_at: 1_100}}} =
              Durable.result(c.jido, ref)
+  end
+
+  @tag obligation: "jido.execution.I22"
+  test "resuming a halted Flow does not run the step that was still ready", c do
+    start_supervised!(%{id: Runs, start: {Agent, :start_link, [fn -> 0 end, [name: __MODULE__.Runs]]}})
+    input = signal("durable.start", %{value: 1})
+
+    # The first failure halts the Flow while the other step is still ready.
+    assert {:ok, %Status{state: :failed, ref: ref}} = Durable.start(c.jido, TwoFailuresFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+    failure = Durable.result(c.jido, ref)
+
+    assert {:ok, %Status{state: :failed}} = Durable.resume(c.jido, ref)
+    assert {:ok, %Status{state: :failed}} = Durable.start(c.jido, TwoFailuresFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+    assert Durable.result(c.jido, ref) == failure
+  end
+
+  test "a step output that storage cannot hold stops the Flow before the next step", c do
+    start_supervised!(%{id: Runs, start: {Agent, :start_link, [fn -> 0 end, [name: __MODULE__.Runs]]}})
+    input = signal("durable.start", %{value: 1})
+
+    assert {:error, :non_portable_flow_output} = Durable.start(c.jido, LocalOutputFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 0
+
+    # The rejected value was not saved, so a retry runs the same step again.
+    assert {:error, :non_portable_flow_output} = Durable.start(c.jido, LocalOutputFlow, input)
+    assert Agent.get(__MODULE__.Runs, & &1) == 0
   end
 
   test "uses only instance persistence and requires portable context", c do

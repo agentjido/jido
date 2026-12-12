@@ -217,18 +217,18 @@ defmodule Jido.Exec.Runner.PolicyTest do
     assert second.activation_id == third.activation_id
     assert Enum.uniq(Enum.map(dispatched, & &1.attempt_id)) |> length() == 3
 
+    action = Runic.Workflow.get_component!(workflow, "action")
+
     assert [%Runic.Workflow.RunnableCompleted{} = completed] =
              Enum.filter(
                workflow.runnable_events,
-               &match?(
-                 %Runic.Workflow.RunnableCompleted{
-                   result_fact: %{meta: %{jido: %{effects: [:notify]}}}
-                 },
-                 &1
-               )
+               &match?(%Runic.Workflow.RunnableCompleted{node_hash: hash} when hash == action.hash, &1)
              )
 
     assert completed.result_fact.meta.jido.effects == [:notify]
+
+    assert %{meta: %{jido: %{effects: [:notify]}}} =
+             Runic.Workflow.results(workflow, nil, facts: true)[:result]
   end
 
   defmodule ChildCountStep do

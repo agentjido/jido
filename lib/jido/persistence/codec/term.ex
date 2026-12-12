@@ -27,11 +27,23 @@ defmodule Jido.Persistence.Codec.Term do
   @doc false
   def encode_compact(value), do: encode(value, [:deterministic, {:compressed, 1}])
 
-  defp encode(value, options) do
+  # Keep large ref-counted binaries as individual segments until the
+  # checkpoint encoder has replaced known values with references.
+  @doc false
+  def encode_segments(value) do
+    {:ok, [header(value) | :erlang.term_to_iovec(value, [:deterministic])]}
+  rescue
+    error -> {:error, {:persistence_encode_failed, __MODULE__, error}}
+  end
+
+  defp header(value) do
     modules = value |> modules(MapSet.new()) |> MapSet.to_list() |> Enum.sort()
     header = JSON.encode!(%{"modules" => modules})
-    payload = :erlang.term_to_binary(value, options)
-    {:ok, <<@magic, byte_size(header)::unsigned-big-32, header::binary, payload::binary>>}
+    <<@magic, byte_size(header)::unsigned-big-32, header::binary>>
+  end
+
+  defp encode(value, options) do
+    {:ok, header(value) <> :erlang.term_to_binary(value, options)}
   rescue
     error -> {:error, {:persistence_encode_failed, __MODULE__, error}}
   end

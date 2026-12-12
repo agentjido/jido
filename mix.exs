@@ -352,7 +352,7 @@ defmodule Jido.MixProject do
       {:mint, "~> 1.11"},
       {:req, "~> 0.7"},
       {:req_llm, "~> 1.30"},
-      {:runic, "~> 0.1.0-alpha.13"},
+      {:runic, "~> 0.1.0-alpha.14"},
       {:sched_ex, "~> 1.2.1"},
       {:spark, "~> 2.7.3"},
       {:splode, "~> 0.3.0"},
@@ -520,7 +520,7 @@ defmodule Jido.MixProject do
       fn path ->
         String.starts_with?(path, "examples/") and not String.ends_with?(path, "_test.exs")
       end,
-      ~r{^test/perf/(?:jido_ai/(?:react_fresh_workflow|react_memory|react_state_growth|react_stress|react_support)|jido_exec/flow_run|jido_flow/(?:dsl_compile|flow_compile)|jido_signal/run)\.exs$},
+      ~r{^test/perf/(?:jido_ai/(?:react_fresh_workflow|react_memory|react_state_growth|react_stress|react_support)|jido_exec/(?:flow_run|flow_scaling|flow_cost)|jido_flow/(?:dsl_compile|flow_compile)|jido_signal/run)\.exs$},
       ~r{^test/perf/(?:jido_signal/support|support)/},
       ~r{^test/property/(?:support|[^/]+/support)/},
       ~r{^test/external/(?:support|(?:minio|redis)/support\.exs)}

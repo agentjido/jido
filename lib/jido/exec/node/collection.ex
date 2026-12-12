@@ -4,7 +4,7 @@ defmodule Jido.Exec.Node.Collection do
   alias Jido.Exec.Runtime
 
   @doc false
-  @spec run(list(), :fail_fast | :collect_errors, (term() -> tuple())) :: [tuple()]
+  @spec run(Enumerable.t(), :fail_fast | :collect_errors, (term() -> tuple())) :: [tuple()]
   def run(items, :collect_errors, work), do: Runtime.map_items(items, Runtime.max_concurrency(), work)
 
   def run(items, :fail_fast, work) do

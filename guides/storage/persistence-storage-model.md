@@ -58,6 +58,14 @@ The default is `false`. Both settings read compressed and uncompressed Term
 records in the same namespace. Agent, wake, and execution index records use
 their usual encoding.
 
+**Upgrade of durable execution indexes.** This version reads the earlier
+version 1 and version 2 fact indexes. After a page fills with 16 entries,
+the next new fact creates a version 3 index head and a separate page.
+An older Jido reader cannot open that index. Upgrade all readers and writers
+of a shared Store together. The namespace manifest does not detect this
+internal index change. A rollback needs a reader that supports paged
+indexes or a backup from before the upgrade.
+
 At startup, Jido creates or validates a namespace manifest. It pins the codec,
 Agent, execution, and wake formats, and the wake layout. A mismatch stops the
 instance before it accepts Agent work. This V3 format does not read older
@@ -260,6 +268,18 @@ entry has a generation. Cleanup cannot remove index membership for a newer
 concurrent shard write. Failed recovery reads and cleanup writes retry with an
 observable warning. Runtime recovery does not scan the Store. Continuation
 Storage lists the Flow records.
+
+For direct Durable executions on Ecto, you can opt in to
+[packed checkpoints](ecto-persistence.md#pack-checkpoints-for-direct-durable-executions).
+The default layout keeps separate keys. In that layout, recovery reads
+the event history and loads pending inputs on demand. A large binary can
+refer to an earlier full fact in the same execution. Keep that fact until
+you remove the execution.
+
+Upgrade all readers and writers of a shared store together. The current
+reader accepts versions 1 and 2 of the fact index. Older readers cannot
+read the version 3 index with sealed pages or the new fact references.
+The namespace manifest does not check these internal formats.
 
 ## Inspect and export records
 

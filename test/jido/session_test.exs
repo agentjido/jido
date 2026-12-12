@@ -82,6 +82,34 @@ defmodule Jido.SessionTest do
     end
   end
 
+  @tag obligation: ["jido.conversation.I1", "jido.conversation.I2"]
+  test "a conversation-sized Session still encodes for a request and round-trips" do
+    entries =
+      Enum.map(1..1_000, fn index ->
+        fields = Map.new(1..48, fn field -> {"field_#{field}", index + field} end)
+        %{kind: "turn.note", payload: Map.put(fields, "index", index)}
+      end)
+
+    session = Session.new(id: "large-session", now: 10) |> Session.append(entries)
+
+    assert {:ok, document} = Session.encode_for_runic(session)
+    assert {:ok, ^session} = Session.decode(document)
+  end
+
+  @tag obligation: "jido.conversation.I2"
+  test "request encoding rejects Session values that cannot cross a storage boundary" do
+    session = Session.new(id: "session", now: 10)
+
+    for metadata <- [
+          %{pid: self()},
+          %{reference: make_ref()},
+          %{function: fn -> :ok end},
+          %{improper: [1 | :tail]}
+        ] do
+      assert {:error, :invalid_session} = Session.encode_for_runic(%{session | metadata: metadata})
+    end
+  end
+
   @tag obligation: "jido.conversation.I1"
   test "constructors keep their identity and time defaults" do
     %Session{id: "session_" <> suffix} = created = Session.new(now: 10)

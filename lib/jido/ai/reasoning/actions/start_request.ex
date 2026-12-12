@@ -120,11 +120,13 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
     end
   end
 
-  defp validate_retained_session(%{session: %Session{} = session}, :caller) do
-    with {:ok, _document} <- Session.encode_for_runic(session), do: :ok
+  # A caller-owned conversation leaves the Agent's Session in the Turn.
+  # Validate that retained state without encoding a second document.
+  defp validate_retained_session(%{session: session}, :caller) when not is_nil(session) do
+    with {:ok, _session} <- Session.validate(session), do: :ok
   end
 
-  defp validate_retained_session(_agent_state, _owner), do: :ok
+  defp validate_retained_session(_state, _owner), do: :ok
 
   defp turn_agent_state(agent_state, :agent), do: Map.delete(agent_state, :session)
   defp turn_agent_state(agent_state, :caller), do: agent_state

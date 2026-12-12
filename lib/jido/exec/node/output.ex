@@ -6,6 +6,7 @@ defmodule Jido.Exec.Node.Output do
   alias Jido.Exec.{Fact, Validation, ValueResolver}
   alias Jido.Flow.Ref
   alias Runic.Identity
+  alias Runic.Workflow
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
   @enforce_keys [:id, :name, :hash, :output, :effect_order]
@@ -58,7 +59,7 @@ defmodule Jido.Exec.Node.Output do
              ValueResolver.resolver_state(bindings, context.runtime)
            ),
          {:ok, output} <- validate_output(node, output, handoff?, controls) do
-      effects = ordered_effects(bindings, node.effect_order)
+      effects = ordered_effects(bindings, context.meta, node.effect_order)
       metadata = %{jido: %{effects: effects} |> maybe_control(handoff?)}
       Fact.result(input, context, Fact.localize(output), metadata)
     else
@@ -85,10 +86,31 @@ defmodule Jido.Exec.Node.Output do
 
   defp validate_output(node, output, false, _controls), do: Validation.output(node.validator, output)
 
-  defp ordered_effects(bindings, order) do
-    effects = Map.get(bindings, :effects, %{})
-    Enum.flat_map(order, &Map.get(effects, &1, []))
+  @doc false
+  @spec effects(t(), Workflow.t(), Workflow.Fact.t()) :: [term()]
+  def effects(%__MODULE__{effect_order: order}, %Workflow{} = workflow, input) do
+    Enum.flat_map(order, fn name ->
+      workflow
+      |> Workflow.productions(name)
+      |> same_run(workflow, input)
+      |> Enum.flat_map(&(get_in(&1.meta, [:jido, :effects]) || []))
+    end)
   end
+
+  # A workflow that has run more than once holds one fact per run.
+  defp same_run([_fact, _other | _] = facts, workflow, input) do
+    root = Workflow.root_ancestor_hash(workflow, input)
+    Enum.filter(facts, &(Workflow.root_ancestor_hash(workflow, &1) == root))
+  end
+
+  defp same_run(facts, _workflow, _input), do: facts
+
+  # A workflow saved before effects moved to fact metadata joins them as
+  # bindings. Remove this clause when no such durable execution can resume.
+  defp ordered_effects(%{effects: effects}, _prepared, order),
+    do: Enum.flat_map(order, &Map.get(effects, &1, []))
+
+  defp ordered_effects(_bindings, prepared, _order), do: Map.get(prepared, :effects, [])
 
   defp maybe_control(metadata, true), do: Map.put(metadata, :control, :handoff)
   defp maybe_control(metadata, false), do: metadata
@@ -103,7 +125,14 @@ defimpl Runic.Workflow.Invokable, for: Jido.Exec.Node.Output do
   alias Runic.Workflow.{CausalContext, HookRunner, Runnable, SingleOutput}
 
   def match_or_execute(_node), do: :execute
-  defdelegate prepare(node, workflow, fact), to: SingleOutput
+
+  # The effects travel in the prepared context, so `run/3` needs no graph.
+  def prepare(node, workflow, fact) do
+    with {:ok, %Runnable{context: context} = runnable} <- SingleOutput.prepare(node, workflow, fact) do
+      prepared = Map.put(context.meta_context, :effects, Jido.Exec.Node.Output.effects(node, workflow, fact))
+      {:ok, %{runnable | context: %{context | meta_context: prepared}}}
+    end
+  end
 
   def invoke(node, workflow, fact) do
     {:ok, runnable} = prepare(node, workflow, fact)
