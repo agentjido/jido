@@ -32,6 +32,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0024](0024-agent-server-worker-ownership.md) | Accepted | Assign AgentServer Worker responsibilities |
 | [0025](0025-open-workflow-lowers-to-flow.md) | Proposed | Lower Open Workflow to Jido Flow |
 | [0026](0026-application-startup-ownership.md) | Accepted | Scope startup services by lifetime |
+| [0027](0027-flow-step-cost-independent-of-flow-size.md) | Proposed | Keep the cost of a Flow step independent of Flow size |
 
 ## Backlog
 

@@ -148,10 +148,32 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
     decoded = Enum.map(records, fn bytes -> elem(Jido.Persistence.Codec.Term.decode(bytes, trusted: true), 1) end)
     assert Enum.count(decoded, &(&1 == 2)) == 1
-    assert Enum.count(decoded, &is_list/1) == 2
+    assert {:jido_execution_batch, 2, first} in decoded
+    assert second in decoded
+  end
 
-    assert Enum.sort(Enum.filter(decoded, &is_list/1)) ==
-             Enum.sort([first, second])
+  @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "the first committed batch protects effect metadata even before count repair", c do
+    alias Jido.Persistence.{Config, Inspector}
+    {:ok, profile} = Config.open(c.config)
+    assert {:ok, 1} = Store.append(c.id, [:first], c.jido)
+    records = Agent.get(c.store, & &1)
+    {key, bytes} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:1") end)
+    # Old readers only accept a list. They must stop before they can drop effects.
+    assert {:ok, {:jido_execution_batch, 2, [:first]}} = Config.decode(profile, bytes, trusted: true)
+    assert {:ok, [:first]} = Inspector.read(profile, key, full: true)
+
+    for invalid <- [{:jido_execution_batch, 3, [:first]}, {:jido_execution_batch, 2, []}] do
+      {:ok, encoded} = Config.encode(profile, invalid)
+      Agent.update(c.store, fn _ -> %{key => encoded} end)
+      assert {:error, :invalid_execution_checkpoint} = Store.stream(c.id, c.jido)
+      assert Agent.get(c.store, & &1) == %{key => encoded}
+    end
+
+    {:ok, legacy} = Config.encode(profile, [:old])
+    Agent.update(c.store, fn _ -> %{key => legacy} end)
+    assert {:ok, 2} = Store.append(c.id, [:next], c.jido)
+    assert {:ok, [:old, :next]} = Store.stream(c.id, c.jido)
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
@@ -196,6 +218,9 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert {:ok, 2} = Store.append(c.id, [completed], c.jido)
     assert {:ok, [^produced, ^completed, ^completed]} = Store.stream(c.id, c.jido)
 
+    assert {:ok, [^produced, %RunnableCompleted{result_fact: %Runic.Workflow.FactRef{}}, ^completed]} =
+             Store.stream(c.id, Store.for_workflow(c.id, c.jido))
+
     records = Agent.get(c.store, & &1)
     {_, compact} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:1") end)
     {inline, _} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:2") end)
@@ -227,6 +252,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert :ok = Store.register(c.jido, c.id, c.config, replacement)
     assert {:ok, 1} = Store.append(c.id, [dispatch, different, missing], c.jido)
     assert {:ok, [^dispatch, ^different, ^missing]} = Store.stream(c.id, c.jido)
+    assert {:ok, [^dispatch, ^different, ^missing]} = Store.stream(c.id, Store.for_workflow(c.id, c.jido))
 
     records = Agent.get(c.store, & &1)
     {batch_key, batch} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:1") end)
@@ -279,6 +305,57 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert {:ok, :first} = Store.load_fact(c.id, first.hash, c.jido)
     assert {:ok, :second} = Store.load_fact(c.id, second.hash, c.jido)
     assert {:ok, :opaque} = Store.load_fact(c.id, opaque, c.jido)
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "a sealed page survives a failed head update and interrupted collection", c do
+    alias Jido.Persistence.{Config, Inspector}
+    assert {:ok, profile} = Config.open(c.config)
+
+    for n <- 1..16, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    original = Agent.get(c.store, & &1)
+    head = Enum.find(Map.keys(original), &String.ends_with?(&1, ":facts:index"))
+    assert :ok = Store.save_fact(c.id, 17, 17, c.jido)
+    page = Agent.get(c.store, &Enum.find(Map.keys(&1), fn k -> String.contains?(k, ":pages:") end))
+
+    # Only the archive write succeeded. Retry the fact on the original head.
+    Agent.update(c.store, &Map.put(original, page, Map.fetch!(&1, page)))
+    for n <- 17..49, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    assert :ok = Store.release_registration(c.jido, c.id)
+    assert :ok = Store.register(c.jido, c.id, c.config)
+    assert {:ok, {:jido_fact_index, 1, hashes}} = Inspector.read(profile, head, full: true)
+    assert hashes == Enum.to_list(49..1//-1)
+    for n <- [1, 16, 17, 49], do: assert({:ok, ^n} = Store.load_fact(c.id, n, c.jido))
+
+    records = Agent.get(c.store, & &1)
+    for n <- 1..49, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    assert Agent.get(c.store, & &1) == records
+
+    # Interrupt collection after rewinding the head. Restore the missing
+    # archive and check that a second attempt removes all rows.
+    assert :ok = Store.release_registration(c.jido, c.id)
+    archive = Agent.get(c.store, &Map.fetch!(&1, page))
+    Agent.update(c.store, &Map.delete(&1, page))
+    assert {:error, :invalid_execution_checkpoint} = Inspector.read(profile, head, full: true)
+    assert {:error, :invalid_execution_checkpoint} = Store.register(c.jido, c.id, c.config)
+    assert {:error, :invalid_execution_checkpoint} = Store.collect_committed(c.jido, c.id, profile)
+    Agent.update(c.store, &Map.put(&1, page, archive))
+    assert :ok = Store.collect_committed(c.jido, c.id, profile)
+    assert Agent.get(c.store, & &1) == %{}
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "two writers can seal the same full index without losing a fact", c do
+    for n <- 1..16, do: assert(:ok = Store.save_fact(c.id, n, n, c.jido))
+    use_barrier_store(c, :index)
+    writers = for n <- [17, 18], do: Task.async(fn -> Store.save_fact(c.id, n, n, c.jido) end)
+    release_fact_barrier(:index, 2)
+    for writer <- writers, do: assert(:ok = Task.await(writer))
+
+    assert :ok = Store.release_registration(c.jido, c.id)
+    assert {:ok, config} = Jido.Persistence.Config.open(c.config)
+    assert :ok = Store.collect_committed(c.jido, c.id, config)
+    assert Agent.get(c.store, & &1) == %{}
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
@@ -537,6 +614,26 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "a large binary has one independent source across three facts", c do
+    payload = :binary.copy("durable bytes", 8192)
+
+    for key <- [:source, :binding, :result] do
+      assert :ok = Store.save_fact(c.id, key, %{key: key, data: payload}, c.jido)
+    end
+
+    records = Agent.get(c.store, & &1)
+    assert [{source, bytes}] = Enum.filter(records, fn {_key, bytes} -> :binary.match(bytes, payload) != :nomatch end)
+    assert :ok = Store.release_registration(c.jido, c.id)
+    assert :ok = Store.register(c.jido, c.id, c.config)
+    assert {:ok, %{key: :result, data: ^payload}} = Store.load_fact(c.id, :result, c.jido)
+
+    Agent.update(c.store, &Map.put(&1, source, :binary.replace(bytes, payload, :binary.copy("x", byte_size(payload)))))
+    assert {:error, :invalid_execution_checkpoint} = Store.load_fact(c.id, :result, c.jido)
+    Agent.update(c.store, &Map.delete(&1, source))
+    assert {:error, :invalid_execution_checkpoint} = Store.load_fact(c.id, :binding, c.jido)
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
   test "stores and restores one complete fact value", c do
     value = %{input: %{session: large_session()}, results: %{}}
 
@@ -623,13 +720,10 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
     assert {:ok, 1} = Store.append(c.id, [event], c.jido)
 
-    stored_events =
-      Agent.get(c.store, fn records ->
-        records
-        |> Map.values()
-        |> Enum.map(fn bytes -> elem(Jido.Persistence.Codec.Term.decode(bytes, trusted: true), 1) end)
-        |> Enum.find(&is_list/1)
-      end)
+    {_, bytes} = Agent.get(c.store, &Enum.find(&1, fn {key, _} -> String.ends_with?(key, ":batches:1") end))
+
+    assert {:ok, {:jido_execution_batch, 2, stored_events}} =
+             Jido.Persistence.Codec.Term.decode(bytes, trusted: true)
 
     assert [%{event | result_value: nil}] == stored_events
 
@@ -658,6 +752,8 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert :ok = Store.save_fact(c.id, :left, left, c.jido)
     assert :ok = Store.save_fact(c.id, :right, right, c.jido)
     assert :ok = Store.save_fact(c.id, :empty, nil, c.jido)
+    # Force the right and empty contributions out of the digest cache.
+    for i <- 1..40, do: assert(:ok = Store.save_fact(c.id, i, i, c.jido))
 
     first = %JoinCompleted{
       join_hash: :join,

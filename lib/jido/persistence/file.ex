@@ -109,19 +109,30 @@ defmodule Jido.Persistence.File do
   end
 
   defp ensure_index_marker(base_path, key) do
-    with_index_lock(base_path, fn ->
-      path = index_marker_path(base_path, key)
-
-      with :ok <- File.mkdir_p(Path.dirname(path)),
-           :ok <- ensure_key_file(path, key) do
-        :ok
-      end
+    with_index_lock(base_path, key, fn hash ->
+      path = index_marker_for_hash(base_path, hash)
+      ensure_key_file(path, key, fn -> create_index_dirs(index_root(base_path), hash) end)
     end)
   end
 
+  # The index has one directory per digest byte. Start at the root to
+  # avoid probing every missing parent from the leaf up on a new write.
+  defp create_index_dirs(path, suffix) do
+    case File.mkdir(path) do
+      :ok -> create_child_dir(path, suffix)
+      {:error, :eexist} -> create_child_dir(path, suffix)
+      error -> error
+    end
+  end
+
+  defp create_child_dir(_path, <<>>), do: :ok
+
+  defp create_child_dir(path, <<byte, rest::binary>>),
+    do: create_index_dirs(Path.join(path, Base.encode16(<<byte>>, case: :lower)), rest)
+
   defp remove_index_marker(base_path, key) do
-    with_index_lock(base_path, fn ->
-      path = index_marker_path(base_path, key)
+    with_index_lock(base_path, key, fn hash ->
+      path = index_marker_for_hash(base_path, hash)
 
       with :ok <- remove_file(path) do
         prune_index_path(Path.dirname(path), index_root(base_path))
@@ -129,8 +140,12 @@ defmodule Jido.Persistence.File do
     end)
   end
 
-  defp with_index_lock(base_path, fun) do
-    :global.trans({{__MODULE__, :scan_index, base_path}, self()}, fun, [node()])
+  # Pruning stops at the index root. Only keys under the same first
+  # directory can race with one another when creating or removing paths.
+  defp with_index_lock(base_path, key, fun) do
+    <<branch, _::binary>> = hash = key_hash(key)
+    lock = {{__MODULE__, :scan_index, base_path, branch}, self()}
+    :global.trans(lock, fn -> fun.(hash) end, [node()])
   end
 
   defp prune_index_path(path, root) when path == root, do: :ok
@@ -145,11 +160,11 @@ defmodule Jido.Persistence.File do
     end
   end
 
-  defp ensure_key_file(path, key) do
+  defp ensure_key_file(path, key, prepare \\ fn -> :ok end) do
     case File.read(path) do
       {:ok, ^key} -> :ok
       {:ok, _other} -> {:error, {:rejected, :key_hash_collision}}
-      {:error, :enoent} -> write_file(path, key)
+      {:error, :enoent} -> with :ok <- prepare.(), do: write_file(path, key)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -183,9 +198,6 @@ defmodule Jido.Persistence.File do
       Path.join(path, Base.encode16(<<byte>>, case: :lower))
     end)
   end
-
-  defp index_marker_path(base_path, key),
-    do: Path.join(index_node_path(base_path, key_hash(key)), ".key")
 
   defp index_marker_for_hash(base_path, hash_prefix),
     do: Path.join(index_node_path(base_path, hash_prefix), ".key")

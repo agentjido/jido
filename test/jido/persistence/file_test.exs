@@ -99,6 +99,29 @@ defmodule Jido.Persistence.FileTest do
     assert scan_all(prefix, opts, 1) == [{second_key, <<2>>}]
   end
 
+  test "concurrent marker creation and pruning preserve scan results", %{opts: opts} do
+    # These two keys share the first directory of the SHA-256 index.
+    [old, new] = ["item-9", "item-16"]
+    branch = fn key -> :binary.first(:crypto.hash(:sha256, key)) end
+    assert branch.(old) == branch.(new)
+    assert :ok = FilePersistence.put(old, "old", opts)
+    keys = [new | Enum.map(1..8, &"other-#{&1}")]
+
+    results =
+      [old | keys]
+      |> Task.async_stream(
+        fn
+          ^old -> FilePersistence.delete(old, opts)
+          key -> FilePersistence.put(key, key, opts)
+        end,
+        max_concurrency: 10
+      )
+      |> Enum.to_list()
+
+    assert Enum.all?(results, &(&1 == {:ok, :ok}))
+    assert Enum.sort(scan_all("", opts, 2)) == Enum.sort(Enum.map(keys, &{&1, &1}))
+  end
+
   test "validates required keyword options" do
     assert :ok = FilePersistence.validate_options(path: "/tmp/jido")
     assert {:error, _reason} = FilePersistence.validate_options([])

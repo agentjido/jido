@@ -10,7 +10,9 @@ defmodule Jido.Test.Perf.Runner do
   @script_paths %{
     "dsl_compile" => "test/perf/jido_flow/dsl_compile.exs",
     "flow_compile" => "test/perf/jido_flow/flow_compile.exs",
+    "flow_cost" => "test/perf/jido_exec/flow_cost.exs",
     "flow_run" => "test/perf/jido_exec/flow_run.exs",
+    "flow_scaling" => "test/perf/jido_exec/flow_scaling.exs",
     "react_stress" => "test/perf/jido_ai/react_stress.exs"
   }
 
@@ -35,6 +37,20 @@ defmodule Jido.Test.Perf.Runner do
 
   def profile!(profile, values), do: Map.fetch!(values, profile)
 
+  # The application scans every loaded module after it starts. That work
+  # competes with the first samples, so measurement waits for it to finish.
+  def await_catalog!(attempts \\ 600)
+  def await_catalog!(0), do: raise("the Catalog scan did not finish before measurement")
+
+  def await_catalog!(attempts) do
+    if Jido.Catalog.Discovery.ready?() do
+      :ok
+    else
+      Process.sleep(50)
+      await_catalog!(attempts - 1)
+    end
+  end
+
   def await_task_children!(expected, attempts \\ 100)
   def await_task_children!(expected, 0), do: check_task_children!(expected)
 
@@ -54,25 +70,39 @@ defmodule Jido.Test.Perf.Runner do
   end
 
   def measure!(name, operation, check, settings) do
-    operation.() |> check.()
+    verify = fn result ->
+      check.(result)
+      %{}
+    end
+
+    measure_prepared!(name, fn -> operation end, verify, settings)
+  end
+
+  # Set up each sample outside the clock. The check can return extra counters
+  # captured before it reads back a result or cleans up the fixture.
+  def measure_prepared!(name, prepare, check, settings) do
+    prepare.().() |> check.()
 
     for _sample <- 1..settings.warmup do
-      operation.() |> check.()
+      prepare.().() |> check.()
     end
 
     raw =
       for _sample <- 1..settings.samples do
+        operation = prepare.()
         reductions_before = :erlang.statistics(:reductions) |> elem(0)
         started = System.monotonic_time()
         result = operation.()
         elapsed = System.monotonic_time() - started
         reductions_after = :erlang.statistics(:reductions) |> elem(0)
-        check.(result)
+        extra = check.(result)
 
-        %{
+        sample = %{
           elapsed_us: System.convert_time_unit(elapsed, :native, :microsecond),
           system_reductions: reductions_after - reductions_before
         }
+
+        if is_map(extra), do: Map.merge(extra, sample), else: sample
       end
 
     %{
@@ -111,7 +141,7 @@ defmodule Jido.Test.Perf.Runner do
     report
   end
 
-  defp distribution(rows, key) do
+  def distribution(rows, key) do
     values = rows |> Enum.map(&Map.fetch!(&1, key)) |> Enum.sort()
     middle = div(length(values), 2)
 

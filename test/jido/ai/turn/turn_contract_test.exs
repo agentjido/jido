@@ -423,7 +423,7 @@ defmodule Jido.AI.Turn.ContractTest do
   end
 
   @tag obligation: "jido.ai.turn.I7"
-  test "request start rejects Sessions that Runic cannot hash and keeps their storage format" do
+  test "request start admits portable Sessions that Runic canonical encoding cannot hash" do
     session = Session.new(id: "session", now: 10)
     date = ~D[2026-11-19]
 
@@ -441,32 +441,52 @@ defmodule Jido.AI.Turn.ContractTest do
             %{agent_state: %{session: portable}},
             %{jido_ai_session: session, agent_state: %{session: portable}}
           ] do
-        assert {:error, :invalid_session_identity} = StartRequest.run(request_params(), context)
+        assert {:ok, %{session: started}} = StartRequest.run(request_params(), context)
+        assert {:ok, _session} = Session.decode(started)
       end
     end
 
     assert {:ok, %{session: document}} = StartRequest.run(request_params(), %{jido_ai_session: session})
+    invalid = %{session | metadata: %{pid: self()}}
+
+    assert {:error, :invalid_session} =
+             StartRequest.run(request_params(), %{jido_ai_session: document, agent_state: %{session: invalid}})
+
     hashed = Session.decode!(document)
     assert Runic.Identity.project(:payload, hashed) == Runic.Identity.digest(:payload, document)
     refute Runic.Identity.project(:payload, hashed) == Runic.Identity.project(:payload, session)
   end
 
   @tag obligation: "jido.ai.turn.I7"
-  test "an AI Agent command reports a Session identity error before model work" do
-    session = Session.new(id: "session", metadata: %{day: ~D[2026-11-19]})
+  test "request start preserves a conversation beyond the canonical item limit for either owner" do
+    entries = for i <- 1..1_000, do: %{kind: :note, payload: Map.new(1..48, &{"field_#{&1}", i})}
+    history = Session.new(id: "long", now: 10) |> Session.append(entries)
+    document = Session.encode(history)
+    assert_raise Runic.Identity.CanonicalError, fn -> Runic.Identity.Canonical.encode!(document) end
+
+    for context <- [%{agent_state: %{session: history}}, %{jido_ai_session: document}] do
+      assert {:ok, %{session: started} = turn} = StartRequest.run(request_params(), context)
+      assert {:ok, session} = Session.decode(started)
+      assert session.thread.rev == history.thread.rev + 1
+      assert Enum.take(session.thread.entries, 1_000) == history.thread.entries
+      localized = Jido.Exec.Fact.localize(%{turn: turn})
+      assert is_binary(Runic.Identity.Canonical.encode!(localized))
+      assert Jido.Exec.Fact.unwrap(localized) === %{turn: turn}
+    end
+  end
+
+  @tag obligation: "jido.ai.turn.I7"
+  test "an AI Agent command reports a Session error before model work" do
+    document =
+      Session.new(id: "session", now: 1)
+      |> Session.encode()
+      |> Map.put("metadata", %{pid: self()})
+
     signal = SimpleAgent.request_signal!(%{input: "question"})
     agent = SimpleAgent.instantiate!(id: "agent")
-    agent_with_session = SimpleAgent.instantiate!(id: "agent", state: %{session: session})
 
-    for {instance, context} <- [
-          {agent, %{jido_ai_session: Session.encode(session)}},
-          {agent_with_session, %{}}
-        ] do
-      context = Map.put(context, :jido_ai_inference_client, nil)
-
-      assert {:error, %Jido.Error.ExecutionError{details: %{reason: :invalid_session_identity}}} =
-               SimpleAgent.cmd(instance, signal, context: context)
-    end
+    assert {:error, %Jido.Error.ExecutionError{details: %{reason: :invalid_session}}} =
+             SimpleAgent.cmd(agent, signal, context: %{jido_ai_session: document, jido_ai_inference_client: nil})
   end
 
   @tag obligation: "jido.ai.turn.I2"

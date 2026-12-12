@@ -439,7 +439,7 @@ defmodule Jido.Exec.Runtime do
   end
 
   @doc false
-  @spec map_items(list(), pos_integer(), (term() -> tuple())) :: [tuple()]
+  @spec map_items(Enumerable.t(), pos_integer(), (term() -> tuple())) :: [tuple()]
   def map_items(items, limit, work) do
     trace_context = Jido.Trace.Context.capture()
 

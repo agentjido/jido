@@ -21,11 +21,22 @@ state, Elixir and OTP versions, seed, workload, profile, and measurement units.
 | Signal | `MIX_ENV=test mix run test/perf/jido_signal/run.exs --profile smoke --output tmp/perf/jido_signal/smoke` |
 | Flow normalization and compile | `MIX_ENV=test mix run test/perf/jido_flow/flow_compile.exs --profile quick` |
 | Action and Flow execution | `MIX_ENV=test mix run test/perf/jido_exec/flow_run.exs --profile quick` |
+| Flow, Exec and Durable cost | `MIX_ENV=test mix run test/perf/jido_exec/flow_cost.exs --profile quick` |
+| Flow scaling by shape | `MIX_ENV=test mix run test/perf/jido_exec/flow_scaling.exs --profile quick` |
 | Action and Flow DSL compile | `MIX_ENV=test mix run test/perf/jido_flow/dsl_compile.exs --profile quick` |
 | ReAct isolated stress | `MIX_ENV=test mix run test/perf/jido_ai/react_stress.exs --profile quick` |
 | ReAct retained state | `MIX_ENV=test mix bench.ai.state_growth --profile quick` |
 | ReAct fresh workflow | `MIX_ENV=test mix bench.ai.fresh_workflow --profile quick` |
 | ReAct memory | `JIDO_MEMORY_BENCH_PROFILE=quick JIDO_MEMORY_BENCH_OUTPUT=json JIDO_MEMORY_BENCH_FILE=tmp/perf/jido_ai/react-memory-quick.json mix bench` |
+
+Start with the [Flow cost comparison](jido_exec/README.md#flow-cost-comparison)
+to separate graph construction, execution, storage and recovery. The same
+report compares early and late steps, unused history and caller limits.
+
+The Flow scaling report gives a growth exponent for each shape. It is the
+log-log slope between the smallest and largest size. A value near 1 is linear
+and a value near 2 is quadratic. Compare the reductions exponent first, because
+it varies less than elapsed time between runs.
 
 The Action and Flow commands use `quick`, `standard`, and `stress`. The two
 focused AI commands use the same profile names. The Signal runner uses `smoke`,

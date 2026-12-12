@@ -72,6 +72,40 @@ families:
       quick: {input_size: "Flow width 4", concurrency: "bounded by the Flow runtime", warmup: 1, sample_count: 3}
       standard: {input_size: "Flow width 16", concurrency: "bounded by the Flow runtime", warmup: 3, sample_count: 15}
       stress: {input_size: "Flow width 64", concurrency: "bounded by the Flow runtime", warmup: 5, sample_count: 30}
+  - id: jido.exec.flow_cost
+    mode: benchmark
+    component: jido.execution
+    components: [jido.flow, jido.execution, jido.persistence]
+    owner: jido.execution
+    workload: Build and run matched chains and wide Flows, resume one Action, check large joins and binaries, and vary callers on a fixed batch
+    limiter: Scheduling work per Action, retained history on restore, and cumulative ETS traffic
+    command: MIX_ENV=test mix run test/perf/jido_exec/flow_cost.exs --profile quick
+    evidence: test/perf/jido_exec/flow_cost.exs
+    quick_profile: quick
+    supported_profiles: [quick, standard, stress]
+    metrics: [elapsed_us, system_reductions, before_first_us, from_last_us, before_first_reductions, from_last_reductions, early_us, late_us, early_reductions, late_reductions, early_written_bytes, late_written_bytes, read_bytes, written_bytes, writes, fact_index_bytes, stored_bytes, exponent, delta_per_added_step, flows_per_second, reductions_per_step, late_to_early, written_bytes_per_step, written_per_payload_byte]
+    units: [microseconds, reductions, bytes, operations, exponent, cost_per_step, flows_per_second, ratio]
+    profiles:
+      quick: {input_size: "4, 8, 16 steps, 50,100 integers, 17 MiB, 1 KiB to 4 MiB inactive, 16 Flow batch", concurrency: "1 caller, batch limits 1/4/8", warmup: 1, sample_count: 2}
+      standard: {input_size: "16, 32, 64 steps, 50,100 integers, 17 MiB, 1 KiB to 4 MiB inactive, 16 Flow batch", concurrency: "1 caller, batch limits 1/4/8", warmup: 1, sample_count: 3}
+      stress: {input_size: "16, 32, 64, 128, 256 steps, 50,100 integers, 17 MiB, 1 KiB to 4 MiB inactive, 16 Flow batch", concurrency: "1 caller, batch limits 1/4/8", warmup: 1, sample_count: 3}
+  - id: jido.exec.flow_scaling
+    mode: benchmark
+    component: jido.execution
+    components: [jido.execution]
+    owner: jido.execution
+    workload: Run serial chains, wide joins, history loops, Map collections, and binary payloads at doubling sizes
+    limiter: Runic graph traversal per component, join width, fact identity hashing, and binary size
+    command: MIX_ENV=test mix run test/perf/jido_exec/flow_scaling.exs --profile quick
+    evidence: test/perf/jido_exec/flow_scaling.exs
+    quick_profile: quick
+    supported_profiles: [quick, standard, stress]
+    metrics: [elapsed_us, system_reductions, elapsed_exponent, reductions_exponent]
+    units: [microseconds, reductions, exponent]
+    profiles:
+      quick: {input_size: "chain and wide 4 to 8; loop and Map 8 to 16; payload 64 to 128 KiB", concurrency: "bounded by the Flow runtime", warmup: 1, sample_count: 2}
+      standard: {input_size: "chain 10 to 80; wide 8 to 64; loop 50 to 400; Map 250 to 4,000; payload 1 to 16 MiB", concurrency: "bounded by the Flow runtime", warmup: 2, sample_count: 7}
+      stress: {input_size: "chain 40 to 320; wide 64 to 512; loop 400 to 3,200; Map 2,500 to 40,000; payload 4 to 64 MiB", concurrency: "bounded by the Flow runtime", warmup: 1, sample_count: 5}
   - id: jido.flow.dsl_compile
     mode: benchmark
     component: jido.flow

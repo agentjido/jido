@@ -79,6 +79,9 @@ defmodule Jido.Durable.Operation do
           Process.demonitor(monitor, [:flush])
         end
 
+      {:halted, _worker, ^id} ->
+        :ok
+
       {:waiting, _waits, _next_wake_at} ->
         :ok
 

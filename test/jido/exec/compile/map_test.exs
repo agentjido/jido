@@ -88,6 +88,23 @@ defmodule Jido.Exec.Compile.MapTest do
     assert compile_and_execute(flow, %{items: [:a, :a]}) == {:ok, first_result}
   end
 
+  test "Map resolves input and context per item across concurrent batches" do
+    flow =
+      map_flow("compiled_map_stream", Ref.input(:items), EchoParamsAction, %{
+        value: Ref.item(:value),
+        index: Ref.item_index(),
+        label: Ref.input(:label),
+        owner: Ref.context(:owner)
+      })
+
+    input = %{items: for(i <- 1..17, do: %{value: i}), label: :sample}
+    expected = for i <- 1..17, do: %{value: i, index: i - 1, label: :sample, owner: "alice"}
+
+    for limit <- [1, 4] do
+      assert {:ok, %{items: ^expected}} = Exec.run(flow, input, %{owner: "alice"}, max_concurrency: limit)
+    end
+  end
+
   test "Map preserves effects in item order" do
     flow = map_flow("compiled_map_effects", [3, 1, 2], Effect, %{item: Ref.item()})
 

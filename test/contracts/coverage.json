@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 153,
+      "active": 154,
       "coverage": 1.0,
-      "covered": 153
+      "covered": 154
     },
     "jido.action": {
       "active": 8,
@@ -1404,13 +1404,15 @@
         "jido.agent_server.I96": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a step output that storage cannot hold fails a durable Turn before the next step",
+            "test a wake-up that restores a halted Flow fails the Turn without another step",
             "test an accepted failure is a TurnResult and does not change Agent state",
             "test an oversized join fact fails a durable Turn with its original cause",
-            "test an oversized step fact fails a durable Turn with its original cause"
+            "test an oversized output fact fails a durable Turn with its original cause"
           ]
         },
         "jido.agent_server.I97": {
@@ -1438,10 +1440,11 @@
         "jido.agent_server.I99": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 1,
+          "passing": 2,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a wake-up that restores a halted Flow fails the Turn without another step",
             "test the Instance restores a saved timer and wakes a passivated Agent after restart"
           ]
         }
@@ -1835,12 +1838,14 @@
         "jido.agent_server.durable_turn.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 28,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
             "test Runic appends each event batch once and streams committed events in order",
             "test Session, attempts, and reply reuse tool payloads across execution records",
+            "test a large binary has one independent source across three facts",
+            "test a sealed page survives a failed head update and interrupted collection",
             "test accepts concurrent idempotent writes for one fact",
             "test an unchanged workflow transition preserves the saved graph",
             "test checkpoint keys use the stable unpadded encoding",
@@ -1864,6 +1869,8 @@
             "test stores repeated batch identities once and replays the original events",
             "test stores repeated bytes once inside a fact and verifies the restored value",
             "test the fact index compacts occurrence keys and preserves legacy and opaque keys after restart",
+            "test the first committed batch protects effect metadata even before count repair",
+            "test two writers can seal the same full index without losing a fact",
             "test workflow transitions hydrate the active frontier and keep history as references",
             "test workflow transitions reject a missing frontier fact",
             "test writes plain execution records by default and reads both encodings after opt-in"
@@ -3557,12 +3564,13 @@
         "jido.ai.turn.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
-            "test an AI Agent command reports a Session identity error before model work",
-            "test request start rejects Sessions that Runic cannot hash and keeps their storage format",
+            "test an AI Agent command reports a Session error before model work",
+            "test request start admits portable Sessions that Runic canonical encoding cannot hash",
+            "test request start preserves a conversation beyond the canonical item limit for either owner",
             "test request start requires a valid open Session from either owner"
           ]
         }
@@ -3811,13 +3819,14 @@
         "jido.conversation.I1": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test Session and Thread revisions survive versioned encoding",
             "test Session construction, encoding, and decoding keep exact ownership values",
             "test Session, Thread, and Entry expose complete immutable value operations",
+            "test a conversation-sized Session still encodes for a request and round-trips",
             "test builds from an existing Thread and keeps lifecycle immutable",
             "test constructors keep their identity and time defaults",
             "test owns one Agent Thread without an AI or runtime owner",
@@ -3828,12 +3837,14 @@
         "jido.conversation.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 4,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
             "test Agent state enforces portable Session and Thread invariants",
+            "test a conversation-sized Session still encodes for a request and round-trips",
             "test decode returns tagged errors for malformed Threads and unsupported versions",
+            "test request encoding rejects Session values that cannot cross a storage boundary",
             "test version 1 accepts both field key forms and equal duplicates",
             "test version 1 rejects conflicting keys, false defaults, and document struct markers"
           ]
@@ -3841,10 +3852,10 @@
       }
     },
     "jido.durable": {
-      "active": 5,
+      "active": 6,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 5,
+      "covered": 6,
       "form": "light",
       "obligations": {
         "jido.durable.I1": {
@@ -3895,11 +3906,31 @@
         "jido.durable.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
-            "test another process can delete a finished run and retry without touching other runs"
+            "test a pending separate deletion still reserves the ID after switching to packed",
+            "test another process can delete a finished run and retry without touching other runs",
+            "test delete removes only the finished packed execution after a change of layout"
+          ]
+        },
+        "jido.durable.I6": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 9,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a Session beyond the Runic item limit survives a packed wait and restart",
+            "test a new owner resumes the packed checkpoint after the caller exits",
+            "test a rejected checkpoint leaves the last committed record readable",
+            "test an oversized packed record is refused before writing it",
+            "test competing packed tool receipts keep both results without invoking either tool again",
+            "test each execution keeps its stored layout across configuration changes",
+            "test one insert per checkpoint groups the writes and serves the result with two reads",
+            "test packed checkpoint reads grow with the number of Actions",
+            "test packed mode requires Ecto and detects a missing checkpoint"
           ]
         }
       }
@@ -4234,14 +4265,15 @@
         "jido.execution.I22": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a checkpointed halt closes pending waits and keeps the original failure after resume",
             "test a direct Flow resumes its saved value after display or executable changes",
             "test a module-backed Flow rejects display and executable edits before resume",
-            "test independent waits retain partial joins through replay"
+            "test independent waits retain partial joins through replay",
+            "test resuming a halted Flow does not run the step that was still ready"
           ]
         },
         "jido.execution.I23": {
@@ -4426,7 +4458,7 @@
         "jido.execution.action_boundary.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4436,6 +4468,7 @@
             "test Map preserves effects in item order",
             "test Map preserves item order and exposes item coordinates",
             "test Map rejects a non-enumerable collection",
+            "test Map resolves input and context per item across concurrent batches",
             "test a rebuilt Map keeps item order",
             "test compile lowers one Map to one dedicated Runic Map component"
           ]
@@ -7534,8 +7567,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 310,
+    "active": 311,
     "coverage": 1.0,
-    "covered": 310
+    "covered": 311
   }
 }

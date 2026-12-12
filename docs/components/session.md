@@ -26,11 +26,10 @@ The review used GPT-6.2 Sol with `xhigh` reasoning.
   defaults. Malformed nested Thread lists return `:invalid_session`.
   The rollover example handles unsupported versions.
   [#491](https://github.com/agentjido/jido/issues/491)
-- AI request start checks Session documents with the Runic canonical
-  codec before it returns the Turn. A Session can be valid in BEAM storage
-  and return `:invalid_session_identity` at this boundary. The version 1
-  document and existing Runic identity projection keep the same format.
-  [#494](https://github.com/agentjido/jido/issues/494)
+- The original [#494 change](https://github.com/agentjido/jido/issues/494)
+  applied the Runic canonical codec to the complete document. The current
+  request path validates portability and localizes large Turn values.
+  It preserves the version 1 document and the explicit Runic projection.
 - Session reuses validation after Thread append, map decode, and encode.
   Metadata replacement checks the new metadata once. Constructors share
   value construction and generate a Session ID only when needed.
@@ -88,6 +87,10 @@ The review evidence below describes the pinned release before these changes.
 - Runic projects the same document returned by `encode/1`. The Session ID
   names the Session across revisions. The Runic content identity also
   reflects the revision, status, Thread, times, and metadata.
+- Request start checks a Session document with `Jido.Codec.Term` portability
+  rules. A caller-owned request also validates the retained Agent Session.
+  `Jido.Exec.Fact.localize/1` keeps a Turn fact's identity bounded, so a
+  conversation-sized Session does not hit a Turn identity limit.
 
 [Session source](../../lib/jido/session.ex) ·
 [Session guide](../../guides/data/sessions-and-threads.md)

@@ -182,6 +182,7 @@ Jido's telemetry start and stop metadata omits params, context, results, and ful
 
 - **Failure logs.** When a node fails, Runic can log a warning that prints the node and the error, and both can hold your values. `Jido.Exec.run/4`, `Jido.Durable`, `cmd/3`, and a live AgentServer keep this line out of the logs. Code that calls Runic directly owns its logging policy.
 - **Error details.** An exception message, `details.return` for an invalid return, and `details.reason` can hold values from your code. For a raised exception, `details.stacktrace` can hold call arguments, for example after a `FunctionClauseError`. `Jido.Error.to_map/1` omits the stacktrace and bounds the other details.
+- **Checkpoint upgrades.** Upgrade readers before starting new durable Flows. The first event batch marks the format that stores effects on facts. Older readers reject these checkpoints, including those with separate records. Drain newer executions before a rollback or keep a compatible reader available.
 - **Stored data.** A Runic or durable run stores Flow input and Action results. Runic does not persist runtime context. Jido Durable saves its caller context in its continuation record. A value copied from context into an Action's output is stored as a result. A live Workflow from `Runic.Runner.get_workflow/2` holds the run's context in memory, so do not log it.
 
 Do these in production:
