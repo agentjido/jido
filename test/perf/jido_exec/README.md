@@ -37,10 +37,36 @@ use a disposable Jido checkout with the Runic branch in a sibling directory
 named `runic`. Run the standard profile with the locked dependency first.
 Use a separate output name for each run. In the disposable checkout only,
 replace the Runic entry in `mix.exs` with `{:runic, path: "../runic"}`
-and run `MIX_ENV=test mix deps.compile runic --force`. Repeat the standard
-profile, then use stress to check the four doublings. Verify the
+and rebuild both packages. This refreshes the types that depend on Runic
+structs.
+
+```sh
+MIX_ENV=test mix deps.compile runic --force
+MIX_ENV=test mix compile --force --warnings-as-errors
+```
+
+Repeat the standard profile, then use stress to check the four doublings.
+Verify the
 `runic_prepare_one` field in both reports. The version string alone can be
-the same in both builds. Keep the package dependency on the released version.
+the same in both builds. The `runic_build` field hashes the compiled Workflow,
+Execution, Join and Worker modules. Keep the package dependency on the
+released version.
+
+To enforce the growth limit, use the Runic build with single-activation
+preparation and run this command.
+
+```sh
+MIX_ENV=test mix run test/perf/jido_exec/flow_cost.exs --profile stress --check-growth
+```
+
+The command checks the median reduction counts for all 16 doublings.
+A missing measurement or an exponent above 1.1 fails the check. The report
+lists each failing pair under `growth_check.violations`. Without the flag,
+the report still lists violations for the selected sizes. The command
+rejects the flag on other profiles or when Runic lacks `prepare_one/1`.
+The benchmark test in CI skips this stress check only on the original
+Runic 0.1.0-alpha.13 without that function. After the Runic release,
+raise the minimum dependency, refresh the lockfile and remove the skip.
 
 The chain adds each step number to the preceding result. The wide Flow
 reads the same input on each branch and returns every result. Compare
@@ -74,7 +100,7 @@ waits for the execution task supervisor to return to its initial child set.
 - Each `growth` entry compares adjacent sizes. Each `span` entry compares
   the first and last sizes. For `exec` and `durable`, aim for a reductions
   exponent of at most 1.1 over the stress range. Check each doubling too.
-  The target is a diagnostic, not a pass condition. `runic_prepare_one` shows
+  Use `--check-growth` to enforce the target. `runic_prepare_one` shows
   whether the installed Runic has the single-activation helper.
   The exponent is
   `log(cost2 / cost1) / log(size2 / size1)`. A value near 1 indicates

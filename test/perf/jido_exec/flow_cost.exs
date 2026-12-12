@@ -44,7 +44,14 @@ defmodule Jido.Test.Perf.Flow.Cost do
   @batch 16
 
   def main(argv) do
-    options = Runner.options!(argv, "flow_cost")
+    check? = "--check-growth" in argv
+    options = Runner.options!(List.delete(argv, "--check-growth"), "flow_cost")
+
+    if check? and options.profile != "stress", do: Mix.raise("--check-growth requires --profile stress")
+    Code.ensure_loaded!(Runic.Workflow)
+    prepare_one? = function_exported?(Runic.Workflow, :prepare_one, 1)
+    if check? and not prepare_one?, do: Mix.raise("The growth check requires Runic with prepare_one/1")
+
     settings = Runner.profile!(options.profile, @profiles)
     Runner.await_catalog!()
     Meter.open()
@@ -95,10 +102,13 @@ defmodule Jido.Test.Perf.Flow.Cost do
       end
 
     failures = Enum.count(cases, &Map.has_key?(&1, :error))
+    violations = Meter.growth_violations(cases, settings.sizes)
 
     Runner.report!("jido.exec.flow_cost", options, settings, cases, %{
       runic_version: to_string(Application.spec(:runic, :vsn)),
-      runic_prepare_one: function_exported?(Runic.Workflow, :prepare_one, 1),
+      runic_prepare_one: prepare_one?,
+      runic_build: runic_build(),
+      growth_check: %{enforced: check?, limit: Meter.growth_limit(), violations: violations},
       failures: failures,
       span: span(cases, settings.sizes),
       growth: growth(cases),
@@ -107,6 +117,15 @@ defmodule Jido.Test.Perf.Flow.Cost do
     })
 
     if failures > 0, do: Mix.raise("#{failures} Flow cost cases failed. See the saved report.")
+    if check? and violations != [], do: Mix.raise("Flow reductions exceed the target for #{inspect(violations)}")
+  end
+
+  # A local Runic checkout can report the same version as the released package.
+  defp runic_build do
+    [Runic.Workflow, Runic.Workflow.Execution, Runic.Workflow.Join, Runic.Runner.Worker]
+    |> Enum.map(& &1.module_info(:md5))
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
   end
 
   defp measure(id, size, settings, baseline, fixture) do

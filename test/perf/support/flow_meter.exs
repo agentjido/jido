@@ -39,6 +39,28 @@ defmodule Jido.Test.Perf.Flow.Meter do
     %{read_bytes: read, writes: writes, written_bytes: written, fact_index_bytes: index}
   end
 
+  def growth_limit, do: 1.1
+
+  # Use the measured costs before rounding exponents for display.
+  def growth_violations(cases, sizes) do
+    rows = Map.new(cases, &{&1.id, &1})
+
+    for mode <- ["exec", "durable"],
+        shape <- ["chain", "wide"],
+        [a, b] <- Enum.chunk_every(sizes, 2, 1, :discard),
+        from = "#{mode}/#{shape}/#{a}",
+        to = "#{mode}/#{shape}/#{b}",
+        exceeds_limit?(rows[from], rows[to], b / a) do
+      %{from: from, to: to}
+    end
+  end
+
+  defp exceeds_limit?(%{median: %{system_reductions: x}}, %{median: %{system_reductions: y}}, ratio)
+       when x > 0 and y > 0,
+       do: y / x > :math.pow(ratio, growth_limit())
+
+  defp exceeds_limit?(_missing, _other, _ratio), do: true
+
   def mark(key), do: :ets.insert(__MODULE__, {key, 1, stamp()})
 
   @impl true

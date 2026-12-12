@@ -34,6 +34,52 @@ defmodule Jido.Exec.Perf.RunnerTest do
     end
   end
 
+  test "growth uses the unrounded reduction ratio and requires every execution pair" do
+    rows =
+      for mode <- ~w(exec durable), shape <- ~w(chain wide), n <- [16, 32] do
+        %{id: "#{mode}/#{shape}/#{n}", median: %{system_reductions: n * 10_000}}
+      end
+
+    assert Meter.growth_violations(rows, [16, 32]) == []
+    [first, second | rest] = rows
+    violation = %{from: first.id, to: second.id}
+    above = put_in(second.median.system_reductions, 343_000)
+    assert Meter.growth_violations([first, above | rest], [16, 32]) == [violation]
+    assert Meter.growth_violations([first | rest], [16, 32]) == [violation]
+  end
+
+  # Remove this exception when the minimum Runic version includes PR 56.
+  if Application.spec(:runic, :vsn) == ~c"0.1.0-alpha.13" and
+       not (Code.ensure_loaded?(Runic.Workflow) and function_exported?(Runic.Workflow, :prepare_one, 1)) do
+    @tag skip: "Runic alpha.13 lacks single-activation preparation"
+  end
+
+  @tag timeout: 305_000
+  test "the stress profile meets the reductions target at all 16 doublings" do
+    output = Path.expand("tmp/perf/smoke/flow_cost_stress.json")
+
+    Jido.Test.Perf.ChildProcess.mix!(
+      [
+        "run",
+        "--no-compile",
+        "--no-deps-check",
+        "test/perf/jido_exec/flow_cost.exs",
+        "--profile",
+        "stress",
+        "--check-growth",
+        "--output",
+        output
+      ],
+      timeout: 300_000,
+      env: [{"ERL_FLAGS", "+S 4:4 +SDcpu 2 +SDio 1"}]
+    )
+
+    report = output |> File.read!() |> JSON.decode!()
+    assert report["growth_check"] == %{"enforced" => true, "limit" => 1.1, "violations" => []}
+    assert report["failures"] == 0
+    assert length(report["cases"]) == 50
+  end
+
   @tag timeout: 125_000
   test "Flow cost separates setup, execution, storage and fixed-tail recovery" do
     output = Path.expand("tmp/perf/smoke/flow_cost.json")
@@ -72,6 +118,8 @@ defmodule Jido.Exec.Perf.RunnerTest do
     end
 
     assert is_boolean(report["runic_prepare_one"])
+    assert byte_size(report["runic_build"]) == 64
+    refute report["growth_check"]["enforced"]
     assert length(report["span"]) == 8
 
     for point <- report["span"] do
