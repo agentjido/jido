@@ -196,6 +196,9 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert {:ok, 2} = Store.append(c.id, [completed], c.jido)
     assert {:ok, [^produced, ^completed, ^completed]} = Store.stream(c.id, c.jido)
 
+    assert {:ok, [^produced, %RunnableCompleted{result_fact: %Runic.Workflow.FactRef{}}, ^completed]} =
+             Store.stream(c.id, Store.for_workflow(c.id, c.jido))
+
     records = Agent.get(c.store, & &1)
     {_, compact} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:1") end)
     {inline, _} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:2") end)
@@ -227,6 +230,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert :ok = Store.register(c.jido, c.id, c.config, replacement)
     assert {:ok, 1} = Store.append(c.id, [dispatch, different, missing], c.jido)
     assert {:ok, [^dispatch, ^different, ^missing]} = Store.stream(c.id, c.jido)
+    assert {:ok, [^dispatch, ^different, ^missing]} = Store.stream(c.id, Store.for_workflow(c.id, c.jido))
 
     records = Agent.get(c.store, & &1)
     {batch_key, batch} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:1") end)
@@ -585,6 +589,26 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert {:ok, corrupt} = Term.encode({:jido_execution_dictionary, 1, {altered}, parts})
     Agent.update(c.store, &Map.put(&1, key, corrupt))
     assert {:error, :invalid_execution_checkpoint} = Store.load_fact(c.id, :repeated, c.jido)
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "a large binary has one independent source across three facts", c do
+    payload = :binary.copy("durable bytes", 8192)
+
+    for key <- [:source, :binding, :result] do
+      assert :ok = Store.save_fact(c.id, key, %{key: key, data: payload}, c.jido)
+    end
+
+    records = Agent.get(c.store, & &1)
+    assert [{source, bytes}] = Enum.filter(records, fn {_key, bytes} -> :binary.match(bytes, payload) != :nomatch end)
+    assert :ok = Store.release_registration(c.jido, c.id)
+    assert :ok = Store.register(c.jido, c.id, c.config)
+    assert {:ok, %{key: :result, data: ^payload}} = Store.load_fact(c.id, :result, c.jido)
+
+    Agent.update(c.store, &Map.put(&1, source, :binary.replace(bytes, payload, :binary.copy("x", byte_size(payload)))))
+    assert {:error, :invalid_execution_checkpoint} = Store.load_fact(c.id, :result, c.jido)
+    Agent.update(c.store, &Map.delete(&1, source))
+    assert {:error, :invalid_execution_checkpoint} = Store.load_fact(c.id, :binding, c.jido)
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"

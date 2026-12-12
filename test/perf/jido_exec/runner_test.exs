@@ -98,7 +98,11 @@ defmodule Jido.Exec.Perf.RunnerTest do
     end
 
     for n <- [1, 4, 8], do: assert(is_number(cases["batch/exec/#{n}"]["indicators"]["flows_per_second"]))
-    for n <- [1024, 65536, 4_194_304], do: assert(Map.has_key?(cases, "resume/inactive/#{n}"))
+    # An inactive payload must not be read to reconstruct completed work.
+    small = cases["resume/inactive/1024"]["median"]["read_bytes"]
+    large = cases["resume/inactive/4194304"]["median"]["read_bytes"]
+    assert large <= small + 65_536
+    assert cases["durable/binary/17825792"]["indicators"]["written_per_payload_byte"] < 1.1
   end
 
   test "the execution runner validates its work and writes a complete report" do

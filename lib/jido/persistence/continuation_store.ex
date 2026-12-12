@@ -86,7 +86,7 @@ defmodule Jido.Persistence.ContinuationStore do
              {:ok, hashes} <- FactIndex.read(view, fact_index_key(id)),
              {:ok, catalogue} <- restore_tool_catalogue(view, id, hashes),
              {:ok, catalogue} <- restore_prepared_catalogue(view, id, catalogue) do
-          entry = %{config: profile, catalogue: catalogue, facts: []}
+          entry = %{config: profile, catalogue: catalogue, facts: [], binary_sources: []}
           RuntimeStore.put(jido, __MODULE__, id, {owner, entry})
         end
     end
@@ -357,17 +357,20 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   @impl true
-  def stream(id, {id, jido}), do: stream(id, jido)
+  # Runic needs the concrete inputs of unfinished dispatches. Its graph
+  # rehydration resolves the live frontier separately. Keep cold lifecycle
+  # values as references on this internal path only.
+  def stream({:jido_execution, _, _, _, _} = id, {id, jido}), do: stream_events(id, jido, :recovery)
+  def stream({:jido_execution, _, _, _, _} = id, jido), do: stream_events(id, jido, :full)
+  def stream(_id, _jido), do: {:error, :not_found}
 
-  def stream({:jido_execution, _, _, _, _} = id, jido) do
+  defp stream_events(id, jido, purpose) do
     with {:ok, config} <- config(jido, id),
          {:ok, view} <- Packed.view(config),
          {:ok, events} <- read_events(view, id, read_mode(config)) do
-      restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, view}}))
+      restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, view}}), purpose)
     end
   end
-
-  def stream(_id, _jido), do: {:error, :not_found}
 
   defp read_events(config, id, mode) do
     with {:ok, batch_count, _condition} <- read_batch_count(config, id, mode),
@@ -394,13 +397,16 @@ defmodule Jido.Persistence.ContinuationStore do
     with :ok <- portable_fact(value),
          {:ok, owner, entry} <- registration(jido, id),
          digest = fact_digest(value),
-         :ok <-
+         {:ok, sources} <-
            Packed.transaction(entry.config, fn -> save_fact_value(entry, id, hash, value, digest, contributions) end) do
       # A nested packed write may still roll back. Only cache committed digests.
       if Packed.packed?(entry.config) do
         :ok
       else
-        update_registration(jido, id, owner, fn entry -> %{entry | facts: remember(entry.facts, hash, digest)} end)
+        update_registration(jido, id, owner, fn current ->
+          known = Enum.take(sources ++ current.binary_sources, @recent_facts)
+          %{current | facts: remember(current.facts, hash, digest), binary_sources: known}
+        end)
       end
     end
   end
@@ -514,10 +520,19 @@ defmodule Jido.Persistence.ContinuationStore do
     end)
   end
 
-  defp restore_lifecycle_values(events, resolver) do
+  defp restore_lifecycle_values(events, resolver, :recovery) do
+    pending =
+      struct(Runic.Workflow, runnable_events: events)
+      |> Runic.Workflow.pending_runnables()
+      |> MapSet.new(&{&1.runnable_id, &1.attempt})
+
+    restore_lifecycle_values(events, resolver, pending)
+  end
+
+  defp restore_lifecycle_values(events, resolver, selection) do
     events
     |> Enum.reduce_while({[], resolver}, fn event, {restored, resolver} ->
-      case lifecycle_ref(event) do
+      case lifecycle_ref(event, selection) do
         {field, ref} ->
           resolver = FactResolver.preload(resolver, [ref.hash])
 
@@ -536,9 +551,12 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
-  defp lifecycle_ref(%RunnableDispatched{input_fact: %FactRef{} = ref}), do: {:input_fact, ref}
-  defp lifecycle_ref(%RunnableCompleted{result_fact: %FactRef{} = ref}), do: {:result_fact, ref}
-  defp lifecycle_ref(_event), do: nil
+  defp lifecycle_ref(%RunnableDispatched{input_fact: %FactRef{} = ref} = event, selection) do
+    if selection == :full or MapSet.member?(selection, {event.runnable_id, event.attempt}), do: {:input_fact, ref}
+  end
+
+  defp lifecycle_ref(%RunnableCompleted{result_fact: %FactRef{} = ref}, :full), do: {:result_fact, ref}
+  defp lifecycle_ref(_event, _selection), do: nil
 
   def read_workflow(%Config{} = profile, id) do
     with {:ok, view} <- Packed.view(profile), do: load_workflow(view, id, :read)
@@ -663,7 +681,7 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
-  defp save_fact_value(%{config: config, catalogue: catalogue, facts: facts}, id, hash, value, digest, contributions) do
+  defp save_fact_value(%{config: config, facts: facts} = entry, id, hash, value, digest, contributions) do
     case Store.read(config.store, fact_key(id, hash)) do
       {:ok, _bytes, _condition} ->
         accept_existing_fact(config, id, hash, value)
@@ -671,6 +689,7 @@ defmodule Jido.Persistence.ContinuationStore do
       {:error, :not_found} ->
         with {:ok, format, contents} <- fact_contents(contributions, value, hash, config, id, facts),
              :ok <- record_fact_hash(config, id, hash),
+             {catalogue, sources} = binary_sources(entry, format, hash, contents),
              record = {@fact_tag, @fact_version, 0, digest, format, contents},
              {:ok, bytes} <- encode_fact(config, record, catalogue) do
           case Store.compare_and_swap(
@@ -679,7 +698,7 @@ defmodule Jido.Persistence.ContinuationStore do
                  :not_found,
                  bytes
                ) do
-            :ok -> :ok
+            :ok -> {:ok, sources}
             {:error, :conflict} -> accept_existing_fact(config, id, hash, value)
             error -> error
           end
@@ -689,6 +708,31 @@ defmodule Jido.Persistence.ContinuationStore do
         error
     end
   end
+
+  # Only an independent, committed fact can supply binary data. The cache
+  # stores digests and occurrence keys, never binary contents. Sources are
+  # limited to one hop so that corrupt references cannot cause a cycle.
+  defp binary_sources(%{config: %Config{codec: Term}, catalogue: {_, nil}} = entry, :full, hash, value) do
+    if not Packed.packed?(entry.config) and :erlang.external_size(value) > 65_536 do
+      all = ToolPayload.payloads(value)
+      payloads = Map.filter(all, fn {_digest, bytes} -> byte_size(bytes) > 65_536 end)
+      known = Map.new(entry.binary_sources)
+      matches = Map.take(payloads, Map.keys(known))
+
+      if map_size(matches) == 0 do
+        sources = payloads |> Map.keys() |> Enum.take(@recent_facts) |> Enum.map(&{&1, hash})
+        catalogue = if entry.config.execution_compression, do: entry.catalogue, else: {:independent, Map.values(all)}
+        {catalogue, sources}
+      else
+        refs = Map.new(matches, fn {digest, bytes} -> {bytes, {{:fact, Map.fetch!(known, digest)}, digest}} end)
+        {{:fact_sources, refs}, []}
+      end
+    else
+      {entry.catalogue, []}
+    end
+  end
+
+  defp binary_sources(entry, _format, _hash, _value), do: {entry.catalogue, []}
 
   # A Join result is the ordered list of its input values. Use a recipe only
   # when every input already has an exact, smaller reference in this execution.
@@ -719,7 +763,7 @@ defmodule Jido.Persistence.ContinuationStore do
          true <- stored === value do
       # Its index entry was reserved before the fact was made visible.
       # Replaying an older page must not append that entry again.
-      :ok
+      {:ok, []}
     else
       false -> {:error, :fact_value_conflict}
       error -> error
@@ -883,19 +927,37 @@ defmodule Jido.Persistence.ContinuationStore do
 
   defp encode_batch(config, events, catalogue), do: encode_referenced(config, events, catalogue)
 
+  defp encode_fact(_config, {@fact_tag, _, _, _, :full, value} = record, {:independent, payloads}) do
+    with {:ok, bytes} <- Term.encode(record), do: encode_dictionary(bytes, payloads, value)
+  end
+
+  defp encode_fact(config, record, {:fact_sources, refs}) do
+    with {:ok, parts} <- Term.encode_segments(record) do
+      segments = Enum.map(parts, &Map.get(refs, &1, &1))
+      encode_payload(config, {:jido_tool_payload_refs, 1, segments})
+    end
+  end
+
   defp encode_fact(
          %Config{codec: Term, execution_compression: false} = config,
          {@fact_tag, @fact_version, 0, _digest, :full, value} = record,
          catalogue
        ) do
     with {:ok, bytes} <- encode_referenced(config, record, catalogue) do
-      payloads = value |> ToolPayload.payloads() |> Map.values()
-      patterns = Enum.uniq(payloads ++ BinaryDictionary.identity_patterns(value))
-      BinaryDictionary.encode(bytes, patterns)
+      encode_dictionary(bytes, Map.values(ToolPayload.payloads(value)), value)
     end
   end
 
   defp encode_fact(config, record, catalogue), do: encode_referenced(config, record, catalogue)
+
+  # A payload larger than half the record cannot repeat.
+  defp encode_dictionary(bytes, [payload], value) when byte_size(payload) > div(byte_size(bytes), 2),
+    do: BinaryDictionary.encode(bytes, BinaryDictionary.identity_patterns(value))
+
+  defp encode_dictionary(bytes, payloads, value) do
+    patterns = Enum.uniq(payloads ++ BinaryDictionary.identity_patterns(value))
+    BinaryDictionary.encode(bytes, patterns)
+  end
 
   defp encode_payload(%Config{codec: Term, execution_compression: true}, value),
     do: Term.encode_compact(value)
@@ -1000,6 +1062,17 @@ defmodule Jido.Persistence.ContinuationStore do
   defp load_tool_payloads(config, id, {:shared, digest}, _opts)
        when is_binary(digest) and byte_size(digest) == 32 do
     with {:ok, bytes} <- SharedToolPayload.read(config, id, digest), do: {:ok, %{digest => bytes}}
+  end
+
+  defp load_tool_payloads(config, id, {:fact, hash}, opts) do
+    with {:ok, bytes, _condition} <- Store.read(config.store, fact_key(id, hash)),
+         {:ok, encoded} <- decode(config, bytes, opts),
+         {:ok, {@fact_tag, @fact_version, 0, digest, :full, value}} <- expand_dictionary(config, encoded, opts),
+         :ok <- verify_fact_digest(value, digest) do
+      {:ok, ToolPayload.payloads(value)}
+    else
+      _invalid -> {:error, :invalid_execution_checkpoint}
+    end
   end
 
   defp load_tool_payloads(config, id, slot, opts) do
