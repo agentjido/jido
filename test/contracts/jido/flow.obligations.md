@@ -67,7 +67,7 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 
 ### jido.flow.I8 — Dependencies and explicit output define valid graphs
 - **scope:** `Jido.Flow.new/1, Jido.Flow.validate/1, Jido.Flow.dependencies/1`
-- **must:** References and needs create dependencies; source order does not. Require explicit non-nil output, unique component names, valid reference scopes, and acyclic dependencies. Invoke is composable, can have downstream nodes, and can occur more than once. Handoff is the sole graph terminal and its complete result is the Flow output. Invalid graphs retain structured errors and defined diagnostic order. Standalone Await and Timer reject Selection options. Await events use valid UTF-8. Nested Selection diagnostics use the failing child's source location.
+- **must:** References and needs create dependencies; source order does not. Require explicit non-nil output, unique component names, valid reference scopes, and acyclic dependencies. Invoke is composable, can have downstream nodes, and can occur more than once. Handoff is the sole graph terminal and its complete result is the Flow output. Invalid graphs retain structured errors and defined diagnostic order. Each Flow that a Scope contains is validated with its parent, and its errors keep a path into that Flow. A canonical error path names the component; an authored path gives its index. A data definition cannot carry a field error to skip a check. Standalone Await and Timer reject Selection options. Await events use valid UTF-8. Nested Selection diagnostics use the failing child's source location.
 - **kind:** ordering
 - **status:** active
 

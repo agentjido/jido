@@ -33,14 +33,12 @@ defmodule Jido.Flow.Identity do
   def executable_digest(target) do
     {flow, versions} =
       if is_atom(target),
-        do: {target.flow(), %{target => target.module_info(:md5)}},
+        do: {module_flow(target), %{target => module_version(target)}},
         else: {target, %{}}
 
     versions = executable_versions({:flow, flow}, versions) |> Enum.sort()
 
-    :sha256
-    |> :crypto.hash(:erlang.term_to_binary({flow, versions}, [:deterministic]))
-    |> Base.encode16(case: :lower)
+    {flow, versions} |> hash_term() |> Base.encode16(case: :lower)
   end
 
   defp identity_data(flow, ordered_components) do
@@ -79,14 +77,7 @@ defmodule Jido.Flow.Identity do
 
   defp sort_needs(definition), do: definition
 
-  @doc false
-  @spec identity(map()) :: %{
-          version: 1,
-          algorithm: :sha256,
-          digest: String.t(),
-          uuid: String.t()
-        }
-  def identity(canonical_identity_map) when is_map(canonical_identity_map) do
+  defp identity(canonical_identity_map) do
     raw_digest = identity_hash(canonical_identity_map)
 
     %{
@@ -101,11 +92,16 @@ defmodule Jido.Flow.Identity do
 
   defp executable_versions({kind, module}, acc)
        when kind in [:action, :flow] and is_atom(module) do
-    if Map.has_key?(acc, module) do
-      acc
-    else
-      acc = Map.put(acc, module, module.module_info(:md5))
-      if kind == :flow, do: executable_versions({:flow, module.flow()}, acc), else: acc
+    cond do
+      is_nil(module) or Map.has_key?(acc, module) ->
+        acc
+
+      kind == :flow ->
+        acc = Map.put(acc, module, module_version(module))
+        executable_versions({:flow, module_flow(module)}, acc)
+
+      true ->
+        Map.put(acc, module, module_version(module))
     end
   end
 
@@ -118,6 +114,18 @@ defmodule Jido.Flow.Identity do
 
       Enum.reduce(Component.inline_flows(node), acc, &executable_versions({:flow, &1}, &2))
     end)
+  end
+
+  defp executable_versions({:flow, _unavailable}, acc), do: acc
+
+  # A target that is gone, or is no longer a Flow, changes the digest. A
+  # caller that compares digests then reports a changed definition.
+  defp module_version(module) do
+    if Code.ensure_loaded?(module), do: module.module_info(:md5), else: :unavailable
+  end
+
+  defp module_flow(module) do
+    if Code.ensure_loaded?(module) and function_exported?(module, :flow, 0), do: module.flow()
   end
 
   defp hash_term(term) do

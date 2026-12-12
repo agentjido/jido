@@ -14,22 +14,18 @@ defmodule Jido.Flow.Definition do
   @type components :: %{optional(String.t()) => component_node()}
   @type named_component :: {String.t(), component_node()}
   @typedoc false
-  @type issue :: %{kind: atom(), error: Exception.t(), location: list()}
+  @type issue :: Validation.issue()
 
   @doc false
-  @spec validate(map()) :: {:ok, map()} | {:error, Exception.t()}
+  @spec validate(term()) :: {:ok, map()} | {:error, Exception.t()}
   def validate(attrs), do: first_error(diagnose(attrs))
-
-  @doc false
-  @spec validate_canonical(map()) :: {:ok, map()} | {:error, Exception.t()}
-  def validate_canonical(attrs), do: first_error(without_analysis(diagnose(attrs, :canonical)))
 
   @doc false
   @spec prepare_canonical(map()) :: {:ok, map(), Graph.analysis()} | {:error, Exception.t()}
   def prepare_canonical(attrs), do: first_error(diagnose(attrs, :canonical))
 
   @doc false
-  @spec diagnose(map()) :: {:ok, map()} | {:error, [issue()]}
+  @spec diagnose(term()) :: {:ok, map()} | {:error, [issue()]}
   def diagnose(attrs), do: without_analysis(diagnose(attrs, :authoring))
 
   @doc false
@@ -40,10 +36,16 @@ defmodule Jido.Flow.Definition do
   @spec diagnose_body(map(), term(), term()) :: {:ok, map()} | {:error, [issue()]}
   def diagnose_body(config, components, output) do
     attrs = %{components: components, output: output}
-    without_analysis(diagnose_fields(attrs, body_fields(:lowered), :lowered, config, []))
+    {result, _cache} = diagnose_fields(attrs, body_fields(:lowered), :lowered, config, [], %{})
+    without_analysis(result)
   end
 
-  defp diagnose(%{} = attrs, mode) when not is_struct(attrs) do
+  defp diagnose(attrs, mode) do
+    {result, _cache} = diagnose(attrs, mode, %{})
+    result
+  end
+
+  defp diagnose(%{} = attrs, mode, cache) when not is_struct(attrs) do
     unknown =
       case known_keys(attrs) do
         :ok -> []
@@ -58,70 +60,90 @@ defmodule Jido.Flow.Definition do
         output_schema: &Config.schema(&1, "output_schema")
       ] ++ body_fields(mode)
 
-    diagnose_fields(attrs, fields, mode, %{}, unknown)
+    diagnose_fields(attrs, fields, mode, %{}, unknown, cache)
   end
 
-  defp diagnose(_attrs, _mode),
-    do: {:error, [issue(Error.validation_error("flow definition must be a map"))]}
+  defp diagnose(_attrs, _mode, cache),
+    do: {{:error, [issue(Error.validation_error("flow definition must be a map"))]}, cache}
 
   defp body_fields(mode) do
     [
-      components: &components(&1, mode),
-      output: &prepare_output(&1, mode)
+      components: &components(&1, mode, &2),
+      output: &output(&1, mode)
     ]
   end
 
-  defp diagnose_fields(attrs, fields, mode, initial, unknown) do
-    {values, rev_errors} =
-      Enum.reduce(fields, {initial, Enum.reverse(unknown)}, fn {field, validator}, {values, rev_errors} ->
-        result =
-          case Map.get(attrs, field) do
-            %ValidationError{details: %{flow_field_errors: errors}} -> {:error, errors}
-            value -> validator.(value)
-          end
-
-        case result do
-          {:ok, value} ->
-            {Map.put(values, field, value), rev_errors}
-
-          {:error, nested} ->
-            prefix = if field in [:components, :output], do: [], else: [field]
-
-            rev_errors =
-              Enum.reduce(List.wrap(nested), rev_errors, fn error, acc ->
-                [Error.prefix_path(error, prefix) | acc]
-              end)
-
-            {values, rev_errors}
-        end
+  # Each validator returns errors with paths relative to its field.
+  defp diagnose_fields(attrs, fields, mode, initial, unknown, cache) do
+    {values, rev_errors, cache} =
+      Enum.reduce(fields, {initial, Enum.reverse(unknown), cache}, fn {field, validator}, state ->
+        diagnose_field(Map.get(attrs, field), field, validator, state)
       end)
 
-    if rev_errors == [] do
-      config = Map.take(values, [:name, :description, :schema, :output_schema])
+    {diagnose_fields_result(attrs, fields, mode, values, rev_errors), cache}
+  end
 
-      case canonical_config(attrs, config, mode) do
-        :ok -> diagnose_normalized(Map.put(config, :output, values.output), values.components)
-        {:error, error} -> {:error, [issue(error)]}
+  defp diagnose_field(value, field, validator, {values, rev_errors, cache}) do
+    {result, cache} =
+      case value do
+        %ValidationError{details: %{flow_field_errors: errors}} -> {Component.carried_errors(errors), cache}
+        value when field == :components -> validator.(value, cache)
+        value -> {validator.(value), cache}
       end
-    else
-      rev_errors =
-        if Map.get(values, :output, :__unavailable__) == nil,
-          do: [Error.validation_error("Flow output is required", %{path: [:output]}) | rev_errors],
-          else: rev_errors
 
-      {:error, rev_errors |> Enum.reverse() |> Enum.map(&issue/1)}
+    case result do
+      {:ok, value} ->
+        {Map.put(values, field, value), rev_errors, cache}
+
+      {:error, nested} ->
+        errors = Enum.reduce(List.wrap(nested), rev_errors, &[Error.prefix_path(&1, [field]) | &2])
+        {values, errors, cache}
     end
   end
 
-  defp diagnose_normalized(attrs, components) do
-    with {:ok, analysis} <- Validation.validate_graph(components, attrs.output) do
+  defp diagnose_fields_result(attrs, fields, mode, values, rev_errors) do
+    case {rev_errors, Enum.find(Keyword.keys(fields), &(not is_map_key(values, &1)))} do
+      {[], nil} ->
+        config = Map.take(values, [:name, :description, :schema, :output_schema])
+
+        case canonical_config(attrs, config, mode) do
+          :ok -> diagnose_normalized(Map.put(config, :output, values.output), values.components, mode)
+          {:error, error} -> {:error, [issue(error)]}
+        end
+
+      {[], field} ->
+        # A carried error list was empty, so no error names the absent field.
+        {:error, [issue(Error.validation_error("Flow field is invalid", %{path: [field]}))]}
+
+      {rev_errors, _field} ->
+        # Graph validation reports a missing output. It does not run after a field error.
+        rev_errors =
+          if Map.get(values, :output, :__unavailable__) == nil,
+            do: [Validation.output_required_error() | rev_errors],
+            else: rev_errors
+
+        {:error, rev_errors |> Enum.reverse() |> Enum.map(&issue/1)}
+    end
+  end
+
+  # Canonical components are a map, so a path names the component. Authored
+  # components are a list, so a path gives the index.
+  defp diagnose_normalized(attrs, components, mode) do
+    locate = if mode == :canonical, do: :name, else: :index
+
+    with {:ok, analysis} <- Validation.validate_graph(components, attrs.output, locate) do
       {:ok, Map.put(attrs, :components, Map.new(components)), analysis}
     end
   end
 
   @doc false
   @spec component(term()) :: {:ok, named_component()} | {:error, Exception.t()}
-  def component(attrs), do: component_result(Component.diagnose(attrs))
+  def component(attrs) do
+    case with_inline_flows(Component.diagnose(attrs), %{}) do
+      {{:ok, value}, _cache} -> {:ok, value}
+      {{:error, [error | _]}, _cache} -> {:error, error}
+    end
+  end
 
   @doc false
   @spec name(term()) :: {:ok, String.t()} | {:error, Exception.t()}
@@ -148,89 +170,105 @@ defmodule Jido.Flow.Definition do
   @spec component_to_definition(named_component()) :: map()
   def component_to_definition({name, node}), do: Map.put(node, :name, name)
 
-  @doc false
-  @spec to_map(components()) :: [map()]
-  def to_map(components), do: to_definition(components)
-
-  defp components(%{} = values, :canonical) when not is_struct(values) do
+  defp components(%{} = values, :canonical, cache) when not is_struct(values) do
     values
-    |> Enum.sort_by(fn {name, _} -> :erlang.term_to_binary(name) end)
-    |> parse_components(:canonical)
+    |> Enum.sort_by(fn {name, _node} -> :erlang.term_to_binary(name) end)
+    |> Enum.map(fn {name, _node} = entry -> {canonical_component(entry), name} end)
+    |> diagnose_components(cache)
   end
 
-  defp components(values, mode) when is_list(values) and mode in [:authoring, :lowered] do
-    if List.improper?(values),
-      do: {:error, Error.validation_error("flow components must be a proper list", %{path: [:components]})},
-      else: parse_components(values, mode)
-  end
-
-  defp components(_values, mode),
-    do:
-      {:error,
-       Error.validation_error(
-         if(mode == :canonical,
-           do: "Flow components must be a canonical component map",
-           else: "flow components must be a list"
-         ),
-         %{path: [:components]}
-       )}
-
-  defp parse_components([], _mode),
-    do: {:error, Error.validation_error("Flow must declare at least one component", %{path: [:components]})}
-
-  defp parse_components(values, mode) do
-    {components, errors} =
+  defp components(values, mode, cache) when is_list(values) and mode in [:authoring, :lowered] do
+    if List.improper?(values) do
+      component_failure("flow components must be a proper list", cache)
+    else
       values
-      |> Enum.with_index()
-      |> Enum.reduce({[], []}, fn {value, index}, {components, errors} ->
-        {result, location} = component_diagnostics(value, index, mode)
+      |> Enum.with_index(fn value, index -> {Component.diagnose(value, mode), index} end)
+      |> diagnose_components(cache)
+    end
+  end
 
-        case result do
-          {:ok, component} ->
-            {[component | components], errors}
+  defp components(_values, :canonical, cache),
+    do: component_failure("Flow components must be a canonical component map", cache)
 
-          {:error, nested} ->
-            {components,
-             Enum.reduce(nested, errors, fn error, acc ->
-               [Error.prefix_path(error, [:components, location]) | acc]
-             end)}
-        end
+  defp components(_values, _mode, cache),
+    do: component_failure("flow components must be a list", cache)
+
+  defp diagnose_components([], cache),
+    do: component_failure("Flow must declare at least one component", cache)
+
+  defp diagnose_components(entries, cache) do
+    {entries, cache} =
+      Enum.map_reduce(entries, cache, fn {result, location}, cache ->
+        {result, cache} = with_inline_flows(result, cache)
+        {{result, location}, cache}
       end)
 
-    if errors == [], do: {:ok, Enum.reverse(components)}, else: {:error, Enum.reverse(errors)}
+    {Component.locate(entries, &Function.identity/1), cache}
   end
 
-  defp component_diagnostics({name, %{name: _}}, _index, :canonical) do
-    {{:error,
-      [
-        Error.validation_error("canonical component name belongs in the components key", %{
-          path: [:name]
-        })
-      ]}, name}
+  defp component_failure(message, cache),
+    do: {{:error, Error.validation_error(message)}, cache}
+
+  defp canonical_component({_name, %{name: _}}) do
+    {:error,
+     [
+       Error.validation_error("canonical component name belongs in the components key", %{
+         path: [:name]
+       })
+     ]}
   end
 
-  defp component_diagnostics({name, node}, _index, :canonical)
-       when is_map(node) and not is_struct(node),
-       do: {Component.diagnose(Map.put(node, :name, name), :canonical), name}
+  defp canonical_component({name, node}) when is_map(node) and not is_struct(node),
+    do: Component.diagnose(Map.put(node, :name, name), :canonical)
 
-  defp component_diagnostics({name, _node}, _index, :canonical),
-    do: {Component.diagnose(nil, :canonical), name}
+  defp canonical_component({_name, _node}), do: Component.diagnose(nil, :canonical)
 
-  defp component_diagnostics(attrs, index, mode),
-    do: {Component.diagnose(attrs, mode), index}
+  defp with_inline_flows({:ok, {_name, %{kind: :scope} = node}} = component, cache) do
+    targets = Enum.with_index(node.branches, &{&1, [:branches, &2]})
+    targets = if node.on_failure, do: targets ++ [{node.on_failure, [:on_failure]}], else: targets
 
-  defp prepare_output(output, mode) when mode in [:authoring, :lowered] do
-    case Value.prepare(output) do
-      {:ok, output} -> {:ok, output}
-      {:error, error} -> {:error, Error.prefix_path(error, [:output])}
+    case Enum.flat_map_reduce(targets, cache, &inline_flow_errors/2) do
+      {[], cache} -> {component, cache}
+      {errors, cache} -> {{:error, errors}, cache}
     end
   end
 
-  defp prepare_output(output, :canonical) do
-    case Value.validate(output) do
-      :ok -> {:ok, output}
-      {:error, error} -> {:error, Error.prefix_path(error, [:output])}
+  defp with_inline_flows(result, cache), do: {result, cache}
+
+  defp inline_flow_errors({flow, path}, cache) do
+    {issues, cache} = inline_flow_issues(flow, cache)
+    {Enum.map(issues, &Error.prefix_path(located(&1), path)), cache}
+  end
+
+  # Names limit the search. Exact equality recognizes a shared value without
+  # hashing its nested branches and keeps different Flows with the same name
+  # distinct. Cache relative issues so each branch still gets its own path.
+  defp inline_flow_issues(flow, cache) do
+    name = Map.get(flow, :name)
+    key = if is_binary(name), do: name
+    entries = Map.get(cache, key, [])
+
+    case Enum.find(entries, fn {cached, _issues} -> cached === flow end) do
+      {_cached, issues} ->
+        {issues, cache}
+
+      nil ->
+        {result, cache} = diagnose(Map.from_struct(flow), :canonical, cache)
+
+        issues =
+          case result do
+            {:ok, _attrs, _analysis} -> []
+            {:error, issues} -> issues
+          end
+
+        {issues, Map.update(cache, key, [{flow, issues}], &[{flow, issues} | &1])}
     end
+  end
+
+  defp output(output, mode) when mode in [:authoring, :lowered], do: Value.prepare(output)
+
+  defp output(output, :canonical) do
+    with :ok <- Value.validate(output), do: {:ok, output}
   end
 
   defp canonical_config(_attrs, _config, mode) when mode in [:authoring, :lowered], do: :ok
@@ -269,13 +307,12 @@ defmodule Jido.Flow.Definition do
     end
   end
 
-  defp component_result({:ok, value}), do: {:ok, value}
-  defp component_result({:error, [error | _]}), do: {:error, error}
   defp first_error({:ok, value}), do: {:ok, value}
   defp first_error({:ok, value, analysis}), do: {:ok, value, analysis}
+  defp first_error({:error, [issue | _]}), do: {:error, located(issue)}
 
-  defp first_error({:error, [issue | _]}),
-    do: {:error, %{issue.error | details: Map.put(issue.error.details, :path, issue.location)}}
+  defp located(%{error: error, location: location}),
+    do: %{error | details: Map.put(error.details, :path, location)}
 
   defp issue(error),
     do: %{kind: :definition, error: error, location: Map.get(error.details, :path, [])}

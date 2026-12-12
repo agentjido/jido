@@ -133,6 +133,32 @@ defmodule Jido.Flow.ActionBoundaryTest do
     def run(params, _context), do: {:ok, params}
   end
 
+  defmodule RaisingClassificationAction do
+    @behaviour Jido.Action
+
+    def __jido_codec_kind__, do: raise("broken classification callback")
+
+    @impl true
+    def validate_params(params), do: {:ok, params}
+
+    @impl true
+    def validate_output(output), do: {:ok, output}
+
+    @impl true
+    def run(params, _context), do: {:ok, params}
+  end
+
+  test "from_action returns a validation error when Action classification raises" do
+    assert {:error,
+            %Jido.Error.ValidationError{
+              details: %{
+                target: RaisingClassificationAction,
+                exception: RuntimeError,
+                reason: "broken classification callback"
+              }
+            }} = Flow.from_action(RaisingClassificationAction)
+  end
+
   test "the conversion rejects a Flow and non-module values" do
     assert {:error, %Jido.Error.ValidationError{}} = Flow.from_action(ExistingFlow)
     assert {:error, %Jido.Error.ValidationError{}} = Flow.from_action(:not_a_module)
