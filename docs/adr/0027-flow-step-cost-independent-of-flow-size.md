@@ -79,6 +79,11 @@ its committed view and reads later rows before each append. It advances
 its cursor only after the insert succeeds. An insert conflict leaves the
 previous checkpoint intact. A new owner rebuilds the view from storage.
 
+Resolve Map parameters as the caller admits each item. Pass the resolved
+parameters and coordinates to the task. Keep the collection and the
+resolver in the caller. Capturing them in a task copies the complete
+input for each item. The same admission limit and failure order apply.
+
 ## Consequences
 
 - An immediate 320-step chain needs 681 ms instead of 1,520 ms. A durable

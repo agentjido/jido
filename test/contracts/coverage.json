@@ -4444,7 +4444,7 @@
         "jido.execution.action_boundary.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4454,6 +4454,7 @@
             "test Map preserves effects in item order",
             "test Map preserves item order and exposes item coordinates",
             "test Map rejects a non-enumerable collection",
+            "test Map resolves input and context per item across concurrent batches",
             "test a rebuilt Map keeps item order",
             "test compile lowers one Map to one dedicated Runic Map component"
           ]
