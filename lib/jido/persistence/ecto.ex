@@ -117,12 +117,22 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end
     end
 
+    def delete_checkpoints(key, opts) do
+      validate_options!(opts)
+      schema = Keyword.get(opts, :schema, @default_schema)
+      last = key <> <<1>>
+      delete_rows(from(record in schema, where: record.key >= ^key and record.key < ^last), opts)
+    end
+
     @impl true
     def delete(key, opts) when is_binary(key) and is_list(opts) do
       validate_options!(opts)
-      repo = Keyword.fetch!(opts, :repo)
       schema = Keyword.get(opts, :schema, @default_schema)
-      query = from(record in schema, where: field(record, :key) == ^key)
+      delete_rows(from(record in schema, where: field(record, :key) == ^key), opts)
+    end
+
+    defp delete_rows(query, opts) do
+      repo = Keyword.fetch!(opts, :repo)
 
       with :ok <- reject_outer_transaction(repo) do
         protect_write(fn ->
@@ -409,6 +419,10 @@ defmodule Jido.Persistence.Ecto do
       when is_binary(key) and (expected == :not_found or is_binary(expected)) and
              is_binary(value) and is_list(opts),
       do: call_or_unavailable!(:compare_and_swap, [key, expected, value, opts])
+
+  @doc false
+  def delete_checkpoints(key, opts) when is_binary(key) and is_list(opts),
+    do: call_or_unavailable!(:delete_checkpoints, [key, opts])
 
   @impl true
   def delete(key, opts) when is_binary(key) and is_list(opts),

@@ -41,6 +41,10 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   def transaction(%Config{store: {__MODULE__, opts}}, work), do: transact(opts, work)
   def transaction(%Config{}, work), do: work.()
 
+  # The tool has returned. Only its receipt write can run more than once.
+  def receipt(%Config{store: {__MODULE__, opts}}, work), do: transact(opts, work, :receipt)
+  def receipt(%Config{}, work), do: work.()
+
   # Only a Runic Worker uses this entry point. Its cursor dies with the
   # Worker. A new owner always reconstructs the committed view from Ecto.
   def checkpoint(%Config{store: {__MODULE__, opts}}, work) do
@@ -97,6 +101,13 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     end)
   end
 
+  # The operation owner checked the terminal state against the whole row
+  # sequence. Delete that sequence in one statement, including its first key.
+  def delete_execution(opts) do
+    {Ecto, ecto_opts} = opts[:store]
+    Ecto.delete_checkpoints(opts[:key], ecto_opts)
+  end
+
   @impl true
   def delete(key, opts) do
     transact(opts, fn ->
@@ -133,37 +144,64 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     end
   end
 
-  defp transact(opts, work) do
+  defp transact(opts, work, scope \\ :once) do
     key = transaction_key(opts)
 
     cond do
       Keyword.has_key?(opts, :snapshot) -> {:error, {:rejected, :packed_snapshot_read_only}}
       Process.get(key) -> work.()
-      true -> update_record(opts, key, work, {%{}, 0}, :once)
+      true -> update_record(opts, key, work, {%{}, 0}, scope)
     end
   end
 
   defp update_record(opts, key, work, initial, scope) do
     # Other writers, such as tool receipt saves, may have published a suffix.
     with {:ok, original, ordinal} <- read_checkpoints(opts, initial) do
-      Process.put(key, {original, MapSet.new()})
+      publish(opts, key, work, original, ordinal, scope)
+    end
+  end
 
-      try do
-        case work.() do
-          {:error, _reason} = error ->
-            error
+  defp publish(opts, key, work, original, ordinal, scope) do
+    case stage(key, original, work) do
+      {:ok, result, records, touched} ->
+        case commit(opts, ordinal, original, records, touched) do
+          {:ok, next} ->
+            if scope == :worker, do: Process.put({__MODULE__, :cursor}, {key, records, next})
+            result
 
-          result ->
-            {records, touched} = Process.get(key)
-
-            with {:ok, next} <- commit(opts, ordinal, original, records, touched) do
-              if scope == :worker, do: Process.put({__MODULE__, :cursor}, {key, records, next})
-              result
+          {:error, :conflict} when scope == :receipt ->
+            # A different slot may have used our ordinal. Read only the new
+            # rows and recheck the slot and signature against the winning view.
+            with {:ok, latest, next} when next > ordinal <- read_checkpoints(opts, {original, ordinal}) do
+              publish(opts, key, work, latest, next, scope)
+            else
+              {:ok, _, _} -> {:error, :conflict}
+              error -> error
             end
+
+          error ->
+            error
         end
-      after
-        Process.delete(key)
+
+      error ->
+        error
+    end
+  end
+
+  defp stage(key, original, work) do
+    Process.put(key, {original, MapSet.new()})
+
+    try do
+      case work.() do
+        {:error, _reason} = error ->
+          error
+
+        result ->
+          {records, touched} = Process.get(key)
+          {:ok, result, records, touched}
       end
+    after
+      Process.delete(key)
     end
   end
 

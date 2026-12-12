@@ -28,16 +28,19 @@ defmodule Jido.Persistence.External.PostgresTest do
     end
   end
 
-  test "a separate job deletes all standalone execution rows", %{store: store} do
-    name = :postgres_delete_test
-    start_supervised!({Jido, name: name, namespace: "postgres-delete", persistence: store}, id: name)
-    before_count = Repo.aggregate(Jido.Persistence.Ecto.Record, :count)
-    assert {:ok, %{ref: ref}} = Jido.Durable.start(name, ExampleFlow, signal("run", %{value: 1}))
-    assert {:ok, %{value: 2}} = Jido.Durable.result(name, ref)
-    assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) > before_count
-    assert :ok = Task.await(Task.async(fn -> Jido.Durable.delete(name, ref) end))
-    assert {:error, :not_found} = Jido.Durable.delete(name, ref)
-    assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) == before_count
+  for layout <- [:separate, :packed] do
+    test "a separate job deletes all #{layout} standalone execution rows", %{store: store} do
+      persistence = [store: store, direct_execution_layout: unquote(layout)]
+      name = :postgres_delete_test
+      start_supervised!({Jido, name: name, namespace: "postgres-delete", persistence: persistence}, id: name)
+      before_count = Repo.aggregate(Jido.Persistence.Ecto.Record, :count)
+      assert {:ok, %{ref: ref}} = Jido.Durable.start(name, ExampleFlow, signal("run", %{value: 1}))
+      assert {:ok, %{value: 2}} = Jido.Durable.result(name, ref)
+      assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) > before_count
+      assert :ok = Task.await(Task.async(fn -> Jido.Durable.delete(name, ref) end))
+      assert {:error, :not_found} = Jido.Durable.delete(name, ref)
+      assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) == before_count
+    end
   end
 
   setup_all do

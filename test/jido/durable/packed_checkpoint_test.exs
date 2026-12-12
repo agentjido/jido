@@ -104,6 +104,116 @@ defmodule Jido.Durable.PackedCheckpointTest do
     :ok
   end
 
+  @tag obligation: "jido.durable.I5"
+  test "a pending separate deletion still reserves the ID after switching to packed" do
+    instance = start_instance(:packed_delete_interrupted, :separate)
+    input = signal(%{value: 1})
+    assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, input)
+
+    Ecto.Adapters.SQL.query!(Repo, """
+    CREATE TRIGGER keep_index BEFORE DELETE ON jido_persistence_records
+    WHEN CAST(OLD.key AS TEXT) LIKE 'jido:execution:v3:%:facts:index'
+    BEGIN SELECT RAISE(ABORT, 'keep index'); END
+    """)
+
+    assert {:error, _} = Durable.delete(instance, ref)
+    assert execution_rows() == 1
+    Ecto.Adapters.SQL.query!(Repo, "DROP TRIGGER keep_index")
+    stop_supervised!(instance)
+    start_instance(instance, :packed)
+    assert {:error, :deletion_pending} = Durable.start(instance, OneAction, input)
+    assert :ok = Durable.delete(instance, ref)
+    assert execution_rows() == 0
+    assert {:ok, %{state: :completed, ref: ^ref}} = Durable.start(instance, OneAction, input)
+    assert :ok = Durable.delete(instance, ref)
+  end
+
+  @tag obligation: "jido.durable.I5"
+  test "delete removes only the finished packed execution after a change of layout" do
+    instance = start_instance(:packed_delete, :packed)
+    assert {:ok, %{state: :waiting, ref: waiting}} = Durable.start(instance, WaitFlow, signal(%{}))
+    remaining = execution_rows()
+    assert remaining > 0
+    assert {:ok, %{state: :completed, ref: done}} = Durable.start(instance, TwoActions, signal(%{value: 1}))
+    assert execution_rows() > remaining
+    stop_supervised!(instance)
+    start_instance(instance, :separate)
+
+    assert {:error, :not_finished} = Durable.delete(instance, waiting)
+    assert {:ok, %{value: 3}} = Durable.result(instance, done)
+    assert {:ok, %{"DELETE" => 1}} = queries(fn -> Durable.delete(instance, done) end)
+    assert execution_rows() == remaining
+    assert {:error, :not_found} = Durable.delete(instance, done)
+    assert {:error, :not_found} = Durable.status(instance, done)
+    assert {:ok, %{state: :waiting}} = Durable.status(instance, waiting)
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "competing packed tool receipts keep both results without invoking either tool again" do
+    alias Jido.Persistence.ContinuationStore
+    instance = start_instance(:packed_test_receipts, :packed)
+    {:ok, ref} = Durable.ref(instance, "two-tools")
+    id = Jido.Durable.Ref.execution_id(ref)
+    {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
+    packed = ContinuationStore.Packed.profile(profile, "receipt-test")
+    assert :ok = ContinuationStore.register(instance, id, packed)
+    recorder = ContinuationStore.tool_recorder(instance, id)
+    handler = {__MODULE__, make_ref()}
+    event = Repo.config()[:telemetry_prefix] ++ [:query]
+    :ok = :telemetry.attach(handler, event, &__MODULE__.pause_after_read/4, self())
+    on_exit(fn -> :telemetry.detach(handler) end)
+    owner = self()
+
+    tasks =
+      for slot <- ["a", "b"] do
+        Task.async(fn ->
+          recorder.(slot, %{slot: slot}, fn ->
+            send(owner, {:ran, slot})
+            Process.put(:pause_after_read, true)
+            {%{normalized: %{status: :ok, model_content: slot}}, []}
+          end)
+        end)
+      end
+
+    # Both transactions have read the same next ordinal. Release one at a time.
+    for task <- tasks do
+      pid = task.pid
+      assert_receive {:snapshot, ^pid}, 2_000
+    end
+
+    for {task, slot} <- Enum.zip(tasks, ["a", "b"]) do
+      send(task.pid, :commit)
+      assert {:ok, {%{normalized: %{model_content: ^slot}}, []}} = Task.await(task)
+      assert_received {:ran, ^slot}
+    end
+
+    refute_received {:ran, _}
+    assert :ok = ContinuationStore.release_registration(instance, id)
+    assert :ok = ContinuationStore.register(instance, id, packed)
+
+    for slot <- ["a", "b"] do
+      assert {:ok, {%{normalized: %{model_content: ^slot}}, []}} =
+               recorder.(slot, %{slot: slot}, fn -> flunk("replayed tool") end)
+
+      assert {:error, :tool_call_changed_on_replay} =
+               recorder.(slot, %{slot: "changed"}, fn -> flunk("changed tool") end)
+    end
+  end
+
+  def pause_after_read(_event, _measurements, %{query: "SELECT" <> _}, owner) do
+    if Process.delete(:pause_after_read) do
+      send(owner, {:snapshot, self()})
+
+      receive do
+        :commit -> :ok
+      after
+        5_000 -> raise "receipt was not released"
+      end
+    end
+  end
+
+  def pause_after_read(_event, _measurements, _metadata, _owner), do: :ok
+
   @tag obligation: "jido.durable.I6"
   test "one insert per checkpoint groups the writes and serves the result with two reads" do
     separate = start_instance(:packed_test_separate, :separate)

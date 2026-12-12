@@ -56,10 +56,17 @@ defmodule Jido.Persistence.ContinuationStore do
           {:ok, profile}
         end
 
+      {:error, :not_found} when profile.direct_execution_layout == :packed and access == :write ->
+        # Separate cleanup removes metadata before the index. The index
+        # reserves the ID until the interrupted deletion finishes.
+        case Store.read(profile.store, fact_index_key(id)) do
+          {:error, :not_found} -> {:ok, packed}
+          {:ok, _index, _condition} -> {:ok, profile}
+          error -> error
+        end
+
       {:error, :not_found} ->
-        if profile.direct_execution_layout == :packed and access == :write,
-          do: {:ok, packed},
-          else: {:ok, profile}
+        {:ok, profile}
 
       error ->
         error
@@ -146,7 +153,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp save_tool_receipt(profile, id, slot, signature, result) do
-    Packed.transaction(profile, fn -> write_tool_receipt(profile, id, slot, signature, result) end)
+    Packed.receipt(profile, fn -> write_tool_receipt(profile, id, slot, signature, result) end)
   end
 
   defp write_tool_receipt(profile, id, slot, signature, result) do
@@ -303,6 +310,10 @@ defmodule Jido.Persistence.ContinuationStore do
       {:error, :execution_owner_replaced} -> {:error, :execution_busy}
       result -> result
     end
+  end
+
+  defp delete_terminal(%Config{store: {Packed, opts}}, _id, check) do
+    with :ok <- check.(), do: Packed.delete_execution(opts)
   end
 
   # Replace the index before deleting any data. Registration cannot read a
@@ -702,7 +713,11 @@ defmodule Jido.Persistence.ContinuationStore do
   defp append_batch(config, id, batch_count, condition, events, catalogue) do
     next = batch_count + 1
 
-    with {:ok, bytes} <- encode_batch(config, events, catalogue),
+    # The first batch commits the graph, even if the count write fails.
+    # Readers that expect effect bindings must reject a metadata-based graph.
+    batch = if next == 1, do: {:jido_execution_batch, 2, events}, else: events
+
+    with {:ok, bytes} <- encode_batch(config, batch, catalogue),
          :ok <-
            Store.compare_and_swap(
              config.store,
@@ -939,13 +954,19 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp decode_batch(config, id, bytes) do
-    with {:ok, [_ | _] = events} <- decode_referenced(config, id, bytes),
-         false <- List.improper?(events) do
-      {:ok, events}
-    else
+    case decode_referenced(config, id, bytes) do
+      {:ok, record} -> batch_events(record)
       _invalid -> {:error, :invalid_execution_checkpoint}
     end
   end
+
+  defp batch_events({:jido_execution_batch, 2, events}) when is_list(events), do: batch_events(events)
+
+  defp batch_events([_ | _] = events) do
+    if List.improper?(events), do: {:error, :invalid_execution_checkpoint}, else: {:ok, events}
+  end
+
+  defp batch_events(_invalid), do: {:error, :invalid_execution_checkpoint}
 
   defp write_batch_count(config, id, condition, batch_count) do
     with {:ok, bytes} <- Config.encode(config, batch_count) do
@@ -1024,6 +1045,8 @@ defmodule Jido.Persistence.ContinuationStore do
     with {:ok, hashes} <- FactIndex.expand(config, key, record), do: {:ok, {:jido_fact_index, 1, hashes}}
   end
 
+  def inspect_record(_config, _key, {:jido_execution_batch, _, _} = record), do: batch_events(record)
+
   def inspect_record(_config, _key, record), do: {:ok, record}
 
   defp inspect_referenced_record(config, suffix, record) do
@@ -1033,18 +1056,19 @@ defmodule Jido.Persistence.ContinuationStore do
          {:ok, id} <- decode_identity(bytes),
          {:ok, record} <- expand_dictionary(config, record, []),
          {:ok, record} <- expand_payloads(config, id, record, allow_prepared: record_key != ["prepared"]) do
-      inspect_join_fact(config, id, @prefix <> suffix, record)
+      inspect_expanded_record(config, id, @prefix <> suffix, record)
     else
       _invalid -> {:error, :invalid_execution_checkpoint}
     end
   end
 
-  defp inspect_join_fact(config, id, key, {@fact_tag, @fact_version, 0, digest, :join, _} = record) do
+  defp inspect_expanded_record(config, id, key, {@fact_tag, @fact_version, 0, digest, :join, _} = record) do
     with {:ok, value, _known} <- resolve_fact_record(record, config, id, key, %{}, []),
          do: {:ok, {@fact_tag, @fact_version, 0, digest, :full, value}}
   end
 
-  defp inspect_join_fact(_config, _id, _key, record), do: {:ok, record}
+  defp inspect_expanded_record(_config, _id, _key, {:jido_execution_batch, _, _} = record), do: batch_events(record)
+  defp inspect_expanded_record(_config, _id, _key, record), do: {:ok, record}
 
   defp decode_identity(bytes) do
     case :erlang.binary_to_term(bytes, [:safe]) do

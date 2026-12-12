@@ -159,7 +159,9 @@ defmodule Jido.Durable do
         if Runic.Runner.lookup(Jido.Instance.Names.exec_runner(jido), id) do
           {:error, :execution_busy}
         else
-          ContinuationStore.delete_durable(jido, id, config, fn -> check_finished(config, ref) end)
+          with {:ok, profile} <- execution_profile(config, ref, :read) do
+            ContinuationStore.delete_durable(jido, id, profile, fn -> check_finished(profile, ref) end)
+          end
         end
       end)
     end

@@ -117,6 +117,15 @@ A missing intermediate row stops recovery. Upgrade all readers of a
 shared store before you enable this layout. Older versions cannot read
 packed rows.
 
+After you save the result, call `Jido.Durable.delete/2` to remove a
+completed or failed execution. Jido checks the stored layout. A single
+SQL statement deletes all packed rows for that execution.
+
+Two parallel tools can finish at the same time. If their receipts compete
+for the same row, Jido retries the receipt write with the saved result.
+Use an idempotency key for external effects. A process can stop after
+the tool runs and before Jido confirms the receipt.
+
 ## Adapter options
 
 | Option | Default | Meaning |

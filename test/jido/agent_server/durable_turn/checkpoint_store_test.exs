@@ -148,10 +148,32 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
     decoded = Enum.map(records, fn bytes -> elem(Jido.Persistence.Codec.Term.decode(bytes, trusted: true), 1) end)
     assert Enum.count(decoded, &(&1 == 2)) == 1
-    assert Enum.count(decoded, &is_list/1) == 2
+    assert {:jido_execution_batch, 2, first} in decoded
+    assert second in decoded
+  end
 
-    assert Enum.sort(Enum.filter(decoded, &is_list/1)) ==
-             Enum.sort([first, second])
+  @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "the first committed batch protects effect metadata even before count repair", c do
+    alias Jido.Persistence.{Config, Inspector}
+    {:ok, profile} = Config.open(c.config)
+    assert {:ok, 1} = Store.append(c.id, [:first], c.jido)
+    records = Agent.get(c.store, & &1)
+    {key, bytes} = Enum.find(records, fn {key, _} -> String.ends_with?(key, ":batches:1") end)
+    # Old readers only accept a list. They must stop before they can drop effects.
+    assert {:ok, {:jido_execution_batch, 2, [:first]}} = Config.decode(profile, bytes, trusted: true)
+    assert {:ok, [:first]} = Inspector.read(profile, key, full: true)
+
+    for invalid <- [{:jido_execution_batch, 3, [:first]}, {:jido_execution_batch, 2, []}] do
+      {:ok, encoded} = Config.encode(profile, invalid)
+      Agent.update(c.store, fn _ -> %{key => encoded} end)
+      assert {:error, :invalid_execution_checkpoint} = Store.stream(c.id, c.jido)
+      assert Agent.get(c.store, & &1) == %{key => encoded}
+    end
+
+    {:ok, legacy} = Config.encode(profile, [:old])
+    Agent.update(c.store, fn _ -> %{key => legacy} end)
+    assert {:ok, 2} = Store.append(c.id, [:next], c.jido)
+    assert {:ok, [:old, :next]} = Store.stream(c.id, c.jido)
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
@@ -698,13 +720,10 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
     assert {:ok, 1} = Store.append(c.id, [event], c.jido)
 
-    stored_events =
-      Agent.get(c.store, fn records ->
-        records
-        |> Map.values()
-        |> Enum.map(fn bytes -> elem(Jido.Persistence.Codec.Term.decode(bytes, trusted: true), 1) end)
-        |> Enum.find(&is_list/1)
-      end)
+    {_, bytes} = Agent.get(c.store, &Enum.find(&1, fn {key, _} -> String.ends_with?(key, ":batches:1") end))
+
+    assert {:ok, {:jido_execution_batch, 2, stored_events}} =
+             Jido.Persistence.Codec.Term.decode(bytes, trusted: true)
 
     assert [%{event | result_value: nil}] == stored_events
 

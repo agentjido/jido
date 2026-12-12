@@ -29,6 +29,19 @@ metadata, so this works after a durable restore. A workflow saved in the
 older shape still delivers effects as bindings, and the Output node keeps
 reading them until no such execution can resume.
 
+Write the first event batch of a new execution as
+`{:jido_execution_batch, 2, events}`. An older reader requires a list
+and rejects this graph before replay. The batch itself carries the version
+because a crash can prevent the batch count from reaching storage.
+Existing executions keep their first batch. New readers accept both
+formats. Upgrade all readers before starting new executions. To roll back,
+drain the new executions or leave a compatible reader available.
+
+When parallel tools save receipts in the packed layout, each writer reads
+the rows that won a conflict and retries only the receipt write. Keep the
+tool result in memory until the receipt commits. Never retry an arbitrary
+checkpoint callback after a conflict.
+
 Check portable data where a fact value is saved.
 `Jido.Persistence.ContinuationStore` rejects a value that
 `Jido.Codec.Term` does not accept, before it writes the value. Runic saves

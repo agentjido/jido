@@ -72,6 +72,8 @@ This contract covers the direct API. AgentServer owns admission for its Turns.
 - **must:** Commit each packed checkpoint and its facts together. Keep each
   execution readable in its stored layout. Preserve results, wait retry
   receipts, and the last confirmed checkpoint when the operation owner exits.
+  When parallel tool receipts compete for a row, retry only the receipt
+  write with the completed result. Check the call signature on replay.
   Reject oversized checkpoint records before writing them.
 - **why:** One insert per checkpoint reduces Store writes and keeps partial
   checkpoints out of recovery reads.

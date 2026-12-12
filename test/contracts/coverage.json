@@ -1838,7 +1838,7 @@
         "jido.agent_server.durable_turn.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 31,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
@@ -1869,6 +1869,7 @@
             "test stores repeated batch identities once and replays the original events",
             "test stores repeated bytes once inside a fact and verifies the restored value",
             "test the fact index compacts occurrence keys and preserves legacy and opaque keys after restart",
+            "test the first committed batch protects effect metadata even before count repair",
             "test two writers can seal the same full index without losing a fact",
             "test workflow transitions hydrate the active frontier and keep history as references",
             "test workflow transitions reject a missing frontier fact",
@@ -3905,17 +3906,19 @@
         "jido.durable.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
-            "test another process can delete a finished run and retry without touching other runs"
+            "test a pending separate deletion still reserves the ID after switching to packed",
+            "test another process can delete a finished run and retry without touching other runs",
+            "test delete removes only the finished packed execution after a change of layout"
           ]
         },
         "jido.durable.I6": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3923,6 +3926,7 @@
             "test a new owner resumes the packed checkpoint after the caller exits",
             "test a rejected checkpoint leaves the last committed record readable",
             "test an oversized packed record is refused before writing it",
+            "test competing packed tool receipts keep both results without invoking either tool again",
             "test each execution keeps its stored layout across configuration changes",
             "test one insert per checkpoint groups the writes and serves the result with two reads",
             "test packed checkpoint reads grow with the number of Actions",
