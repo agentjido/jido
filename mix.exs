@@ -352,7 +352,7 @@ defmodule Jido.MixProject do
       {:mint, "~> 1.11"},
       {:req, "~> 0.7"},
       {:req_llm, "~> 1.30"},
-      {:runic, "~> 0.1.0-alpha.13"},
+      {:runic, "~> 0.1.0-alpha.14"},
       {:sched_ex, "~> 1.2.1"},
       {:spark, "~> 2.7.3"},
       {:splode, "~> 0.3.0"},

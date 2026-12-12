@@ -137,34 +137,28 @@ The base profile has these fixed defaults:
 | Round counts | 1, 3, and 5 |
 | Isolation | One new BEAM VM for each round count |
 
-With Runic `0.1.0-alpha.13`, the recursive one-round and three-round cases
-finish. The recursive five-round case reaches the canonical identity item limit
-while it processes 137,659 items at path `[:value, 1]`. The iterative strategy
-finishes all three cases.
+With [Runic `0.1.0-alpha.14`](https://hex.pm/packages/runic/0.1.0-alpha.14),
+both strategies completed all three cases. Each case made one tool call
+per round and one more model call than the number of rounds.
 
-One local comparison produced these peak process-memory changes:
+One local run with four schedulers, Elixir 1.20.5 and OTP 29 measured these
+peak increases in process memory above the baseline after garbage collection.
 
 | Rounds | Recursive | Iterative | Iterative / recursive |
 | ---: | ---: | ---: | ---: |
-| 1 | 7.95 MiB | 3.26 MiB | 0.41x |
-| 3 | 36.29 MiB | 3.13 MiB | 0.09x |
-| 5 | 64.98 MiB, then error | 6.89 MiB | 0.11x |
+| 1 | 5.76 MiB | 4.37 MiB | 0.76x |
+| 3 | 8.24 MiB | 4.89 MiB | 0.59x |
+| 5 | 13.83 MiB | 4.92 MiB | 0.36x |
 
-The production iterative strategy also completed eight tool rounds with 9.35
-MiB of peak process-memory growth.
+### What the comparison measures
 
-These values vary by host. The growth shape and execution outcome are the
-important results.
+The recursive strategy adds a new ModelRound and tool Flow to the active
+Runic workflow on each round. The iterative strategy uses a fixed loop.
+Its peak process memory grew less in this run. Results vary by host.
 
-The script captures the recursive execution error as benchmark data and exits
-normally. The benchmark runner does not fail.
-
-### What the experiment proves
-
-The former ReAct design recursively added a new ModelRound and tool Flow to the
-active Runic workflow. Every round also carried the prior Jido Frame. Replacing
-that recursive expansion with a fixed loop removes the identity-limit failure
-and most of the memory growth.
+Each case starts a new request in a fresh VM. To measure the cost of
+retaining history across requests, use the
+[sequential ReAct benchmark](test/perf/jido_ai/README.md).
 
 The core implementation preserves the normal request and response contract,
 parallel tools, durable review waits, model and tool counts, Session entries,
@@ -212,11 +206,10 @@ The report also shows the compiled Runic graph component count, build-log entry
 count, shared size, and flat size. It compares the peak process memory of the
 three-round and five-round cases with the one-round case.
 
-The iterative base case has two success conditions:
-
-1. All three iterative round counts finish without a canonical identity limit.
-2. Peak memory grows in proportion to the added rounds. It must not make a
-   large jump between adjacent cases.
+The script records errors in the report. Check the outcome of each case
+before comparing memory use. `mix test.bench` requires both strategies to
+complete the base cases with the expected model and tool call counts.
+Memory values are diagnostic measurements.
 
 ### Run the expanded profile
 

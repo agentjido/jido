@@ -2,6 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-12-11
+- Last reviewed: 2026-12-12
 
 ## Context
 
@@ -56,10 +57,12 @@ restored workflow already holds a halting failure, and the caller settles
 the execution without a step. A halt that happens later stops admission in
 the Runic Worker that ran the node, and `advance/3` reports it as complete.
 
-Use the single-activation option in [Runic PR 56](https://github.com/zblanco/runic/pull/56)
-for manual steps. Each checkpoint still persists the event delta before the
-next step. An execution query still reports live progress. Runic 0.1.0-alpha.13
-ignores the new option and prepares all candidates.
+Require [Runic 0.1.0-alpha.14](https://hex.pm/packages/runic/0.1.0-alpha.14)
+or a compatible later version. Set `prepare_one: true` for manual steps.
+[Runic PR 56](https://github.com/zblanco/runic/pull/56) added this option
+so the Worker can prepare one ready activation per step. Each checkpoint
+still persists the event delta before the next step. An execution query
+still reports live progress.
 
 Keep the first fact digest and up to 16 recent digests in the registration.
 When a digest is absent, compare the stored fact with the requested value
@@ -100,8 +103,8 @@ input for each item. The same admission limit and failure order apply.
 ## Consequences
 
 - An immediate 320-step chain needs 681 ms instead of 1,520 ms. A durable
-  160-step chain needs 4.6 seconds instead of 8.3 seconds. With the
-  proposed Runic change, the same runs need 71 ms and 0.85 seconds.
+  160-step chain needs 4.6 seconds instead of 8.3 seconds. In an earlier
+  test with the Runic PR 56 branch, the same runs took 71 ms and 0.85 seconds.
 - A component's effects are stored in its fact metadata and again in the
   Output fact metadata.
 - A checkpoint that rejects a value can leave the valid fact rows that came
@@ -125,5 +128,5 @@ input for each item. The same admission limit and failure order apply.
   Keep the separate layout for checkpoints larger than 1 MiB.
 - Measure growth with the [Flow cost benchmark](../../test/perf/jido_exec/README.md).
   The target is a reductions exponent of at most 1.1 over 16 to 256 steps
-  for immediate and durable chains and wide Flows. Also review each
-  doubling and measure bytes separately.
+  for immediate and durable chains and wide Flows. CI checks all 16
+  doublings. Measure bytes separately.

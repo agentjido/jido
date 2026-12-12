@@ -32,28 +32,10 @@ with a nonzero status after writing the report if a case failed.
 | standard | 16, 32, 64 | 3 |
 | stress | 16, 32, 64, 128, 256 | 3 |
 
-For a comparison with [Runic PR 56](https://github.com/zblanco/runic/pull/56),
-use a disposable Jido checkout with the Runic branch in a sibling directory
-named `runic`. Run the standard profile with the locked dependency first.
-Use a separate output name for each run. In the disposable checkout only,
-replace the Runic entry in `mix.exs` with `{:runic, path: "../runic"}`
-and rebuild both packages. This refreshes the types that depend on Runic
-structs.
-
-```sh
-MIX_ENV=test mix deps.compile runic --force
-MIX_ENV=test mix compile --force --warnings-as-errors
-```
-
-Repeat the standard profile, then use stress to check the four doublings.
-Verify the
-`runic_prepare_one` field in both reports. The version string alone can be
-the same in both builds. The `runic_build` field hashes the compiled Workflow,
-Execution, Join and Worker modules. Keep the package dependency on the
-released version.
-
-To enforce the growth limit, use the Runic build with single-activation
-preparation and run this command.
+Jido requires [Runic 0.1.0-alpha.14](https://hex.pm/packages/runic/0.1.0-alpha.14)
+or a compatible later version. This release includes the single-activation
+option from [Runic PR 56](https://github.com/zblanco/runic/pull/56).
+Use the locked Hex package to check the growth limit.
 
 ```sh
 MIX_ENV=test mix run test/perf/jido_exec/flow_cost.exs --profile stress --check-growth
@@ -64,9 +46,9 @@ A missing measurement or an exponent above 1.1 fails the check. The report
 lists each failing pair under `growth_check.violations`. Without the flag,
 the report still lists violations for the selected sizes. The command
 rejects the flag on other profiles or when Runic lacks `prepare_one/1`.
-The benchmark test in CI skips this stress check only on the original
-Runic 0.1.0-alpha.13 without that function. After the Runic release,
-raise the minimum dependency, refresh the lockfile and remove the skip.
+`mix test.bench` runs this stress check in CI. Compare `runic_version`
+and `runic_build` across reports. The build identifier hashes the compiled
+Workflow, Execution, Join and Worker modules.
 
 The chain adds each step number to the preceding result. The wide Flow
 reads the same input on each branch and returns every result. Compare

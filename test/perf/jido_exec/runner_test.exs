@@ -48,12 +48,6 @@ defmodule Jido.Exec.Perf.RunnerTest do
     assert Meter.growth_violations([first | rest], [16, 32]) == [violation]
   end
 
-  # Remove this exception when the minimum Runic version includes PR 56.
-  if Application.spec(:runic, :vsn) == ~c"0.1.0-alpha.13" and
-       not (Code.ensure_loaded?(Runic.Workflow) and function_exported?(Runic.Workflow, :prepare_one, 1)) do
-    @tag skip: "Runic alpha.13 lacks single-activation preparation"
-  end
-
   @tag timeout: 305_000
   test "the stress profile meets the reductions target at all 16 doublings" do
     output = Path.expand("tmp/perf/smoke/flow_cost_stress.json")
@@ -117,7 +111,7 @@ defmodule Jido.Exec.Perf.RunnerTest do
       end
     end
 
-    assert is_boolean(report["runic_prepare_one"])
+    assert report["runic_prepare_one"] == true
     assert byte_size(report["runic_build"]) == 64
     refute report["growth_check"]["enforced"]
     assert length(report["span"]) == 8
