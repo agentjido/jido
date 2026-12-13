@@ -8,6 +8,13 @@ defmodule Jido.Instance.MeshTest do
   @moduletag obligation: "jido.instance.I13"
   @host __MODULE__.Host
 
+  test "automatic placement requires an explicit mode and connected members" do
+    address = Address.new!(namespace: "test/mesh/connect", id: "1")
+    opts = [instance: @host, addresses: [address], members: [:missing@localhost], store: {ETS, table: __MODULE__}]
+    assert {:error, {:invalid_failover, _}} = start_supervised({Mesh, [failover: :unknown] ++ opts})
+    assert {:error, {:cluster_unavailable, _}} = start_supervised({Mesh, [failover: :automatic] ++ opts})
+  end
+
   test "rendezvous ranking depends on the set and moves only keys won by a joining node" do
     for key <- 1..100 do
       old = Mesh.rank(:manager, key, [:a, :b, :c])

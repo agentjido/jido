@@ -18,7 +18,7 @@ product_contract_source: direct-request
 
 Let either of two Fly Machines send work to one durable support ticket. Recover an acknowledged deadline on the other Machine with the same Address and Turn ID.
 
-Example 26_08 covers planned moves. U4 remains open for deadlines and controller restarts.
+Example 26_08 covers planned moves. Example 26_09 also proves [automatic member failover](../adr/0029-controlled-agent-placement.md) with a surviving authority. U4 remains open for deadlines and controller restarts.
 
 **Release scope (U1–U3).** Configure one home per Jido v3 instance namespace. The operator must stop the old home and prevent its restart before a move. This is the process fence. This scope can replace the keyed routing and controlled recovery that some applications use from `jido_cluster`.
 

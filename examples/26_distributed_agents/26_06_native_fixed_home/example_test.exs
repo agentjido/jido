@@ -151,12 +151,16 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
     assert {:error, {:cluster_outcome_unknown, :timeout}} = Task.await(call)
     assert :ok = peer_call(c.peer_a, TurnStartGate, :release, [worker])
 
-    peer_eventually(fn ->
-      match?(
-        {:ok, %TurnResult{status: :committed, agent_revision: 1}},
-        peer_call(c.peer_b, Jido, :turn_result, [FixedHome, c.address, "known-turn"])
-      )
-    end)
+    # The caller has already timed out. The released Turn still has to commit.
+    peer_eventually(
+      fn ->
+        match?(
+          {:ok, %TurnResult{status: :committed, agent_revision: 1}},
+          peer_call(c.peer_b, Jido, :turn_result, [FixedHome, c.address, "known-turn"])
+        )
+      end,
+      timeout: 5_000
+    )
   end
 
   test "a Worker lost after durable commit leaves an unknown reply and a readable result", c do

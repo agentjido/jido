@@ -1,6 +1,6 @@
 # 26_09 Distributed Waterpark
 
-Keep each guest's visit count when a gate joins or leaves.
+Keep each guest's visit count when a gate joins, leaves or crashes.
 One Jido instance runs on each BEAM node. All guests share one namespace.
 
 [Bryan Hunter's Waterpark talk](https://www.youtube.com/watch?v=hdBm4K-vvt0)
@@ -13,14 +13,19 @@ between machines.
 - Send a Signal from any gate with `Jido.call/4`.
 - Change the owner of some Addresses while the other workers stay up.
 - Refuse a planned move while a Turn runs or the old owner cannot confirm a stop.
+- Recover 100 guests and resume a saved approval after a BEAM crash.
+- Read a saved result when an owner dies before it can reply.
+- Reject writes from an isolated worker after its node reconnects.
 
 ## Read the code
 
 Read the [guest and authority definition](example.ex) and the
-[four scenarios](example_test.exs). The [peer controls](../support/peer_hosts.exs)
+[nine scenarios](example_test.exs). The [peer controls](../support/peer_hosts.exs)
 connect the nodes. The [Mnesia setup](../support/mnesia_hosts.exs) puts one
 disk table on A. The [approval desk](../support/approval_desk.ex) waits for a
 Signal. The [test gate](../support/turn_start_gate.ex) holds an admitted visit.
+The [persistence gate](../support/persistence_gate.ex) pauses a write before
+it reaches the Store.
 
 ## Run it
 
@@ -59,6 +64,41 @@ between A and B breaks. A cannot move
 B's guests. After reconnection a planned handoff succeeds. B's previous
 write condition stays invalid even after the same guest returns to B.
 
+### Automatic recovery
+
+Connect every member to A first. Use this child specification on A.
+
+```elixir
+Waterpark.authority(instance, addresses, [node_a, node_b, node_c], store, :automatic)
+```
+
+The crash test sends 300 visits to 100 guests and saves a waiting approval
+on B. It sends `SIGKILL` to B's BEAM process. No caller stops the workers or
+calls `Mesh.reconfigure/3`. Before the patch, the membership still included
+B after five seconds. With automatic recovery, the authority reports A and C
+at version 2. The test waits up to five seconds for this observation on local
+peers. It does not retry any visit.
+
+Only B's guests change ownership. Their next calls restore committed state.
+A and C each send another 100 visits. The test reads all 100 snapshots and
+checks for five visits per guest. The approval resumes with its original
+Turn ID. In a separate test, B dies after a commit and before its reply.
+The caller uses `result_handoff: true` and `Jido.turn_result/3` to recover
+that result. Replaying an uncertain call can duplicate the visit.
+
+### Network partitions
+
+Automatic mode treats loss of the authority's connection to B as a failure.
+The test keeps B and its worker alive. After reconnection, the old worker
+cannot accept work, overwrite the checkpoint or delete it. B can route a call
+to A. The authority rejects B's node name as an owner for the rest of its
+lifetime. Use a fresh node name for a replacement.
+
+A separate test pauses a write on B, disconnects B and waits for A to take
+over. It reconnects B and releases the pending write before A changes the
+record. The caller sees an uncertain outcome. The test checks that the
+saved bytes are unchanged and that A can commit the next visit.
+
 ## Limits
 
 This experiment uses one authority and one disk. Killing A stops progress
@@ -71,7 +111,7 @@ The test measures correctness, not capacity.
 ## Core Fit and Gaps
 
 Core owns Address placement, admission, checkpoint access, controlled
-shutdown and removal of stopped owners. The application
+shutdown and automatic removal of disconnected owners. The application
 owns provisioning, planned membership changes and recovery
 of the authority. A separate manager can map string keys to this API.
 A replicated authority and transfer of scheduled wakes require

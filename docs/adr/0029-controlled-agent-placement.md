@@ -1,4 +1,4 @@
-# ADR 0029 Placement for durable Agents
+# ADR 0029 Placement and member failover for durable Agents
 
 - Status: Proposed
 - Date: 2026-12-12
@@ -27,9 +27,30 @@ its saved ID and persistence revision first. A failed change can leave a
 worker stopped. Its old owner restores it on demand. Confirm the version after
 an uncertain reply. Never replay an uncertain Signal automatically.
 
+### Automatic member failover
+
+Keep planned changes as the default. With `failover: :automatic`, the
+authority subscribes to [OTP node events](https://www.erlang.org/docs/25/man/net_kernel.html#monitor_nodes-2)
+before checking the initial connections. It treats a disconnect as loss of
+the grant. It does not need to prove that the remote process has died.
+
+On loss of a member the authority cancels any pending membership change,
+removes that node and increments the topology version. Only Addresses
+from the lost member get new owners and epochs. The same process handles
+each Store operation and publishes the new grants. A write that reached
+the Store before the change can commit. A later write from the former owner
+fails even if the record has the same revision. Survivors restore the saved
+Agent on demand. If no owner remains, reject calls until a new member joins.
+
+Treat the node name as revoked for the authority's lifetime. The Store
+gateway identifies callers by node. Reusing a revoked name could authorize
+a surviving worker with stale state. A reconnected node can still route
+requests. Start replacement owners under fresh names. Never add members
+automatically on connection.
+
 ## Consequences
 
-This profile supports planned moves with durable Agent records,
+This profile supports planned moves and member failover with durable Agent records,
 execution records and Signal waits. It leaves fixed-home routing available.
 Only the authority can access the underlying Store. Do not use another writer
 or share the namespace with a fixed-home deployment. The authority is a

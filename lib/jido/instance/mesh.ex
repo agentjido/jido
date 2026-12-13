@@ -6,6 +6,9 @@ defmodule Jido.Instance.Mesh do
   `options/1` on every participant. A disconnected authority stops progress.
   Never replace it until the old authority and every participant have stopped.
   The default `:manual` mode requires confirmed stops for changes of ownership.
+  With `failover: :automatic`, the authority revokes a disconnected member's
+  grants and assigns its Addresses to survivors. A partition also triggers
+  this change. A revoked node name cannot rejoin this authority as an owner.
   Use only the routed Address API for commands. Timers and external effects are
   outside this profile. See the distributed Waterpark example.
   """
@@ -18,7 +21,8 @@ defmodule Jido.Instance.Mesh do
   @doc """
   Start the sole authority with :instance, :addresses, :members and :store.
 
-  Only the authority can change the owner. Loss of the authority stops progress.
+  Connect all members before starting with `failover: :automatic`. Only the
+  authority can change the owner. Loss of the authority stops progress.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -39,7 +43,7 @@ defmodule Jido.Instance.Mesh do
   @spec owner(pid(), Address.t()) :: {:ok, node(), pos_integer()} | {:error, term()}
   def owner(mesh, address), do: request(mesh, {:owner, address})
 
-  @doc "Return the membership version and sorted nodes."
+  @doc "Return the membership version and sorted nodes. An empty list means all owners were lost."
   @spec topology(pid()) :: {:ok, pos_integer(), [node()]} | {:error, term()}
   def topology(mesh), do: request(mesh, :topology)
 
@@ -150,7 +154,8 @@ defmodule Jido.Instance.Mesh do
          true <- length(addresses) == length(Enum.uniq(addresses)),
          true <- Enum.all?(addresses, &match?({:ok, _}, Address.validate_namespace(&1, namespace))),
          {:ok, members} <- validate_members(opts[:members]),
-         :manual <- Keyword.get(opts, :failover, :manual),
+         mode = Keyword.get(opts, :failover, :manual),
+         :ok <- watch_members(mode, members),
          {:ok, %Config{} = config} <- Config.open(opts[:store]),
          true <- config.codec == Jido.Persistence.Codec.Term,
          :ok <- NamespaceManifest.open(config, namespace) do
@@ -163,6 +168,8 @@ defmodule Jido.Instance.Mesh do
          namespace: namespace,
          store: config.store,
          members: members,
+         failover: mode,
+         evicted: MapSet.new(),
          version: 1,
          owners: owners,
          keys: keys,
@@ -176,6 +183,21 @@ defmodule Jido.Instance.Mesh do
   end
 
   defp primary(address, members), do: List.first(rank(address.namespace, {address.partition, address.id}, members))
+
+  defp watch_members(:manual, _), do: :ok
+
+  defp watch_members(:automatic, members) do
+    # Subscribe before taking the initial snapshot so a disconnect cannot be missed.
+    with :ok <- :net_kernel.monitor_nodes(true, node_type: :all) do
+      connected(members)
+    end
+  end
+
+  defp watch_members(_, _), do: {:error, :invalid_failover}
+
+  defp connected(members) do
+    if members -- [node() | Node.list(:connected)] == [], do: :ok, else: {:error, :cluster_unavailable}
+  end
 
   defp validate_members([_ | _] = nodes) when is_list(nodes) do
     if Enum.all?(nodes, &(is_atom(&1) and &1 not in [nil, false, true])) and length(nodes) == length(Enum.uniq(nodes)),
@@ -213,7 +235,8 @@ defmodule Jido.Instance.Mesh do
   def handle_call({:prepare, ref, version, members}, {pid, _}, s) do
     with true <- version == s.version,
          nil <- s.pending,
-         {:ok, nodes} <- validate_members(members) do
+         {:ok, nodes} <- validate_members(members),
+         :ok <- check_eligible(s, nodes) do
       changes = for {address, {old, _}} <- s.owners, old != primary(address, nodes), into: %{}, do: {address, old}
 
       if Enum.any?(s.active, fn {_, address} -> Map.has_key?(changes, address) end) do
@@ -252,7 +275,10 @@ defmodule Jido.Instance.Mesh do
 
   def handle_call({:publish, ref}, {pid, _}, %{pending: %{ref: ref, caller: pid, remaining: left} = p} = s)
       when map_size(left) == 0 do
-    {:reply, {:ok, Map.keys(p.moves)}, publish(s, p.members, p.moves)}
+    case check_eligible(s, p.members) do
+      :ok -> {:reply, {:ok, Map.keys(p.moves)}, publish(s, p.members, p.moves)}
+      error -> {:reply, error, s}
+    end
   end
 
   def handle_call({:abort, ref}, {pid, _}, %{pending: %{ref: ref, caller: pid} = p} = s) do
@@ -265,6 +291,12 @@ defmodule Jido.Instance.Mesh do
   end
 
   def handle_call(_, _, s), do: {:reply, {:error, :conflict}, s}
+
+  defp check_eligible(%{failover: :manual}, _), do: :ok
+
+  defp check_eligible(s, members) do
+    if Enum.any?(members, &MapSet.member?(s.evicted, &1)), do: {:error, :evicted_member}, else: connected(members)
+  end
 
   # Store operations and placement changes run in this same mailbox. No old
   # owner can pass a write check between revocation and the new grant.
@@ -281,6 +313,19 @@ defmodule Jido.Instance.Mesh do
   end
 
   @impl true
+  def handle_info({:nodedown, lost, _}, %{failover: :automatic} = s) do
+    if lost in s.members do
+      # A failed owner cannot acknowledge a drain. Invalidate any competing
+      # planned change and keep every surviving Address at its current epoch.
+      moves = for {address, {^lost, _}} <- s.owners, into: %{}, do: {address, lost}
+      s = %{s | evicted: MapSet.put(s.evicted, lost)}
+      {:noreply, publish(s, List.delete(s.members, lost), moves)}
+    else
+      {:noreply, s}
+    end
+  end
+
+  def handle_info({:nodeup, _, _}, s), do: {:noreply, s}
   def handle_info({:DOWN, ref, :process, _, _}, %{pending: %{monitor: ref}} = s), do: {:noreply, %{s | pending: nil}}
   def handle_info({:DOWN, ref, :process, _, _}, s), do: {:noreply, update_in(s.active, &Map.delete(&1, ref))}
 
@@ -289,6 +334,9 @@ defmodule Jido.Instance.Mesh do
     cond do
       operation != :read and s.pending != nil and Map.has_key?(s.pending.moves, address) ->
         {:error, :cluster_busy}
+
+      s.members == [] ->
+        {:error, :cluster_unavailable}
 
       Map.has_key?(s.owners, address) ->
         {host, epoch} = s.owners[address]

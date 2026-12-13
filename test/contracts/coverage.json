@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 154,
+      "active": 155,
       "coverage": 1.0,
-      "covered": 154
+      "covered": 155
     },
     "jido.action": {
       "active": 8,
@@ -2552,14 +2552,16 @@
         "jido.ai.model_execution.I4": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 22,
+          "passing": 24,
           "status": "active",
           "testable": true,
           "tests": [
             "test Context enforces an idempotent open, prepared, and completed lifecycle",
             "test ReAct returns a provider-validated structured object",
             "test applies a generic transformation once and sends the exact ReqLLM request",
+            "test bound attempts never call a three-argument client including on fallback",
             "test known portable options reach generation and streaming as keyword entries",
+            "test missing measurements and actual zero usage remain distinct",
             "test multimodal input reaches ReqLLM as content parts",
             "test multimodal input validates existing content part structs",
             "test multimodal support preserves the plain-text input limit",
@@ -3799,13 +3801,14 @@
         "jido.codec.term.I1": {
           "failing": 0,
           "kind": "security",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test collection validation keeps deterministic order and the first invalid list item",
             "test map validation reports the first invalid key or value with its exact path",
-            "test portable validation rejects every local runtime value"
+            "test portable validation rejects every local runtime value",
+            "test the portable scan checks every nested value and retains ordered diagnostics"
           ]
         },
         "jido.codec.term.I2": {
@@ -5058,10 +5061,10 @@
       }
     },
     "jido.instance": {
-      "active": 12,
+      "active": 13,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 12,
+      "covered": 13,
       "form": "light",
       "obligations": {
         "jido.instance.I1": {
@@ -5126,6 +5129,20 @@
             "test concurrent moves choose one home and leave the losing generation available",
             "test the RPC entry rejects unknown protocols and never falls back to a local instance",
             "test the durable home record uses exact CAS and can be confirmed independently"
+          ]
+        },
+        "jido.instance.I13": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a failed move leaves the version, activation grant and record intact",
+            "test a move cannot publish before every old owner confirms the stop",
+            "test automatic placement requires an explicit mode and connected members",
+            "test draining an Address blocks execution writes and deletes but preserves checkpoint reads",
+            "test rendezvous ranking depends on the set and moves only keys won by a joining node"
           ]
         },
         "jido.instance.I2": {
@@ -7581,8 +7598,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 312,
+    "active": 313,
     "coverage": 1.0,
-    "covered": 312
+    "covered": 313
   }
 }

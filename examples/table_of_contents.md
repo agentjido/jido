@@ -948,7 +948,8 @@ Use local BEAM nodes to test Agent identity, routing and ownership.
    an overdue deadline from Mnesia on the survivor.
 8. Move an Agent to B and back. Keep the same Address, recover a retained
    result and reject a retired home generation.
-9. Distributed Waterpark. Verify guest counts across a join and a planned departure.
+9. Distributed Waterpark. Verify guest counts across a join, a planned
+   departure and a hard kill. Reconnect an old owner and reject stale writes.
 
 The [chapter](26_distributed_agents/README.md) links the runnable tests and
 the automatic takeover evidence gate.

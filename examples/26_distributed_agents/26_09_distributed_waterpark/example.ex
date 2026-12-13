@@ -18,8 +18,8 @@ defmodule Jido.Examples.DistributedAgents.Waterpark do
   end
 
   @doc "Supervise one placement authority on the node with the disk table."
-  def authority(instance, guests, members, store) do
-    {Jido.Instance.Mesh, instance: instance, addresses: guests, members: members, store: store}
+  def authority(instance, guests, members, store, failover \\ :manual) do
+    {Jido.Instance.Mesh, instance: instance, addresses: guests, members: members, store: store, failover: failover}
   end
 
   @doc "Build stable guest identities before assigning nodes."

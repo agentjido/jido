@@ -17,7 +17,8 @@ Read this map with the [package vision](package-vision.md). The vision defines t
 
 The optional `Jido.Instance.Mesh` authority belongs to the live runtime.
 It uses Agent Addresses, AgentServer lifecycle controls and the persistence
-Store. The separate `jido_cluster` manager
+Store. In automatic mode the authority monitors OTP node connections and
+revokes a disconnected member's grants. The separate `jido_cluster` manager
 depends on this core interface.
 See [ADR 0029](../adr/0029-controlled-agent-placement.md).
 

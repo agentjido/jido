@@ -119,7 +119,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I13 — Controlled Address placement
 
 - **scope:** `Jido.Instance.Mesh`, `cluster: [mesh: pid]`, Address routing and the mesh Store gateway
-- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Stop displaced activations before publishing a planned move. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
+- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Stop displaced activations before publishing a planned move. In automatic mode, revoke a disconnected member before granting its Addresses to survivors. Reject its later writes and reuse of its node name. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
 - **why:** Each Agent has one writer even when another node can receive a Signal.
 - **kind:** functional
 - **status:** active

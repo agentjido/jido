@@ -167,7 +167,10 @@ as writers for the same data.
    participants. Restore existing Agents by Address on the next call.
 
 The default mode requires a confirmed stop before ownership changes.
-See the
+For `failover: :automatic`, connect every member before starting the authority.
+A disconnect revokes the member even if its BEAM still runs. A replacement
+owner needs a fresh node name. Read a retained result after a lost reply.
+Do not repeat the Signal automatically. See the
 [Distributed Waterpark tests](../../examples/26_distributed_agents/26_09_distributed_waterpark/README.md).
 
 ## Verify the setup locally
