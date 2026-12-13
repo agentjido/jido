@@ -32,9 +32,26 @@ defmodule Jido.Codec.Term do
 
   @doc "Returns `true` when `validate/2` accepts the term."
   @spec valid?(term()) :: boolean()
-  def valid?(term), do: validate(term, []) == :ok
+  def valid?(value) when is_atom(value) or is_number(value) or is_binary(value), do: true
+  def valid?([]), do: true
+  def valid?([head | tail]) when is_list(tail), do: valid?(head) and valid?(tail)
+  def valid?(value) when is_tuple(value), do: valid_tuple?(value, tuple_size(value))
+  def valid?(value) when is_map(value), do: valid_map?(:maps.next(:maps.iterator(value)))
+  def valid?(_), do: false
+
+  defp valid_tuple?(_, 0), do: true
+  defp valid_tuple?(tuple, n), do: valid?(elem(tuple, n - 1)) and valid_tuple?(tuple, n - 1)
+
+  defp valid_map?(:none), do: true
+  defp valid_map?({key, value, rest}), do: valid?(key) and valid?(value) and valid_map?(:maps.next(rest))
 
   defp validate_root(term, root) do
+    # Valid histories need neither sorted maps nor a diagnostic path for every
+    # leaf. Preserve the original deterministic walk for invalid input.
+    if valid?(term), do: :ok, else: diagnose(term, root)
+  end
+
+  defp diagnose(term, root) do
     path =
       root
       |> Enum.take(@max_path_segments)
