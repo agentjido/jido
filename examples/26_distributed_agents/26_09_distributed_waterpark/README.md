@@ -117,4 +117,4 @@ of the authority. A separate manager can map string keys to this API.
 A replicated authority and transfer of scheduled wakes require
 separate work. See [ADR 0029](../../../docs/adr/0029-controlled-agent-placement.md).
 
-[Previous](../26_08_agent_round_trip/README.md)
+[Previous](../26_08_agent_round_trip/README.md) · [Next](../26_10_distributed_flow/README.md)

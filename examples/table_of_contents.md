@@ -929,7 +929,7 @@ must not contact a network service.
 
 ### 26 Distributed Agents
 
-Use local BEAM nodes to test Agent identity, routing and ownership.
+Use local BEAM nodes to test Agent identity, routing, ownership and Flow execution.
 
 1. One pinned Agent for two nodes. Route calls to the configured host and
    inspect the outcome after a link failure.
@@ -950,6 +950,8 @@ Use local BEAM nodes to test Agent identity, routing and ownership.
    result and reject a retired home generation.
 9. Distributed Waterpark. Verify guest counts across a join, a planned
    departure and a hard kill. Reconnect an old owner and reject stale writes.
+10. Distributed Flow. Place two branches on different nodes, kill a worker
+    and recover the missing result without repeating the other branch.
 
 The [chapter](26_distributed_agents/README.md) links the runnable tests and
 the automatic takeover evidence gate.

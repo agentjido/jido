@@ -13,6 +13,7 @@ try to host the same Address.
 7. [Recover a ticket with native OTP](26_07_native_ticket_recovery/README.md). Move a durable home after a verified stop and recover its overdue Turn.
 8. [Move an Agent to B and back](26_08_agent_round_trip/README.md). Preserve progress and reject a retired generation.
 9. [Distributed Waterpark](26_09_distributed_waterpark/README.md). Recover guests after a hard kill, reject stale writes after a partition and compare planned moves with automatic failover.
+10. [Distributed Flow](26_10_distributed_flow/README.md). Run two Actions on different nodes. Kill a worker and repeat only the missing branch.
 
 ```sh
 mix test.examples examples/26_distributed_agents --warnings-as-errors
