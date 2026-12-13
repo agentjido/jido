@@ -4,6 +4,12 @@ defmodule Jido.Examples.Support.OfflineInferenceClient do
   @behaviour Jido.AI.InferenceClient
 
   @impl true
+  def generate_text(_model, _context, _options, _ref), do: {:error, :unsupported_inference_binding}
+
+  @impl true
+  def stream_text(_model, _context, _options, _ref), do: {:error, :unsupported_inference_binding}
+
+  @impl true
   def generate_text(model, context, options) do
     case Keyword.fetch(options, :offline_object) do
       {:ok, value} ->
