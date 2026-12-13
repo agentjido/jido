@@ -17,6 +17,11 @@ defmodule Jido.Instance.Cluster do
 
   def validate(false, _namespace, _persistence), do: {:ok, false}
 
+  def validate([mesh: pid], namespace, {Jido.Instance.Mesh.Gateway, [authority: pid]})
+      when is_pid(pid) and is_binary(namespace) do
+    {:ok, %{mesh: pid, home: node(), namespace: namespace, generation: pid, rpc_timeout: @default_timeout}}
+  end
+
   def validate(opts, namespace, persistence) do
     with true <- Keyword.keyword?(opts),
          keys = Keyword.keys(opts),
@@ -54,6 +59,28 @@ defmodule Jido.Instance.Cluster do
         ],
         &is_pid(Process.whereis(&1))
       )
+  end
+
+  def local_address?(instance, address) do
+    case RuntimeStore.instance_cluster(instance) do
+      {_, %{mesh: pid}} -> match?({:ok, host, _} when host == node(), Jido.Instance.Mesh.owner(pid, address))
+      :unavailable -> false
+      _ -> true
+    end
+  end
+
+  def require_start(instance, id, partition) do
+    case RuntimeStore.instance_cluster(instance) do
+      {_, %{mesh: _, namespace: namespace}} ->
+        require_local_address(instance, %Jido.Agent.Address{namespace: namespace, id: id, partition: partition})
+
+      _ ->
+        :ok
+    end
+  end
+
+  def require_local_address(instance, address) do
+    if local_address?(instance, address), do: :ok, else: {:error, :cluster_not_home}
   end
 
   def require_home(instance), do: require_home(instance, false)
@@ -124,6 +151,16 @@ defmodule Jido.Instance.Cluster do
 
   defp supervised_by?(_child, _supervisor, []), do: false
 
+  def require_instance(%{mesh: mesh, namespace: namespace}, name) do
+    case Jido.Instance.Mesh.options(mesh) do
+      [name: ^name, namespace: ^namespace, cluster: _, persistence: _] -> :ok
+      _ -> {:error, :cluster_unavailable}
+    end
+  end
+
+  def require_instance(_, _), do: :ok
+
+  def require_record(%{mesh: _}, _config, _namespace), do: :ok
   def require_record(false, _config, _namespace), do: :ok
   def require_record(_cluster, nil, _namespace), do: :ok
 

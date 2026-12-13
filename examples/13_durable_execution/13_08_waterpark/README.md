@@ -5,6 +5,9 @@ It creates 20 long-lived Agents. Normal delivery uses `Jido.Agent.Address`, not 
 process identifier. Active Agents stay warm for a short time. Idle Agents
 passivate and restore from the same durable state.
 
+See [Distributed Waterpark](../../26_distributed_agents/26_09_distributed_waterpark/README.md)
+to move guests between BEAM nodes and check each guest's saved visits.
+
 ## What you will learn
 
 The ExUnit test also proves these cases:

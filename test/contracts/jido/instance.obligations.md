@@ -1,6 +1,8 @@
 ---
 modules:
   - Jido.Instance.Cluster
+  - Jido.Instance.Mesh
+  - Jido.Instance.Mesh.Gateway
   - Jido.Instance.Options
   - Jido.Instance.RuntimeStore
   - Jido.Instance.Ownership
@@ -111,5 +113,13 @@ meaning, and downstream operation results stay with their owning components.
 - **scope:** `cluster:`, `Jido.change_cluster_home/4`, `Jido.check_cluster_home/3`, and routed Address operations
 - **must:** Start only ingress on peers, require the exact canonical record before a durable home starts, and keep activation on the configured home's tree. Refuse admission if the home role is missing or a Worker has lost a monitored dependency. Route supported operations at most once. Bound the wait for activation before dispatch. Preserve a known result and report an ambiguous mutation without replay or promotion. Change the record with an exact comparison. Reject a generation previously retired by this namespace, even when the home returns to the original node.
 - **why:** Reachability cannot authorize a second Agent activation.
+- **kind:** functional
+- **status:** active
+
+### jido.instance.I13 — Controlled Address placement
+
+- **scope:** `Jido.Instance.Mesh`, `cluster: [mesh: pid]`, Address routing and the mesh Store gateway
+- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Stop displaced activations before publishing a planned move. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
+- **why:** Each Agent has one writer even when another node can receive a Signal.
 - **kind:** functional
 - **status:** active

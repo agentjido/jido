@@ -41,6 +41,7 @@ This example does not provide automatic takeover or a replicated disk.
 
 Jido routes calls and restores state. The application must stop producers,
 confirm shutdown and control restarts. A dedicated instance per movable Agent
-adds supervision and configuration costs. See the [operations guide](../../../docs/guides/fixed-home-clustering.md).
+adds supervision and configuration costs. The next example shows placement by Address in a shared namespace.
+That profile does not move timers. See the [operations guide](../../../docs/guides/fixed-home-clustering.md).
 
-[Previous](../26_07_native_ticket_recovery/README.md)
+[Previous](../26_07_native_ticket_recovery/README.md) · [Next](../26_09_distributed_waterpark/README.md)

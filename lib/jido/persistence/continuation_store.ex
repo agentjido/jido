@@ -1070,6 +1070,18 @@ defmodule Jido.Persistence.ContinuationStore do
   defp inspect_expanded_record(_config, _id, _key, {:jido_execution_batch, _, _} = record), do: batch_events(record)
   defp inspect_expanded_record(_config, _id, _key, record), do: {:ok, record}
 
+  @doc false
+  def execution_address(suffix) do
+    [encoded | _] = :binary.split(suffix, ":")
+
+    with {:ok, <<131, 104, 5, _::binary>> = bytes} <- Base.url_decode64(encoded, padding: false),
+         {:ok, {:jido_execution, namespace, partition, id, _}} <- decode_identity(bytes) do
+      {:ok, %Jido.Agent.Address{namespace: namespace, partition: partition, id: id}}
+    else
+      _ -> :error
+    end
+  end
+
   defp decode_identity(bytes) do
     case :erlang.binary_to_term(bytes, [:safe]) do
       {:jido_execution, namespace, partition, agent_id, turn_id} = id

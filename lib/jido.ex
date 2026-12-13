@@ -5,7 +5,7 @@ defmodule Jido do
   alias Jido.AgentOwnership
   alias Jido.AgentServer
   alias Jido.Durable.Continuation
-  alias Jido.Instance.Cluster
+  alias Jido.Instance.{Cluster, Mesh}
   alias Jido.Instance.{Names, Options, Ownership, RuntimeStore}
 
   @shutdown_timeout_ms 10_000
@@ -438,7 +438,8 @@ defmodule Jido do
     name = opts[:name]
     persistence = opts[:persistence]
 
-    with :ok <- Cluster.require_record(cluster, persistence, opts[:namespace]),
+    with :ok <- Cluster.require_instance(cluster, name),
+         :ok <- Cluster.require_record(cluster, persistence, opts[:namespace]),
          :ok <- Jido.Persistence.NamespaceManifest.open(persistence, opts[:namespace]) do
       defaults =
         opts
@@ -616,6 +617,7 @@ defmodule Jido do
          {:ok, address} <- validate_instance_address(instance, address),
          {:ok, opts} <- Address.operation_options(address, opts, "Agent Address activation options"),
          :ok <- validate_activate_agent_options(opts),
+         :ok <- Cluster.require_local_address(instance, address),
          :ok <- ensure_reconciled(instance, address) do
       case resolve_address_target(instance, address) do
         {:ok, pid} ->
@@ -1023,12 +1025,7 @@ defmodule Jido do
         with {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
              {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
              :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
-          if Cluster.ingress?(cluster) do
-            request = [:jido_cluster_v1, instance, cluster.home, cluster.generation, address, operation, args]
-            Cluster.remote(cluster.home, __MODULE__, request, operation, timeout)
-          else
-            serve_cluster_address(instance, address, operation, args, timeout, owner)
-          end
+          route_cluster(cluster, owner, instance, address, operation, args, timeout)
         end
     end
   end
@@ -1036,9 +1033,45 @@ defmodule Jido do
   defp route_address(instance, address, operation, args),
     do: local_address_operation(operation, instance, address, args)
 
+  defp route_cluster(%{mesh: _}, _, _, _, :cast, _, _), do: {:error, :unsupported_mesh_operation}
+
+  defp route_cluster(%{mesh: mesh}, _owner, instance, address, operation, args, timeout) do
+    with {:ok, home, epoch} <- Mesh.owner(mesh, address) do
+      request = [:jido_mesh_v1, instance, home, {mesh, epoch}, address, operation, args]
+      Cluster.remote(home, __MODULE__, request, operation, timeout)
+    end
+  end
+
+  defp route_cluster(cluster, owner, instance, address, operation, args, timeout) do
+    if Cluster.ingress?(cluster) do
+      request = [:jido_cluster_v1, instance, cluster.home, cluster.generation, address, operation, args]
+      Cluster.remote(cluster.home, __MODULE__, request, operation, timeout)
+    else
+      serve_cluster_address(instance, address, operation, args, timeout, owner)
+    end
+  end
+
   @doc false
+  def __cluster_dispatch__(:jido_mesh_v1, instance, home, {mesh, epoch}, %Address{} = address, operation, args)
+      when is_atom(instance) and home == node() and operation in [:call, :status, :turn_result] do
+    result =
+      with {owner, %{mesh: ^mesh} = cluster} <- RuntimeStore.instance_cluster(instance),
+           {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
+           {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
+           :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
+        Mesh.admitted(mesh, address, epoch, fn ->
+          serve_cluster_address(instance, address, operation, args, timeout, owner)
+        end)
+      else
+        {:error, _} = error -> error
+        _ -> {:error, :cluster_unavailable}
+      end
+
+    {:jido_cluster_v1, result}
+  end
+
   def __cluster_dispatch__(:jido_cluster_v1, instance, home, generation, %Address{} = address, operation, args)
-      when is_atom(instance) and operation in [:call, :cast, :status, :turn_result] do
+      when is_atom(instance) and not is_pid(generation) and operation in [:call, :cast, :status, :turn_result] do
     result =
       with {owner, %{home: ^home, generation: ^generation} = cluster} when home == node() <-
              RuntimeStore.instance_cluster(instance),
@@ -1554,6 +1587,49 @@ defmodule Jido do
   defp reconciliation_reason(instance, address),
     do: RuntimeStore.fetch(instance, :agent_reconciliation, address)
 
+  @doc false
+  def __drain_mesh_worker__(instance, address, mesh, ref) do
+    with {_, %{mesh: ^mesh}} <- RuntimeStore.instance_cluster(instance),
+         :ok <- Mesh.request(mesh, {:draining, ref, address}) do
+      case resolve_agent(instance, address) do
+        {:error, :not_found} -> :ok
+        {:ok, pid} -> drain_mesh_activation(instance, address, pid)
+        error -> error
+      end
+    else
+      _ -> {:error, :cluster_unavailable}
+    end
+  end
+
+  defp drain_mesh_activation(instance, address, pid) do
+    # stop/3 normally finishes a Turn. A durable wait has no running work to
+    # finish. Verify the matching checkpoint before withdrawing its activation.
+    case AgentServer.status(pid) do
+      %{work_state: :idle, queue_depth: 0, effects: :none, durability: :durable} ->
+        stop_agent(instance, pid, partition: address.partition)
+
+      %{
+        work_state: :waiting,
+        queue_depth: 0,
+        effects: :none,
+        durability: :durable,
+        active_turn_id: id,
+        persistence_revision: rev
+      }
+      when is_binary(id) ->
+        case passivated_status(instance, address) do
+          %{work_state: :waiting, active_turn_id: ^id, persistence_revision: ^rev} ->
+            terminate_registered_activation(instance, address)
+
+          _ ->
+            {:error, :cluster_busy}
+        end
+
+      _ ->
+        {:error, :cluster_busy}
+    end
+  end
+
   defp terminate_registered_activation(instance, address) do
     key = AgentServer.RegistrationGuard.registry_key(address.id, address.partition)
 
@@ -1634,7 +1710,8 @@ defmodule Jido do
 
       with :ok <- Cluster.require_ready_home(instance),
            :ok <- validate_agent_persistence_override(runtime_opts),
-           {:ok, agent} <- startup_agent(agent, instance_opts, runtime_opts) do
+           {:ok, agent} <- startup_agent(agent, instance_opts, runtime_opts),
+           :ok <- Cluster.require_start(instance, agent.id, runtime_opts[:partition]) do
         runtime_opts
         |> select_agent_persistence(instance)
         |> Keyword.merge(agent: agent, jido: instance)

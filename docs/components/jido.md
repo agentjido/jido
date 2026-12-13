@@ -10,7 +10,9 @@ Purpose: Define and supervise one Jido instance. Manage the logical and
 resident life of Agents in that instance.
 
 Review result: The component boundary is confirmed. `Jido` is the public
-facade. `Jido.Instance` is an internal support namespace. `Jido.Application`
+facade. The experimental [Mesh](../adr/0029-controlled-agent-placement.md)
+provides planned placement.
+Other `Jido.Instance` modules are internal. `Jido.Application`
 is the package composition root and is not a separate public component.
 
 ## Public contract
@@ -128,7 +130,7 @@ review.
 - [Jido facade](../../lib/jido.ex)
 - [Application composition](../../lib/jido/application.ex)
 - [Instance options](../../lib/jido/instance/options.ex)
-- [Namespace registry](../../lib/jido/instance/namespace_registry.ex)
-- [Runtime store](../../lib/jido/instance/runtime_store.ex)
+- [Runtime store and namespace claims](../../lib/jido/instance/runtime_store.ex)
+- [Placement](../../lib/jido/instance/mesh.ex)
 - [Wake worker](../../lib/jido/instance/wake.ex)
 - [Instance obligations](../../test/contracts/jido/instance.obligations.md)
