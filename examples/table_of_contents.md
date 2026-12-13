@@ -946,6 +946,8 @@ Use two local BEAM nodes to test Agent identity, routing, and ownership.
    the saved outcome after a lost reply.
 7. Recover a ticket with native OTP. Confirm the old home stopped, then recover
    an overdue deadline from Mnesia on the survivor.
+8. Move an Agent to B and back. Keep the same Address, recover a retained
+   result and reject a retired home generation.
 
 The [chapter](26_distributed_agents/README.md) links the runnable tests and
 the automatic takeover evidence gate.

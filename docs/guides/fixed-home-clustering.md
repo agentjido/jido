@@ -1,7 +1,7 @@
 ---
 title: Route and recover a Jido namespace on two BEAM nodes
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-12-13
 ---
 
 # Route and recover a Jido namespace on two BEAM nodes
@@ -82,6 +82,17 @@ and worker PIDs have local scope. Run managed activations under the home
 instance.
 
 ## Move the home after a verified stop
+
+Use a new generation for every move, including a return to the original node.
+Jido records one permanent `jido:retired-home:v1:` key per outgoing generation
+in the same store. Back up and restore these keys with the home record.
+A retired generation returns `{:error, :invalid_cluster_home}`. The marker
+does not stop the current home. If a move is interrupted, check the canonical
+record before deciding whether to continue the move.
+
+Upgrade all processes that change the home before relying on this check.
+Older writers ignore the markers. Jido cannot reconstruct generations that
+were retired before the upgrade. See the [round trip](../../examples/26_distributed_agents/26_08_agent_round_trip/README.md).
 
 1. Quiesce the application producers. Let work that is already running settle
    if possible. Stop the old supervised instance, including its Wake and Agent

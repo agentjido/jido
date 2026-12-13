@@ -10,7 +10,8 @@ decision. Keep the Agent Address, committed state, and waiting Turn.
 
 ## Read the code
 
-Read [the approval Agent and Flow](approval_desk.ex), then read
+Read [the approval Agent and Flow](../support/approval_desk.ex), then read
+[the remote client](example.ex) and
 [the order of the move](move_a_durable_agent_test.exs).
 
 ## Run it
@@ -44,7 +45,7 @@ these operations with the store that the application deploys.
 
 ## Files
 
-- [Approval Agent and Flow](approval_desk.ex)
+- [Approval Agent and Flow](../support/approval_desk.ex)
 - [Tests](move_a_durable_agent_test.exs)
 
 [Previous lesson](../26_01_pinned_singleton/README.md) · [Next lesson](../26_03_shared_store_ownership/README.md)

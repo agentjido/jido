@@ -64,6 +64,34 @@ defmodule Jido.Instance.ClusterTest do
     assert {:error, :conflict} = Jido.change_cluster_home(profile, namespace, first, next)
     assert {:error, :cluster_home_mismatch} = Jido.check_cluster_home(profile, namespace, first)
     assert :ok = Jido.check_cluster_home(profile, namespace, next)
+
+    third = {:first@host, "third"}
+    assert {:error, :invalid_cluster_home} = Jido.change_cluster_home(profile, namespace, next, first)
+    assert :ok = Jido.change_cluster_home(profile, namespace, next, third)
+    assert {:error, :invalid_cluster_home} = Jido.change_cluster_home(profile, namespace, third, {:other@host, "first"})
+    assert :ok = Jido.check_cluster_home(profile, namespace, third)
+    assert :ok = Jido.change_cluster_home(profile, namespace <> "-other", :not_found, first)
+  end
+
+  @tag obligation: "jido.instance.I12"
+  test "concurrent moves choose one home and leave the losing generation available" do
+    profile = {ETS, table: __MODULE__}
+    namespace = "concurrent-home-#{System.unique_integer([:positive])}"
+    initial = {:a@host, "first"}
+    assert :ok = Jido.change_cluster_home(profile, namespace, :not_found, initial)
+
+    results =
+      [{:b@host, "second"}, {:c@host, "third"}]
+      |> Task.async_stream(fn target ->
+        {Jido.change_cluster_home(profile, namespace, initial, target), target}
+      end)
+      |> Enum.map(fn {:ok, result} -> result end)
+      |> Enum.sort()
+
+    assert [{:ok, winner}, {{:error, :conflict}, loser}] = results
+    assert :ok = Jido.check_cluster_home(profile, namespace, winner)
+    assert {:error, :invalid_cluster_home} = Jido.change_cluster_home(profile, namespace, winner, initial)
+    assert :ok = Jido.change_cluster_home(profile, namespace, winner, loser)
   end
 
   @tag obligation: "jido.instance.I12"

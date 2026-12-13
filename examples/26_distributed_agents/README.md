@@ -12,6 +12,7 @@ try to host the same Address.
 
 6. [Route to one fixed home](26_06_native_fixed_home/README.md). Route both callers through the opted-in instance and prove ingress cannot activate.
 7. [Recover a ticket with native OTP](26_07_native_ticket_recovery/README.md). Move a durable home after a verified stop and recover its overdue Turn.
+8. [Move an Agent to B and back](26_08_agent_round_trip/README.md). Preserve progress and reject a retired generation.
 
 ```sh
 mix test.examples examples/26_distributed_agents --warnings-as-errors

@@ -5117,12 +5117,13 @@
         "jido.instance.I12": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a stopped clustered module cannot select its compiled persistence directly",
             "test clustering is opt-in and validates the deployment configuration before storage",
+            "test concurrent moves choose one home and leave the losing generation available",
             "test the RPC entry rejects unknown protocols and never falls back to a local instance",
             "test the durable home record uses exact CAS and can be confirmed independently"
           ]

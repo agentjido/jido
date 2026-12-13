@@ -1,8 +1,8 @@
 Code.require_file("example.ex", __DIR__)
 Code.require_file("../support/ticket.ex", __DIR__)
 Code.require_file("../support/peer_hosts.exs", __DIR__)
-Code.require_file("support/mnesia_hosts.exs", __DIR__)
-Code.require_file("support/persistence_gate.ex", __DIR__)
+Code.require_file("../support/mnesia_hosts.exs", __DIR__)
+Code.require_file("../support/persistence_gate.ex", __DIR__)
 
 defmodule Jido.Examples.DistributedAgents.NativeTicketRecoveryTest do
   use Jido.Test.AgentServer.PeerCase, async: false
@@ -16,7 +16,7 @@ defmodule Jido.Examples.DistributedAgents.NativeTicketRecoveryTest do
   alias Jido.Exec.Wait
 
   @instance Jido.Examples.DistributedAgents.NativeTicketHost
-  @sources Enum.map(["example.ex", "../support/ticket.ex", "support/persistence_gate.ex"], &Path.expand(&1, __DIR__))
+  @sources Enum.map(["example.ex", "../support/ticket.ex", "../support/persistence_gate.ex"], &Path.expand(&1, __DIR__))
 
   setup c do
     PeerHosts.load([c.peer_a, c.peer_b], @sources)

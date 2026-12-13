@@ -9,17 +9,22 @@ defmodule Jido.Examples.DistributedAgents.MnesiaHosts do
       assert :stopped = peer_call(peer, :mnesia, :stop, [])
     end
 
-    assert :ok = peer_call(c.peer_b, Application, :put_env, [:mnesia, :dir, String.to_charlist(c.tmp_dir)])
-    assert :ok = peer_call(c.peer_b, :mnesia, :create_schema, [[c.node_b]])
-    assert :ok = peer_call(c.peer_b, :mnesia, :start, [])
+    profile = open_disk(c.peer_b, c.node_b, c.tmp_dir, table)
+    join_client(c, table)
+    profile
+  end
+
+  def open_disk(peer, host, directory, table) do
+    assert :ok = peer_call(peer, Application, :put_env, [:mnesia, :dir, String.to_charlist(directory)])
+    assert :ok = peer_call(peer, :mnesia, :create_schema, [[host]])
+    assert :ok = peer_call(peer, :mnesia, :start, [])
 
     assert {:atomic, :ok} =
-             peer_call(c.peer_b, :mnesia, :create_table, [
+             peer_call(peer, :mnesia, :create_table, [
                table,
-               [attributes: [:key, :value], type: :set, disc_copies: [c.node_b]]
+               [attributes: [:key, :value], type: :set, disc_copies: [host]]
              ])
 
-    join_client(c, table)
     {Jido.Persistence.Mnesia, table: table, sync_writes: true}
   end
 

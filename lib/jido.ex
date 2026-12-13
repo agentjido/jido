@@ -473,6 +473,8 @@ defmodule Jido do
   Use this offline with all old home processes stopped and their restarts
   blocked. Pass `:not_found` only to provision a new namespace. For a move,
   pass the exact prior `{node, generation}` and a fresh generation string.
+  A generation retired by this namespace returns `{:error, :invalid_cluster_home}`.
+  Keep retirement markers with the home record when restoring a store.
   This compare-and-swap controls startup. It does not stop a running home.
   """
   @spec change_cluster_home(term(), String.t(), :not_found | {node(), String.t()}, {node(), String.t()}) ::
