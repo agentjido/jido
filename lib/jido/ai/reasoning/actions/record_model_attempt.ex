@@ -185,6 +185,7 @@ defmodule Jido.AI.Reasoning.Actions.RecordModelAttempt do
       :req_llm_request_id,
       :response_id,
       :model,
+      :usage_available,
       :usage,
       :started_at_ms,
       :completed_at_ms
@@ -198,6 +199,7 @@ defmodule Jido.AI.Reasoning.Actions.RecordModelAttempt do
       :retryable,
       :reason,
       :model,
+      :usage_available,
       :usage,
       :started_at_ms,
       :completed_at_ms

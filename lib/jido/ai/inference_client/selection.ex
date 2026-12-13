@@ -3,7 +3,8 @@ defmodule Jido.AI.InferenceClient.Selection do
 
   @default_client Jido.AI.InferenceClient.ReqLLM
 
-  @callbacks Jido.AI.InferenceClient.behaviour_info(:callbacks)
+  @callbacks Jido.AI.InferenceClient.behaviour_info(:callbacks) --
+               Jido.AI.InferenceClient.behaviour_info(:optional_callbacks)
 
   @doc "Returns the configured inference client for one action context."
   @spec client!(map()) :: module()

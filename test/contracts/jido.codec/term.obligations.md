@@ -8,7 +8,8 @@ modules:
 ## Purpose
 
 Protect strict BEAM-storage term validation and bounded diagnostic path
-reporting in `Jido.Codec.Term`.
+reporting in `Jido.Codec.Term`. The portable scan and the diagnostic walk
+must agree on every nested value. Traversal order is observable only on failure.
 
 ## Obligations
 

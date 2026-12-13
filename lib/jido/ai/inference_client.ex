@@ -4,12 +4,24 @@ defmodule Jido.AI.InferenceClient do
 
   `Jido.AI.InferenceClient.Selection` owns configured-client selection and
   validation. This module owns only the implementation contract.
+
+  A trusted host can put `:jido_ai_inference_binding` in the Turn context.
+  Supply only an opaque ID and positive version. This reference is saved
+  with the Flow through retries, fallback, tools and durable review. Never
+  put a credential in it. Bound text calls require the four-argument
+  callback. The client must authorize each model and resolve the credential
+  for each attempt. Unbound calls still use the three-argument callbacks.
   """
 
   @type model :: ReqLLM.model_input()
   @type generation_model :: ReqLLM.generation_model_input()
   @type prompt :: ReqLLM.Context.prompt()
   @type result(response) :: {:ok, response} | {:error, term()}
+  @type binding_ref :: {String.t(), pos_integer()}
+
+  @callback generate_text(generation_model(), prompt(), keyword(), binding_ref()) :: result(ReqLLM.Response.t())
+  @callback stream_text(generation_model(), prompt(), keyword(), binding_ref()) :: result(ReqLLM.StreamResponse.t())
+  @optional_callbacks generate_text: 4, stream_text: 4
 
   @callback generate_text(generation_model(), prompt(), keyword()) :: result(ReqLLM.Response.t())
   @callback stream_text(generation_model(), prompt(), keyword()) ::

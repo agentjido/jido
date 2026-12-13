@@ -25,9 +25,23 @@ MyApp.SupportAgent.cmd(agent, request, context: %{jido_ai_inference_client: MyAp
 Jido.AgentServer.call(server, request, timeout: 30_000, context: %{jido_ai_inference_client: MyApp.LocalModel})
 ```
 
+## Bind text inference to an account
+
+A trusted host can pass `jido_ai_inference_binding: {"work", 2}` in the
+Turn context with its client module. The Flow saves the opaque ID and
+version for retries, model fallback and tool review. Use a stable client
+configuration when a review can resume on another worker. Keep secrets
+out of this reference and out of Signal data.
+
+The selected client must implement `generate_text/4` or `stream_text/4`
+for the requested mode. The last argument is the saved reference. Check
+access to the requested model and resolve the current credential on each
+attempt. A missing callback fails the attempt without a direct model call.
+Unbound calls keep the three-argument interface.
+
 ## Write a client
 
-A client must export all 22 callbacks. Selection checks this each time, even when the Flow uses only one of them. `Jido.AI.Reasoning.ReAct` and the other built-in reasoning Flows call `generate_text/3`, or `stream_text/3` when the request sets `stream: true`. `Jido.AI.Actions.Embed` calls `embed/3`. Nothing else in Jido calls the rest.
+A client must export all 22 required callbacks. Selection checks this each time, even when the Flow uses only one of them. For unbound requests, `Jido.AI.Reasoning.ReAct` and the other built-in reasoning Flows call `generate_text/3`, or `stream_text/3` when the request sets `stream: true`. `Jido.AI.Actions.Embed` calls `embed/3`.
 
 This client returns a fixed reply and returns `{:error, :not_supported}` for what it does not serve:
 

@@ -4,6 +4,19 @@ defmodule Jido.Codec.TermTest do
   alias Jido.Codec.Term
 
   @tag obligation: "jido.codec.term.I1"
+  test "the portable scan checks every nested value and retains ordered diagnostics" do
+    entries = for i <- 1..300, do: %{i => [{:valid, i, <<1, 2>>}, nil]}
+    assert Term.valid?(entries)
+    assert :ok = Term.validate(entries, :history)
+
+    for bad <- [self(), make_ref(), fn -> nil end, <<1::1>>, [1, 2 | 3], %{self() => :ok}] do
+      history = entries ++ [%{z: self(), a: [0, {bad}]}]
+      refute Term.valid?(history)
+      assert {:error, [:history, 300, :a, 1, 0 | _]} = Term.validate(history, :history)
+    end
+  end
+
+  @tag obligation: "jido.codec.term.I1"
   test "map validation reports the first invalid key or value with its exact path" do
     assert {:error, [:payload, {:map_key, 0}]} =
              Term.validate(%{self() => make_ref()}, :payload)
