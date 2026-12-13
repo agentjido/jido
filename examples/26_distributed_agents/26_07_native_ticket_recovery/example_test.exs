@@ -99,13 +99,17 @@ defmodule Jido.Examples.DistributedAgents.NativeTicketRecoveryTest do
     peer_eventually(fn -> System.system_time(:millisecond) >= deadline end, timeout: 7_000)
     PeerHosts.start(c.peer_b, c.moved_opts)
 
+    # Wake runs asynchronously after startup. Only observe the retained result.
     result =
-      peer_eventually(fn ->
-        case peer_call(c.peer_b, Jido, :turn_result, [@instance, c.address, "deadline"]) do
-          {:ok, result} -> result
-          {:error, :not_found} -> nil
-        end
-      end)
+      peer_eventually(
+        fn ->
+          case peer_call(c.peer_b, Jido, :turn_result, [@instance, c.address, "deadline"]) do
+            {:ok, result} -> result
+            {:error, :not_found} -> nil
+          end
+        end,
+        timeout: 5_000
+      )
 
     assert %TurnResult{
              status: :committed,
