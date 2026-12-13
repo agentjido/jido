@@ -115,7 +115,7 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
     assert :ok = peer_call(c.peer_a, TurnStartGate, :attach, [signal.id])
     call = Task.async(fn -> peer_call(c.peer_b, Jido, :call, [FixedHome, c.address, signal]) end)
 
-    worker = peer_eventually(fn -> peer_call(c.peer_a, Process, :whereis, [TurnStartGate]) end)
+    worker = held_worker(c)
     cookie = PeerHosts.disconnect(c)
 
     assert {:error, {:cluster_outcome_unknown, :noconnection}} = Task.await(call)
@@ -147,16 +147,20 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
         ])
       end)
 
-    worker = peer_eventually(fn -> peer_call(c.peer_a, Process, :whereis, [TurnStartGate]) end)
+    worker = held_worker(c)
     assert {:error, {:cluster_outcome_unknown, :timeout}} = Task.await(call)
     assert :ok = peer_call(c.peer_a, TurnStartGate, :release, [worker])
 
-    peer_eventually(fn ->
-      match?(
-        {:ok, %TurnResult{status: :committed, agent_revision: 1}},
-        peer_call(c.peer_b, Jido, :turn_result, [FixedHome, c.address, "known-turn"])
-      )
-    end)
+    # The caller has already timed out. The released Turn still has to commit.
+    peer_eventually(
+      fn ->
+        match?(
+          {:ok, %TurnResult{status: :committed, agent_revision: 1}},
+          peer_call(c.peer_b, Jido, :turn_result, [FixedHome, c.address, "known-turn"])
+        )
+      end,
+      timeout: 5_000
+    )
   end
 
   test "a Worker lost after durable commit leaves an unknown reply and a readable result", c do
@@ -173,10 +177,7 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
         ])
       end)
 
-    writer =
-      peer_eventually(fn -> peer_call(c.peer_a, Process, :whereis, [TurnStartGate]) end,
-        timeout: 1_500
-      )
+    writer = held_worker(c)
 
     runner = peer_call(c.peer_a, Process, :whereis, [Names.exec_runner(FixedHome)])
     children = peer_call(c.peer_a, Supervisor, :which_children, [FixedHome])
@@ -189,6 +190,11 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
 
     assert {:ok, %TurnResult{status: :committed, agent_revision: 1}} =
              peer_call(c.peer_b, Jido, :turn_result, [FixedHome, c.address, turn_id])
+  end
+
+  # Allow the full fixed-home RPC window for the peer to reach the selected event.
+  defp held_worker(c) do
+    peer_eventually(fn -> peer_call(c.peer_a, Process, :whereis, [TurnStartGate]) end, timeout: 2_000)
   end
 
   defp start(peer, opts) do

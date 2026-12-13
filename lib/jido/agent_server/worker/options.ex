@@ -78,6 +78,7 @@ defmodule Jido.AgentServer.Worker.Options do
 
   def cluster_admission_status(%{jido: instance, cluster_owner: owner} = data) do
     if Jido.Instance.Cluster.ready?(instance, owner) and
+         Jido.Instance.Cluster.local_address?(instance, data.agent_address) and
          Process.whereis(data.runner) == data.runner_pid and
          Enum.all?(data.instance_monitors, fn {_ref, {name, pid}} -> Process.whereis(name) == pid end),
        do: :ok,

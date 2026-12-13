@@ -1,6 +1,6 @@
 defmodule Jido.Test.AgentServer.PeerCase do
   @moduledoc """
-  Two isolated Erlang nodes with a Jido instance on each node.
+  Isolated Erlang nodes with a Jido instance on each node.
 
   Peer calls control the test through standard IO. Agent commands between the
   two nodes use Erlang distribution. Set `:distributed` to `false` for tests
@@ -23,14 +23,17 @@ defmodule Jido.Test.AgentServer.PeerCase do
   setup tags do
     jido = Jido.Test.AgentServer.PeerInstance
     cookie = if Map.get(tags, :distributed, true), do: peer_cookie()
-    [{peer_a, node_a}, {peer_b, node_b}] = start_peers(cookie, jido)
+    count = Map.get(tags, :peer_count, 2)
+    peers = start_peers(cookie, jido, count)
+    [{peer_a, node_a}, {peer_b, node_b} | _] = peers
 
     if cookie do
-      assert peer_call(peer_a, Node, :connect, [node_b]) == true
-      assert peer_call(peer_b, Node, :connect, [node_a]) == true
+      for {peer, from} <- peers, {_, to} <- peers, from != to do
+        assert peer_call(peer, Node, :connect, [to]) == true
+      end
     end
 
-    {:ok, jido: jido, peer_a: peer_a, peer_b: peer_b, node_a: node_a, node_b: node_b}
+    {:ok, jido: jido, peers: peers, peer_a: peer_a, peer_b: peer_b, node_a: node_a, node_b: node_b}
   end
 
   @doc "Calls test setup or a public API through the independent peer control channel."
@@ -47,9 +50,9 @@ defmodule Jido.Test.AgentServer.PeerCase do
     Jido.Test.Eventually.eventually(fun, opts)
   end
 
-  defp start_peers(cookie, jido) do
+  defp start_peers(cookie, jido, count) when count in 2..4 do
     coverage_files = coverage_files()
-    prefixes = [~c"jido_dist_a", ~c"jido_dist_b"]
+    prefixes = Enum.take([~c"jido_dist_a", ~c"jido_dist_b", ~c"jido_dist_c", ~c"jido_dist_d"], count)
 
     results =
       prefixes

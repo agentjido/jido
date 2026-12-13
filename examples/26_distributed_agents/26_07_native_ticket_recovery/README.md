@@ -45,7 +45,7 @@ takeover needs a separate [write authority](../../../docs/plans/2026-11-23-nativ
 
 - [Source](example.ex)
 - [Tests](example_test.exs)
-- [Mnesia test setup](support/mnesia_hosts.exs)
+- [Mnesia test setup](../support/mnesia_hosts.exs)
 - [Ticket](../support/ticket.ex)
 
-[Previous](../26_06_native_fixed_home/README.md)
+[Previous](../26_06_native_fixed_home/README.md) · [Next](../26_08_agent_round_trip/README.md)

@@ -1,8 +1,8 @@
 Code.require_file("example.ex", __DIR__)
 Code.require_file("../support/ticket.ex", __DIR__)
 Code.require_file("../support/peer_hosts.exs", __DIR__)
-Code.require_file("support/mnesia_hosts.exs", __DIR__)
-Code.require_file("support/persistence_gate.ex", __DIR__)
+Code.require_file("../support/mnesia_hosts.exs", __DIR__)
+Code.require_file("../support/persistence_gate.ex", __DIR__)
 
 defmodule Jido.Examples.DistributedAgents.NativeTicketRecoveryTest do
   use Jido.Test.AgentServer.PeerCase, async: false
@@ -16,7 +16,7 @@ defmodule Jido.Examples.DistributedAgents.NativeTicketRecoveryTest do
   alias Jido.Exec.Wait
 
   @instance Jido.Examples.DistributedAgents.NativeTicketHost
-  @sources Enum.map(["example.ex", "../support/ticket.ex", "support/persistence_gate.ex"], &Path.expand(&1, __DIR__))
+  @sources Enum.map(["example.ex", "../support/ticket.ex", "../support/persistence_gate.ex"], &Path.expand(&1, __DIR__))
 
   setup c do
     PeerHosts.load([c.peer_a, c.peer_b], @sources)
@@ -99,13 +99,17 @@ defmodule Jido.Examples.DistributedAgents.NativeTicketRecoveryTest do
     peer_eventually(fn -> System.system_time(:millisecond) >= deadline end, timeout: 7_000)
     PeerHosts.start(c.peer_b, c.moved_opts)
 
+    # Wake runs asynchronously after startup. Only observe the retained result.
     result =
-      peer_eventually(fn ->
-        case peer_call(c.peer_b, Jido, :turn_result, [@instance, c.address, "deadline"]) do
-          {:ok, result} -> result
-          {:error, :not_found} -> nil
-        end
-      end)
+      peer_eventually(
+        fn ->
+          case peer_call(c.peer_b, Jido, :turn_result, [@instance, c.address, "deadline"]) do
+            {:ok, result} -> result
+            {:error, :not_found} -> nil
+          end
+        end,
+        timeout: 5_000
+      )
 
     assert %TurnResult{
              status: :committed,

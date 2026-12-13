@@ -1,7 +1,7 @@
 ---
 title: Route and recover a Jido namespace on two BEAM nodes
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-12-13
 ---
 
 # Route and recover a Jido namespace on two BEAM nodes
@@ -83,6 +83,17 @@ instance.
 
 ## Move the home after a verified stop
 
+Use a new generation for every move, including a return to the original node.
+Jido records one permanent `jido:retired-home:v1:` key per outgoing generation
+in the same store. Back up and restore these keys with the home record.
+A retired generation returns `{:error, :invalid_cluster_home}`. The marker
+does not stop the current home. If a move is interrupted, check the canonical
+record before deciding whether to continue the move.
+
+Upgrade all processes that change the home before relying on this check.
+Older writers ignore the markers. Jido cannot reconstruct generations that
+were retired before the upgrade. See the [round trip](../../examples/26_distributed_agents/26_08_agent_round_trip/README.md).
+
 1. Quiesce the application producers. Let work that is already running settle
    if possible. Stop the old supervised instance, including its Wake and Agent
    children. A parent can restart a permanent child, so remove or disable its
@@ -128,9 +139,39 @@ creation on the home and Address-based calls on either node.
 
 Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
-Keep a consumer on v2 if it needs standby acknowledgements, live placement,
-automatic takeover or a workflow that has no verified state translation.
-Retire `jido_cluster` after affected consumers have an accepted migration.
+Keep a consumer on v2 if it needs standby acknowledgements, automatic
+rebalance on join, or a workflow that has no verified state translation.
+The standalone [Jido Cluster](https://github.com/agentjido/jido_cluster)
+package remains available. Core has no dependency on it.
+
+## Place individual Agents on different nodes
+
+Use the experimental [Mesh profile](../adr/0029-controlled-agent-placement.md)
+when each Address needs its own owner. Use a separate namespace and Store.
+Keep fixed-home routing for scheduled deadlines. Never run both profiles
+as writers for the same data.
+
+1. Start one supervised `Jido.Instance.Mesh` on the Store node. Supply the
+   instance name, the complete Address list, the members and the Store.
+   Keep the member list and Address list outside the authority for recovery.
+2. Start Jido on each participant with `Mesh.options(mesh)`. Create each
+   Agent on the node returned by `Mesh.owner(mesh, address)`. Use
+   `Jido.call/4` from any participant. Keep a Turn ID for uncertain calls.
+3. Start new participants before a planned move. Read `Mesh.topology/1`
+   and give the current version and complete new member list to
+   `Mesh.reconfigure/3`. Stop departing instances only after success.
+   If the reply is lost, check the topology before another change.
+4. If the authority stops, stop all participants and prevent their restart.
+   Verify the old authority has stopped. Check the Store, Address list and
+   membership before starting one new authority. Use its new PID on all
+   participants. Restore existing Agents by Address on the next call.
+
+The default mode requires a confirmed stop before ownership changes.
+For `failover: :automatic`, connect every member before starting the authority.
+A disconnect revokes the member even if its BEAM still runs. A replacement
+owner needs a fresh node name. Read a retained result after a lost reply.
+Do not repeat the Signal automatically. See the
+[Distributed Waterpark tests](../../examples/26_distributed_agents/26_09_distributed_waterpark/README.md).
 
 ## Verify the setup locally
 

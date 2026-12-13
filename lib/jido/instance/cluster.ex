@@ -17,6 +17,11 @@ defmodule Jido.Instance.Cluster do
 
   def validate(false, _namespace, _persistence), do: {:ok, false}
 
+  def validate([mesh: pid], namespace, {Jido.Instance.Mesh.Gateway, [authority: pid]})
+      when is_pid(pid) and is_binary(namespace) do
+    {:ok, %{mesh: pid, home: node(), namespace: namespace, generation: pid, rpc_timeout: @default_timeout}}
+  end
+
   def validate(opts, namespace, persistence) do
     with true <- Keyword.keyword?(opts),
          keys = Keyword.keys(opts),
@@ -54,6 +59,28 @@ defmodule Jido.Instance.Cluster do
         ],
         &is_pid(Process.whereis(&1))
       )
+  end
+
+  def local_address?(instance, address) do
+    case RuntimeStore.instance_cluster(instance) do
+      {_, %{mesh: pid}} -> match?({:ok, host, _} when host == node(), Jido.Instance.Mesh.owner(pid, address))
+      :unavailable -> false
+      _ -> true
+    end
+  end
+
+  def require_start(instance, id, partition) do
+    case RuntimeStore.instance_cluster(instance) do
+      {_, %{mesh: _, namespace: namespace}} ->
+        require_local_address(instance, %Jido.Agent.Address{namespace: namespace, id: id, partition: partition})
+
+      _ ->
+        :ok
+    end
+  end
+
+  def require_local_address(instance, address) do
+    if local_address?(instance, address), do: :ok, else: {:error, :cluster_not_home}
   end
 
   def require_home(instance), do: require_home(instance, false)
@@ -124,6 +151,16 @@ defmodule Jido.Instance.Cluster do
 
   defp supervised_by?(_child, _supervisor, []), do: false
 
+  def require_instance(%{mesh: mesh, namespace: namespace}, name) do
+    case Jido.Instance.Mesh.options(mesh) do
+      [name: ^name, namespace: ^namespace, cluster: _, persistence: _] -> :ok
+      _ -> {:error, :cluster_unavailable}
+    end
+  end
+
+  def require_instance(_, _), do: :ok
+
+  def require_record(%{mesh: _}, _config, _namespace), do: :ok
   def require_record(false, _config, _namespace), do: :ok
   def require_record(_cluster, nil, _namespace), do: :ok
 
@@ -142,7 +179,9 @@ defmodule Jido.Instance.Cluster do
       when is_binary(namespace) and byte_size(namespace) > 0 do
     with true <- valid_home?(home) and valid_generation?(generation, :required),
          {:ok, %Config{store: store}} <- Config.open(profile),
-         {:ok, condition} <- home_condition(store, namespace, expected, next) do
+         {:ok, condition} <- home_condition(store, namespace, expected, next),
+         :ok <- require_fresh_generation(store, namespace, generation),
+         :ok <- retire_generation(store, namespace, expected) do
       Store.compare_and_swap(store, key(namespace), condition, record(next))
     else
       {:error, _reason} = error -> error
@@ -183,6 +222,31 @@ defmodule Jido.Instance.Cluster do
   end
 
   defp home_condition(_store, _namespace, _expected, _next), do: {:error, :invalid_cluster_home}
+
+  # Keep the v1 home record readable. Mark the outgoing generation before
+  # changing it, so a crash cannot leave a reusable old deployment. A marker
+  # only prevents future selection. The home CAS still decides who can start.
+  defp retire_generation(_store, _namespace, :not_found), do: :ok
+
+  defp retire_generation(store, namespace, {_home, generation}) do
+    case Store.compare_and_swap(store, retired_key(namespace, generation), :not_found, "retired") do
+      {:error, :conflict} -> :ok
+      result -> result
+    end
+  end
+
+  defp require_fresh_generation(store, namespace, generation) do
+    case Store.read(store, retired_key(namespace, generation)) do
+      {:error, :not_found} -> :ok
+      {:ok, _, _} -> {:error, :invalid_cluster_home}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp retired_key(namespace, generation) do
+    digest = :crypto.hash(:sha256, :erlang.term_to_binary({namespace, generation}))
+    "jido:retired-home:v1:" <> Base.url_encode64(digest, padding: false)
+  end
 
   defp record({home, generation}), do: :erlang.term_to_binary({:fixed_home_v1, Atom.to_string(home), generation})
   defp key(namespace), do: "jido:fixed-home:v1:" <> Base.url_encode64(namespace, padding: false)

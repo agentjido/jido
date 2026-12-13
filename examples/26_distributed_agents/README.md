@@ -1,6 +1,6 @@
 # 26 Distributed Agents
 
-Run the same application on two connected BEAM nodes. Start with one Agent
+Run the same application on connected BEAM nodes. Start with one Agent
 that both nodes can call. Then move it and see what happens when both nodes
 try to host the same Address.
 
@@ -9,9 +9,11 @@ try to host the same Address.
 3. [Shared storage and Agent ownership](26_03_shared_store_ownership/README.md). Reproduce two live activations for one Address against a shared store.
 4. [Recover a ticket deadline after a crash](26_04_recover_a_ticket_deadline/README.md). Kill the BEAM with a waiting ticket and recover the deadline on the survivor.
 5. [Split the BEAM link with SQL still available](26_05_partition_without_ownership/README.md). Observe two live activations and a new commit on the original host during a partition.
-
 6. [Route to one fixed home](26_06_native_fixed_home/README.md). Route both callers through the opted-in instance and prove ingress cannot activate.
 7. [Recover a ticket with native OTP](26_07_native_ticket_recovery/README.md). Move a durable home after a verified stop and recover its overdue Turn.
+8. [Move an Agent to B and back](26_08_agent_round_trip/README.md). Preserve progress and reject a retired generation.
+9. [Distributed Waterpark](26_09_distributed_waterpark/README.md). Recover guests after a hard kill, reject stale writes after a partition and compare planned moves with automatic failover.
+10. [Distributed Flow](26_10_distributed_flow/README.md). Run two Actions on different nodes. Kill a worker and repeat only the missing branch.
 
 ```sh
 mix test.examples examples/26_distributed_agents --warnings-as-errors
@@ -45,8 +47,9 @@ host loss and link loss locally.
 
 ## Next core contracts
 
-Automatic takeover requires a decision that remains valid during a partition
-and a write fence that rejects the former home's grants. The
+Waterpark can recover a lost member while its authority and disk survive.
+Automatic recovery of scheduled wakes and controller restarts still needs
+a durable record of each grant and a check on every write. The
 [takeover evidence gate](../../docs/plans/2026-11-23-native-otp-clustering-plan.md#u4-prove-one-way-automatic-takeover)
 specifies the remaining tests.
 

@@ -10,8 +10,9 @@ Purpose: Define the target model, public contract, lifecycle, and delivery plan
 for a durable Agent and its resident `Jido.AgentServer` activation.
 
 Implementation status: The local, single-Instance activation kernel described
-here is implemented. Mesh membership, remote placement, replication, and
-distributed failover remain outside Jido core.
+here is implemented. The experimental [placement and member failover
+profile](../adr/0029-controlled-agent-placement.md) extends this model
+across BEAM nodes. It requires a surviving authority and Store.
 
 ## Goal
 

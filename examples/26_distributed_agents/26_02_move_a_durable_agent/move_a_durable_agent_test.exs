@@ -1,4 +1,5 @@
-Code.require_file("approval_desk.ex", __DIR__)
+Code.require_file("../support/approval_desk.ex", __DIR__)
+Code.require_file("example.ex", __DIR__)
 Code.require_file("../support/peer_hosts.exs", __DIR__)
 
 defmodule Jido.Examples.DistributedAgents.MoveDurableAgentTest do
@@ -10,10 +11,10 @@ defmodule Jido.Examples.DistributedAgents.MoveDurableAgentTest do
   alias Jido.Agent.Address
   alias Jido.AgentServer
   alias Jido.AgentServer.{Status, TurnResult}
-  alias Jido.Examples.DistributedAgents.{ApprovalDesk, PeerHosts}
+  alias Jido.Examples.DistributedAgents.{ApprovalDesk, DeskClient, PeerHosts}
 
   @instance Jido.Examples.DistributedAgents.ApprovalHost
-  @sources [Path.expand("approval_desk.ex", __DIR__)]
+  @sources Enum.map(~w(../support/approval_desk.ex example.ex), &Path.expand(&1, __DIR__))
 
   test "a controlled move keeps committed state and resumes the same waiting Turn", c do
     PeerHosts.load([c.peer_a, c.peer_b], @sources)
@@ -44,13 +45,7 @@ defmodule Jido.Examples.DistributedAgents.MoveDurableAgentTest do
 
     assert {:ok,
             %TurnResult{status: :committed, turn_id: ^turn_id, agent_activation_id: new_activation, agent_revision: 2}} =
-             peer_call(c.peer_a, :erpc, :call, [
-               c.node_b,
-               Jido,
-               :call,
-               [@instance, address, ApprovalDesk.approve("request-2")],
-               6_000
-             ])
+             peer_call(c.peer_a, DeskClient, :approve, [c.node_b, @instance, address, "request-2"])
 
     assert old_activation != new_activation
     assert {:ok, new_worker} = peer_call(c.peer_b, Jido, :resolve_agent, [@instance, address])

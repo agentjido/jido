@@ -1,0 +1,349 @@
+defmodule Jido.Instance.Mesh do
+  @moduledoc """
+  Experimental placement of durable Agents within one namespace.
+
+  Start exactly one authority on the node that owns the Store. Pass its PID to
+  `options/1` on every participant. A disconnected authority stops progress.
+  Never replace it until the old authority and every participant have stopped.
+  The default `:manual` mode requires confirmed stops for changes of ownership.
+  With `failover: :automatic`, the authority revokes a disconnected member's
+  grants and assigns its Addresses to survivors. A partition also triggers
+  this change. A revoked node name cannot rejoin this authority as an owner.
+  Use only the routed Address API for commands. Timers and external effects are
+  outside this profile. See the distributed Waterpark example.
+  """
+  use GenServer, restart: :temporary
+  alias Jido.Agent.Address
+  alias Jido.Instance.{Cluster, RuntimeStore}
+  alias Jido.Instance.Mesh.Gateway
+  alias Jido.Persistence.{Config, NamespaceManifest}
+
+  @doc """
+  Start the sole authority with :instance, :addresses, :members and :store.
+
+  Connect all members before starting with `failover: :automatic`. Only the
+  authority can change the owner. Loss of the authority stops progress.
+  """
+  @spec start_link(keyword()) :: GenServer.on_start()
+  def start_link(opts) do
+    case opts[:instance] do
+      name when is_atom(name) and name not in [nil, false, true] ->
+        GenServer.start_link(__MODULE__, opts, name: Module.concat(name, MeshAuthority))
+
+      _ ->
+        {:error, :invalid_instance}
+    end
+  end
+
+  @doc "Return the Jido child options shared by all participants."
+  @spec options(pid()) :: keyword() | {:error, term()}
+  def options(mesh), do: request(mesh, :options)
+
+  @doc "Return the current owner and the generation of this Address."
+  @spec owner(pid(), Address.t()) :: {:ok, node(), pos_integer()} | {:error, term()}
+  def owner(mesh, address), do: request(mesh, {:owner, address})
+
+  @doc "Return the membership version and sorted nodes. An empty list means all owners were lost."
+  @spec topology(pid()) :: {:ok, pos_integer(), [node()]} | {:error, term()}
+  def topology(mesh), do: request(mesh, :topology)
+
+  @doc "Rank candidate nodes by the Jido Cluster rendezvous score, with stable ties."
+  @spec rank(term(), term(), [node()]) :: [node()]
+  def rank(manager, key, nodes) do
+    nodes
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.sort_by(
+      fn candidate ->
+        <<score::64, _::binary>> = :crypto.hash(:sha256, :erlang.term_to_binary({manager, key, candidate}))
+        score
+      end,
+      :desc
+    )
+  end
+
+  @doc """
+  Stop only displaced workers and publish the new placement. Restore on the next call.
+  Start joining instances first. Stop leaving instances only after success.
+  On an uncertain reply check `topology/1` before attempting another change.
+  """
+  @spec reconfigure(pid(), pos_integer(), [node()]) :: {:ok, [Address.t()]} | {:error, term()}
+  def reconfigure(mesh, version, members) do
+    ref = make_ref()
+
+    try do
+      with {:ok, instance, moves} <- request(mesh, {:prepare, ref, version, members}),
+           :ok <- check_nodes(mesh, instance, members),
+           :ok <- drain(mesh, instance, ref, moves) do
+        request(mesh, {:publish, ref})
+      end
+    after
+      # Send even on a lost prepare reply. Both messages come from this process.
+      request(mesh, {:abort, ref})
+    end
+  end
+
+  defp check_nodes(mesh, instance, members) do
+    Enum.reduce_while(members, :ok, fn target, _ ->
+      case remote(target, :check_member, [mesh, instance]) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp drain(mesh, instance, ref, moves) do
+    Enum.reduce_while(moves, :ok, fn {address, old}, _ ->
+      case remote(old, :stop_local, [mesh, instance, ref, address]) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp remote(target, op, args) do
+    :erpc.call(target, __MODULE__, op, args, 10_000)
+  catch
+    _, _ -> {:error, :cluster_unavailable}
+  end
+
+  @doc "Confirm that this node runs the instance with the selected authority."
+  @spec check_member(pid(), atom()) :: :ok | {:error, :cluster_unavailable}
+  def check_member(mesh, instance) do
+    with {pid, %{mesh: ^mesh}} <- RuntimeStore.instance_cluster(instance),
+         true <- Cluster.ready?(instance, pid) do
+      :ok
+    else
+      _ -> {:error, :cluster_unavailable}
+    end
+  end
+
+  @doc false
+  def stop_local(mesh, instance, ref, address) do
+    with :ok <- check_member(mesh, instance),
+         :ok <- Jido.__drain_mesh_worker__(instance, address, mesh, ref),
+         {:error, :not_found} <- Jido.resolve_agent(instance, address) do
+      request(mesh, {:drained, ref, address})
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :cluster_busy}
+    end
+  end
+
+  @doc false
+  def admitted(mesh, address, epoch, fun) do
+    with {:ok, ref} <- request(mesh, {:enter, address, epoch}) do
+      try do
+        fun.()
+      after
+        request(mesh, {:leave, ref})
+      end
+    end
+  end
+
+  @doc false
+  def request(mesh, message) when is_pid(mesh) do
+    GenServer.call(mesh, message, 5_000)
+  catch
+    :exit, _ -> {:error, :cluster_unavailable}
+  end
+
+  @impl true
+  def init(opts) do
+    with [%Address{namespace: namespace} | _] = addresses when is_list(addresses) <- opts[:addresses],
+         true <- length(addresses) == length(Enum.uniq(addresses)),
+         true <- Enum.all?(addresses, &match?({:ok, _}, Address.validate_namespace(&1, namespace))),
+         {:ok, members} <- validate_members(opts[:members]),
+         mode = Keyword.get(opts, :failover, :manual),
+         :ok <- watch_members(mode, members),
+         {:ok, %Config{} = config} <- Config.open(opts[:store]),
+         true <- config.codec == Jido.Persistence.Codec.Term,
+         :ok <- NamespaceManifest.open(config, namespace) do
+      owners = Map.new(addresses, &{&1, {primary(&1, members), 1}})
+      keys = Map.new(addresses, &{Jido.Persistence.agent_key(&1), &1})
+
+      {:ok,
+       %{
+         instance: opts[:instance],
+         namespace: namespace,
+         store: config.store,
+         members: members,
+         failover: mode,
+         evicted: MapSet.new(),
+         version: 1,
+         owners: owners,
+         keys: keys,
+         pending: nil,
+         active: %{}
+       }}
+    else
+      {:error, reason} -> {:stop, reason}
+      _ -> {:stop, :invalid_mesh}
+    end
+  end
+
+  defp primary(address, members), do: List.first(rank(address.namespace, {address.partition, address.id}, members))
+
+  defp watch_members(:manual, _), do: :ok
+
+  defp watch_members(:automatic, members) do
+    # Subscribe before taking the initial snapshot so a disconnect cannot be missed.
+    with :ok <- :net_kernel.monitor_nodes(true, node_type: :all) do
+      connected(members)
+    end
+  end
+
+  defp watch_members(_, _), do: {:error, :invalid_failover}
+
+  defp connected(members) do
+    if members -- [node() | Node.list(:connected)] == [], do: :ok, else: {:error, :cluster_unavailable}
+  end
+
+  defp validate_members([_ | _] = nodes) when is_list(nodes) do
+    if Enum.all?(nodes, &(is_atom(&1) and &1 not in [nil, false, true])) and length(nodes) == length(Enum.uniq(nodes)),
+      do: {:ok, Enum.sort(nodes)},
+      else: {:error, :invalid_members}
+  end
+
+  defp validate_members(_), do: {:error, :invalid_members}
+
+  @impl true
+  def handle_call(:options, _, s) do
+    {:reply,
+     [name: s.instance, namespace: s.namespace, cluster: [mesh: self()], persistence: {Gateway, authority: self()}], s}
+  end
+
+  def handle_call(:topology, _, s), do: {:reply, {:ok, s.version, s.members}, s}
+  def handle_call({:owner, address}, _, s), do: {:reply, grant(s, address), s}
+
+  def handle_call({:enter, address, epoch}, {pid, _}, s) do
+    case grant(s, address) do
+      {:ok, host, ^epoch} when host == node(pid) ->
+        ref = Process.monitor(pid)
+        {:reply, {:ok, ref}, put_in(s.active[ref], address)}
+
+      _ ->
+        {:reply, {:error, :cluster_not_home}, s}
+    end
+  end
+
+  def handle_call({:leave, ref}, _, s) do
+    Process.demonitor(ref, [:flush])
+    {:reply, :ok, update_in(s.active, &Map.delete(&1, ref))}
+  end
+
+  def handle_call({:prepare, ref, version, members}, {pid, _}, s) do
+    with true <- version == s.version,
+         nil <- s.pending,
+         {:ok, nodes} <- validate_members(members),
+         :ok <- check_eligible(s, nodes) do
+      changes = for {address, {old, _}} <- s.owners, old != primary(address, nodes), into: %{}, do: {address, old}
+
+      if Enum.any?(s.active, fn {_, address} -> Map.has_key?(changes, address) end) do
+        {:reply, {:error, :cluster_busy}, s}
+      else
+        pending = %{
+          ref: ref,
+          monitor: Process.monitor(pid),
+          moves: changes,
+          members: nodes,
+          remaining: Map.reject(changes, fn {_, host} -> is_nil(host) end),
+          caller: pid
+        }
+
+        {:reply, {:ok, s.instance, pending.remaining}, %{s | pending: pending}}
+      end
+    else
+      false -> {:reply, {:error, :conflict}, s}
+      {:error, _} = error -> {:reply, error, s}
+      _ -> {:reply, {:error, :cluster_busy}, s}
+    end
+  end
+
+  def handle_call({:draining, ref, address}, {pid, _}, %{pending: %{ref: ref, moves: moves}} = s) do
+    reply = if moves[address] == node(pid), do: :ok, else: {:error, :cluster_not_home}
+    {:reply, reply, s}
+  end
+
+  def handle_call({:drained, ref, address}, {pid, _}, %{pending: %{ref: ref, remaining: remaining}} = s) do
+    if remaining[address] == node(pid) do
+      {:reply, :ok, update_in(s.pending.remaining, &Map.delete(&1, address))}
+    else
+      {:reply, {:error, :cluster_not_home}, s}
+    end
+  end
+
+  def handle_call({:publish, ref}, {pid, _}, %{pending: %{ref: ref, caller: pid, remaining: left} = p} = s)
+      when map_size(left) == 0 do
+    case check_eligible(s, p.members) do
+      :ok -> {:reply, {:ok, Map.keys(p.moves)}, publish(s, p.members, p.moves)}
+      error -> {:reply, error, s}
+    end
+  end
+
+  def handle_call({:abort, ref}, {pid, _}, %{pending: %{ref: ref, caller: pid} = p} = s) do
+    Process.demonitor(p.monitor, [:flush])
+    {:reply, :ok, %{s | pending: nil}}
+  end
+
+  def handle_call({:store, key, operation}, {pid, _}, s) do
+    {:reply, Gateway.execute(s, node(pid), key, operation), s}
+  end
+
+  def handle_call(_, _, s), do: {:reply, {:error, :conflict}, s}
+
+  defp check_eligible(%{failover: :manual}, _), do: :ok
+
+  defp check_eligible(s, members) do
+    if Enum.any?(members, &MapSet.member?(s.evicted, &1)), do: {:error, :evicted_member}, else: connected(members)
+  end
+
+  # Store operations and placement changes run in this same mailbox. No old
+  # owner can pass a write check between revocation and the new grant.
+  defp publish(s, members, moves) do
+    if s.pending, do: Process.demonitor(s.pending.monitor, [:flush])
+    version = s.version + 1
+
+    owners =
+      Enum.reduce(moves, s.owners, fn {address, _}, acc ->
+        Map.put(acc, address, {primary(address, members), version})
+      end)
+
+    %{s | owners: owners, members: members, version: version, pending: nil}
+  end
+
+  @impl true
+  def handle_info({:nodedown, lost, _}, %{failover: :automatic} = s) do
+    if lost in s.members do
+      # A failed owner cannot acknowledge a drain. Invalidate any competing
+      # planned change and keep every surviving Address at its current epoch.
+      moves = for {address, {^lost, _}} <- s.owners, into: %{}, do: {address, lost}
+      s = %{s | evicted: MapSet.put(s.evicted, lost)}
+      {:noreply, publish(s, List.delete(s.members, lost), moves)}
+    else
+      {:noreply, s}
+    end
+  end
+
+  def handle_info({:nodeup, _, _}, s), do: {:noreply, s}
+  def handle_info({:DOWN, ref, :process, _, _}, %{pending: %{monitor: ref}} = s), do: {:noreply, %{s | pending: nil}}
+  def handle_info({:DOWN, ref, :process, _, _}, s), do: {:noreply, update_in(s.active, &Map.delete(&1, ref))}
+
+  @doc false
+  def grant(s, address, operation \\ :admit) do
+    cond do
+      operation != :read and s.pending != nil and Map.has_key?(s.pending.moves, address) ->
+        {:error, :cluster_busy}
+
+      s.members == [] ->
+        {:error, :cluster_unavailable}
+
+      Map.has_key?(s.owners, address) ->
+        {host, epoch} = s.owners[address]
+        {:ok, host, epoch}
+
+      true ->
+        {:error, :not_found}
+    end
+  end
+end
