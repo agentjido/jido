@@ -42,7 +42,7 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I4 — Streaming and non-streaming parity
 
 - **scope:** `Jido.AI.Reasoning.Actions.CallModel`
-- **must:** Produce the same normalized final outcome and usage for streaming and non-streaming calls. Publish ordered stream events without adding partial assistant messages to conversation history. Decode the Session once per model attempt and reuse the correlation data for each chunk.
+- **must:** Produce the same normalized final outcome and usage for streaming and non-streaming calls. Preserve whether the provider reported usage, including measured zero. A bound Turn requires a client that accepts its saved reference for each attempt. Never fall back to an unbound call. Publish ordered stream events without adding partial assistant messages to conversation history. Decode the Session once per model attempt and reuse the correlation data for each chunk.
 - **kind:** ordering
 - **status:** active
 

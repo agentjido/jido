@@ -15,7 +15,9 @@ modules:
 Protect the shared request-turn contract used by all reasoning graphs. This
 component owns request initialization, basic guards, model-attempt records,
 terminal result values, the response envelope, and the versioned request
-outcome observation. It does not own strategy-specific routing.
+outcome observation. It captures the optional versioned inference reference
+from trusted host context and preserves usage availability in each recorded
+model attempt. It does not own strategy-specific routing.
 
 ## Obligations
 

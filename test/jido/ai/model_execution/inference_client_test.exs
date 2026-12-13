@@ -12,6 +12,21 @@ defmodule Jido.AI.ModelExecution.InferenceClientTest do
     def generate_text(_model, _messages, _opts), do: {:ok, :text}
 
     @impl true
+    def generate_text(model, context, opts, {"bound", 2}) do
+      false = Keyword.has_key?(opts, :jido_ai_inference_binding)
+
+      {:ok,
+       %ReqLLM.Response{
+         id: "bound-response",
+         model: model,
+         context: context,
+         finish_reason: :stop,
+         message: ReqLLM.Context.assistant("bound result"),
+         usage: %{input_tokens: 0, output_tokens: 0}
+       }}
+    end
+
+    @impl true
     def stream_text(_model, _messages, _opts), do: {:ok, :stream}
 
     @impl true
@@ -92,6 +107,15 @@ defmodule Jido.AI.ModelExecution.InferenceClientTest do
   test "uses the default ReqLLM client" do
     Application.delete_env(:jido, :ai_inference_client)
     assert Selection.client!() == Jido.AI.InferenceClient.ReqLLM
+  end
+
+  test "a trusted context selects the bound callback and keeps its reference out of the reply" do
+    agent = SimpleAgent.instantiate!(id: "bound-agent")
+    signal = SimpleAgent.request_signal!(%{input: "Hello", stream: false})
+    context = %{jido_ai_inference_client: CompleteClient, jido_ai_inference_binding: {"bound", 2}}
+    assert {:ok, _, [%{signal: reply}]} = SimpleAgent.cmd(agent, signal, context: context)
+    assert %{status: :completed, output: "bound result"} = reply.data
+    refute Map.has_key?(reply.data, :inference_binding)
   end
 
   test "uses configured and per-action clients" do

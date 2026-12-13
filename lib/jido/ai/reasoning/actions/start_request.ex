@@ -25,7 +25,8 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
     run_id = "run_#{Jido.Id.uuid7()}"
     refs = %{request_id: request_id, run_id: run_id}
 
-    with {:ok, guards} <- Guards.capture(Map.get(params, :flow), context),
+    with {:ok, binding_ref} <- inference_binding(context),
+         {:ok, guards} <- Guards.capture(Map.get(params, :flow), context),
          {:ok, session, session_owner} <- session(agent_state, context, now),
          :ok <- validate_retained_session(agent_state, session_owner),
          {:ok, dynamic_tools} <- ToolSource.load(context),
@@ -92,9 +93,17 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
         tool_attempts: []
       }
 
+      turn = if binding_ref, do: Map.put(turn, :inference_binding, binding_ref), else: turn
       {:ok, if(map_size(guards) == 0, do: turn, else: Map.put(turn, :react_guards, guards))}
     end
   end
+
+  defp inference_binding(%{jido_ai_inference_binding: {id, version} = ref})
+       when is_binary(id) and byte_size(id) in 1..255 and is_integer(version) and version > 0,
+       do: {:ok, ref}
+
+  defp inference_binding(%{jido_ai_inference_binding: _}), do: {:error, :invalid_inference_binding}
+  defp inference_binding(_), do: {:ok, nil}
 
   defp session(_agent_state, %{jido_ai_session: value}, _now),
     do: open_session(value, :caller)

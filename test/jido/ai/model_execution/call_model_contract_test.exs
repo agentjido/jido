@@ -9,6 +9,38 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
+  @tag obligation: "jido.ai.model_execution.I4"
+  test "missing measurements and actual zero usage remain distinct" do
+    for {usage, available} <- [{nil, false}, {%{}, false}, {%{input_tokens: 0, output_tokens: 0}, true}] do
+      expect(ReqLLM, :generate_text, fn model, context, _ ->
+        {:ok, %{response(model, context) | usage: usage}}
+      end)
+
+      assert {:ok, %{outcome: outcome}} = CallModel.run(%{turn: turn("contract:ok"), context: model_context()}, %{})
+      assert outcome.usage_available == available
+      assert outcome.usage.total_tokens == 0
+    end
+  end
+
+  @tag obligation: "jido.ai.model_execution.I4"
+  test "bound attempts never call a three-argument client including on fallback" do
+    reject(&ReqLLM.generate_text/3)
+    reject(&ReqLLM.stream_text/3)
+
+    for stream <- [false, true] do
+      bound =
+        turn("contract:ok",
+          stream: stream,
+          models: ["contract:ok", "contract:other"],
+          model_index: 1,
+          inference_binding: {"work", 2}
+        )
+
+      assert {:ok, %{outcome: %{status: :error, usage_available: false}}} =
+               CallModel.run(%{turn: bound, context: model_context()}, %{})
+    end
+  end
+
   @tag obligation: "jido.ai.model_execution.I7"
   test "one attempt ID links model boundaries, ReqLLM and the normalized outcome" do
     alias Jido.Telemetry.AI, as: Telemetry

@@ -56,7 +56,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
             if turn.stream do
               stream(request, turn, correlation, context)
             else
-              generate(request, context)
+              infer(:generate_text, request, turn, context)
             end
           end
 
@@ -152,9 +152,22 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     end
   end
 
-  defp generate(request, context) do
+  defp infer(operation, request, turn, context) do
     with {:ok, client} <- selected_client(context) do
-      client.generate_text(request.model, request.context, request.options)
+      args = [request.model, request.context, request.options]
+
+      case Map.fetch(turn, :inference_binding) do
+        {:ok, ref} ->
+          if function_exported?(client, operation, 4),
+            do: apply(client, operation, args ++ [ref]),
+            else: {:error, :unsupported_inference_binding}
+
+        :error when is_map_key(context, :jido_ai_inference_binding) ->
+          {:error, :missing_inference_binding}
+
+        :error ->
+          apply(client, operation, args)
+      end
     end
   end
 
@@ -198,6 +211,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
          retryable: false,
          reason: reason,
          model: Enum.at(turn.models, turn.model_index),
+         usage_available: false,
          usage: ReqLLM.Usage.normalize(nil)
        }
      }}
@@ -231,13 +245,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       end
 
     result =
-      with {:ok, client} <- selected_client(context),
-           {:ok, response} <-
-             client.stream_text(
-               request_data.model,
-               request_data.context,
-               request_data.options
-             ) do
+      with {:ok, response} <- infer(:stream_text, request_data, turn, context) do
         ReqLLM.StreamResponse.process_stream(response, on_chunk: on_chunk)
       end
 
@@ -334,7 +342,8 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       |> normalize_structured_output(response, turn)
 
     call_metadata = ReqLLM.Response.call_metadata(response)
-    usage = Usage.normalize(ReqLLM.Response.usage(response))
+    raw_usage = ReqLLM.Response.usage(response)
+    usage = Usage.normalize(raw_usage)
     next_turn = record_call(turn, usage)
 
     outcome = %{
@@ -348,6 +357,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       response_id: response.id,
       model: attempt.model,
       model_attempt_id: attempt.model_attempt_id,
+      usage_available: Usage.reported?(raw_usage, usage),
       usage: usage,
       prompt_cache: Usage.cache_observation(turn.prompt_cache, usage, completed_at),
       started_at_ms: started_at,
@@ -380,6 +390,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       req_llm_request_id: observed_request_id,
       model: attempt.model,
       model_attempt_id: attempt.model_attempt_id,
+      usage_available: false,
       usage: usage,
       prompt_cache: Usage.cache_observation(turn.prompt_cache, usage, completed_at),
       started_at_ms: started_at,

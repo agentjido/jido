@@ -35,6 +35,19 @@ defmodule Jido.AI.Usage do
     end)
   end
 
+  @doc false
+  def reported?(raw, normalized) do
+    case field(raw, :usage_reported) do
+      nil ->
+        is_number(field(raw, :total_tokens)) or
+          match?(%{input: true}, normalized[:usage_reported]) or
+          match?(%{output: true}, normalized[:usage_reported])
+
+      flags ->
+        field(flags, :input) == true or field(flags, :output) == true
+    end
+  end
+
   @doc "Adds one provider usage value to request totals."
   @spec add(map(), map()) :: map()
   def add(total, usage) when is_map(total) and is_map(usage) do
