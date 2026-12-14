@@ -9,8 +9,7 @@ defmodule Jido.Examples.AI.ToolFlow.Multiply do
     schema: Joi.object(%{left: Joi.integer(), right: Joi.integer()})
 
   @impl Jido.Action
-  def run(%{left: left, right: right}, context) do
-    if counter = Map.get(context, :counter), do: Agent.update(counter, &(&1 + 1))
+  def run(%{left: left, right: right}, _context) do
     {:ok, %{product: left * right}}
   end
 end

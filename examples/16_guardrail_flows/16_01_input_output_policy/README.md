@@ -13,8 +13,11 @@ middleware.
 
 ## Read the code
 
-Read [the Flow and policy Actions](input_output_policy.ex) first. Then read the
-[offline inference client](../../support/offline_inference_client.ex).
+Find `trace-guardrail-1` in the [test](input_output_policy_test.exs). Follow
+the request through the input check, [offline
+client](../../support/offline_inference_client.ex) and output check in the
+[Flow](input_output_policy.ex). Compare both policy decisions and the trace ID
+in the audit result.
 
 ## Run it
 
@@ -44,11 +47,5 @@ Inference-client selection lets the same application boundary use an offline
 client. The application owns redaction, policy results, and audit evidence.
 Jido core does not supply guardrail policy or an audit-store contract. No new
 core API is required by this example.
-
-## Files
-
-- [Source](input_output_policy.ex)
-- [Tests](input_output_policy_test.exs)
-- [Offline inference client](../../support/offline_inference_client.ex)
 
 [Next: Tool boundary policy](../16_02_tool_boundary_policy/README.md)

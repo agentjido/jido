@@ -10,7 +10,9 @@ Start one named Jido instance as part of an OTP supervision tree.
 
 ## Read the code
 
-Read [the configured instance](configured_instance.ex) first.
+In the [test](configured_instance_test.exs), pass `max_tasks: 8` and an idle
+timeout of 250 to [`ConfiguredInstance.config/1`](configured_instance.ex).
+Compare the resulting options with the instance that the supervisor starts.
 
 ## Run it
 
@@ -27,10 +29,5 @@ does not reconfigure an already running instance.
 ## Limits
 
 This lesson does not select a persistence adapter or prove shutdown under load.
-
-## Files
-
-- [Source](configured_instance.ex)
-- [Tests](configured_instance_test.exs)
 
 Next: [Namespaces and partitions](../07_02_namespaces_and_partitions/README.md)

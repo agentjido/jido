@@ -10,7 +10,15 @@ Two named members keep separate state under one owning Agent.
 
 ## Read the code
 
-Read the owner definition first, then the local Cell Agent and tests.
+Open the [test for separate state](independent_test.exs). The
+[runtime helper](../support/runtime.ex) starts the [owner](independent.ex)
+and its two members. Find their labels in `initial_state`.
+The test builds a [Cell](cell.ex) work Signal with value 4 and sends it
+to the left member. Its total becomes 4. The right snapshot stays the same.
+
+The JSON test uses `Independent.registry/0` to encode and decode the
+definition. It schedules work on the left member after startup to check
+that the Timer Plugin also starts.
 
 ## Run it
 
@@ -36,32 +44,8 @@ This example does not promise to preserve live member state when the whole
 owner runtime restarts. A parent snapshot stores topology intent, not a
 coordinated snapshot of running member states.
 
-## Files
-
-- [Source](independent.ex)
-- [Cell Agent](cell.ex)
-- [Tests](independent_test.exs)
-- [Public runtime support](../support/runtime.ex)
-
-```elixir
-topology do
-  agent :left, Jido.Examples.Topology.Independent.Cell do
-    initial_state %{label: "left"}
-  end
-  agent :right, Jido.Examples.Topology.Independent.Cell do
-    initial_state %{label: "right"}
-  end
-end
-```
-
-The JSON test encodes this definition with a trusted Registry, decodes it,
-and starts the same named Agents. Data authoring does not start processes.
-Continue with [Direct Connections](../10_02_direct_connections/README.md).
-
-Previous: [Topology overview](../README.md) | Next: [Direct Connections](../10_02_direct_connections/README.md)
-
-The JSON test builds its stable Registry independently. Each member declares
-the core Timer Plugin. A scheduled command proves that an imported member
-starts its Plugin runtime. Stopping the owner stops these runtimes too.
-For creation requested by a Turn, see
+For children that a Turn creates at runtime, see
 [dynamic children](../../09_dynamic_agent_composition/09_01_child_lifecycle/README.md).
+
+[Previous: Topology overview](../README.md) |
+[Next: Direct Connections](../10_02_direct_connections/README.md)

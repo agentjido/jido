@@ -84,6 +84,7 @@ defmodule Jido.Examples.StartHere.ObservedExpense.Approval do
         status: status
       }
 
+      # After commit, ExpenseNotifications.dispatch/4 in notification.ex receives this directive.
       {:ok, state, [%ExpenseNotification{report_id: values.request.report_id, status: status}]}
     end
 

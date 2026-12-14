@@ -9,8 +9,9 @@ One Action prepares an email request and returns delivery intent as data.
 
 ## Read the code
 
-Read [the Action](effects_as_data.ex), then read
-[the tests](effects_as_data_test.exs).
+Find `message-1` in the [test](effects_as_data_test.exs). The
+[Action](effects_as_data.ex) returns `:prepared` and a list with one effect.
+Inspect the effect to see what a separate sender would need.
 
 ## Run it
 
@@ -27,7 +28,5 @@ Effects are ordered data. A later host decides when and how to run them.
 
 This lesson does not provide delivery, retry, idempotency, or compensation.
 
-## Files
-
-- [Action](effects_as_data.ex)
-- [Tests](effects_as_data_test.exs)
+[Previous: Errors and Output Validation](../01_03_errors_and_output_validation/README.md) |
+[Next: Inline Actions](../01_05_inline_actions/README.md)

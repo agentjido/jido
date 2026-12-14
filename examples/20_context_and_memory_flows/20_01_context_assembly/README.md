@@ -11,7 +11,9 @@ state, resource data, and tenant policy into one ordered model context.
 
 ## Read the code
 
-Read [the projection Action and Flow](context_assembly.ex) first.
+Start with `@input` in the [test](context_assembly_test.exs). Follow the six
+layers into the [projection Action](context_assembly.ex). Compare the order of
+the prepared messages with the input. The user message comes last.
 
 ## Run it
 
@@ -37,10 +39,5 @@ Action validation and Flow ordering are sufficient for application-owned
 context projection. Jido does not need a hidden context middleware API. The
 application remains responsible for field-level authorization and token
 estimation.
-
-## Files
-
-- [Source](context_assembly.ex)
-- [Tests](context_assembly_test.exs)
 
 [Next: Trim and compact](../20_02_trim_and_compact/README.md)

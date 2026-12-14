@@ -9,7 +9,9 @@ Flow and Action schemas validate separate input and output boundaries.
 
 ## Read the code
 
-Read [the Flow](inputs_and_output.ex), then [the test](inputs_and_output_test.exs).
+Start with 2 and 3 in the [test](inputs_and_output_test.exs). Follow the two
+input references through the [Flow](inputs_and_output.ex). Find where the
+output selects the answer 5 and compare it with the output schema.
 
 ## Run it
 
@@ -25,11 +27,6 @@ The Flow schema and target Action schema remain separate validation contracts.
 ## Limits
 
 This lesson does not cover side effects or partial execution.
-
-## Files
-
-- [Flow](inputs_and_output.ex)
-- [Tests](inputs_and_output_test.exs)
 
 [Previous: Validation](../02_06_validation/README.md) |
 [Next: Compiled Program](../02_08_compiled_program/README.md)

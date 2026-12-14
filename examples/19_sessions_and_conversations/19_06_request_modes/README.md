@@ -10,7 +10,11 @@ This lesson runs one offline AI Agent through AgentServer call, submit, and cast
 
 ## Read the code
 
-Read [the hosted Agent](request_modes.ex) first.
+The [test](request_modes_test.exs) starts the [Agent](request_modes.ex)
+and supplies the [offline client](../../support/offline_inference_client.ex)
+in context. `call` returns the reply directly. `submit` returns a handle
+for `await`. After `cast`, the test uses `quiesce` before taking a snapshot.
+Compare the three Thread revisions to see that each request changed the Session.
 
 ## Run it
 
@@ -32,12 +36,6 @@ This lesson does not prove multi-node ordering or durable pending handles.
 
 The public request modes make reply ownership explicit. A browser application
 must keep its own request correlation and reconnect policy.
-
-## Files
-
-- [Source](request_modes.ex)
-- [Tests](request_modes_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: Failed and incomplete exchanges](../19_05_request_modes/README.md)
 

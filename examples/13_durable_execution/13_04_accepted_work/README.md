@@ -11,8 +11,10 @@ A member in a declared static topology runs one Flow as a durable Agent Turn.
 
 ## Read the code
 
-Read [the Agent and Flow](accepted_work.ex), then
-[the tests](accepted_work_test.exs).
+The [test](accepted_work_test.exs) sends a topic with spaces around `OTP`.
+Follow the [member Flow](accepted_work.ex) to the stored text `Report: OTP`.
+Compare the member ID and Agent value before and after the root restarts.
+The restored member still has the report.
 
 ## Core result
 
@@ -45,7 +47,5 @@ mix test.examples examples/13_durable_execution/13_04_accepted_work --warnings-a
 Repeated Signals start new Turns. Static topology does not create an atomic
 family save. External effects still need idempotency.
 
-## Files
-
-- [Source](accepted_work.ex)
-- [Tests](accepted_work_test.exs)
+[Previous: VM Recovery](../13_03_vm_recovery/README.md) |
+[Next: Saved Completion](../13_05_saved_completion/README.md)

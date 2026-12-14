@@ -11,8 +11,10 @@ candidate.
 
 ## Read the code
 
-Read [the Agent and Flow](sequential_flow.ex) first. Then read
-[the behavior tests](sequential_flow_test.exs).
+Find `step_action("double")` in the [test](sequential_flow_test.exs). It reuses
+the inline step from the [pipeline](sequential_flow.ex) in a data definition.
+Pass 3 through that definition and its decoded JSON copy. Both return 6 and the
+same label.
 
 ## Run it
 
@@ -38,11 +40,6 @@ path stays in the test so the first source Flow remains focused.
 ## Limits
 
 This example does not teach parallel execution, collections, or external I/O.
-
-## Files
-
-- [Source](sequential_flow.ex)
-- [Tests](sequential_flow_test.exs)
 
 Previous: [Human approval](../03_15_human_approval/README.md) |
 Next: [Effectful Steps](../03_18_effectful_steps/README.md)

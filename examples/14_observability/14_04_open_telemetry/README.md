@@ -11,8 +11,10 @@ collector.
 
 ## Read the code
 
-Read [the traced Agent](traced_agent.ex), then the bounded
-[offline tracer](offline_tracer.ex), and then the test setup.
+Start with the tracer setup in the [test](open_telemetry_test.exs). Follow one
+Turn of the [Agent](traced_agent.ex) to the [offline
+tracer](offline_tracer.ex). Check the collected events for `:span_ended` before
+shutdown.
 
 ## Run it
 
@@ -37,12 +39,6 @@ authentication, or remote delivery.
 The automatic span bridge composes without changes to Agent code. Production
 SDK and exporter operation remain host responsibilities. The public Jido API
 reports whether the bridge is active, but it does not expose bridge internals.
-
-## Files
-
-- [Agent](traced_agent.ex)
-- [Offline tracer](offline_tracer.ex)
-- [Tests](open_telemetry_test.exs)
 
 Previous: [Causal Trace](../14_03_causal_trace/README.md) |
 Next: [Runtime Timeline](../14_05_runtime_timeline/README.md)

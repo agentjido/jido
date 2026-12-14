@@ -22,6 +22,10 @@ to run 1,000.
 
 ## Read the code
 
+Start with eight Turns in the [demo](demo.exs). Find the request to recall Turn
+1. Compare the tool output with the recent messages. The
+[tests](long_running_test.exs) also check what survives archival.
+
 1. [Agent and application](long_running.ex) builds the bounded Session,
    submits the Turn, and reconciles the reply.
 2. [Transcript](transcript.ex) saves the full Turn entries, pending Turn ID,
@@ -199,10 +203,5 @@ Turns pending for inspection.
   this example.
 - **Core API.** `Projection.window/2` selects whole completed replies.
   See the [adoption and rollback guide](../../../guides/ai/thread-projection.md#adoption-and-rollback).
-
-## Files
-
-- [Runner](demo.exs)
-- [Integration tests](long_running_test.exs)
 
 [Previous example](../20_04_session_rollover/README.md)

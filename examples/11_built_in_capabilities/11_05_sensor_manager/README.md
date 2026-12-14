@@ -12,7 +12,9 @@ process aligned with committed Plugin state.
 
 ## Read the code
 
-Read [the Agent and sensor](sensor_manager.ex), then read the behavior test.
+In the [test](sensor_manager_test.exs), follow one sensor from startup through
+replacement and removal. Compare the [Agent and sensor](sensor_manager.ex) with
+the final assertion that the desired sensor map is empty.
 
 ## Run it
 
@@ -46,11 +48,6 @@ supervision, replacement, and cleanup without a private runtime API.
 
 Input durability remains application or adapter work. The Manager restores the
 process, but it cannot restore unacknowledged data from an external source.
-
-## Files
-
-- [Source](sensor_manager.ex)
-- [Tests](sensor_manager_test.exs)
 
 Previous: [Heartbeat](../11_04_heartbeat/README.md) |
 Next: [Bus Delivery](../11_06_bus_delivery/README.md)

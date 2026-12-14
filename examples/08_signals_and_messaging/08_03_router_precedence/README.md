@@ -10,8 +10,10 @@ order.
 
 ## Read the code
 
-Read [the Router](router_precedence.ex), then read
-[the tests](router_precedence_test.exs).
+Find the Signal type `examples.orders.created` in the
+[test](router_precedence_test.exs). Trace it through the
+[Router](router_precedence.ex). Compare the returned targets in order, starting
+with `:exact` and then `:order_event`.
 
 ## Run it
 
@@ -28,7 +30,5 @@ Registration order breaks ties after path specificity and priority.
 
 A Router selects generic targets. Dispatch owns target validation and delivery.
 
-## Files
-
-- [Router](router_precedence.ex)
-- [Tests](router_precedence_test.exs)
+[Previous: Signal Schema and Context](../08_02_signal_schema_and_context/README.md) |
+[Next: Dispatch Adapters](../08_04_dispatch_adapters/README.md)

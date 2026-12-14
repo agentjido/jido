@@ -11,9 +11,16 @@ Give an AI Agent a release-note URL. It reads a permitted page through
 
 ## Read the code
 
+Start with the permitted URL in the [test](release_notes_test.exs). The
+[demo](demo.exs) runs the same local example. Check that the reply includes the
+source of the release note.
+
 Read [the Agent](release_notes.ex) and its browser declaration. Then read
 [the host policy and page fixture](support/offline_browser.ex) and
 [the scripted model](support/scripted_client.ex).
+
+The scripted model chooses a browser tool. It delegates the other
+inference callbacks to the [shared offline client](../../support/offline_inference_client.ex).
 
 ## Run it
 
@@ -45,13 +52,5 @@ search, and model behavior are outside this test.
 The same ReAct loop, browser Action, and URL rules apply with a different
 page transport. The host owns transport configuration. A deployed app can
 use the built-in transport for network requests.
-
-## Files
-
-- [Agent](release_notes.ex)
-- [Tests](release_notes_test.exs)
-- [Demo](demo.exs)
-- [Host fixture](support/offline_browser.ex)
-- [Scripted inference client](support/scripted_client.ex)
 
 Previous lesson [Offline testing](../15_14_offline_testing/README.md)

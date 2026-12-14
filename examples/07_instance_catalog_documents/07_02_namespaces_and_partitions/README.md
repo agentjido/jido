@@ -10,7 +10,9 @@ Use the same Agent ID safely in separate application and tenant scopes.
 
 ## Read the code
 
-Read [the isolation example](isolation.ex) first.
+Follow `InstanceIsolation.address/3` in the [test](isolation_test.exs) to the
+[Address builder](isolation.ex). Keep the ID `counter` and change the partition
+from `team-a` to `team-b`. Compare both counts before you change the instance.
 
 ## Run it
 
@@ -27,10 +29,5 @@ Namespace and partition scope identity. They do not grant access.
 
 This lesson uses local instances. It does not prove distributed placement or
 tenant authorization.
-
-## Files
-
-- [Source](isolation.ex)
-- [Tests](isolation_test.exs)
 
 Previous: [Instance configuration](../07_01_instance_configuration/README.md) | Next: [Stable Address and process replacement](../07_04_logical_identity/README.md)

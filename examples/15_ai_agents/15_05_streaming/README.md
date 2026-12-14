@@ -11,7 +11,11 @@ response still commits one assistant message.
 
 ## Read the code
 
-Read [the streaming Agent](agent.ex), then [the test](streaming_test.exs).
+The [test](streaming_test.exs) asks [AIModel](../../../test/support/jido_examples/ai_model.ex) for “Streamed answer”.
+Follow `stream: true` to the [Agent](agent.ex). The test passes its own PID
+in the execution context. `receive_stream/0` collects the transient Signals.
+Compare their sequence numbers with the single assistant message that
+`Projection.messages/1` reads from the returned Session.
 
 ## Run it
 
@@ -24,7 +28,8 @@ assistant message commits.
 
 ## Important behavior
 
-A failed stream does not commit a partial assistant message.
+The test uses a local PID for one direct call. For a hosted stream,
+failure handling and reconnection, see [LiveView Chat](../../24_application_patterns/24_06_phoenix_liveview_chat/README.md).
 
 ## Limits
 
@@ -35,10 +40,5 @@ enters the Session, and a lost subscriber does not receive old chunks.
 
 Streaming uses normal Signals and the same final Session commit boundary.
 Transient chunks are intentionally outside durable Session history.
-
-## Files
-
-- [Streaming Agent](agent.ex)
-- [Tests](streaming_test.exs)
 
 Previous: [Limits and tool policy](../15_04_controls/README.md) | Next: [Request contract](../15_06_request_contract/README.md)

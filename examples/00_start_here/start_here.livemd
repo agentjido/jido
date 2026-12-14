@@ -10,6 +10,9 @@ Run each cell in order. The notebook uses the current Jido checkout. The example
 code makes no network call and needs no credential. Mix can download missing
 dependencies when it starts the notebook.
 
+The file links open the main branch on GitHub. To read the exact files you
+run, open each lesson directory under `examples/00_start_here` in your checkout.
+
 The six lessons use separate modules so that each lesson can run by itself. The
 expense domain connects them. Each lesson adds one Jido boundary:
 
@@ -82,9 +85,9 @@ alias Jido.Examples.StartHere.{
 An Agent starts as an immutable value. Its schema supplies defaults and rejects
 invalid state before an Agent value exists. No process starts in this cell.
 
-Files: [lesson](00_01_validated_state/README.md),
-[source](00_01_validated_state/validated_state.ex), and
-[test](00_01_validated_state/validated_state_test.exs).
+Files: [lesson](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_01_validated_state/README.md),
+[source](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_01_validated_state/validated_state.ex), and
+[test](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_01_validated_state/validated_state_test.exs).
 
 ```elixir
 draft_expense = ValidatedExpense.instantiate!(id: "expense-livebook-draft")
@@ -116,9 +119,9 @@ created.
 An Action validates one request and one result. `Jido.Exec` runs the Action
 through the same execution model that Jido uses for a one-step Flow.
 
-Files: [lesson](00_02_submit_action/README.md),
-[source](00_02_submit_action/submit_action.ex), and
-[test](00_02_submit_action/submit_action_test.exs).
+Files: [lesson](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_02_submit_action/README.md),
+[source](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_02_submit_action/submit_action.ex), and
+[test](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_02_submit_action/submit_action_test.exs).
 
 ```elixir
 valid_submission =
@@ -141,9 +144,9 @@ This Action returns a value. It does not store Agent state.
 The Flow first submits the expense. It then classifies the review from the
 submitted result. The explicit output selects the final result.
 
-Files: [lesson](00_03_triage_flow/README.md),
-[source](00_03_triage_flow/triage_flow.ex), and
-[test](00_03_triage_flow/triage_flow_test.exs).
+Files: [lesson](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_03_triage_flow/README.md),
+[source](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_03_triage_flow/triage_flow.ex), and
+[test](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_03_triage_flow/triage_flow_test.exs).
 
 ```elixir
 {:ok, automatic_expense} =
@@ -166,9 +169,9 @@ The Agent route maps one Signal type to the triage Flow. `Jido.Agent.cmd/3`
 evaluates one Turn. It returns a new candidate Agent and leaves the source
 Agent unchanged.
 
-Files: [lesson](00_04_routed_agent/README.md),
-[source](00_04_routed_agent/routed_agent.ex), and
-[test](00_04_routed_agent/routed_agent_test.exs).
+Files: [lesson](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_04_routed_agent/README.md),
+[source](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_04_routed_agent/routed_agent.ex), and
+[test](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_04_routed_agent/routed_agent_test.exs).
 
 ```elixir
 routed_source = RoutedExpense.instantiate!(id: "expense-livebook-routed")
@@ -195,9 +198,9 @@ AgentServer owns one running Agent. It serializes Turns, validates candidate
 state, and commits a valid result. The pure and hosted paths use the same Agent
 behavior.
 
-Files: [lesson](00_05_hosted_agent/README.md),
-[source](00_05_hosted_agent/hosted_agent.ex), and
-[test](00_05_hosted_agent/hosted_agent_test.exs).
+Files: [lesson](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_05_hosted_agent/README.md),
+[source](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_05_hosted_agent/hosted_agent.ex), and
+[test](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_05_hosted_agent/hosted_agent_test.exs).
 
 This cell stops its prior Jido instance before it starts a new one. You can run
 the cell more than once.
@@ -240,30 +243,35 @@ The last value must be `false`. A failed Turn does not change committed state.
 ## 00_06: Wait, Resume, Commit, And Run An Effect
 
 This final lesson uses a persistent Jido instance because a Flow wait needs a
-durable execution host. The ETS store is local to this Livebook runtime. It
-does not survive loss of the BEAM.
+durable execution host. One supervisor starts the ETS store and the Jido
+instance. Each run stops the previous supervisor and starts with an empty
+store. The data lasts only while the ETS owner runs.
 
 The first Signal starts a Turn and leaves it waiting. The approval Signal
 resumes the same Turn. AgentServer commits the approved state before the
 notification Plugin records its effect.
 
-Files: [lesson](00_06_runtime_inspection/README.md),
-[Agent and Flow](00_06_runtime_inspection/runtime_inspection.ex),
-[notification capability](00_06_runtime_inspection/notification.ex), and
-[test](00_06_runtime_inspection/runtime_inspection_test.exs).
+Files: [lesson](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_06_runtime_inspection/README.md),
+[Agent and Flow](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_06_runtime_inspection/runtime_inspection.ex),
+[notification capability](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_06_runtime_inspection/notification.ex), and
+[test](https://github.com/agentjido/jido/blob/main/examples/00_start_here/00_06_runtime_inspection/runtime_inspection_test.exs).
 
 ```elixir
-{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
-
+runtime_tree = StartHereLivebook.RuntimeSupervisor
 runtime_instance = StartHereLivebook.RuntimeJido
-:ok = Jido.stop(runtime_instance)
 
-{:ok, _runtime_jido} =
-  Jido.start(
-    name: runtime_instance,
-    namespace: "examples/start-here/livebook",
-    persistence: {Jido.Persistence.ETS, table: StartHereLivebook.RuntimeStore}
-  )
+# Stop both children before a rerun. Only one process can own the ETS store.
+if pid = Process.whereis(runtime_tree), do: Supervisor.stop(pid)
+
+children = [
+  Jido.Persistence.ETS,
+  {Jido,
+   name: runtime_instance,
+   namespace: "examples/start-here/livebook",
+   persistence: {Jido.Persistence.ETS, table: StartHereLivebook.RuntimeStore}}
+]
+
+{:ok, _tree} = Supervisor.start_link(children, strategy: :rest_for_one, name: runtime_tree)
 
 {:ok, runtime_server} =
   Jido.start_agent(runtime_instance, ObservedExpense,
@@ -343,16 +351,17 @@ an external client.
 
 ## Clean Up
 
-Stop both Jido instances. This stops the remaining hosted Agent and all owned
-processes.
+Stop the hosted Agent and its Jido instance. Stop the lesson supervisor to
+shut down the second instance before the ETS store. You can repeat this cell.
 
 ```elixir
 :ok = Jido.stop(hosted_instance)
-:ok = Jido.stop(runtime_instance)
+if pid = Process.whereis(runtime_tree), do: Supervisor.stop(pid)
 
 %{
   hosted_instance_stopped?: Process.whereis(hosted_instance) == nil,
-  runtime_instance_stopped?: Process.whereis(runtime_instance) == nil
+  runtime_instance_stopped?: Process.whereis(runtime_instance) == nil,
+  store_released?: :ets.whereis(StartHereLivebook.RuntimeStore) == :undefined
 }
 ```
 

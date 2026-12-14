@@ -12,14 +12,18 @@ idempotent booking request.
 
 ## Read the code
 
-Read [the Agent](approval_workflow.ex), then [the search Flow](search_flow.ex),
-[the booking Actions](booking_actions.ex), and
-[the booking Plugin](booking_plugin.ex). Read [the ports](ports.ex) before the
-[local adapters](support/adapters.ex). Finish with
-[the behavior tests](approval_workflow_test.exs).
+1. In the [first test](approval_workflow_test.exs), follow `search` and
+   `select` through the [Agent](approval_workflow.ex) and
+   [search Flow](search_flow.ex). Save the snapshot after selection.
+2. Follow `approve_signal()` to [`ApproveBooking`](booking_actions.ex).
+   The direct call returns a candidate with status `:submitting` and a
+   Directive. The booking service has received zero calls.
+3. The hosted call commits the candidate. The [Plugin](booking_plugin.ex)
+   dispatches the request. A later Turn changes the status to `:booked`.
+   Check the single call and its idempotency key.
 
-For a guided run, open [the Livebook](approval_workflow.livemd). It includes a
-Mermaid sequence diagram and uses the same source modules and local adapters.
+Use the [ports](ports.ex) to replace the [local adapters](support/adapters.ex).
+The [Livebook](approval_workflow.livemd) shows the same calls in a sequence diagram.
 
 ## Run it
 
@@ -45,16 +49,5 @@ and Directive. A failed Flow or state validation does not dispatch the batch.
 
 The local adapters are deterministic learning fixtures. This example does not
 provide durable delivery, provider retry, or recovery after process loss.
-
-## Files
-
-- [Agent](approval_workflow.ex)
-- [Search Flow](search_flow.ex)
-- [Booking Actions](booking_actions.ex)
-- [Booking Plugin and Directive](booking_plugin.ex)
-- [Ports](ports.ex)
-- [Local support adapters](support/adapters.ex)
-- [Guided Livebook](approval_workflow.livemd)
-- [Tests](approval_workflow_test.exs)
 
 Next: [Inbox](../24_02_inbox/README.md)

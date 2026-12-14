@@ -11,10 +11,11 @@ One authoring-only Plugin adds a validated owner label to an Agent definition.
 
 ## Read the code
 
-Read [the Plugin and Agent](authoring_plugin.ex), then read
-[the tests](authoring_plugin_test.exs).
-`Labels` owns the `labels` section. The Agent registers it with
-`plugins: [Labels]` and declares `owner("examples")` in that section.
+Find `owner("examples")` in the [Agent](authoring_plugin.ex).
+The `Labels` Plugin owns this section. Compare its entry with the
+map supplied to `Agent.define/1` in the [test](authoring_plugin_test.exs).
+Both definitions contain the same contribution. A command changes the
+count to 3 and leaves the Plugin entries unchanged.
 
 ## Run it
 
@@ -49,11 +50,6 @@ AgentServer.
 This example teaches authoring-only Plugin data. It does not add runtime Plugin
 behavior, topology endpoints, or a persistence upgrade Action. The provider
 version identifies its contract; it does not perform an automatic upgrade.
-
-## Files
-
-- [Source](authoring_plugin.ex)
-- [Tests](authoring_plugin_test.exs)
 
 An authoring-only Plugin needs no runtime adapter and can be part of an
 AgentServer definition. Pure authoring does not start runtime work.

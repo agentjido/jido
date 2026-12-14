@@ -9,7 +9,10 @@ Map and Choice remain named canonical components in the inspected Flow graph.
 
 ## Read the code
 
-Read [the Flow](compiled_program.ex), then [the test](compiled_program_test.exs).
+Locate `items` and `selected` in the [Flow](compiled_program.ex). The
+[test](compiled_program_test.exs) inspects their dependencies before calling
+`Jido.Exec.compile/2`. Compare the declared components with the resulting
+workflow.
 
 ## Run it
 
@@ -25,11 +28,6 @@ Authoring inspection preserves component identity before Runic compilation.
 ## Limits
 
 This lesson does not prove Map concurrency or Choice branch execution.
-
-## Files
-
-- [Flow](compiled_program.ex)
-- [Tests](compiled_program_test.exs)
 
 [Previous: Inputs and Output](../02_07_inputs_and_output/README.md) |
 [Next: Flow Execution](../../03_flow_execution/README.md)

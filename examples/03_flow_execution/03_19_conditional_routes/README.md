@@ -11,8 +11,10 @@ matching Choice option.
 
 ## Read the code
 
-Read [the Agent and Flow](conditional_routes.ex) first. Then read
-[the behavior tests](conditional_routes_test.exs).
+The [test](conditional_routes_test.exs) calls `fetch_signal/1` with an empty
+map. Follow the first matching option in the [Flow](conditional_routes.ex).
+Compare the selected route with the list of calls recorded by the [test
+service](../../../test/support/jido_agent/workflow_sdk_case.ex).
 
 ## Run it
 
@@ -37,8 +39,4 @@ they are not anonymous predicate functions.
 The provider policy is local example policy. It is not an automatic retry or
 circuit-breaker feature.
 
-## Files
-
-- [Source](conditional_routes.ex)
-- [Tests](conditional_routes_test.exs)
 Previous: [Effectful Steps](../03_18_effectful_steps/README.md) | Next: [Parallel Join](../03_20_parallel_join/README.md)

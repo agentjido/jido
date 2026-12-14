@@ -9,7 +9,10 @@ This lesson records, projects, encodes, decodes, and closes one portable Session
 
 ## Read the code
 
-Read [the Session operations](session_value.ex) first.
+In the [test](session_value_test.exs), `record/3` receives “portable note”.
+The [Session functions](session_value.ex) append the user message and
+an acknowledgement. The original revision stays at 0. The new revision
+is 2. Pass that new value to `messages/1` to see both messages.
 
 ## Run it
 
@@ -31,11 +34,6 @@ This lesson does not start an Agent or write a persistence adapter.
 
 Session lifecycle and codec operations compose cleanly. Concurrent writers
 still need an AgentServer or application compare-and-swap policy.
-
-## Files
-
-- [Source](session_value.ex)
-- [Tests](session_value_test.exs)
 
 [Previous: Thread values](../19_01_thread_agent/README.md)
 

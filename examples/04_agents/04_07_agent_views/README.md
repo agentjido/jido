@@ -11,7 +11,9 @@ process.
 
 ## Read the code
 
-Read [the public view example](public_agent_view.ex) first.
+In the [test](public_agent_view_test.exs), the title of `document-7` is “secret
+draft”. Follow [`PublicAgentView.project/1`](public_agent_view.ex) to the
+result. The test checks the public operations and rejects a `state` key.
 
 ## Run it
 
@@ -29,10 +31,5 @@ not a Phoenix View or a runtime-state API.
 
 The caller must supply trusted Catalog identifiers. The view does not perform
 authorization.
-
-## Files
-
-- [Source](public_agent_view.ex)
-- [Tests](public_agent_view_test.exs)
 
 Previous: [Agent callbacks](../04_06_agent_callbacks/README.md) | Next: [Data-defined Agent](../04_08_data_defined_agent/README.md)

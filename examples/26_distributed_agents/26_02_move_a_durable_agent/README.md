@@ -14,6 +14,9 @@ Read [the approval Agent and Flow](../support/approval_desk.ex), then read
 [the remote client](example.ex) and
 [the order of the move](move_a_durable_agent_test.exs).
 
+The tests use the [peer controls](../support/peer_hosts.exs) to
+stop the old instance before the new home accepts the approval.
+
 ## Run it
 
 `mix test.examples examples/26_distributed_agents/26_02_move_a_durable_agent --warnings-as-errors`
@@ -42,10 +45,5 @@ the wait. Timed wakes under competing hosts need their own acceptance case.
 **Application code.** The operator orders the stop, start, and route update.
 Jido already restores the Agent and its waiting Turn. A planned move can use
 these operations with the store that the application deploys.
-
-## Files
-
-- [Approval Agent and Flow](../support/approval_desk.ex)
-- [Tests](move_a_durable_agent_test.exs)
 
 [Previous lesson](../26_01_pinned_singleton/README.md) · [Next lesson](../26_03_shared_store_ownership/README.md)

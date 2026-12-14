@@ -11,7 +11,11 @@ Agent identity.
 
 ## Read the code
 
-Read [the explicit shutdown client](shutdown_behavior.ex) first.
+The [test](shutdown_behavior_test.exs) starts two instances of the
+[Worker](../support/worker.ex). Follow [stop_activation/2](shutdown_behavior.ex)
+to see how it selects one process by Address. Compare that with
+`stop_supervised/1`, which stops the instance. The test reactivates both
+Addresses after it starts the replacement instance.
 
 ## Run it
 
@@ -38,10 +42,5 @@ remote failover or a distributed lease.
 Activation stop, instance stop, namespace rebinding, durable reactivation, and
 the local runtime ownership contract compose through public APIs. Runtime
 ownership is released by activation stop and is not restored from persistence.
-
-## Files
-
-- [Source](shutdown_behavior.ex)
-- [Tests](shutdown_behavior_test.exs)
 
 Previous: [Logical ownership transfer](../09_05_logical_ownership_transfer/README.md) | Next: [Declared topologies](../../10_declared_agent_topologies/README.md)

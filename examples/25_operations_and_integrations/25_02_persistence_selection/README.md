@@ -10,7 +10,10 @@ This lesson validates explicit, disabled, and instance-owned persistence profile
 
 ## Read the code
 
-Read [the selection boundary](persistence_selection.ex) first.
+Compare the three calls in the [test](persistence_selection_test.exs) with the
+[adapter selection functions](persistence_selection.ex). Follow the store
+configuration through explicit selection and inheritance. Check what the
+disabled case returns.
 
 ## Run it
 
@@ -35,11 +38,6 @@ This lesson does not contact Redis, S3, Ecto, or another external store.
 The public persistence resolver makes adapter ownership clear. Each real
 adapter must document atomic writes, uncertain outcomes, credentials,
 availability, and cleanup.
-
-## Files
-
-- [Source](persistence_selection.ex)
-- [Tests](persistence_selection_test.exs)
 
 [Previous: Production configuration](../25_01_production_configuration/README.md)
 

@@ -9,8 +9,10 @@ One Turn commits state and then injects a failing Plugin delivery effect.
 
 ## Read the code
 
-Read [the Agent, Directive, and Plugin](commit_before_effects.ex), then read
-[the failure drill](commit_before_effects_test.exs).
+The [test](commit_before_effects_test.exs) sends `delivery-1` to the
+[counter](commit_before_effects.ex). Follow the Directive to the Plugin that
+fails. Compare the effect error with the snapshot. The increment is already
+committed at count 1.
 
 ## Run it
 
@@ -45,7 +47,5 @@ shows pending effects while work is active, but it does not retain the last
 effect outcome after the Agent becomes idle. Applications that need a queryable
 effect ledger must own one in domain or Plugin state.
 
-## Files
-
-- [Agent, Directive, and Plugin](commit_before_effects.ex)
-- [Failure drill](commit_before_effects_test.exs)
+[Previous: Turn Result](../06_04_turn_result/README.md) |
+[Next: Turn Control](../06_06_turn_control/README.md)

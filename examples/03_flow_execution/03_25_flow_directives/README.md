@@ -12,8 +12,9 @@ component succeeds.
 
 ## Read the code
 
-Read [the Agent and Flows](flow_directives.ex), then [the recording
-Plugin](effects.ex), and finish with the behavior test.
+Follow `run_signal/1` from the [test](flow_directives_test.exs) to the [Agent
+and Flows](flow_directives.ex). The candidate count is 3. Compare the returned
+labels with the order in which the [Plugin](effects.ex) records the effects.
 
 ## Run it
 
@@ -39,11 +40,7 @@ runtime. The example does not use Jido's private instance registry.
 This example teaches the Agent integration boundary. Detailed Flow scheduling,
 dependency, and executor mechanics belong to `jido_action` tests.
 
-## Files
+For recovery across restarts, see [Durable execution](../../13_durable_execution/README.md).
 
-- [Agent and Flows](flow_directives.ex)
-- [Recording Plugin](effects.ex)
-- [Tests](flow_directives_test.exs)
-
-Previous: [Executable Continuation](../03_24_executable_continuation/README.md) |
-Next: [Flow Durability](../../13_durable_execution/README.md)
+[Previous: Executable Continuation](../03_24_executable_continuation/README.md) |
+[Next: Agents](../../04_agents/README.md)

@@ -20,8 +20,10 @@ The ExUnit test also proves these cases:
 
 ## Read the code
 
-Read [the ExUnit proof](waterpark_test.exs) with the
-[Waterpark Agents](waterpark.ex).
+Follow the first guest in the [test](waterpark_test.exs) through passivation
+and reactivation in the [Waterpark](waterpark.ex). The saved count reaches
+three visits. For the approval case, compare the Turn ID before the wait and
+after the Agent wakes.
 
 ## Run it
 
@@ -45,9 +47,6 @@ default count is 1,000 Agents. It is not part of the normal test run.
 The bounded test is not a capacity claim. It does not start another BEAM node,
 measure sustained load, or prove remote placement and routing.
 
-## Files
-
-- [Agents and load helper](waterpark.ex)
-- [Tests](waterpark_test.exs)
-
 Previous: [External Uncertainty](../13_07_external_uncertainty/README.md)
+
+[Next: Durable Flow Start and Result](../13_09_durable_flow_start/README.md)

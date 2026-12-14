@@ -9,8 +9,10 @@ Use a normal Flow schema to define and override application reasoning input.
 
 ## Read the code
 
-Read [the reasoning Flow and Agent](schema_driven_overrides.ex), then read the
-behavior test.
+Compare the greeting defaults in the [Agent and
+Flow](schema_driven_overrides.ex) with the route in the
+[test](schema_driven_overrides_test.exs). Supply the greeting override for Ada.
+The reply changes to “Good morning, Ada!” An unknown input key fails preflight.
 
 ## Run it
 
@@ -35,11 +37,6 @@ run time.
 The public Flow schema and AI Agent reasoning declaration compose cleanly. No
 private API or provider fixture is required. This example does not identify a
 core SDK gap.
-
-## Files
-
-- [Source](schema_driven_overrides.ex)
-- [Tests](schema_driven_overrides_test.exs)
 
 [Previous: Revision and adaptive reasoning](../17_04_revision_and_adaptive/README.md) |
 [Next lesson](../17_06_reasoning_task_list/README.md)

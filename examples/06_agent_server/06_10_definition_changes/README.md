@@ -12,8 +12,10 @@ document.
 
 ## Read the code
 
-Read [the definitions](definition_changes.ex), then
-[the behavior tests](definition_changes_test.exs).
+Start with the counter at 2 in the [test](definition_changes_test.exs). Compare
+the [definitions](definition_changes.ex) before and after the upgrade. The
+activation changes. The next call uses the original Address and brings the
+count to 3.
 
 ## Run it
 
@@ -31,11 +33,6 @@ AgentServer. It does not migrate active Flow work.
 
 The upgrade does not move active Flow work or change the saved Agent origin.
 Rollback must publish a later compatible definition version.
-
-## Files
-
-- [Definitions](definition_changes.ex)
-- [Tests](definition_changes_test.exs)
 
 Previous: [Runtime Inspection](../06_08_runtime_inspection/README.md) |
 Next: [Logical Identity](../../07_instance_catalog_documents/07_04_logical_identity/README.md)

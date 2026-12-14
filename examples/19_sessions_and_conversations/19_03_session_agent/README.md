@@ -1,6 +1,6 @@
 # 19_03 AI conversation projection
 
-This lesson runs one offline AI Turn and projects its committed Session into
+This lesson runs one offline AI Turn and projects the resulting Session into
 the complete messages that a later model call can see.
 
 ## What you will learn
@@ -11,7 +11,11 @@ the complete messages that a later model call can see.
 
 ## Read the code
 
-Read [the Session Agent](session_agent.ex) first.
+The [test](session_agent_test.exs) starts with `session: nil` and asks
+the [Agent](session_agent.ex) what a Session owns. The [offline client](../../support/offline_inference_client.ex)
+returns “A Session owns one Thread.” Pass `next.state.session` to
+`Projection.messages/1`. Check the user question and assistant answer
+in that order.
 
 ## Run it
 
@@ -22,8 +26,8 @@ projects one complete user and assistant exchange.
 
 ## Important behavior
 
-The projection reads committed Session state. It does not read provider state
-or private AgentServer process state.
+The caller keeps the Agent returned by `cmd/3`. For a hosted commit, see
+[reply ownership](../19_06_request_modes/README.md).
 
 ## Limits
 
@@ -33,12 +37,6 @@ This lesson does not test history windows, persistence, or concurrent requests.
 
 The AI Agent, Session, and public Thread projection compose cleanly. The
 application must still decide which projection is safe for each external UI.
-
-## Files
-
-- [Source](session_agent.ex)
-- [Tests](session_agent_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: Session values](../19_02_session_value/README.md)
 

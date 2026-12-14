@@ -1,16 +1,16 @@
 # 14_03 Causal Trace
 
-A parent and two child Agents keep one trace across work and result Signals.
-
-## What you will learn
-
-- How `agent_start`, `agent_send`, and `parent_send` retain causal metadata.
-- How an external collector correlates work without changing business Signals.
+Match one committed Turn to the Signal that started it and to its telemetry.
 
 ## Read the code
 
-Read [the parent Agent](causal_trace.ex), then the [worker Agent](worker.ex), the
-shared [EventProbe](../support/event_probe.ex), and the behavior test.
+1. In the [test](causal_trace_test.exs), [EventProbe](../support/event_probe.ex)
+   attaches to the Agent ID before the call. Follow `compute_signal/1`
+   with value 7 to the [Agent](causal_trace.ex).
+2. The `compute` route doubles the input and saves 14 in both result fields.
+   The call returns the Turn ID. The test reads the state from a snapshot.
+3. Find the `:settled` event. Check its Turn ID against the call and its
+   Signal ID against the request. The event also carries a trace ID.
 
 ## Run it
 
@@ -18,25 +18,11 @@ shared [EventProbe](../support/event_probe.ex), and the behavior test.
 mix test.examples examples/14_observability/14_03_causal_trace --warnings-as-errors
 ```
 
-Expected result: the parent, child, and result Turns share one trace ID with the
-expected parent span relationships.
-
-## Important behavior
-
-The Agents return business state and Directives only. Jido adds the trace and
-causal fields to runtime events.
-
 ## Limits
 
-The example proves local causal propagation only. It does not prove remote
-Agent placement or cross-node lifecycle guarantees.
+One Agent computes both values. This test does not check trace propagation
+between Agents or parent and child spans. For a request between Agents,
+see [Signal journey](../../08_signals_and_messaging/08_08_follow_one_signal/README.md).
 
-## Files
-
-- [Parent Agent](causal_trace.ex)
-- [Worker Agent](worker.ex)
-- [Shared EventProbe](../support/event_probe.ex)
-- [Tests](causal_trace_test.exs)
-
-Previous: [Metrics](../14_02_metrics/README.md) |
-Next: [OpenTelemetry](../14_04_open_telemetry/README.md)
+[Previous: Metrics](../14_02_metrics/README.md) |
+[Next: OpenTelemetry](../14_04_open_telemetry/README.md)

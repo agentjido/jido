@@ -10,8 +10,9 @@ and AgentServer hosting.
 
 ## Read the code
 
-Read [the Agent](pure_hosted_parity.ex), then read
-[the parity proof](pure_hosted_parity_test.exs).
+The [test](pure_hosted_parity_test.exs) sends an increment of 4 to a
+[counter](pure_hosted_parity.ex) that starts at 3. Compare the direct candidate
+with the hosted snapshot. The reply carries 7. The source still holds 3.
 
 ## Run it
 
@@ -54,7 +55,5 @@ shows the compile-time rule beside the first selectors.
 - Limits and non-guarantees: parity does not add hosted lifecycle or effect
   guarantees to pure execution.
 
-## Files
-
-- [Agent](pure_hosted_parity.ex)
-- [Parity proof](pure_hosted_parity_test.exs)
+[Previous: OTP Supervision](../06_01_start_and_address/README.md) |
+[Next: Request Modes](../06_03_request_modes/README.md)

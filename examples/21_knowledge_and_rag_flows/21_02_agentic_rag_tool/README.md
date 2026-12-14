@@ -14,6 +14,13 @@ its Session, and returns an offline cited answer.
 Read [the retrieval Action and Agent](agentic_rag_tool.ex), then read the
 [offline tool client](../support/rag_tool_client.ex).
 
+The client scripts the retrieval request and delegates other callbacks
+to the [shared offline client](../../support/offline_inference_client.ex).
+
+The [test](agentic_rag_tool_test.exs) asks for the retention limit. Follow the
+tool entry in the returned Session. Check that its source ID is `doc-1` and
+compare it with the answer.
+
 ## Run it
 
 `mix test.examples examples/21_knowledge_and_rag_flows/21_02_agentic_rag_tool --warnings-as-errors`
@@ -37,12 +44,6 @@ quality or prove that the final answer follows the returned evidence.
 The normal AI tool contract is sufficient for agentic RAG. The application
 owns retrieval, storage, authorization, and citations. Jido core does not own
 an MCP or Retriever implementation for this example.
-
-## Files
-
-- [Source](agentic_rag_tool.ex)
-- [Tests](agentic_rag_tool_test.exs)
-- [Offline tool client](../support/rag_tool_client.ex)
 
 [Previous: Two-step RAG](../21_01_two_step_rag/README.md)
 

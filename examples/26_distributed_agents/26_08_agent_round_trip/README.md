@@ -16,6 +16,9 @@ with the [counter](../support/counter.ex) and [approval desk](../support/approva
 The [peer controls](../support/peer_hosts.exs) stop the supervised instances.
 The [Mnesia setup](../support/mnesia_hosts.exs) keeps the disk table on B.
 
+In the first test, trace the same Address from A to B and back to A. The count
+reaches 5. Compare the three activation IDs.
+
 ## Run it
 
 `mix test.examples examples/26_distributed_agents/26_08_agent_round_trip --warnings-as-errors`

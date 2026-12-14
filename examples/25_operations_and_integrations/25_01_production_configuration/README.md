@@ -11,7 +11,10 @@ the complete supervised Agent tree.
 
 ## Read the code
 
-Read [the configured runtime and Agent](production_configuration.ex) first.
+The [test](production_configuration_test.exs) starts
+[`ConfiguredRuntime`](production_configuration.ex) with `max_tasks: 16`. Follow
+the request to `runtime-agent`. Check which processes remain after the instance
+stops.
 
 ## Run it
 
@@ -34,10 +37,5 @@ deployment platform shutdown timeout.
 OTP supervision and the public Jido instance API compose cleanly. A production
 host must still order traffic draining, quiesce, persistence, and supervisor
 shutdown for its deployment environment.
-
-## Files
-
-- [Source](production_configuration.ex)
-- [Tests](production_configuration_test.exs)
 
 [Next: Persistence adapter selection](../25_02_persistence_selection/README.md)

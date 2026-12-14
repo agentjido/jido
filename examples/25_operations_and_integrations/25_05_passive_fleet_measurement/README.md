@@ -11,7 +11,10 @@ activation and passivation.
 
 ## Read the code
 
-Read [the measured Agent and report builder](passive_fleet_measurement.ex) first.
+Start with eight Agents in the [test](passive_fleet_measurement_test.exs).
+Follow the activation and passivation samples to the [report
+builder](passive_fleet_measurement.ex). The resident count goes from 0 to 8 and
+back to 0. The [benchmark](benchmark.exs) uses the same code with 50 Agents.
 
 ## Run it
 
@@ -52,12 +55,6 @@ controlled benchmark and published evidence.
 - Recovery result: later activation loads the same logical Agent state.
 - Limits and non-guarantees: the report is not a capacity, cluster, or
   host-loss durability claim.
-
-## Files
-
-- [Source](passive_fleet_measurement.ex)
-- [Tests](passive_fleet_measurement_test.exs)
-- [Runner](benchmark.exs)
 
 [Previous: External adapter boundary](../25_04_external_adapter_boundary/README.md)
 

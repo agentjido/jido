@@ -10,7 +10,10 @@ same wait identity.
 
 ## Read the code
 
-Read [the Flow](restart_recovery.ex), then [the test](restart_recovery_test.exs).
+Save the reference and wait ID as in the [test](restart_recovery_test.exs).
+Find the approval step in the [Flow](restart_recovery.ex). After the instance
+restarts, compare the wait ID with the saved one. The approval completes order
+42.
 
 ## Run it
 
@@ -32,11 +35,6 @@ application must make external effects idempotent.
 
 Instance restart uses the same public Flow, wait, Signal, and persistence
 contracts. Recovery remains explicit and tested.
-
-## Files
-
-- [Flow](restart_recovery.ex)
-- [Tests](restart_recovery_test.exs)
 
 [Previous: Start and Result](../13_09_durable_flow_start/README.md) |
 [Next: Signal Resume](../13_11_durable_signal_resume/README.md)

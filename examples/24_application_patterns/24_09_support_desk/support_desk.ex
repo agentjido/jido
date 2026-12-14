@@ -21,6 +21,7 @@ defmodule Jido.Examples.Patterns.SupportDesk do
   end
 
   ai do
+    # Admit and Expand in reasoning.ex select the text that ReAct can see.
     reasoning Reasoning do
       instructions "Give one verified support step. Use ticket controls for status changes."
     end

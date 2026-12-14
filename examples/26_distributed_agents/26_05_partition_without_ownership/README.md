@@ -10,8 +10,15 @@ between the nodes while both can still reach the database.
 
 ## Read the code
 
-Read [the local ticket ingress](partitioned_ingress.ex), then read
-[the partition test](partition_without_ownership_test.exs).
+Follow a request from the [partition test](partition_without_ownership_test.exs)
+through [local ingress](partitioned_ingress.ex) to the [ticket Agent](../support/ticket.ex).
+
+The tests use the [peer controls](../support/peer_hosts.exs) to
+disconnect the nodes while both still have access to SQL.
+
+The [SQL setup](../support/sql_hosts.exs) connects both peers to the store.
+The [test repositories](../support/sql_repos.ex) select SQLite or PostgreSQL.
+The default test uses a local SQLite file.
 
 ## Run it
 
@@ -44,13 +51,6 @@ node A can renew the lease, node B must reject local activation. Then stop A
 from renewing, let B take over, and reconnect A. An A Turn that had already
 started must fail its commit check once B holds a newer lease. Any pending
 deadline must resolve under the valid lease.
-
-## Files
-
-- [Local ticket ingress](partitioned_ingress.ex)
-- [Ticket Agent](../support/ticket.ex)
-- [Tests](partition_without_ownership_test.exs)
-- [SQL test setup](../support/sql_hosts.exs)
 
 [Previous lesson](../26_04_recover_a_ticket_deadline/README.md) · [Next core contracts](../README.md#next-core-contracts)
 

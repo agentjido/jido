@@ -10,10 +10,14 @@ Explicit outputs form a local root → worker → sink → root pipeline.
 
 ## Read the code
 
-Read [the Agent](direct_connections.ex), then [the behavior tests](direct_connections_test.exs).
-The [worker](worker.ex) commits work and emits completion. The [sink](sink.ex)
-transforms completion into a receipt. Tests observe all runtimes through
-`Jido.list_agents/2` and public AgentServer snapshots.
+1. The [first test](direct_connections_test.exs) sends a request with value
+   3 to the [root](direct_connections.ex). Find `forward to: agent(:worker)`.
+2. The [worker](worker.ex) doubles 3 and emits a completion Signal.
+   Follow the first connection to the [sink](sink.ex). Its transform
+   returns a receipt. The second connection sends the receipt to the root.
+3. The [runtime helper](../support/runtime.ex) waits for the root to record
+   `completed == 6`. The root has committed twice. The worker and sink
+   have each committed once.
 
 ## Run it
 
@@ -45,14 +49,7 @@ Signal type. Output production remains `:unchecked`.
 ## Limits
 
 The root call confirms its own commit. Every destination commits a separate
-Turn. Delivery uses best-effort casts; there is no pipeline transaction or
+Turn. Delivery uses best-effort casts. There is no pipeline transaction or
 durable acknowledgement. Use the Bus lesson for counted broadcast.
-
-## Files
-
-- [Root Agent](direct_connections.ex)
-- [Worker](worker.ex)
-- [Sink](sink.ex)
-- [Tests](direct_connections_test.exs)
 
 Previous: [Named Agents](../10_01_named_agents/README.md) | Next: [Local Bus Broadcast](../10_03_bus_broadcast/README.md)

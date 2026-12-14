@@ -10,7 +10,9 @@ pause, resume, restore, and drain.
 
 ## Read the code
 
-Read [the Agent and state rules](purpose_loop.ex), then [the clock and Signal builders](clock.ex).
+The [test](purpose_loop_test.exs) starts the [Agent](purpose_loop.ex) with an
+empty list of completed steps. Follow the first tick from the [clock](clock.ex)
+into the Agent. Compare the completed steps before and after a duplicate tick.
 
 ## Run it
 
@@ -30,12 +32,6 @@ generation plus sequence pair makes delayed duplicate ticks harmless.
 
 This is one local Agent with an in-memory work list. It is not a durable queue
 or an endless Action loop.
-
-## Files
-
-- [Agent and state rules](purpose_loop.ex)
-- [Clock and Signals](clock.ex)
-- [Tests](purpose_loop_test.exs)
 
 Previous: [Runtime Subscription](../24_03_runtime_subscription/README.md) |
 Next: [Compensation](../24_05_compensation/README.md)

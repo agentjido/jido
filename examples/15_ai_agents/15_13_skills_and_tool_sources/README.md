@@ -12,8 +12,10 @@ MCP-shaped ToolSource.
 
 ## Read the code
 
-Read [the offline ToolSource](tool_sources.ex), then the
-[skill fixture](fixtures/skills/focused-review/SKILL.md), and then the test.
+The [test](tool_sources_test.exs) builds a skill source from the
+[fixture](fixtures/skills/focused-review/SKILL.md). Compare the tools it loads
+with the tools from the [offline ToolSource](tool_sources.ex). The loader ignores a
+source supplied in the request.
 
 ## Run it
 
@@ -43,12 +45,6 @@ authentication, capability negotiation, reconnect, or cancellation.
 The ToolSource contract cleanly separates trusted dynamic discovery and
 execution from request data. Protocol-specific lifecycle, credentials, and
 remote failure handling belong in `jido_connect` or another adapter package.
-
-## Files
-
-- [ToolSource](tool_sources.ex)
-- [Skill fixture](fixtures/skills/focused-review/SKILL.md)
-- [Tests](tool_sources_test.exs)
 
 Previous: [Media Operations](../15_12_media_operations/README.md) |
 Next: [Offline Testing](../15_14_offline_testing/README.md)

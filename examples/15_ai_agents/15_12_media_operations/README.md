@@ -11,8 +11,10 @@ video generation through one deterministic inference client.
 
 ## Read the code
 
-Read [the Flow](media_operations.ex), then the four
-[media Actions](media_actions.ex).
+Start with `Jido.Exec.run` in the [test](media_operations_test.exs). Follow the
+[Flow](media_operations.ex) into the four [media Actions](media_actions.ex).
+The [offline client](../../support/offline_inference_client.ex) supplies the
+data. Check the speech byte count and video task ID in the result.
 
 ## Run it
 
@@ -40,13 +42,6 @@ The existing callback surface composes as ordinary Actions; no media workflow
 API is required in core. Production video and file operations need explicit
 operation IDs, retry policy, durable references, and cleanup in application or
 adapter code.
-
-## Files
-
-- [Flow](media_operations.ex)
-- [Actions](media_actions.ex)
-- [Tests](media_operations_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 Previous: [Multimodal Content](../15_11_multimodal_content/README.md) |
 Next: [Skills and Tool Sources](../15_13_skills_and_tool_sources/README.md)

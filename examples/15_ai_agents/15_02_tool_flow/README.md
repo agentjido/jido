@@ -11,7 +11,11 @@ to the next model round.
 
 ## Read the code
 
-Read [the Agent and tools](agent.ex), then [the tests](tool_flow_test.exs).
+Start at the second [test](tool_flow_test.exs). Mimic replaces the two
+model calls. [AIModel](../../../test/support/jido_examples/ai_model.ex) first asks for `multiply_flow` with 6 and 7.
+Find that name in [the tool definitions](agent.ex). `MultiplyFlow` calls
+`Multiply` and returns its product. The second model call reads
+`result.metadata.tool_output`. The test expects “The product is 42.”
 
 ## Run it
 
@@ -36,10 +40,5 @@ prove remote tool delivery or arbitrary model-generated plans.
 
 Action and Flow tools reuse the normal execution boundary. No separate tool
 runtime is required.
-
-## Files
-
-- [Agent and tools](agent.ex)
-- [Tests](tool_flow_test.exs)
 
 Previous: [Basic Agent](../15_01_basic_agent/README.md) | Next: [Structured output](../15_03_structured_output/README.md)

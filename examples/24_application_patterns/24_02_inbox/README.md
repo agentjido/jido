@@ -13,7 +13,10 @@ translated event ID once.
 
 ## Read the code
 
-Read [the Agent](inbox.ex), then [the input sensor](inbox_sensor.ex).
+Follow the mailbox configuration from the [test](inbox_test.exs) into the
+[Agent](inbox.ex). Compare desired state with the running
+[sensor](inbox_sensor.ex). After replacement, send the stop request. Check both
+the empty map and the lookup of `mailbox`.
 
 ## Run it
 
@@ -38,12 +41,6 @@ the accepted event IDs. Agent shutdown stops the Manager and all sensors.
 
 This example does not define sustained-overload policy or durable transport
 acknowledgement.
-
-## Files
-
-- [Agent](inbox.ex)
-- [Sensor](inbox_sensor.ex)
-- [Tests](inbox_test.exs)
 
 Previous: [Approval Workflow](../24_01_approval_workflow/README.md) |
 Next: [Runtime Subscription](../24_03_runtime_subscription/README.md)

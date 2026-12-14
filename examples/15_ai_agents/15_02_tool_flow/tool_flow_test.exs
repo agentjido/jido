@@ -24,7 +24,10 @@ defmodule Jido.Examples.AI.ToolFlowTest do
     end)
 
     expect(ReqLLM, :generate_text, fn model, context, _options ->
-      {:ok, AIModel.text_response(model, context, "The product is 42.")}
+      # Read the result that MultiplyFlow in agent.ex sent back to the model.
+      result = List.last(ReqLLM.Context.to_list(context))
+      %{"product" => product} = result.metadata.tool_output
+      {:ok, AIModel.text_response(model, context, "The product is #{product}.")}
     end)
 
     agent = ToolFlow.Agent.instantiate!(id: unique_id("tool-flow"))

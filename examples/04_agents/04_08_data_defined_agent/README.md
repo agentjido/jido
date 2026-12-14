@@ -10,25 +10,15 @@ Import an Agent from JSON with a state Plugin and the core Timer Plugin.
 
 ## Read the code
 
-Read [the definition and Action](data_defined_agent.ex), then the tests.
-`Agent.define!/1` validates data. `Agent.instantiate!/2` adds identity and state.
-`registry/0` supplies stable application identifiers for the Actions, Plugins,
-schema, and option keys. JSON import resolves only those references and creates
-no atoms. `CountTurns` owns one state field. The core `Jido.Plugin.Timer`
-also starts a supervised runtime when the imported Agent starts.
-
-```elixir
-json = Jido.Examples.DataDefinedAgent.fixture_json()
-{:ok, definition} = Jido.Examples.DataDefinedAgent.from_json(json)
-instance = Jido.Agent.instantiate!(definition, id: "imported-counter")
-{:ok, server} = Jido.start_agent(MyApp.Jido, instance)
-:ok = Jido.AgentServer.await_ready(server)
-request = Jido.Examples.DataDefinedAgent.schedule_signal!(0)
-{:ok, _committed, _directives} = Jido.AgentServer.call(server, request)
-```
-
-`MyApp.Jido` must be a running Jido instance. The schedule request commits
-before the Timer delivers the count command in a second Turn.
+1. In the [first test](data_defined_agent_test.exs), follow the definition
+   through [`encode/0`](data_defined_agent.ex) and back through the decoder.
+   A direct call and a hosted call both produce count 3 after one Turn.
+2. The Timer test starts with a [saved document](fixtures/agent.json).
+   `registry/0` supplies the installed targets that the decoder can use.
+   Compare the empty definition fields with the Agent after startup.
+3. The first Turn schedules work. The next Turn updates the count.
+   See the [Timer import tests](../../../test/jido/agent/timer_codec_test.exs)
+   for additional validation cases.
 
 ## Run it
 
@@ -38,43 +28,18 @@ mix test.examples examples/04_agents/04_08_data_defined_agent --warnings-as-erro
 
 ## Important behavior
 
-Expected result: JSON round trips preserve the definition; direct and live
-commands produce the same state. The imported Timer retains its options,
-delivers a later count command, and stops with the Agent. Import with an empty
-Registry or a missing Timer reference fails.
-
-A document requires installed, trusted Plugin and Action code. It does not
-install code or start a process. This example declares the runtime Plugin in
-`plugins`; the separate authoring-only `Jido.Plugin.Timer.DSL` Plugin
-describes schedules. A one-shot timer is not durable and can be lost on restart.
-Definition JSON has no instance ID or state. Complete instance JSON can also
-store validated state and identity; the tests prove this round trip. A
-persistence checkpoint adds revision and recovery data for an Activation and
-pending work. Use persistence to recover execution.
+The definitions survive a JSON round trip. A missing Timer reference
+or empty Registry prevents import.
 
 ## Limits
 
-Parity applies only to targets and schemas that both definitions can resolve
-through the trusted Catalog. Code-only callbacks are outside the JSON parity
-claim. One-shot Timer timers are not durable.
+A definition contains neither instance ID nor state. The caller supplies
+them at instantiation. JSON import needs the installed Action and Plugin
+code. A one-shot timer can be lost on restart.
 
-See [Named Members](../../10_declared_agent_topologies/10_01_named_agents/README.md) for a JSON
-round trip that starts a composed Agent. The core authoring tests cover the
-full DSL, data, and JSON format matrix.
+For a composed Agent, see [Named Agents](../../10_declared_agent_topologies/10_01_named_agents/README.md).
+See [Plugin DSL](../../05_plugins/05_07_plugin_dsl/README.md) for custom syntax
+that produces the same contribution format.
 
-- [Source](data_defined_agent.ex)
-- [Tests](data_defined_agent_test.exs)
-- [Timer import tests](../../../test/jido/agent/timer_codec_test.exs)
-
-Previous: [Agent Views](../04_07_agent_views/README.md) | Next: [Plugins](../../05_plugins/README.md)
-
-The [saved input document](fixtures/agent.json) is checked in. The Timer
-startup test reads it directly with `registry/0`; it does not first encode a
-new document. See [Plugin DSL](../../05_plugins/05_07_plugin_dsl/README.md) for
-custom syntax that lowers to the same contribution format.
-
-## Files
-
-- [Source](data_defined_agent.ex)
-- [Tests](data_defined_agent_test.exs)
-- [Saved input document](fixtures/agent.json)
+[Previous: Agent Views](../04_07_agent_views/README.md) |
+[Next: Plugins](../../05_plugins/README.md)

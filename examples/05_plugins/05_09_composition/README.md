@@ -11,10 +11,11 @@ One Agent combines a pure tenant input with a live authorization input.
 
 ## Read the code
 
-Read [the composed Agent](composition.ex), then read the
-[behavior tests](composition_test.exs).
-Read [the local input Plugins](inputs.ex) next. These small local copies keep
-both inputs visible in this lesson. Their contracts match the earlier lessons.
+Start with the Signal in the [test](composition_test.exs). It has subject
+`tenant/ACME` and a test token. The two [input Plugins](inputs.ex)
+prepare the tenant name and check the token separately.
+The [Agent](composition.ex) combines them. The committed owner is
+`acme:operator` and the accepted count is 1.
 
 ## Run it
 
@@ -35,10 +36,5 @@ whose data it consumes.
 
 This example composes two inputs only. It does not define a general policy
 language or allow one Plugin to change another Plugin's input.
-
-## Files
-
-- [Composed Agent](composition.ex)
-- [Tests](composition_test.exs)
 
 Previous: [Plugin DSL](../05_07_plugin_dsl/README.md) | Next: [Identity](../05_10_identity/README.md)

@@ -10,8 +10,10 @@ component without dispatching effects.
 
 ## Read the code
 
-Read [the Flow](effects_and_failure.ex), then
-[the test](effects_and_failure_test.exs).
+Compare the two calls in the [test](effects_and_failure_test.exs). Follow the
+successful result and its effects through the [Flow](effects_and_failure.ex).
+In the failure case the error identifies the `reject` node and reason
+`:planned_rejection`.
 
 ## Run it
 
@@ -27,11 +29,6 @@ error without exposing its effects.
 ## Limits
 
 Commit-before-effects and dispatch failure belong to AgentServer lessons.
-
-## Files
-
-- [Flow](effects_and_failure.ex)
-- [Tests](effects_and_failure_test.exs)
 
 [Previous: Handoff](../03_10_handoff/README.md) |
 [Next: Wait and Signal](../03_12_wait_and_signal/README.md)

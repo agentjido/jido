@@ -11,8 +11,10 @@ committed.
 
 ## Read the code
 
-Read [the waiting Agent, Flow, and projection](runtime_timeline.ex), then the
-three observation points in the test.
+The [test](runtime_timeline_test.exs) takes its first reading at revision 0.
+Follow the wait and resume steps in the [Flow](runtime_timeline.ex). Compare
+the active Turn ID while waiting with the final snapshot and its `:completed`
+status.
 
 ## Run it
 
@@ -37,11 +39,6 @@ event history and do not capture every internal transition.
 The public status value provides the stable fields needed for an operational
 timeline. A durable history, retention policy, and user-facing projection
 remain application or observability-system work.
-
-## Files
-
-- [Source](runtime_timeline.ex)
-- [Tests](runtime_timeline_test.exs)
 
 Previous: [OpenTelemetry](../14_04_open_telemetry/README.md) |
 Next: [Failed Turn Debugging](../14_06_failed_turn_debugging/README.md)

@@ -12,8 +12,10 @@ committed Agent state.
 
 ## Read the code
 
-Read [the Agent with sensitive data](safe_metadata.ex), then the external event
-probe assertions.
+Find the sensitive fields in the [Agent](safe_metadata.ex). The
+[test](safe_metadata_test.exs) attaches [EventProbe](../support/event_probe.ex)
+before the call. Compare the values it can observe with the fields the test
+excludes.
 
 ## Run it
 
@@ -39,12 +41,6 @@ custom exporters, and external libraries need their own data policy.
 The core allowlist gives a safe default for Jido-owned events. Application
 events still need explicit field review, redaction tests, and retention rules.
 A durable audit record is application state; telemetry is best effort.
-
-## Files
-
-- [Source](safe_metadata.ex)
-- [Tests](safe_metadata_test.exs)
-- [Shared event probe](../support/event_probe.ex)
 
 Previous: [Failed Turn Debugging](../14_06_failed_turn_debugging/README.md) |
 Next: [Activation Measurements](../14_08_activation_measurements/README.md)

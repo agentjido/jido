@@ -23,6 +23,20 @@ defmodule Jido.Examples.Evaluation.RunChecksTest do
     assert fail_result.checks.guardrail
   end
 
+  test "missing or nonnumeric limits cannot turn a regression into a pass" do
+    [_, regression] = __DIR__ |> Path.join("fixtures/runs.json") |> File.read!() |> JSON.decode!()
+    input = atomize_top_level(regression)
+
+    for invalid <- [
+          %{run: %{}, expected: %{}},
+          update_in(input.expected, &Map.delete(&1, "budgets")),
+          put_in(input.expected["budgets"]["total_cost"], "0.01"),
+          update_in(input.run, &Map.delete(&1, "usage"))
+        ] do
+      assert {:error, %Jido.Error.ValidationError{}} = Jido.Exec.run(RunChecks, invalid)
+    end
+  end
+
   defp atomize_top_level(%{"run" => run, "expected" => expected}),
     do: %{run: run, expected: expected}
 end

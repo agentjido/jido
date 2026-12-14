@@ -11,9 +11,10 @@ Plugin runtime.
 
 ## Read the code
 
-Read [the Agent](directive_agent.ex) first. Then read
-[the Directive, Effects Plugin, and Plugin runtime](effects.ex), followed by
-[the behavior tests](directive_agent_test.exs).
+In the [test](directive_agent_test.exs), follow one command from the
+[Agent](directive_agent.ex) to the [Directive handlers](effects.ex).
+The handlers record `first`, `second` and `third` in that order.
+Check that every record has the same Turn ID and sees revision 1.
 
 ## Run it
 
@@ -38,9 +39,4 @@ The host application supervises the Registry that addresses that runtime.
 The recording Plugin is a deterministic local adapter. It does not prove remote
 delivery, retry, idempotency, or durable effect recovery.
 
-## Files
-
-- [Agent source](directive_agent.ex)
-- [Directive, Plugin, and runtime](effects.ex)
-- [Behavior tests](directive_agent_test.exs)
 Previous: [Pure Execution](../04_04_pure_execution/README.md) | Next: [Agent Callbacks](../04_06_agent_callbacks/README.md)

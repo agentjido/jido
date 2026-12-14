@@ -10,8 +10,9 @@ same public execution path used by applications.
 
 ## Read the code
 
-Read [the Action](testing_actions.ex), then read
-[the tests](testing_actions_test.exs).
+The [test](testing_actions_test.exs) holds the subtotal at 2,000 cents. Trace
+25 percent through [`ApplyDiscount`](testing_actions.ex) to 1,500 cents.
+Compare the two valid endpoints with the rejection at 101 percent.
 
 ## Run it
 
@@ -30,7 +31,4 @@ normalization as one public contract.
 Three cases do not prove all integer behavior. Property tests are a separate
 repository gate.
 
-## Files
-
-- [Action](testing_actions.ex)
-- [Tests](testing_actions_test.exs)
+[Previous: Inline Actions](../01_05_inline_actions/README.md)

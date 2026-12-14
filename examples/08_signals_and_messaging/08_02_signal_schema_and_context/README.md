@@ -10,8 +10,10 @@ context.
 
 ## Read the code
 
-Read [the Signal](signal_schema_and_context.ex), then read
-[the tests](signal_schema_and_context_test.exs).
+The [test](signal_schema_and_context_test.exs) builds `request-1` for
+`tenant-7`. Follow [`new_for_tenant!/2`](signal_schema_and_context.ex). The
+operation stays in the data. Read the tenant from context with the key
+`tenantid`.
 
 ## Run it
 
@@ -28,7 +30,5 @@ Context is flat transport metadata. Domain values stay in Signal data.
 
 A tenant context value is not proof of authorization.
 
-## Files
-
-- [Signal](signal_schema_and_context.ex)
-- [Tests](signal_schema_and_context_test.exs)
+[Previous: Signal Envelope](../08_01_signal_envelope/README.md) |
+[Next: Router Precedence](../08_03_router_precedence/README.md)

@@ -11,8 +11,11 @@ and refusal behavior through a normal one-step Flow.
 
 ## Read the code
 
-Read [the scorer Flow](evaluate_case.ex), then read the
-[case fixture](fixtures/cases.json).
+Start with the two records in [cases.json](fixtures/cases.json). Follow
+`Jido.Exec.run` in the [test](evaluate_case_test.exs) to the
+[Flow](evaluate_case.ex). It requires both `actual` and `expected` before
+`Score` compares them. An empty case returns a validation error. A valid
+case with the wrong answer returns the failed checks.
 
 ## Run it
 
@@ -34,13 +37,8 @@ The aggregate score gives equal weight to all four checks.
 
 ## Core Fit and Gaps
 
-Fixtures, Actions, Flows, and ExUnit provide enough integration coverage. Jido
-does not need an Eval dataset or scorer API for this example.
-
-## Files
-
-- [Source](evaluate_case.ex)
-- [Tests](evaluate_case_test.exs)
-- [Cases](fixtures/cases.json)
+The Flow uses `Map.put/3` to add the citation field before it builds the
+schema. See [EX-017](../../core_gaps.md#ex-017-extend-an-object-with-string-keys)
+for the limit on string keys in `Jido.Joi.extend/2`.
 
 [Next: Offline model judge](../22_02_offline_model_judge/README.md)

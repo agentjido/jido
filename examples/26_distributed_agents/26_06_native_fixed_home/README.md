@@ -13,6 +13,13 @@ same counter on one activation.
 
 Read the [instance configuration](example.ex), then the [two-peer tests](example_test.exs).
 
+The tests use the [peer controls](../support/peer_hosts.exs) to
+disconnect the caller while the home processes a Turn.
+
+Follow the two increments into the [counter](../support/counter.ex). The [Turn
+barrier](../support/turn_start_gate.ex) lets the test disconnect a peer after a
+Turn starts.
+
 ## Run it
 
 `mix test.examples examples/26_distributed_agents/26_06_native_fixed_home --warnings-as-errors`
@@ -39,12 +46,5 @@ home BEAM stops. Fixed-home routing does not promote the ingress peer.
 
 Instance routing and stable Addresses provide the core path. The application
 owns node discovery, the configured home, and reconciliation of unknown outcomes.
-
-## Files
-
-- [Source](example.ex)
-- [Tests](example_test.exs)
-- [Counter](../support/counter.ex)
-- [Fault gate](../support/turn_start_gate.ex)
 
 [Previous](../26_05_partition_without_ownership/README.md) · [Next](../26_07_native_ticket_recovery/README.md)

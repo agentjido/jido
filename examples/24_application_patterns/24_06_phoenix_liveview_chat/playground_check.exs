@@ -13,6 +13,8 @@ defmodule Jido.Examples.Patterns.LiveChat.PlaygroundCheck do
   alias Jido.Examples.Patterns.LiveChat.Live
 
   setup_all do
+    # Use the same supervisor for both PubSub instances, as PhoenixPlayground.start/1 does.
+    start_supervised!({Phoenix.PubSub, name: PhoenixPlayground.PubSub})
     Enum.each(Live.child_specs(), &start_supervised!/1)
     :ok
   end

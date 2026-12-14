@@ -10,6 +10,10 @@ AgentServer saves a ten-step Flow and resumes its interrupted step after a crash
 
 ## Read the code
 
+The [test](saved_progress_test.exs) starts at 0 and expects 10. In the recovery
+case, the [barrier](../support/durable_step_probe.exs) stops progress after
+step 5. Check which step runs first on the replacement process.
+
 Read the shared [Flow and Agent](../support/saved_progress_agent.ex), then
 [Advance](../support/saved_progress_advance.ex). VM Recovery uses the same
 stable building blocks in the next lesson.
@@ -50,12 +54,5 @@ Process monitors confirm that interrupted work stops.
 ETS survives Agent process loss, but not BEAM loss. Interrupted Actions can repeat
 external effects. This lesson covers a sequential Flow, not parallel branches.
 Caller Pending handles do not survive the Server crash.
-
-## Files
-
-- [Shared Flow and Agent](../support/saved_progress_agent.ex)
-- [Shared Action](../support/saved_progress_advance.ex)
-- [Tests](saved_progress_test.exs)
-- [Test support](../support/durable_step_probe.exs)
 
 Previous: [Saved Agent State](../13_01_saved_agent/README.md) | Next: [VM Recovery](../13_03_vm_recovery/README.md)

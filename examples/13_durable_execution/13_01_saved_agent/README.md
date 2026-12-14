@@ -18,6 +18,9 @@ The Flow normalizes the topic, rejects an empty topic, and accepts one report
 request. The test owns BEAM startup, crash control, and cleanup; those operations
 are not part of the Agent.
 
+The [peer helper](../support/durable_peer.exs) starts and kills the
+isolated BEAM. Follow the same Agent ID from the writer to the reader.
+
 ## Run it
 
 ```sh
@@ -85,11 +88,5 @@ does not prove recovery during a step. [Saved Progress](../13_02_saved_progress/
 proves the five-completed, sixth-interrupted recovery rule. The saved request is
 a domain fact; later report work needs its own Turn. There is no external I/O
 or exactly-once delivery claim.
-
-## Files
-
-- [Agent](saved_agent.ex)
-- [Flow](request_report.ex)
-- [Tests](saved_agent_test.exs)
 
 Previous: [Durable overview](../README.md) | Next: [Saved Progress](../13_02_saved_progress/README.md)

@@ -10,8 +10,10 @@ validated but is not called.
 
 ## Read the code
 
-Read [the target set and adapter](dispatch_adapters.ex), then read
-[the tests](dispatch_adapters_test.exs).
+Follow [`local_targets/1`](dispatch_adapters.ex) from the
+[test](dispatch_adapters_test.exs). The two adapters return the same Signal
+with different tags. Check the order of `:signal` and `:captured_signal`. The
+HTTP case only validates the target.
 
 ## Run it
 
@@ -37,7 +39,5 @@ can validate an HTTP target but cannot prove its transport behavior without a
 network service. That proof belongs to an adapter conformance suite, not this
 offline chapter.
 
-## Files
-
-- [Targets and adapter](dispatch_adapters.ex)
-- [Tests](dispatch_adapters_test.exs)
+[Previous: Router Precedence](../08_03_router_precedence/README.md) |
+[Next: Bus Publish and Replay](../08_05_bus_publish_and_replay/README.md)

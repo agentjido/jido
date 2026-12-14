@@ -12,7 +12,9 @@ delivery, idempotent retry, and a final reply.
 
 ## Read the code
 
-Read [the complete Signal journey](signal_journey.ex) first.
+Follow `request-7` and the value 4 from the [test](signal_journey_test.exs)
+into [`SignalJourney.run/6`](signal_journey.ex). Compare the request identity
+on each attempt with the worker snapshot after the retry.
 
 ## Run it
 
@@ -50,10 +52,5 @@ network transport, remote lease, or distributed owner.
 Signals, stable Addresses, AgentServer Turns, Plugin outbound preparation, trace
 context, replies, persistence, and idempotent state compose through public
 APIs. Application code still owns child routing and its retry policy.
-
-## Files
-
-- [Source](signal_journey.ex)
-- [Tests](signal_journey_test.exs)
 
 Previous: [Trace and causation](../08_07_trace_and_causation/README.md) | Next: [Delivery guarantees](../README.md#delivery-guarantees)

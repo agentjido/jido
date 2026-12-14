@@ -11,6 +11,10 @@ recovery calls the provider with the same operation ID.
 
 ## Read the code
 
+In the [test](external_uncertainty_test.exs), the provider accepts a
+publication before the Agent stops. Follow the same operation ID through
+recovery. Compare the number of attempts with the number of publications.
+
 Read [the Agent and publication Flow](external_uncertainty.ex), then the
 [local provider](support/memory_provider.ex).
 
@@ -24,6 +28,9 @@ context: %{publication_provider: {ProviderModule, RegisteredProviderName}}
 The provider implements `publish(address, operation_id, report)`. It must retain
 the operation ID and result, accept the same ID and data again, and reject
 conflicting data. The application owns the provider and its retention policy.
+
+The [publication probe](../support/durable_publication_probe.exs) holds the
+Turn while the test replaces the process.
 
 ## Important behavior
 
@@ -57,10 +64,5 @@ mix test.examples examples/13_durable_execution/13_07_external_uncertainty --war
 Expected result: the success, recovery, and rejection assertions pass. Tests stop
 the Agents and release all held test calls. No external service is required.
 
-## Files
-
-- [Source](external_uncertainty.ex)
-- [Tests](external_uncertainty_test.exs)
-
 Previous: [Durable Wait](../13_06_durable_wait/README.md) |
-Next: [AI Basics](../../15_ai_agents/README.md)
+Next: [Waterpark](../13_08_waterpark/README.md)

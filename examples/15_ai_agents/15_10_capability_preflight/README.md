@@ -12,8 +12,11 @@ offline inference call.
 
 ## Read the code
 
-Read [the preflight Flow and Actions](capability_preflight.ex), then the passing
-and failing cases.
+Compare the two profiles in the [test](capability_preflight_test.exs). In the
+[Flow](capability_preflight.ex), the [Check Action](capability_actions.ex)
+verifies required capabilities before inference. The first request reaches the
+[offline client](../../support/offline_inference_client.ex). The second fails
+at preflight.
 
 ## Run it
 
@@ -38,12 +41,6 @@ that a live model still matches its published capabilities.
 Normal Actions and Flow dependencies provide a clear preflight boundary. Jido
 core does not expose one canonical cross-provider model-capability API. That is
 currently an application or model-catalog concern.
-
-## Files
-
-- [Flow](capability_preflight.ex)
-- [Actions](capability_actions.ex)
-- [Tests](capability_preflight_test.exs)
 
 Previous: [JSON Agent](../15_09_json_agent/README.md) |
 Next: [Multimodal Content](../15_11_multimodal_content/README.md)

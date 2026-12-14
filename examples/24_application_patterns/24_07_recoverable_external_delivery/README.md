@@ -16,11 +16,22 @@ commits acknowledgement after the idempotent sink confirms the record.
 
 ## Read the code
 
-Read the shared [Agent](../../support/recoverable_delivery/recoverable_delivery.ex),
-[Plugin](../../support/recoverable_delivery/delivery_plugin.ex),
-[worker](../../support/recoverable_delivery/delivery_worker.ex), and
-[idempotent sink](../../support/recoverable_delivery/memory_sink.ex).
-Then read the [compensation pattern](../24_05_compensation/README.md).
+1. In the [test](recoverable_external_delivery_test.exs), find
+   `record_and_deliver_signal!`. The [Agent](../../support/recoverable_delivery/recoverable_delivery.ex)
+   asks the [Plugin](../../support/recoverable_delivery/delivery_plugin.ex)
+   to save effect `effect-1` with value 7.
+2. The [worker](../../support/recoverable_delivery/delivery_worker.ex)
+   reads pending work after commit. The [sink contract](../../support/recoverable_delivery/sink.ex)
+   defines the call your adapter must implement.
+3. The [memory sink](../../support/recoverable_delivery/memory_sink.ex)
+   accepts the write but reports an uncertain outcome. The worker uses
+   the same ID again. The test checks for a single record and a saved
+   confirmation. See [compensation](../24_05_compensation/README.md) if a
+   confirmed change must later be reversed.
+
+The [demo](demo.exs) runs the delivery. The [outage
+test](sink_unavailable_test.exs) restores the Agent before the sink accepts the
+first delivery.
 
 ## Run it
 
@@ -30,7 +41,7 @@ Expected result: delivery intent commits while the sink is unavailable. After
 process replacement, the sink writes once but reports an uncertain result. A
 retry with the same effect ID succeeds, and the Agent commits acknowledgement.
 
-Run the [demo](demo.exs) with `mix run examples/24_application_patterns/24_07_recoverable_external_delivery/demo.exs`. The [sink-unavailable test](sink_unavailable_test.exs) covers restoration before the sink accepts the first delivery.
+`mix run examples/24_application_patterns/24_07_recoverable_external_delivery/demo.exs`
 
 ## Important behavior
 
@@ -68,13 +79,6 @@ durable and the external adapter makes repeated delivery idempotent.
 - Injected failure: unavailable sink, process loss, then uncertain outcome.
 - Recovery result: one external record and one completed acknowledgement.
 - Limits and non-guarantees: no distributed transaction spans Agent and sink.
-
-## Files
-
-- [Tests](recoverable_external_delivery_test.exs)
-- [Shared Agent](../../support/recoverable_delivery/recoverable_delivery.ex)
-- [Shared Plugin](../../support/recoverable_delivery/delivery_plugin.ex)
-- [Compensation lesson](../24_05_compensation/README.md)
 
 [Previous: Phoenix LiveView chat](../24_06_phoenix_liveview_chat/README.md)
 

@@ -11,7 +11,9 @@ A debugger reads committed Agent state and runtime phase through public APIs.
 
 ## Read the code
 
-Read [the live debugger](agent_live_debugger.ex), then read its behavior test.
+The [test](agent_live_debugger_test.exs) sends a record Signal with result
+`done`. Follow the [debugger](agent_live_debugger.ex) to the snapshot. Compare
+the fields that survive with the sensitive value that the test excludes.
 
 ## Run it
 
@@ -37,11 +39,6 @@ in commit order. Entries exclude Agent state and full Signals.
 The redaction policy is application code. The example selects public domain
 fields instead of copying and then removing known secrets. Jido does not infer
 which domain fields are secret. Semantic Telemetry remains in the next lesson.
-
-## Files
-
-- [Source](agent_live_debugger.ex)
-- [Tests](agent_live_debugger_test.exs)
 
 `children/1` lists owned Agents, not Plugin runtimes. `Server.snapshot/1` is a
 live Agent value with a runtime revision. `Persistence.snapshot/1` produces a

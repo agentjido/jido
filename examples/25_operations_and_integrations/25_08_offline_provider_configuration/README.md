@@ -11,8 +11,12 @@ safe missing-credential failure without a live provider.
 
 ## Read the code
 
-Read [the configured Agent and runtime boundary](offline_provider_configuration.ex),
-then read the [failure client](support/missing_credentials_client.ex).
+The [test](offline_provider_configuration_test.exs) passes the [offline
+client](../../support/offline_inference_client.ex) into
+[`ProviderConfiguration.ask/2`](offline_provider_configuration.ex). Compare the
+reply with the result from the [failure
+client](support/missing_credentials_client.ex). The change of client belongs in
+execution context.
 
 ## Run it
 
@@ -36,13 +40,6 @@ credential resolution. No live provider, fallback provider, or network is used.
 The public inference-client boundary and execution context are sufficient.
 Jido core does not need a second provider-key configuration. The host must own
 secret retrieval, rotation, least privilege, and tenant scope.
-
-## Files
-
-- [Source](offline_provider_configuration.ex)
-- [Tests](offline_provider_configuration_test.exs)
-- [Missing-credential client](support/missing_credentials_client.ex)
-- [Shared offline client](../../support/offline_inference_client.ex)
 
 [Previous: Distribution boundaries](../25_07_distribution_boundaries/README.md)
 

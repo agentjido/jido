@@ -11,7 +11,10 @@ model values fail preflight validation.
 
 ## Read the code
 
-Read [the model definitions](models.ex), then [the tests](model_helpers_test.exs).
+Find the two defaults in the [Agent definitions](models.ex). In the
+[test](model_helpers_test.exs), compare the model returned by
+`FastAgent.preflight/1` for one override with the model from
+`FastAgent.explain/0` after that request.
 
 ## Run it
 
@@ -30,10 +33,5 @@ Model selection data contains no provider credential.
 
 The example validates model selection data only. It does not resolve
 credentials or call a provider.
-
-## Files
-
-- [Model definitions](models.ex)
-- [Tests](model_helpers_test.exs)
 
 Previous: [Core composition](../15_07_core_composition/README.md) | Next: [JSON Agent](../15_09_json_agent/README.md)

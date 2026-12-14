@@ -12,9 +12,10 @@ portable result.
 
 ## Read the code
 
-Read [the Agent and Flow](effectful_steps.ex) first. Then read
-[the behavior tests](effectful_steps_test.exs)
-and [the local service adapter](read_service.ex).
+Follow `fetch_record_signal/1` in the [test](effectful_steps_test.exs) to the
+[Flow](effectful_steps.ex). The [read service](read_service.ex) supplies the
+record for key `one`. Compare the restored answer and revision with the
+candidate. The client stays in execution context.
 
 ## Run it
 
@@ -50,11 +51,5 @@ Only `:unavailable` is marked safe to retry. A successful retry repeats the
 external read and commits Agent state once. Exhaustion preserves prior state.
 These are execution retries in one Turn. They do not prove saved retry budgets
 across a crash. External writes still need application idempotency.
-
-## Files
-
-- [Source](effectful_steps.ex)
-- [Tests](effectful_steps_test.exs)
-- [Local service adapter](read_service.ex)
 
 Previous: [Sequential Flow](../03_17_sequential_flow/README.md) | Next: [Choice and Fallback](../03_19_conditional_routes/README.md)

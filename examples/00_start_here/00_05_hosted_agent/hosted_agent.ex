@@ -19,6 +19,7 @@ defmodule Jido.Examples.StartHere.HostedExpense do
   routes do
     signal_source "/examples/start_here/hosted_expense"
 
+    # The caller in hosted_agent_test.exs uses the generated submit_signal/1 for both paths.
     route "examples.start_here.hosted.submit",
           Jido.Examples.StartHere.HostedExpense.Triage,
           as: :submit

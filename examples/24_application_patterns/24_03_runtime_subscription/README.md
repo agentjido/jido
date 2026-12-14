@@ -11,7 +11,10 @@ replaceable input resources after a restart.
 
 ## Read the code
 
-Read [the Agent](subscription.ex), then [the Plugin and runtime](subscription_plugin.ex).
+Start at state version 0 in the [test](subscription_test.exs). Follow the
+desired subscriptions from the [Agent](subscription.ex) to the [Plugin
+runtime](subscription_plugin.ex). Compare resource generations 1 and 2 before
+checking recovery.
 
 ## Run it
 
@@ -35,12 +38,6 @@ new generation replaces it. The Agent owns the runtime and all its resources.
 The external subscription service is a local deterministic process. Provider
 replay, duplicate event IDs, retry policy, and network errors are not part of
 this example.
-
-## Files
-
-- [Agent](subscription.ex)
-- [Plugin and runtime](subscription_plugin.ex)
-- [Tests](subscription_test.exs)
 
 Previous: [Inbox](../24_02_inbox/README.md) |
 Next: [Purpose Loop](../24_04_purpose_loop/README.md)

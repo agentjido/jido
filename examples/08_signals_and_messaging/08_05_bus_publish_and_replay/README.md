@@ -10,8 +10,9 @@ and later replay.
 
 ## Read the code
 
-Read [the Bus client](bus_publish_and_replay.ex), then read
-[the tests](bus_publish_and_replay_test.exs).
+Publish values 1 and 2 as shown in the [test](bus_publish_and_replay_test.exs).
+Follow the [Bus client](bus_publish_and_replay.ex) through delivery and replay.
+Compare the returned records with the original publication order.
 
 ## Run it
 
@@ -32,7 +33,5 @@ The included memory store does not survive a Bus or BEAM restart.
 Publish, subscription delivery, and replay use one public Bus contract. A
 durable external store is an application adapter concern.
 
-## Files
-
-- [Bus client](bus_publish_and_replay.ex)
-- [Tests](bus_publish_and_replay_test.exs)
+[Previous: Dispatch Adapters](../08_04_dispatch_adapters/README.md) |
+[Next: Durable Subscription](../08_06_durable_subscription/README.md)

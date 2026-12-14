@@ -10,7 +10,9 @@ validated result.
 
 ## Read the code
 
-Read [the Action](single_action.ex), then [the test](single_action_test.exs).
+The [test](single_action_test.exs) compiles one [Action](single_action.ex).
+Find the Action node among the workflow components, then follow the call with
+value 3 and amount 2 to the result 5.
 
 ## Run it
 
@@ -26,10 +28,5 @@ through `Jido.Exec`.
 ## Limits
 
 This lesson has no process, persistence, or effect dispatch.
-
-## Files
-
-- [Action](single_action.ex)
-- [Tests](single_action_test.exs)
 
 [Next: Steps and References](../03_02_steps_and_references/README.md)

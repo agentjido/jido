@@ -18,6 +18,10 @@ to pause a specific attempt and record where each Action ran. The
 [peer controls](../support/peer_hosts.exs) load the same code on each node
 and can kill a test BEAM.
 
+Follow the first test from A to B and C. The left branch returns 12 from B. The
+right branch returns 22 from C. A joins them to make 34. Compare that sequence
+with the recorded starts after a branch fails.
+
 ## Run it
 
 From the Jido repository root, run

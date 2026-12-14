@@ -14,8 +14,10 @@ and rolls back to the prior definition.
 
 ## Read the code
 
-Read [the two definitions and three migration Actions](controlled_agent_upgrade.ex),
-then read the [lifecycle test](controlled_agent_upgrade_test.exs).
+The [test](controlled_agent_upgrade_test.exs) pauses new requests at count 3.
+Follow [`ToV2`](controlled_agent_upgrade.ex) to the new total and currency.
+After one more increment, a failed migration leaves the total at 4. The
+rollback restores the count field at version 3 under the original Address.
 
 ## Run it
 
@@ -63,11 +65,6 @@ now states the stable-origin rule and the forward-rollback version rule.
 - Recovery result: last V2 state reactivates unchanged, then reverse migration
   restores the V1 state shape as V3.
 - Limits and non-guarantees: no fleet-wide or child-graph transaction.
-
-## Files
-
-- [Source](controlled_agent_upgrade.ex)
-- [Tests](controlled_agent_upgrade_test.exs)
 
 [Previous: Recoverable External Delivery](../24_07_recoverable_external_delivery/README.md)
 

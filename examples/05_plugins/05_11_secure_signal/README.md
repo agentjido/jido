@@ -10,8 +10,12 @@ it is signed.
 
 ## Read the code
 
-Read [the Agent](secure_signal.ex), [the secure Plugin](secure_signal_plugin.ex),
-then [the identity Plugin](identity_plugin.ex).
+The [test](secure_signal_test.exs) uses [local cryptographic
+helpers](../support/crypto.ex) to prepare the request. Check Plugin order in
+the [Agent](secure_signal.ex). The [identity Plugin](identity_plugin.ex)
+verifies the encrypted message before the [secure
+Plugin](secure_signal_plugin.ex) decrypts it. The caller decrypts the reply to
+check the receipt.
 
 ## Run it
 
@@ -36,14 +40,6 @@ Therefore, direct `Jido.Agent.cmd/3` does not decrypt this Signal.
 
 The symmetric key is a deterministic local fixture. This example does not show
 key exchange, rotation, or secure hardware storage.
-
-## Files
-
-- [Agent](secure_signal.ex)
-- [Secure Plugin](secure_signal_plugin.ex)
-- [Identity Plugin](identity_plugin.ex)
-- [Shared cryptographic helpers](../support/crypto.ex)
-- [Tests](secure_signal_test.exs)
 
 Previous: [Identity](../05_10_identity/README.md) |
 Next: [Authoring Extension](../05_12_authoring_extension/README.md)

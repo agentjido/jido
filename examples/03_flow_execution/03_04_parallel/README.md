@@ -5,19 +5,21 @@ order.
 
 ## What you will learn
 
-- How to set a bound on concurrent work.
+- How to group three independent Actions.
 - How ordered join results stay deterministic.
 
 ## Read the code
 
-Read [the Parallel Flow](parallel.ex), then [the test](parallel_test.exs).
+Find `Jido.Exec.run/2` in the [test](parallel_test.exs). It supplies 1, 2
+and 3 to the [Flow](parallel.ex). The three branches of `checks` each call
+`Double`. Compare their declaration order with the names in the result.
 
 ## Run it
 
 `mix test.examples examples/03_flow_execution/03_04_parallel --warnings-as-errors`
 
-Expected result: work can overlap, but the returned list follows declaration
-order.
+The result contains `left`, `middle` and `right` in that order, with values
+2, 4 and 6. This result alone cannot show whether the Actions overlapped.
 
 ## Important behavior
 
@@ -25,12 +27,9 @@ The complete Parallel block compiles to one execution node.
 
 ## Limits
 
-This lesson does not persist partial branch progress.
-
-## Files
-
-- [Parallel Flow](parallel.ex)
-- [Tests](parallel_test.exs)
+This example uses the default concurrency limit. See the
+[ordered batch test](../03_21_ordered_batch/concurrency_test.exs) for a
+Map that sets a limit and holds workers to check it.
 
 [Previous: Choice](../03_03_choice/README.md) |
 [Next: Map](../03_05_map/README.md)

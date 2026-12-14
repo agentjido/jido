@@ -10,8 +10,10 @@ portable request input.
 
 ## Read the code
 
-Read [the Action](action_context.ex), then read
-[the tests](action_context_test.exs).
+The [test](action_context_test.exs) supplies 10,000 cents as input and 725
+basis points in context. Find both arguments in the
+[Action](action_context.ex). The total is 10,725 cents. Omit the context to see
+which value the caller must supply.
 
 ## Run it
 
@@ -28,7 +30,5 @@ global configuration value.
 
 Context is caller-owned and is not portable or persisted by this lesson.
 
-## Files
-
-- [Action](action_context.ex)
-- [Tests](action_context_test.exs)
+[Previous: Input and Output Schemas](../01_01_input_output_schemas/README.md) |
+[Next: Errors and Output Validation](../01_03_errors_and_output_validation/README.md)

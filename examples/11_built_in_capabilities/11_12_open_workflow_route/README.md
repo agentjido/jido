@@ -11,8 +11,10 @@ queue selected by the document.
 
 ## Read the code
 
-Read the [Agent and Action](example.ex), then the [workflow](fixtures/triage.yaml)
-and the [test](example_test.exs).
+The [test](example_test.exs) imports the [YAML workflow](fixtures/triage.yaml)
+and maps `escalate` to the [Action](example.ex). Compare the direct Flow result
+with the reply from the hosted Agent. The final test omits the mapping to show
+where import fails.
 
 ## Run it
 

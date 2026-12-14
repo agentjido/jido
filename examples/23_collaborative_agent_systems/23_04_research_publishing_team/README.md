@@ -12,7 +12,10 @@ bounded Critic revision.
 
 ## Read the code
 
-Read [the five role and coordinator modules](research_publishing_team.ex).
+The [test](research_publishing_team_test.exs) supplies two sources to
+[`ResearchTeam.run/3`](research_publishing_team.ex). Trace the evidence for
+`research-1` through the reducer. Compare the source IDs with the input and
+check the review decision after revision.
 
 ## Run it
 
@@ -40,11 +43,6 @@ Pure Agents, Signals, replies, and bounded application concurrency are enough
 for a CrewAI-style local team. Durable missions need stable Agent Addresses,
 idempotent role inputs, and a persisted coordinator, as shown by the other
 collaboration examples.
-
-## Files
-
-- [Source](research_publishing_team.ex)
-- [Tests](research_publishing_team_test.exs)
 
 [Previous: Manager and worker pool](../23_03_manager_worker_pool/README.md)
 

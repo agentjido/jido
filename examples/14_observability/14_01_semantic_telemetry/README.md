@@ -10,8 +10,10 @@ before commit.
 
 ## Read the code
 
-Read [the observed Agent](turn_observation.ex), then the shared
-[EventProbe](../support/event_probe.ex), and then the behavior test.
+In the [demo](demo.exs), the [Agent](turn_observation.ex) records 7.
+Its second route receives 11 and returns a delivery error. The [test](agent_observation_test.exs)
+uses [EventProbe](../support/event_probe.ex) to compare the two settled
+events. The revision stays at 1 after the error.
 
 ## Run it
 
@@ -38,13 +40,6 @@ The collector attaches and detaches outside the operation that it observes.
 The finite ETS probe is not a production exporter and has no queue or
 backpressure contract.
 
-## Files
-
-- [Agent](turn_observation.ex)
-- [Shared EventProbe](../support/event_probe.ex)
-- [Demo](demo.exs)
-- [Tests](agent_observation_test.exs)
-
 This lesson stops at the Turn boundary. See
 [Commit Before Effects](../../06_agent_server/06_05_commit_before_effects/README.md)
 for a state commit followed by a separate effect failure.
@@ -54,5 +49,8 @@ and persistence duration summaries. Lifecycle, commit, effects, and settlement
 are point events with counters only. `turn.settled` records the commit result;
 `effects.stop` can report a later failure without undoing it.
 
-Previous: [Runtime Inspection](../../06_agent_server/06_08_runtime_inspection/README.md) |
-Next: [Causal Trace](../14_03_causal_trace/README.md)
+See [Runtime Inspection](../../06_agent_server/06_08_runtime_inspection/README.md)
+for another way to observe a running Agent.
+
+Previous: [Durable execution](../../13_durable_execution/README.md) |
+Next: [Metrics](../14_02_metrics/README.md)

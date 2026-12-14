@@ -10,7 +10,11 @@ One declared local Bus broadcasts work outputs to three counted members.
 
 ## Read the code
 
-Read the root Agent and its connections, then the Cell Agent and tests.
+Start with `Swarm.work_signal(%{value: 5})` in the [test](bus_swarm_test.exs).
+Follow the two connections in [Swarm](swarm.ex) from the root to the Bus,
+then to the workers. With `delivery: :broadcast`, each [Cell](../support/cell.ex)
+gets the same value. The [runtime helper](../support/runtime.ex) waits
+until all three totals are 5. The root records one send.
 
 ## Run it
 
@@ -24,39 +28,15 @@ supervisor tree.
 
 ## Important behavior
 
-The count binds from root state at startup. A root command is selected by its
-route; its emitted Signal follows the declared output connections. The root
-reply confirms its own commit. The tests wait separately for member commits.
-
-The Bus runtime belongs to the AgentServer supervisor. The cleanup test uses
-public Agent listing and process monitors for every resident Agent.
+The root commits its own Turn before the test waits for the workers.
+An Action must call `emit/1` to produce an output. The connections forward
+the output to every matching destination. Stopping the owner also stops
+the Bus and workers.
 
 ## Limits
 
-Delivery uses best-effort casts. This example does not promise durable
-delivery, acknowledgements, or atomic changes across all members. It is a
-small behavior example, not a 1,000-worker capacity test.
+The test checks delivery to three local workers. It does not prove
+durable delivery or an atomic update across the group.
 
-## Files
-
-- [Source](swarm.ex)
-- [Cell Agent](../support/cell.ex)
-- [Tests](bus_swarm_test.exs)
-- [Public runtime support](../support/runtime.ex)
-
-This is also the fixed-group lesson: the Agent declares stable worker roles
-and the Bus routes work. A separate controller membership table is not needed.
-
-```elixir
-connections do
-  connect "examples.topology.cell.work", from: :root, to: bus(:work)
-  connect "examples.topology.cell.work", from: bus(:work), to: :workers,
-    delivery: :broadcast
-end
-```
-
-Start with [Direct Connections](../10_02_direct_connections/README.md) for the
-simpler Agent-to-Agent path. An ordinary Action must return `emit/1` explicitly.
-Connections fan out to every match; they do not use route precedence.
-
-Previous: [Direct Connections](../10_02_direct_connections/README.md) | Next: [Nested Agents](../10_04_nested_agents/README.md)
+[Previous: Direct Connections](../10_02_direct_connections/README.md) |
+[Next: Nested Agents](../10_04_nested_agents/README.md)

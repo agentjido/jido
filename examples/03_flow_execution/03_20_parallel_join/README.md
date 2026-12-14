@@ -11,8 +11,10 @@ Agent state candidate.
 
 ## Read the code
 
-Read [the Agent and Flow](parallel_join.ex) first. Then read
-[the behavior tests](parallel_join_test.exs).
+Follow `fetch_pair_signal/1` with value 3 from the
+[test](parallel_join_test.exs) into the [Flow](parallel_join.ex). Check the
+named left and right results after the join. Compare the snapshots before and
+after an invalid input.
 
 ## Run it
 
@@ -33,10 +35,5 @@ because both branches reuse it; the one-use join stays inline.
 
 The tests prove joined output and failure behavior. Detailed scheduler timing
 and cancellation belong to Jido Flow and Agent Server core tests.
-
-## Files
-
-- [Source](parallel_join.ex)
-- [Tests](parallel_join_test.exs)
 
 Previous: [Choice and Fallback](../03_19_conditional_routes/README.md) | Next: [Ordered Batch](../03_21_ordered_batch/README.md)

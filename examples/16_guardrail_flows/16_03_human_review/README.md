@@ -11,7 +11,10 @@ completes once after an accepted Signal.
 
 ## Read the code
 
-Read [the durable review Flow](human_review.ex) first.
+Start at the waiting status in the [test](human_review_test.exs). Find the
+approval step in the [Flow](human_review.ex). The caller sends the Signal with
+the saved reference and wait ID. Check the approved result and the empty list
+of waits.
 
 ## Run it
 
@@ -56,9 +59,6 @@ delivery boundary.
 - Limits and non-guarantees: ETS does not survive BEAM loss and reviewer
   identity is not authenticated.
 
-## Files
-
-- [Source](human_review.ex)
-- [Tests](human_review_test.exs)
-
 [Previous: Tool boundary policy](../16_02_tool_boundary_policy/README.md)
+
+[Next: Check ticket policy with stock ReAct](../16_04_support_desk/README.md)

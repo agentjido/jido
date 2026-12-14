@@ -10,7 +10,9 @@ The built-in Audit Plugin commits selected domain records with Agent state.
 
 ## Read the code
 
-Read [the Agent and Flow](audit.ex), then read the behavior test.
+The [test](audit_test.exs) runs the [Flow](audit.ex) successfully three times.
+Compare the success count with the bounded audit records. A failed Turn leaves
+both the records and the state unchanged.
 
 ## Run it
 
@@ -35,11 +37,6 @@ an application must handle failed Turns at the Agent Server policy boundary.
 
 Audit Plugin state is durable only when the Agent uses persistence. This
 example does not provide an external compliance archive.
-
-## Files
-
-- [Agent and Flow](audit.ex)
-- [Tests](audit_test.exs)
 
 Previous: [Declared Agent Topologies](../../10_declared_agent_topologies/README.md) |
 Next: [Scheduled Signals](../11_02_scheduled_signals/README.md)

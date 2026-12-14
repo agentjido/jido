@@ -12,7 +12,12 @@ An Agent owns a team whose Agent definition declares two workers.
 
 ## Read the code
 
-Read the root Agent, then `Hierarchy.Team` in the same file, then the Cell Agent and tests.
+In [Hierarchy](hierarchy.ex), follow `:team` to `Hierarchy.Team` in
+the same file. It declares two [Cell workers](../support/cell.ex).
+The [first test](hierarchy_test.exs) starts the tree and uses
+[`Runtime.labeled/3`](../support/runtime.ex) to find both workers.
+It sends 3 to the first. Its total becomes 3 and the second snapshot
+stays unchanged. The next test checks which process restarts after a crash.
 
 ## Run it
 
@@ -31,19 +36,10 @@ Containment comes from nested Agent declarations. There is no separate
 
 ## Limits
 
-Root removal is intentional and does not leave a detached team. The public API
-does not remove one selected declared subtree while the root stays active. A
-saved root contains topology intent, not one coordinated child checkpoint.
-This example does not define remote placement or member-state recovery.
+A root snapshot saves the declaration. It does not save the current state
+of every worker. This example stops the complete tree. To remove one team
+while the root stays active, see `Jido.AgentServer.remove_topology_member/4`
+in [Nested organization](../../23_collaborative_agent_systems/23_06_nested_organization/README.md).
 
-## Files
-
-- [Source](hierarchy.ex)
-- [Cell Agent](../support/cell.ex)
-- [Tests](hierarchy_test.exs)
-- [Public runtime support](../support/runtime.ex)
-
-This is also the Agent hierarchy lesson. Nested definitions replace the old
-recursive spawn example; subtree ownership follows the OTP supervisor tree.
-
-Previous: [Local Bus Broadcast](../10_03_bus_broadcast/README.md) | Next: [Plugins](../../05_plugins/README.md)
+[Previous: Local Bus Broadcast](../10_03_bus_broadcast/README.md) |
+[Next: Built-in capabilities](../../11_built_in_capabilities/README.md)

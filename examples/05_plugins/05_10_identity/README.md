@@ -16,6 +16,9 @@ live boundary, and signs the correlated reply.
 Read [the Agent](identity.ex), [the identity Plugin](identity_plugin.ex), then
 [the shared cryptographic helpers](../support/crypto.ex).
 
+In the [test](identity_test.exs), follow the reply back to the original
+request. Compare the Agent snapshot before and after the forged request.
+
 ## Run it
 
 ```sh
@@ -46,12 +49,5 @@ validation or execution fails, the runtime has still consumed the nonce.
 The fixed deterministic keys are for local learning only. Production key
 storage, rotation, durable or distributed replay protection, and nonce expiry
 are not included.
-
-## Files
-
-- [Agent](identity.ex)
-- [Plugin](identity_plugin.ex)
-- [Shared cryptographic helpers](../support/crypto.ex)
-- [Tests](identity_test.exs)
 
 Previous: [Composition](../05_09_composition/README.md) | Next: [Secure Signal](../05_11_secure_signal/README.md)

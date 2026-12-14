@@ -12,8 +12,10 @@ group. A failed worker is replaced from the instance's accepted checkpoint.
 
 ## Read the code
 
-Read [the counter](example.ex), [the Application](application.ex), then
-[the integration test](example_test.exs).
+Find `otp-counter` in the [test](example_test.exs). The
+[Application](application.ex) starts the instance and [counter](example.ex).
+Follow the lookup after replacement to check that it restored the count. Stop
+the supervisor and check the runtime name again.
 
 ## Run it
 
@@ -61,11 +63,5 @@ The local checkpoint survives worker failure within the same Jido instance.
 Clean activation shutdown clears it. Configure persistence for complete instance
 or BEAM loss. An interrupted uncommitted Turn is not recovered. This example
 does not provide distributed ownership or durable external delivery.
-
-## Files
-
-- [Counter](example.ex)
-- [Application](application.ex)
-- [Tests](example_test.exs)
 
 Previous: [Plugins](../../05_plugins/README.md) | Next: [Pure and Hosted Parity](../06_02_pure_hosted_parity/README.md)

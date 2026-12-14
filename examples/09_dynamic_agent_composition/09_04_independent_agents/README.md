@@ -11,7 +11,10 @@ them.
 
 ## Read the code
 
-Read [the independent startup client](independent_agents.ex) first.
+The [test](independent_agents_test.exs) calls [start/2](independent_agents.ex)
+twice. Each [Worker](../support/worker.ex) keeps its own `completed` list.
+Stop the first Agent and check that only request `b`, with result 6, appears
+in the second Agent's snapshot.
 
 ## Run it
 
@@ -33,10 +36,5 @@ propagation between the Agents.
 
 Independent Agent startup and shutdown use public Jido APIs. Cross-Agent
 ownership policy remains explicit application state in the next lesson.
-
-## Files
-
-- [Source](independent_agents.ex)
-- [Tests](independent_agents_test.exs)
 
 Previous: [Process replacement](../09_03_orphan_adoption/README.md) | Next: [Logical ownership transfer](../09_05_logical_ownership_transfer/README.md)

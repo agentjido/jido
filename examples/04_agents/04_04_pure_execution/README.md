@@ -10,7 +10,10 @@ Evaluate one complete Agent Turn without starting a process or committing state.
 
 ## Read the code
 
-Read [the pure counter](pure_counter.ex) first.
+Start with count 2 in the [test](pure_counter_test.exs). The
+[counter](pure_counter.ex) receives `add_signal!(%{amount: 3})`. Compare the
+candidate count of 5 with the source count of 2. Both values keep the same
+Agent ID.
 
 ## Run it
 
@@ -27,10 +30,5 @@ process lifecycle. AgentServer adds those runtime contracts in Chapter 6.
 
 An Action can still run application code with its own side effects. The pure
 claim applies to the Jido Agent evaluation boundary.
-
-## Files
-
-- [Source](pure_counter.ex)
-- [Tests](pure_counter_test.exs)
 
 Previous: [Route selection](../04_03_route_selection/README.md) | Next: [Replies and Directives](../04_05_replies_and_directives/README.md)

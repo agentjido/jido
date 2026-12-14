@@ -9,8 +9,9 @@ One custom Signal validates order data and builds a CloudEvents 1.0 envelope.
 
 ## Read the code
 
-Read [the Signal definition](signal_envelope.ex), then read
-[the tests](signal_envelope_test.exs).
+Follow `order-1` and 2,500 cents from the [test](signal_envelope_test.exs) into
+the [Signal constructor](signal_envelope.ex). Find the envelope fields that it
+adds. Compare the original Signal with the one decoded from JSON.
 
 ## Run it
 
@@ -37,7 +38,4 @@ shows the failing atom-key form beside the correct string-key form. Action
 schemas commonly use atom keys, but a Signal that crosses a JSON boundary must
 use string keys and JSON values.
 
-## Files
-
-- [Signal](signal_envelope.ex)
-- [Tests](signal_envelope_test.exs)
+[Next: Signal Schema and Context](../08_02_signal_schema_and_context/README.md)

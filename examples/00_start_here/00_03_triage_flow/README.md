@@ -9,7 +9,10 @@ Compose submission and review classification in one deterministic Flow.
 
 ## Read the code
 
-Read [the Flow](triage_flow.ex), then read the behavior test.
+Compare the two inputs in the [test](triage_flow_test.exs). In the
+[Flow](triage_flow.ex), `submit` calls the local `Submit` Action and passes
+its result to `classify`. The latter selects manual review at 50,000 cents
+or more. Change the amount to 49,999 and predict the result.
 
 ## Run it
 
@@ -27,11 +30,6 @@ The Flow is still a value execution. It does not start an Agent process.
 ## Limits
 
 The Flow does not yet receive a Signal or commit Agent state.
-
-## Files
-
-- [Source](triage_flow.ex)
-- [Tests](triage_flow_test.exs)
 
 Previous: [Submit Action](../00_02_submit_action/README.md) |
 Next: [Routed Agent](../00_04_routed_agent/README.md)

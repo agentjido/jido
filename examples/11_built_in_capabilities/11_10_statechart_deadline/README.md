@@ -10,8 +10,10 @@ confirms it first.
 
 ## Read the code
 
-Read [the reservation chart](reservation.ex), then
-[compare the two live Agents](reservation_test.exs).
+The [test](reservation_test.exs) starts two reservations and confirms one. Find
+the deadline and its cancellation in the [chart](reservation.ex). After the
+second reservation expires, read both sessions again. The first is still
+confirmed.
 
 ## Run it
 
@@ -39,11 +41,6 @@ The chart defines the timer effect and its cancellation at the transition
 that owns the reservation. Tests observe the delivered Signal through public
 Turn telemetry. The Statechart timer has no public controllable clock, so the
 test uses one short real deadline.
-
-## Files
-
-- [Chart](reservation.ex)
-- [Tests](reservation_test.exs)
 
 Previous lesson [Behavior Tree continuation](../11_09_behavior_tree/README.md)
 

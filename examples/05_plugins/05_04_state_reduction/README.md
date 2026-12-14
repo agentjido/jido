@@ -13,8 +13,10 @@ reduces only its owned audit field.
 
 ## Read the code
 
-Read [the Directive, Plugin, and Agent](state_middleware.ex), then read the
-[behavior tests](state_middleware_test.exs).
+The [test](state_middleware_test.exs) starts with count 0 and sends 2 with
+label `first`. Find where the [Plugin](state_middleware.ex) records the before
+and after counts. Compare the audit record on the candidate with the hosted
+result.
 
 ## Run it
 
@@ -36,10 +38,5 @@ candidate but can return only the Plugin-owned `audit` value.
 
 The audit field is committed state, not an append-only event log. The example
 does not export or persist an audit history.
-
-## Files
-
-- [Directive, Plugin, and Agent](state_middleware.ex)
-- [Tests](state_middleware_test.exs)
 
 Previous: [Runtime Admission](../05_03_runtime_admission/README.md) | Next: [Directives and Hooks](../05_05_directives_and_hooks/README.md)

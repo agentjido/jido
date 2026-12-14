@@ -10,8 +10,11 @@ Agent without putting its process PID in domain state.
 
 ## Read the code
 
-Read [the parent Agent](child_lifecycle.ex), then read the shared
-[Worker Agent](../support/worker.ex).
+In the [test](child_lifecycle_test.exs), `Jido.create_agent/3` assigns
+the Address with ID `worker` to [ChildLifecycle](child_lifecycle.ex).
+Follow `increment_signal/1` to the `:increment` route. After the first
+commit, the test stops the process and calls `Jido.activate_agent/2`
+again. The PID changes. The count stays at 1.
 
 ## Run it
 
@@ -32,11 +35,5 @@ AgentServer activation. Stopping the activation does not delete the record.
 This example has no dynamic parent Agent relation. It does not implement
 adoption or ownership transfer.
 
-## Files
-
-- [Source](child_lifecycle.ex)
-- [Tests](child_lifecycle_test.exs)
-- [Worker Agent](../support/worker.ex)
-- Previous: [Pending Job Recovery](../../13_durable_execution/13_13_pending_job_recovery/README.md)
-
-Next: [Correlated Requests](../09_02_correlated_requests/README.md)
+[Previous: Signals and messaging](../../08_signals_and_messaging/README.md) |
+[Next: Correlated Requests](../09_02_correlated_requests/README.md)

@@ -6,12 +6,16 @@ visibility. This is the current graph-first control surface.
 
 ## What you will learn
 
-- How an Action performs local admission before inference.
+- How to call the admission Action separately from inference.
 - How explicit limits and tool policy bound a ReAct request.
 
 ## Read the code
 
-Read [the controlled Agent](agent.ex), then [the tests](controls_test.exs).
+The first [test](controls_test.exs) runs [`MemberOnly`](agent.ex) directly
+through `Jido.Exec`. A missing role produces `:access_denied`. The last
+test sends a separate request with tools disabled. [AIModel](../../../test/support/jido_examples/ai_model.ex) supplies the
+answer. Check `reply.data.tool_calls == 0`. The application must run the
+membership check itself if it needs to restrict access before inference.
 
 ## Run it
 
@@ -30,10 +34,5 @@ Controls are normal Action and request data, not hidden middleware.
 
 These are per-request bounds. Jido does not add a hidden cross-request circuit
 breaker, provider router, or tenant authorization policy.
-
-## Files
-
-- [Controlled Agent](agent.ex)
-- [Tests](controls_test.exs)
 
 Previous: [Structured output](../15_03_structured_output/README.md) | Next: [Streaming](../15_05_streaming/README.md)

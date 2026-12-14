@@ -9,7 +9,9 @@ An Agent uses Timer Directives to create later work after its current Turn commi
 
 ## Read the code
 
-Read [the scheduled counter](scheduled_counter.ex), then read its behavior test.
+Follow `schedule_once_signal/1` from the [test](scheduled_counter_test.exs)
+into the [counter](scheduled_counter.ex). The first Turn schedules work and
+leaves the count at 0. The next Turn changes it to 1 at revision 2.
 
 ## Run it
 
@@ -30,11 +32,6 @@ delays and schedule expressions do not change Agent or Plugin state.
 The Timer restores future recurring timers from saved Agent state. It does
 not save, retry, or acknowledge the work that a timer emits. Use explicit
 application state or a durable Signal Bus when that work must survive loss.
-
-## Files
-
-- [Source](scheduled_counter.ex)
-- [Tests](scheduled_counter_test.exs)
 
 Previous: [Audit](../11_01_audit/README.md) |
 Next: [Keyed Timers](../11_03_keyed_timers/README.md)

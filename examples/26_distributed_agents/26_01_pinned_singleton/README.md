@@ -18,6 +18,14 @@ Read [the application call](pinned_singleton.ex) and the
 one-step Flow. Add the namespace's Jido instance to the supervisor on its
 owner. Each caller supplies that owner and instance name.
 
+The tests use the [peer controls](../support/peer_hosts.exs) to
+cut the connection before or during an owner call.
+
+In the [test](pinned_singleton_test.exs), find the two namespaces that share an
+Agent ID. The [Turn barrier](../support/turn_start_gate.ex) lets the test
+interrupt a call after work starts. Follow the owner snapshot to see why a
+missing reply is ambiguous.
+
 ## Run it
 
 `mix test.examples examples/26_distributed_agents/26_01_pinned_singleton --warnings-as-errors`
@@ -49,16 +57,8 @@ that BEAM.
 **Application code.** Configuration decides which node owns each namespace.
 Node discovery and access to the BEAM network belong to the deployment.
 
-**Candidate Jido core change.** An Address lookup that returns the owner
-instance could remove the explicit RPC from application code. Keep the
-transport error distinct from a Turn result so that a caller can decide
-whether to reconcile the outcome.
-
-## Files
-
-- [Application call](pinned_singleton.ex)
-- [Counter Agent](../support/counter.ex)
-- [Tests](pinned_singleton_test.exs)
-- [Test gate](../support/turn_start_gate.ex)
+Compare the explicit RPC here with [fixed-home routing](../26_06_native_fixed_home/README.md).
+In both cases a lost reply leaves the outcome unknown. Check the saved
+result before deciding to repeat a change.
 
 [Next lesson](../26_02_move_a_durable_agent/README.md)

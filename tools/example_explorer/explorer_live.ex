@@ -9,7 +9,7 @@ defmodule Jido.Examples.ExplorerLive do
   alias Jido.Examples.Patterns.SupportDesk
   alias Jido.Examples.{ExplorerPreview, ExplorerRuntime, ExplorerTestRunner, StartHere.HostedExpense}
 
-  @examples Path.expand("..", __DIR__)
+  @examples Path.expand("../../examples", __DIR__)
   @first "00_01_validated_state"
   @first_chapter "00_start_here"
   @last "00_06_runtime_inspection"
@@ -32,15 +32,25 @@ defmodule Jido.Examples.ExplorerLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    # Keep file requests on the same allowlist as links in the lesson preview.
+    shared = Enum.map(source_files(@examples, "support/**/*.{ex,exs}"), &Path.join("../..", &1))
+
+    chapters =
+      source_files(@examples, "[0-9][0-9]_*/support/**/*.{ex,exs}")
+      |> Enum.group_by(fn path -> hd(Path.split(path)) end, fn path ->
+        path |> Path.split() |> tl() |> Path.join()
+      end)
+
     catalog =
       for path <- Path.wildcard(Path.join(@examples, "[0-9][0-9]_*/[0-9][0-9]_[0-9][0-9]_*/README.md")) do
         body = File.read!(path)
         [heading | lines] = String.split(body, "\n")
         directory = Path.dirname(path)
+        chapter = Path.basename(Path.dirname(directory))
 
         %{
           id: Path.basename(directory),
-          chapter: Path.basename(Path.dirname(directory)),
+          chapter: chapter,
           topic: Map.get(@topics, Path.basename(directory)),
           title: String.replace(heading, ~r/^#\s+(?:\d{2}_\d{2}\s+)?/, ""),
           body: String.trim(body),
@@ -50,7 +60,11 @@ defmodule Jido.Examples.ExplorerLive do
             |> Enum.take_while(&(String.trim(&1) != ""))
             |> Enum.join(" "),
           files: source_files(directory, "*.{ex,exs,livemd}"),
-          support_files: source_files(directory, "support/**/*.{ex,exs,livemd}")
+          support_files:
+            source_files(directory, "support/**/*.{ex,exs,livemd}") ++
+              source_files(directory, "fixtures/**/*.{json,yaml,md}") ++
+              Enum.map(Map.get(chapters, chapter, []), &Path.join("..", &1)) ++
+              shared ++ linked_tests(body, directory)
         }
       end
 
@@ -68,6 +82,7 @@ defmodule Jido.Examples.ExplorerLive do
        browser_reply: nil,
        revision: 0,
        preview: nil,
+       reading_guide: nil,
        test_run: nil,
        test_lesson: nil
      )}
@@ -106,12 +121,22 @@ defmodule Jido.Examples.ExplorerLive do
           nil
       end
 
+    reading_guide = if file, do: ExplorerPreview.reading_guide(selected, socket.assigns.catalog, mode)
+
     query =
       if (mode == :browse and selected) && matches?(selected, socket.assigns.query),
         do: socket.assigns.query,
         else: ""
 
-    {:noreply, assign(socket, selected: selected, file: file, preview: preview, mode: mode, query: query)}
+    {:noreply,
+     assign(socket,
+       selected: selected,
+       file: file,
+       preview: preview,
+       reading_guide: reading_guide,
+       mode: mode,
+       query: query
+     )}
   end
 
   @impl true
@@ -254,10 +279,19 @@ defmodule Jido.Examples.ExplorerLive do
   defp matches?(example, query) do
     searchable =
       String.downcase(
-        "#{example.title} #{example.summary} #{example.topic} #{String.replace(example.chapter, "_", " ")}"
+        "#{example.id} #{example.title} #{example.summary} #{example.topic} #{String.replace(example.chapter, "_", " ")}"
       )
 
     Enum.all?(String.split(String.downcase(query)), &String.contains?(searchable, &1))
+  end
+
+  # Only the test files named by the local README can appear in a lesson.
+  defp linked_tests(body, directory) do
+    pattern = ~r{\]\((\.\./\.\./\.\./test/[\w/-]+\.exs?)\)}
+
+    for [path] <- Regex.scan(pattern, body, capture: :all_but_first),
+        File.regular?(Path.join(directory, path)),
+        do: path
   end
 
   defp source_files(directory, pattern) do
@@ -375,6 +409,7 @@ defmodule Jido.Examples.ExplorerLive do
       .sidebar label[for=query] { margin-top:0; }
       .lesson-list { list-style:none; margin:.8rem 0 0; padding:0; }
       .lesson-list a { display:block; color:var(--ink); text-decoration:none; padding:.4rem .55rem; border-radius:.35rem; }
+      .lesson-id { font-size:.82em; font-variant-numeric:tabular-nums; color:var(--muted); }
       .lesson-list a:hover { background:var(--panel); }
       .learn-list { list-style:decimal; padding-left:1.35rem; margin-top:0; }
       .learn-list li::marker { color:var(--muted); font-size:.85rem; }
@@ -404,6 +439,7 @@ defmodule Jido.Examples.ExplorerLive do
       .test-result[data-failed=true] { border-left-color:var(--fail); }
       .test-result p { margin:0; }
       .test-result pre { max-height:20rem; overflow:auto; margin-bottom:0; }
+      .reading-guide summary { cursor:pointer; font-weight:650; color:var(--accent); margin-bottom:.6rem; }
       .terminal summary { cursor:pointer; color:var(--muted); font-size:.9rem; }
       @media (max-width:680px) {
         .layout { grid-template-columns:minmax(0,1fr); }
@@ -426,9 +462,9 @@ defmodule Jido.Examples.ExplorerLive do
           </div>
           <p :if={@learn?} class="path-label">Build an expense approval Agent</p>
           <div :if={!@learn?} class="browse-controls">
-            <form phx-change="search">
+            <form id="example-search" phx-change="search">
               <label for="query">Search examples</label>
-              <input id="query" name="query" type="search" value={@query} placeholder="Approval, recovery…" phx-debounce="150" />
+              <input id="query" name="query" type="search" value={@query} placeholder="17_01, approval, recovery…" phx-debounce="150" />
             </form>
             <p :if={@lessons == []} class="no-results" role="status">No examples match.</p>
           </div>
@@ -446,7 +482,7 @@ defmodule Jido.Examples.ExplorerLive do
                 <li :if={first.topic} class="catalog-topic">{first.topic}</li>
                 <li :for={example <- group}>
                   <.link patch={ExplorerPreview.lesson_url(:browse, example.id)} aria-current={if @selected && @selected.id == example.id, do: "page"}>
-                    {example.title}
+                    <span class="lesson-id">{String.slice(example.id, 0, 5)}</span> {example.title}
                   </.link>
                 </li>
               </ul>
@@ -523,6 +559,10 @@ defmodule Jido.Examples.ExplorerLive do
               <button type="button" phx-click="desk_status" phx-value-status="escalated">Request human support</button>
             </div>
           </section>
+          <details :if={@reading_guide} class="reading-guide">
+            <summary>Read the code</summary>
+            <div class="preview">{@reading_guide}</div>
+          </details>
           <div class="preview">{@preview}</div>
           <section :if={!@file && @learn? && @selected.id == @last_lesson}>
             <h2>Choose your next task</h2>

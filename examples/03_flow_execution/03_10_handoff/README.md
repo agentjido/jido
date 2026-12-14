@@ -9,7 +9,9 @@ Handoff returns one successor Instruction and stops the current Flow.
 
 ## Read the code
 
-Read [the Handoff Flow](handoff.ex), then [the test](handoff_test.exs).
+In the [test](handoff_test.exs), follow order 7 to the [handoff](handoff.ex).
+The first call returns a successor. Find the second call to `Jido.Exec.run`
+that executes it and returns `:fulfilled` for the same order.
 
 ## Run it
 
@@ -25,11 +27,6 @@ The caller decides when and where to run the successor.
 ## Limits
 
 Handoff does not transfer process ownership or guarantee remote delivery.
-
-## Files
-
-- [Handoff Flow](handoff.ex)
-- [Tests](handoff_test.exs)
 
 [Previous: Invoke](../03_09_invoke/README.md) |
 [Next: Effects and Failure](../03_11_effects_and_failure/README.md)

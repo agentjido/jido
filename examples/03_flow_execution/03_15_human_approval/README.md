@@ -10,8 +10,10 @@ selected result.
 
 ## Read the code
 
-Read [the Flow](human_approval.ex) first. Then read
-[the integration proof](human_approval_test.exs).
+In the [test](human_approval_test.exs), the [test host](../../../test/support/jido_exec/wait_host.ex)
+starts the [Flow](human_approval.ex) for `request-1`. Follow the wait ID
+into `host.accept/4`. The event includes the request ID and the reviewer.
+Check the approved result and the submission effect for that same request.
 
 ## Run it
 
@@ -27,17 +29,9 @@ the request. The timer gives the wait a finite expiry path.
 
 ## Limits
 
-This lesson does not prove durable recovery after a process or BEAM failure.
-Chapter 13 owns those recovery claims.
+This test drives the approval branch with a local host and an explicit time.
+It does not exercise denial, expiry or recovery after a crash. For public
+hosting and a mismatched request ID, see [Durable Wait](../../13_durable_execution/13_06_durable_wait/README.md).
 
-## Core Fit and Gaps
-
-The Flow DSL expresses the three-way wait and correlation rule directly. The
-current proof still uses internal deterministic wait support. A later pass must
-replace that support with a public durable execution boundary before this is a
-complete public integration example.
-
-## Files
-
-- [Flow](human_approval.ex)
-- [Tests](human_approval_test.exs)
+[Previous: Runic Runner](../03_14_runic_runner/README.md) |
+[Next: Sequential Flow](../03_17_sequential_flow/README.md)

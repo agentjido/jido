@@ -10,8 +10,11 @@ explicit, idempotent settlement path.
 
 ## Read the code
 
-Read [the application Flow](compensation.ex) first. Then read
-[the recovery proof](compensation_test.exs).
+In the [test](compensation_test.exs), follow a declined charge through the
+[Flow](compensation.ex). The test stops the Runner after reservation and
+resumes saved work. The [test harness](../../../test/support/jido_exec/runner_harness.ex)
+advances the steps. Inspect the ledger for a single reservation and release.
+Compare that with the confirmed reservation in the approved case.
 
 ## Run it
 
@@ -33,14 +36,9 @@ This example does not provide a distributed transaction or exactly-once
 delivery. It does not define automatic compensation for an arbitrary Action
 failure.
 
-## Core Fit and Gaps
+Reuse the settlement rules. The test controls the Runner directly. For
+an application that uses public Jido recovery calls with an external
+service, see [External uncertainty](../../13_durable_execution/13_07_external_uncertainty/README.md).
 
-Choice, persistence of Flow progress, and application idempotency compose into
-an explicit compensation path. The current recovery proof uses an internal
-runner harness. A later pass must express the same stop and resume drill with a
-public durable API before this is a complete public integration example.
-
-## Files
-
-- [Application Flow](compensation.ex)
-- [Tests](compensation_test.exs)
+[Previous: Purpose Loop](../24_04_purpose_loop/README.md) |
+[Next: Phoenix LiveView Chat](../24_06_phoenix_liveview_chat/README.md)

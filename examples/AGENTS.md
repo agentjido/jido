@@ -4,8 +4,10 @@ These instructions apply to all files under `examples/`.
 
 ## Purpose
 
-The examples are both a learning path and a living integration suite. Use
-`table_of_contents.md` as the proposed learning order and coverage map.
+A reader must be able to follow one request from input to result, run it
+offline and identify the parts to reuse. Keep the lesson and the tests
+together. The numbered directories define the inventory. The [index](README.md)
+links to the chapters. Each chapter README lists its lessons.
 
 Each example must:
 
@@ -41,7 +43,8 @@ Do not hide an awkward boundary with a private API, test-only callback, or
 example-only runtime shim. A local fixture can replace an external service, but
 it must keep the same Jido Flow and application boundary.
 
-Every advanced example README must have a `Core Fit and Gaps` section. Record:
+Use `Core Fit and Gaps` in advanced lessons for design decisions and
+reproducible limits. Include only items that help the reader. Consider:
 
 - Public contracts that compose cleanly.
 - Repeated glue that might need a reusable helper.
@@ -52,11 +55,15 @@ Every advanced example README must have a `Core Fit and Gaps` section. Record:
 
 Classify each finding as application code, an ecosystem package concern, a
 documentation gap, or a candidate Jido core change. Make each gap concrete and
-reproducible. The example does not need to solve the gap.
+reproducible. Link a new SDK finding from [the register](core_gaps.md).
+Record the observed result, the affected lesson and the remaining decision.
+Keep investigation history in the register. Link the resolution from the
+lesson when it changes how someone should use the API.
 
 ## Learning order and scope
 
-- Keep section and example numbers aligned with `table_of_contents.md`.
+- Use the next available number. Do not reuse a retired lesson ID.
+- Keep one index per level. Put proposed coverage in a project plan.
 - Keep names and Signal types stable after an example is published.
 - Update section READMEs and previous or next links after a move or renumber.
 - Do not use a later chapter concept to explain an earlier chapter unless the
@@ -101,8 +108,9 @@ Follow these rules:
 18. Use declarative topology when the lesson teaches declared topology. Do not
     add an Agent wrapper only to make topology look like another pattern.
 
-One Action and an authored Flow use the same execution model. When a lesson
-runs one Action, explain that Jido lowers it to a canonical one-step Flow.
+Explain how Jido lowers one Action to a one-step Flow where that is the
+subject of the lesson. Link to [Single Action](03_flow_execution/03_01_single_action/README.md)
+when another lesson needs that detail.
 
 ## Communication and process boundaries
 
@@ -205,65 +213,49 @@ Apply these placement rules:
 
 ## README contract
 
-Every numbered example must have a short `README.md` with:
+Write for a developer who opened one lesson from a search result. Give
+each numbered lesson a short `README.md`. Use the exact `## Read the code`
+heading. The Explorer also shows this section above each source file.
 
-- The problem and visible result.
-- The main contracts or pattern.
-- The recommended reading order.
-- An exact test command.
-- An exact runner command when a runner exists.
-- Expected output or expected state.
-- Important failure, recovery, and cleanup behavior.
-- A `Limits` section.
-- A `Core Fit and Gaps` section for advanced examples.
-- Links to source, tests, fixtures, and shared support.
-- Previous and next links when sequence matters.
+1. **Title and result.** Name the task and show the visible change. Include
+   a concrete input and its expected output, error or state.
+2. **Run it.** Give the exact command from the project root. Include setup,
+   the command for each runner and what the reader should see. A passing
+   test count alone does not explain a result.
+3. **Read the code.** Trace one request in execution order. Link the call
+   site, the route or Flow, and the test that checks the result. Include
+   direct links to the source and test in this section. Name the important
+   functions, Signal types or steps.
+   Explain which values cross each file boundary and where the state changes.
+   For a small lesson, one paragraph is enough.
+4. **Limits.** State the important failure, cleanup and recovery behavior.
+   Distinguish candidate state from committed state. State which external
+   behavior the local fixture cannot prove.
+5. For an advanced lesson, explain ownership, persistence, retries and
+   idempotency where they affect the result. Use the gap guidance above.
 
-Use this structure:
+In `Read the code`, link every lesson file and each shared file the example
+loads. Use relative Markdown links. Explain what each file supplies at its
+first useful reference.
+Separate reusable application code from setup, fixtures and test probes.
+Link any test helper that hides important setup. Use the [support guide](support/README.md)
+for common helpers. Avoid a second file list after the walkthrough.
 
-```markdown
-# NN_MM Example title
+Use previous and next links for a sequence. Label optional jumps by task.
+Check the neighboring lessons after a move. Keep chapter summaries short.
 
-One sentence that states the problem and result.
+### Comments in the source
 
-## What you will learn
+- Put a short explanation beside a non-obvious handoff. Name the receiving
+  function or step and its relative file path when it lives elsewhere.
+- Explain why a decision matters. For example, state why a repeated call must
+  keep its operation ID, or which test holds a worker before a crash.
+- Do not paraphrase the next line, repeat the README or use line numbers.
+  Do not add a comment when the function name and call site are sufficient.
 
-- Main Jido contract or application pattern.
-- Important boundary or failure behavior.
-
-## Read the code
-
-Read [the main source](example.ex) first.
-
-## Run it
-
-`mix test.examples examples/NN_section/NN_MM_example --warnings-as-errors`
-
-Expected result: state the visible result.
-
-## Important behavior
-
-State the main success, failure, recovery, and cleanup behavior.
-
-## Limits
-
-State what the example does not prove or support.
-
-## Core Fit and Gaps
-
-State what composes cleanly and record reproducible gaps.
-
-## Files
-
-- [Source](example.ex)
-- [Tests](example_test.exs)
-```
-
-Section READMEs give the learning order and one short description per example.
-Do not copy detailed implementation text into a section README.
-
-Use comments for Jido boundaries and important design decisions. Do not explain
-each code statement with a comment.
+See [Hosted Agent](00_start_here/00_05_hosted_agent/README.md) for a small
+lesson and [Support Desk](24_application_patterns/24_09_support_desk/README.md)
+for a request that crosses several modules.
 
 ## Behavior tests
 
@@ -273,7 +265,10 @@ Every supported example must have a colocated `*_test.exs` file with
 The tests must:
 
 - Use public Jido APIs.
-- Prove the main README claim.
+- Prove the main README claim. Check the underlying result when a fixture
+  supplies the final reply. Use an input that would expose the wrong result.
+- Use a barrier or recorded events for concurrency claims. Ordered output
+  alone cannot show that work overlapped.
 - Cover the main success path.
 - Cover the stated validation, failure, recovery, or cleanup path.
 - Use deterministic adapters and explicit synchronization.
@@ -329,13 +324,15 @@ a tool generates and verifies them.
 
 ## Review checklist
 
-1. Confirm the example's place in `table_of_contents.md`.
-2. State its main public contract or application pattern.
+1. Open the lesson from the chapter README. Follow its links without a search.
+2. Trace one input to the assertion. Identify what to reuse and what to replace.
 3. Keep reader-facing source self-contained and production-shaped.
 4. Check schemas, explicit Flow output, bounds, portability, and cleanup.
 5. Check support-file scope and remove private cross-example dependencies.
-6. Add or update the README, `Limits`, and `Core Fit and Gaps` sections.
+6. Check the README and `Limits`. Add `Core Fit and Gaps` where useful.
 7. Run the focused example test and every documented runner.
 8. Run `mix format --check-formatted`.
 9. Run the full example suite when the change has shared scope.
 10. After a move or removal, delete empty directories and verify all links.
+    Run `mix test.examples examples/support/lesson_links_test.exs` to check
+    the chapter index, lesson links and file references.

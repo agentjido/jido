@@ -11,8 +11,11 @@ token use, cost, and latency against an offline run fixture.
 
 ## Read the code
 
-Read [the run checker](evaluate_run.ex), then read the
-[run fixtures](fixtures/runs.json).
+Compare the two [runs](fixtures/runs.json). In the [test](evaluate_run_test.exs),
+`atomize_top_level/1` selects the two Flow inputs. The [Flow](evaluate_run.ex)
+checks the JSON fields before it calls `Check`. The second run uses 44 tokens
+against a budget of 30. It fails the budget check. A missing budget or a
+limit supplied as text returns a validation error before scoring.
 
 ## Run it
 
@@ -37,11 +40,5 @@ reject a different but valid tool plan. Cost data depends on provider reports.
 Ordinary fixtures, Actions, and ExUnit assertions provide the required
 application evaluation. Scale and latency claims require separate measured
 benchmarks. Jido core does not need an Eval API for these checks.
-
-## Files
-
-- [Source](evaluate_run.ex)
-- [Tests](evaluate_run_test.exs)
-- [Run fixtures](fixtures/runs.json)
 
 [Previous: Offline model judge](../22_02_offline_model_judge/README.md)

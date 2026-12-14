@@ -11,8 +11,9 @@ their duration.
 
 ## Read the code
 
-Read [the metric projection and Agent](metrics.ex), then the local reporter in
-the behavior test.
+Find the count and duration entries in the [test](metrics_test.exs). The
+[Agent](metrics.ex) receives one increment. Its local reporter observes a
+duration and the metadata values `:ok` and `:commit`.
 
 ## Run it
 
@@ -36,11 +37,6 @@ aggregation accuracy, exporter capacity, backpressure, or remote delivery.
 
 The public catalog composes with any `Telemetry.Metrics` compatible reporter.
 Reporter lifecycle, storage, alert rules, and export remain host concerns.
-
-## Files
-
-- [Source](metrics.ex)
-- [Tests](metrics_test.exs)
 
 Previous: [Semantic Telemetry](../14_01_semantic_telemetry/README.md) |
 Next: [Causal Trace](../14_03_causal_trace/README.md)

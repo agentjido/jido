@@ -11,7 +11,10 @@ commit before it dispatches that effect.
 
 ## Read the code
 
-Read [the notifier Plugin](commit_notifier.ex) first.
+The [test](commit_notifier_test.exs) captures the Turn ID returned by the call.
+Find the commit hook and the Directive handler in the
+[Plugin](commit_notifier.ex). Match their two notifications to the same Turn ID
+and revision 1.
 
 ## Run it
 
@@ -38,10 +41,5 @@ Plugin state reduction, post-commit notification, and custom Directive
 dispatch compose in one public Plugin contract. An application that needs
 recoverable effect delivery must store an intent and use an explicit retry or
 outbox boundary.
-
-## Files
-
-- [Source](commit_notifier.ex)
-- [Tests](commit_notifier_test.exs)
 
 Previous: [State reduction](../05_04_state_reduction/README.md) | Next: [Supervised runtime](../05_06_supervised_runtime/README.md)

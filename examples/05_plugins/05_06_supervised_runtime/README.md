@@ -12,7 +12,10 @@ owning Agent process tree.
 
 ## Read the code
 
-Read [the runtime resource Plugin](runtime_resource.ex) first.
+Find the first runtime report in the [test](runtime_resource_test.exs). The
+[Plugin](runtime_resource.ex) started at revision 0. After one request, the
+test monitors the server, runtime and resource. Stopping the Agent must stop
+all three.
 
 ## Run it
 
@@ -40,10 +43,5 @@ Plugin child specifications, readiness, custom Directive dispatch, and OTP
 cleanup compose through public contracts. The runtime handle does not enter
 Agent state. Applications must rebuild external subscriptions or clients from
 committed Plugin state after replacement.
-
-## Files
-
-- [Source](runtime_resource.ex)
-- [Tests](runtime_resource_test.exs)
 
 Previous: [Directives and hooks](../05_05_directives_and_hooks/README.md) | Next: [Plugin DSL](../05_07_plugin_dsl/README.md)

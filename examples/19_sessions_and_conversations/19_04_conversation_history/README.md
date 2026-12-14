@@ -1,17 +1,21 @@
 # 19_04 Conversation history and public UI projection
 
-This lesson keeps two committed exchanges and converts them to a small
+This lesson keeps two complete exchanges and converts them to a small
 application-owned browser projection.
 
 ## What you will learn
 
-- Later AI Turns project complete committed history from Session state.
+- How the caller carries the Session into the next request.
 - A public UI projection must select fields. It must not expose a complete
   AgentServer snapshot or internal Thread record.
 
 ## Read the code
 
-Read [the Agent and public projection](conversation_history.ex) first.
+Find the two calls to `cmd/3` in the [test](conversation_history_test.exs).
+The second call uses the Agent returned by the first. The [offline client](../../support/offline_inference_client.ex)
+supplies each answer. Follow [`public_messages/1`](conversation_history.ex)
+to see how four messages become maps with only `role` and `text`.
+The test rejects metadata and internal references.
 
 ## Run it
 
@@ -34,12 +38,6 @@ the Session owner and apply its own content policy.
 
 Public Session projection is sufficient. Jido cannot choose the correct
 browser contract or authorization policy for an application.
-
-## Files
-
-- [Source](conversation_history.ex)
-- [Tests](conversation_history_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: AI conversation projection](../19_03_session_agent/README.md)
 

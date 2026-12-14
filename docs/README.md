@@ -1,7 +1,7 @@
 ---
 title: Jido documentation
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-13
 ---
 
 # Jido documentation
@@ -44,7 +44,7 @@ This page is the index for Jido project documentation.
 - [Durable Agent activation plan](architecture/durable-agent-activation.md)
 - [Module dependency map](architecture/module-dependency-map.md)
 - [Package vision](architecture/package-vision.md)
-- [Supported examples](../examples/README.md)
+- [Supported examples](../examples/README.md) and [archived draft outline](archive/example-outline.md)
 - [Dynamic Flows guide](../guides/flows/dynamic-flows.md)
 - [Run a Behavior Tree in an Agent](../guides/built-in-plugins/behavior-trees.md)
 - [Behavior Tree migration](../guides/reference/behavior-tree-migration.md)

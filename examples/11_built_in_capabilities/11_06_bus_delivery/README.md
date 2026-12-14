@@ -11,7 +11,10 @@ The subscription supports acknowledgement and retry; the example store is in mem
 
 ## Read the code
 
-Read [the Bus delivery Agent](bus_delivery.ex), then read its behavior test.
+Start at the two records in the [first test](bus_delivery_test.exs). Compare
+the test fixture with the [Bus delivery Agent](bus_delivery.ex). While delivery
+is blocked the revision stays at 0. Follow the commit of the first record
+before checking the second.
 
 ## Run it
 
@@ -37,9 +40,4 @@ Both Plugin runtimes stop with the Agent owner.
 
 The example Bus and cursor use local memory. This does not prove disk durability.
 
-## Files
-
-- [Source](bus_delivery.ex)
-- [Tests](bus_delivery_test.exs)
-
-Previous: [Sensor Manager](../11_05_sensor_manager/README.md) | Next: [Persistence](../../12_persistence/README.md)
+Previous: [Sensor Manager](../11_05_sensor_manager/README.md) | Next: [Standalone approval chart](../11_07_statechart_approval/README.md)

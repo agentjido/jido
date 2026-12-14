@@ -10,8 +10,11 @@ Map processes a collection while Reduce builds one ordered Agent result.
 
 ## Read the code
 
-Read [the Agent and two Flows](ordered_batch.ex) first. Then read
-[the behavior tests](ordered_batch_test.exs).
+The [test](ordered_batch_test.exs) sends `[3, 1, 2]` to the [Agent and
+Flows](ordered_batch.ex). Compare the item order with the input, then check the
+collected and failed results. To see the limit in action, open the [concurrency
+test](concurrency_test.exs). Its [probe](support/concurrency_probe.exs) holds
+the first four items before releasing a slot.
 
 ## Run it
 
@@ -33,11 +36,5 @@ probe to hold workers until the test releases them.
 ## Limits
 
 The proof covers the local concurrency bound for one Map execution.
-
-## Files
-
-- [Source](ordered_batch.ex)
-- [Agent tests](ordered_batch_test.exs)
-- [Concurrency test](concurrency_test.exs) and its [probe](support/concurrency_probe.exs)
 
 Previous: [Parallel Join](../03_20_parallel_join/README.md) | Next: [Bounded Iteration](../03_22_bounded_iteration/README.md)

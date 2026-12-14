@@ -11,9 +11,15 @@ Public status data identifies active work for precise precommit cancellation.
 
 ## Read the code
 
-Read [the example Agent](turn_control.ex). Then read the behavior test. The test
-uses a fixed support barrier to hold the Action before commit. The barrier does
-not enter Signal data, Action input, or Turn context.
+The [first test](turn_control_test.exs) sends `report` to the
+[example Agent](turn_control.ex). Its completed list contains that name
+at revision 1.
+
+The cancellation test uses `TurnControlBlockingAgent` in the test file.
+A [barrier](../../../test/support/jido_agent_server/runtime_barrier.ex)
+holds its Action before commit. Compare the stale ID with the active ID
+from `status/1`. When cancellation succeeds, the list stays empty at
+revision 0. The barrier is only for the test.
 
 ## Run it
 
@@ -37,11 +43,6 @@ external Directive that already ran.
 
 Cancellation is not a transaction for external systems. An application must
 make external operations idempotent when a retry is possible.
-
-## Files
-
-- [Source](turn_control.ex)
-- [Tests](turn_control_test.exs)
 
 `cancel/2` targets whichever eligible Turn is active when the Server handles
 the request. `cancel_turn/3` also checks the supplied ID, so a delayed request

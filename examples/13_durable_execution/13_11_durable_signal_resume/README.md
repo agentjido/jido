@@ -10,7 +10,10 @@ durable wait.
 
 ## Read the code
 
-Read [the Flow](signal_resume.ex), then [the test](signal_resume_test.exs).
+Start with the wait ID in the [test](signal_resume_test.exs). Follow the timer
+occurrence that the host builds for the [Flow](signal_resume.ex). The test
+checks generation 1 before calling `Durable.signal/5` and reading the daily
+report.
 
 ## Run it
 
@@ -33,11 +36,6 @@ timer process lifecycle, and duplicate-delivery policy.
 
 Timer Signal construction and durable wait delivery compose through public
 contracts. No hidden timer runs inside `Jido.Durable`.
-
-## Files
-
-- [Flow](signal_resume.ex)
-- [Tests](signal_resume_test.exs)
 
 [Previous: Restart Recovery](../13_10_durable_flow_restart/README.md) |
 [Next: Timed Resume](../13_12_durable_timed_resume/README.md)

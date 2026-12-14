@@ -11,7 +11,10 @@ documents.
 
 ## Read the code
 
-Read [the codec example](codec_documents.ex) first.
+The [test](codec_documents_test.exs) builds an Address for `agent-7` in
+`tenant-a`. Follow both encoders in the [codec example](codec_documents.ex).
+Compare each decoded value with its source to see what belongs in the
+definition and what belongs in the Address.
 
 ## Run it
 
@@ -41,10 +44,5 @@ authorization policy, not a Codec responsibility.
 from the stored document type and version. It reads no published state. The
 selector does not authorize Catalog entries. The application still supplies
 the explicit trusted Catalog for decode.
-
-## Files
-
-- [Source](codec_documents.ex)
-- [Tests](codec_documents_test.exs)
 
 Previous: [Portable values](../07_06_portable_values/README.md) | Next: [Application supervision](../07_08_application_supervision/README.md)

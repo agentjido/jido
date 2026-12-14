@@ -20,6 +20,12 @@ defmodule Jido.Examples.Evaluation.DeterministicCaseTest do
     assert Enum.all?(results, &(&1.score == 1.0))
   end
 
+  test "missing results cannot earn a perfect score" do
+    for value <- [%{}, %{"id" => "blank", "actual" => %{}, "expected" => %{}}] do
+      assert {:error, %Jido.Error.ValidationError{}} = Jido.Exec.run(DeterministicCase, %{case: value})
+    end
+  end
+
   test "a changed output fails exact and citation checks" do
     evaluation_case = %{
       "id" => "regression",

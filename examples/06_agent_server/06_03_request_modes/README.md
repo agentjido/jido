@@ -11,8 +11,14 @@ Agent Server request modes provide different reply and delivery contracts.
 
 ## Read the code
 
-Read [the recording Agent](request_modes.ex). Then read the behavior test for
-the request results, serial commit order, and timeout boundary.
+In the [first test](request_modes_test.exs), follow the labels `call`,
+`cast` and `request` to the [recording Agent](request_modes.ex).
+Only the last submission returns a pending handle. After `await/2`,
+the snapshot at revision 3 contains all three labels in order.
+
+For timeout and overload, the test file defines `RequestModesBlockingAgent`.
+Its [barrier](../../../test/support/jido_agent_server/runtime_barrier.ex)
+holds one Turn so the test can inspect queued work.
 
 ## Run it
 
@@ -39,11 +45,6 @@ state machine received and postponed. It does not limit its complete mailbox.
 Request modes do not add parallel Turn execution inside one Agent. Use
 explicit cancellation when a caller timeout must stop eligible active work.
 
-## Files
-
-- [Source](request_modes.ex)
-- [Tests](request_modes_test.exs)
-
 ```elixir
 {:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(server, signal)
@@ -57,11 +58,11 @@ Accepted failures are `TurnResult` values with `status: :failed`. Admission and
 transport errors return `{:error, reason}`. A caller wait timeout does not
 cancel accepted or queued work. Cast returns before the work commits.
 
-Previous: [Start and Address](../06_01_start_and_address/README.md) |
-Next: [Turn Result](../06_04_turn_result/README.md)
-
 The tests also prove overload with one queued slot, cast drop under overload,
 and an expired admission deadline. `await(pending, 0)` can time out while the
-same owner can await again. `abandon/1` drops reply tracking; active work still
+same owner can await again. `abandon/1` drops reply tracking. Active work still
 commits. Pending handles belong to the submitting process. Admission timeout
-limits when work can start; caller timeout limits how long the caller waits.
+limits when work can start. Caller timeout limits how long the caller waits.
+
+[Previous: Pure and Hosted Execution Parity](../06_02_pure_hosted_parity/README.md) |
+[Next: Turn Result](../06_04_turn_result/README.md)

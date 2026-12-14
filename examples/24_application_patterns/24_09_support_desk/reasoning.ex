@@ -61,6 +61,7 @@ defmodule Jido.Examples.Patterns.SupportDesk.Reasoning do
         instructions: input(:instructions),
         model: input(:model),
         options: input(:options),
+        # CheckReply in support_desk.ex must approve the whole answer before the caller sees it.
         stream: false,
         context: %{max_messages: 16, max_bytes: 24_000},
         limits: %{model_calls: 2, tool_calls: 1, tool_rounds: 1, retries: 0, elapsed_ms: 5_000}

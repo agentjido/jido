@@ -13,7 +13,12 @@ then commits one result.
 
 ## Read the code
 
-Read [the ingestion Flow](durable_ingestion.ex) first.
+The [test](durable_ingestion_test.exs) runs the [ingestion
+Flow](durable_ingestion.ex) with [offline
+embeddings](../../support/offline_inference_client.ex). Follow the plan into
+[`Index.apply_plan/2`](index.ex). Its first reply is lost. After restart, the
+same plan still produces one index revision. Compare the stale and matching
+acknowledgements at the saved wait.
 
 ## Run it
 
@@ -55,11 +60,5 @@ atomicity, acknowledgement, retry, and cleanup for its index.
 - Injected failure: the index loses its first acknowledgement and the Jido instance restarts at the Wait.
 - Recovery result: the saved plan resumes from the same Wait.
 - Limits and non-guarantees: no atomic checkpoint spans Jido and the index.
-
-## Files
-
-- [Source](durable_ingestion.ex)
-- [Tests](durable_ingestion_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: Agentic RAG tool](../21_02_agentic_rag_tool/README.md)

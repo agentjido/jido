@@ -10,8 +10,10 @@ each edge records its direct cause.
 
 ## Read the code
 
-Read [the Signal journey](trace_and_causation.ex), then read
-[the tests](trace_and_causation_test.exs).
+Follow [`TraceAndCausation.journey/0`](trace_and_causation.ex) through the
+request, child work and reply. The [test](trace_and_causation_test.exs)
+compares trace IDs, span links and the `jidocorrelationid` field. Check which
+values stay the same.
 
 ## Run it
 
@@ -38,7 +40,5 @@ Trace and context values compose without a process. The correlation extension
 name is application-owned; Jido gives it validation but no higher-level
 correlation API.
 
-## Files
-
-- [Signal journey](trace_and_causation.ex)
-- [Tests](trace_and_causation_test.exs)
+[Previous: Durable Subscription](../08_06_durable_subscription/README.md) |
+[Next: Follow One Signal](../08_08_follow_one_signal/README.md)
