@@ -11,7 +11,10 @@ This lesson checks a fake runtime credential without placing it in Jido data.
 
 ## Read the code
 
-Read [the preflight Action](credential_boundaries.ex) first.
+Find the fake credential in the execution context of the
+[test](credential_boundaries_test.exs). Follow `tenant-7` through the
+[preflight Action](credential_boundaries.ex). Check the readiness result and
+the fields that it omits.
 
 ## Run it
 
@@ -36,11 +39,6 @@ on the host secret system and provider account.
 Jido needs no provider-key setting. Execution context is sufficient for an
 application preflight, but redaction is defense in depth and is not proof that
 a leaked value is safe.
-
-## Files
-
-- [Source](credential_boundaries.ex)
-- [Tests](credential_boundaries_test.exs)
 
 [Previous: Persistence selection](../25_02_persistence_selection/README.md)
 

@@ -11,7 +11,9 @@ Reject process-local values before Agent data crosses a storage boundary.
 
 ## Read the code
 
-Read [the portable value boundary](portable_values.ex) first.
+Compare the two inputs to [`PortableValues.validate/1`](portable_values.ex) in
+the [test](portable_values_test.exs). The nested domain value passes. The
+invalid worker returns a path that ends in `:runtime, :worker`.
 
 ## Run it
 
@@ -30,10 +32,5 @@ state, Signals, Sessions, Directives, or checkpoints.
 
 Term portability does not mean JSON compatibility. The next lesson applies
 JSON document limits.
-
-## Files
-
-- [Source](portable_values.ex)
-- [Tests](portable_values_test.exs)
 
 Previous: [Catalog discovery](../07_05_catalog_discovery/README.md) | Next: [Codec documents](../07_07_codec_documents/README.md)

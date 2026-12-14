@@ -19,7 +19,8 @@ defmodule Jido.Examples.Patterns.LiveChat.Live do
        name: @instance,
        namespace: "examples/live-chat/playground",
        persistence: {Jido.Persistence.ETS, table: __MODULE__.Store}},
-      {Phoenix.PubSub, name: @pubsub},
+      # playground.exs starts this child beside the Playground server’s own PubSub.
+      Supervisor.child_spec({Phoenix.PubSub, name: @pubsub}, id: @pubsub),
       {Task.Supervisor, name: @task_supervisor}
     ]
   end

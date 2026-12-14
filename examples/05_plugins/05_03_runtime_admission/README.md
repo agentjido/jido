@@ -14,8 +14,10 @@ authorization input.
 
 ## Read the code
 
-Read [the Plugin, runtime, and Agent](runtime_admission.ex), then read the
-[behavior tests](runtime_admission_test.exs).
+Start at `authorization_signal("allow")` in the
+[test](runtime_admission_test.exs). Follow the authorization decision from the
+[runtime to the Agent](runtime_admission.ex). The committed state contains the
+principal `operator` and one accepted request.
 
 ## Run it
 
@@ -39,10 +41,5 @@ request. `AgentServer.await_ready/2` exposes that boundary to callers.
 
 The token table and lease reference are local and transient. This example does
 not provide distributed authorization, token rotation, or durable leases.
-
-## Files
-
-- [Plugin, runtime, and Agent](runtime_admission.ex)
-- [Tests](runtime_admission_test.exs)
 
 Previous: [Prepared Input](../05_02_prepared_input/README.md) | Next: [State Reduction](../05_04_state_reduction/README.md)

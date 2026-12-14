@@ -11,7 +11,9 @@ Hibernation saves an idle Agent and stops its process. Thaw starts a new process
 
 ## Read the code
 
-Read [the counter](hibernate_and_thaw.ex), then read its behavior test.
+Follow the Address across two calls to `Jido.activate_agent/2` in the
+[test](hibernate_and_thaw_test.exs). The [counter](hibernate_and_thaw.ex)
+retains count 4 at revision 1. Compare the activation IDs to see what changed.
 
 ## Run it
 
@@ -31,10 +33,5 @@ runtime ownership controls; they are not stored in the checkpoint.
 ## Limits
 
 Hibernate and thaw do not provide cluster ownership or a writer lease.
-
-## Files
-
-- [Source](hibernate_and_thaw.ex)
-- [Tests](hibernate_and_thaw_test.exs)
 
 Previous: [Persistent Agent](../12_01_persistent_agent/README.md) | Next: [Portable Checkpoint](../12_03_portable_checkpoint/README.md)

@@ -10,11 +10,10 @@ A stable Agent Address resolves a replacement process after abnormal process los
 
 ## Read the code
 
-Read [the stable replacement client](orphan_adoption.ex) and
-[the tests](orphan_adoption_test.exs).
-
-The Jido instance restarts the activation from its durable record. The logical
-Agent Address and activation ID stay stable while the worker PID changes.
+Follow `calculate/4` from the [test](orphan_adoption_test.exs) through
+[StableReplacement](orphan_adoption.ex) to the [Worker](../support/worker.ex).
+The Worker doubles 3. After replacement, the test uses the same Address
+and reads 6 from the new process.
 
 ## Run it
 
@@ -31,10 +30,5 @@ no current public API for dynamic child adoption or runtime ownership transfer.
 
 The replacement stays in one Jido instance. The example does not prove remote
 failover, adoption, or transfer of process ownership.
-
-## Files
-
-- [Source](orphan_adoption.ex)
-- [Tests](orphan_adoption_test.exs)
 
 Previous: [Correlated Requests](../09_02_correlated_requests/README.md) | Next: [Independent Agents](../09_04_independent_agents/README.md)

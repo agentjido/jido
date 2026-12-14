@@ -10,7 +10,10 @@ This lesson runs one delivery Flow against a deterministic local service port.
 
 ## Read the code
 
-Read [the port, local service, Action, and Flow](external_adapter_boundary.ex) first.
+In the [test](external_adapter_boundary_test.exs), the caller passes
+`LocalDeliveryService` in context. Follow the delivery from the [Flow to the
+adapter](external_adapter_boundary.ex). Check the receipt ID `local:delivery-7`
+and the accepted byte count.
 
 ## Run it
 
@@ -33,11 +36,6 @@ deduplication, or recovery from an uncertain outcome.
 
 Normal Actions, Flows, and execution context are sufficient. The external
 system contract belongs to the application or an ecosystem package, not Jido core.
-
-## Files
-
-- [Source](external_adapter_boundary.ex)
-- [Tests](external_adapter_boundary_test.exs)
 
 [Previous: Credential boundaries](../25_03_credential_boundaries/README.md)
 

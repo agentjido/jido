@@ -1,8 +1,22 @@
 # Example SDK gaps and friction
 
-This register collects reproducible findings from the offline example suite.
-Each advanced example keeps the full evidence in its own `Core Fit and Gaps`
-section. This file gives one index for later SDK investigation.
+Use this register to check an SDK limitation before you design a workaround.
+The [lesson index](README.md) links to the runnable examples. Follow the
+[authoring rules](AGENTS.md) when you record a new finding.
+
+## Current limits
+
+The distributed examples use different ownership rules. Choose the rule
+before you interpret a failed call or retry a write.
+
+| Question | Working example | Remaining limit |
+| --- | --- | --- |
+| Where should a caller send work? | [Fixed home](26_distributed_agents/26_06_native_fixed_home/README.md) routes a call from either peer. | A lost reply can hide a commit. Check the saved result before a retry. |
+| Can an isolated worker still write? | [Distributed Waterpark](26_distributed_agents/26_09_distributed_waterpark/README.md) rejects stale writes after takeover. | The authority and its disk must survive. Shared storage alone does not select an owner. |
+| Who resumes a deadline? | [Native ticket recovery](26_distributed_agents/26_07_native_ticket_recovery/README.md) restores the same Turn after a verified stop. | Automatic transfer of scheduled wakes remains open. |
+
+See [EX-014 through EX-016](#distributed-ownership-and-recovery) for the original cases.
+For JSON field validation, see [EX-017](#ex-017-extend-an-object-with-string-keys).
 
 A finding can be:
 
@@ -15,7 +29,7 @@ Do not add a candidate core change only because an example needs application
 code. Record the public contract that was attempted and the smallest failure
 that makes the problem clear.
 
-## Findings
+## Resolved findings
 
 ### EX-001: A first-hour wait requires persistence setup (resolved)
 
@@ -222,6 +236,8 @@ that makes the problem clear.
   `Jido.Codec`.
 - Follow-up question: None.
 
+## Distributed ownership and recovery
+
 ### EX-014 Forward work by Agent Address
 
 - Example [26_01 One pinned Agent for two nodes](26_distributed_agents/26_01_pinned_singleton/README.md).
@@ -229,7 +245,7 @@ that makes the problem clear.
 - The application selects a host and forwards calls with `:erpc`. Cold calls
   from both nodes run on one activation when only the configured host runs
   the instance. A lost connection can hide a successful commit.
-- [26_06](26_distributed_agents/26_06_native_fixed_home/README.md) covers fixed-home routing and unknown outcomes in core. Dynamic placement remains a separate decision.
+- [26_06](26_distributed_agents/26_06_native_fixed_home/README.md) covers fixed-home routing and unknown outcomes in core. For placement by Address, see [26_09](26_distributed_agents/26_09_distributed_waterpark/README.md).
 
 ### EX-015 Enforce ownership when two hosts share a namespace
 
@@ -237,9 +253,9 @@ that makes the problem clear.
 - Classification is a candidate Jido core change.
 - Two instances use one Mnesia table. The second host reads the first host's
   committed record and starts a second live activation for the same Address.
-- Enforce the owner decision at activation. For automatic takeover, add an
-  authority that prevents a former owner from admitting work, committing,
-  or delivering a wake. See the [acceptance cases](26_distributed_agents/README.md#next-core-contracts).
+- [26_09](26_distributed_agents/26_09_distributed_waterpark/README.md) uses an
+  authority to reject work and stale writes from a former owner. The tests
+  do not cover transfer of scheduled wakes. See the [acceptance cases](26_distributed_agents/README.md#next-core-contracts).
 - In [26_05 Split the BEAM link with SQL still available](26_distributed_agents/26_05_partition_without_ownership/README.md),
   both peers retain access to SQL after a BEAM partition. The first host
   can still commit after the second host activates the same Address.
@@ -252,5 +268,25 @@ that makes the problem clear.
   second instance against the same SQL store. Jido resumes the deadline and
   commits the original Turn.
 - [26_07](26_distributed_agents/26_07_native_ticket_recovery/README.md)
-  covers verified startup on the survivor. Unattended takeover still requires
-  a write authority.
+  covers verified startup on the survivor. [26_09](26_distributed_agents/26_09_distributed_waterpark/README.md)
+  recovers a waiting approval automatically while the authority survives.
+  A scheduled deadline still needs a separate takeover check.
+
+## Schema composition
+
+### EX-017 Extend an object with string keys
+
+[Datasets and scorers](22_application_evaluation/22_01_datasets_and_scorers/README.md)
+uses the same JSON fields for the observed and expected answers. The expected
+answer requires one more field. This call raises `ArgumentError` because the
+underlying merge expects a keyword list.
+
+```elixir
+alias Jido.Joi
+base = Joi.object(%{"output" => Joi.string()})
+Joi.extend(base, %{"status" => Joi.string()})
+```
+
+Add fields to the map with `Map.put/3` before you call `Joi.object/1`.
+This is a candidate Jido core change. Decide whether `Joi.extend/2` should
+accept the same string keys as `Joi.object/1` or document the restriction.

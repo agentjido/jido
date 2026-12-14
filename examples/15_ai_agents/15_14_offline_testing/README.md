@@ -13,8 +13,10 @@ execution without a provider, credential, network call, or global mock.
 
 ## Read the code
 
-Read [the Agent and scripted client](offline_testing.ex), then compare the pure
-and hosted assertions.
+Use the [test](offline_testing_test.exs) to compare `cmd/3` with the hosted
+call. Both use the [scripted client](offline_testing.ex) and [shared inference
+code](../../support/offline_inference_client.ex). Check that both replies say
+“Offline answer.” Compare the projected messages at Thread revision 4.
 
 ## Run it
 
@@ -45,13 +47,5 @@ outcomes. A full client must implement the complete callback contract, even
 when one test uses only text generation. Shared test clients can contain that
 boilerplate.
 
-## Files
-
-- [Source](offline_testing.ex)
-- [Tests](offline_testing_test.exs)
-- [Shared offline client](../../support/offline_inference_client.ex)
-
 Previous: [Skills and Tool Sources](../15_13_skills_and_tool_sources/README.md) |
-Next: [Guardrail Flows](../../16_guardrail_flows/README.md)
-
-Next lesson [Read a release note with an AI Agent](../15_15_browser_release_notes/README.md)
+Next: [Read a release note with an AI Agent](../15_15_browser_release_notes/README.md)

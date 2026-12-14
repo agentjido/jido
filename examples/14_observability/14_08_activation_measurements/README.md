@@ -11,8 +11,10 @@ records activation latency, passivation time, memory, and store operations.
 
 ## Read the code
 
-Read [the measured Agent and report builder](activation_measurements.ex), then
-the bounded 12-Agent test.
+The [test](activation_measurements_test.exs) attaches
+[EventProbe](../support/event_probe.ex) and activates 12 logical Agents. Follow
+the samples into the [report builder](activation_measurements.ex). The resident
+count changes from 0 to 12 and back to 0 after passivation.
 
 ## Run it
 
@@ -41,12 +43,6 @@ Public Addresses, status, resident counts, and telemetry support honest local
 measurement. There is no public logical-Agent listing API, so the application
 must keep its own inventory of created Addresses. Store event counts show load, but
 adapter-specific latency and capacity need adapter instrumentation.
-
-## Files
-
-- [Source](activation_measurements.ex)
-- [Tests](activation_measurements_test.exs)
-- [Shared event probe](../support/event_probe.ex)
 
 Previous: [Safe Metadata](../14_07_safe_metadata/README.md) |
 Next: [AI Agents](../../15_ai_agents/README.md)

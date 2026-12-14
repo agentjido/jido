@@ -9,7 +9,10 @@ A compiled Flow runs through `Runic.Runner` with manual dispatch control.
 
 ## Read the code
 
-Read [the Runner example](runic_runner.ex), then [the test](runic_runner_test.exs).
+The [test](runic_runner_test.exs) runs the [Flow](runic_runner.ex) directly
+with 1. It then dispatches one unit at a time with Runic Runner. Follow the
+observation into `Jido.Exec.result/2` and compare the two outputs, 12 and 22,
+with the direct result.
 
 ## Run it
 
@@ -30,11 +33,6 @@ This advanced path does not add Jido persistence, waits, or recovery by itself.
 
 The public compile operation and Runic Runner compose without private Jido
 runtime access. No core gap was found.
-
-## Files
-
-- [Runner example](runic_runner.ex)
-- [Tests](runic_runner_test.exs)
 
 [Previous: Compile to Runic](../03_13_compile_to_runic/README.md) |
 [Next: Human Approval](../03_15_human_approval/README.md)

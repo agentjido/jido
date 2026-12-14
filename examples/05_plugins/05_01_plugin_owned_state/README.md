@@ -10,8 +10,10 @@ An Agent and a Plugin update their separate state fields in one atomic commit.
 
 ## Read the code
 
-Read [the Agent](plugin_state_agent.ex), then its [CountTurns Plugin](count_turns.ex). Then
-read [the behavior tests](plugin_state_agent_test.exs).
+The [test](plugin_state_agent_test.exs) sends an increment of 3 to the
+[Agent](plugin_state_agent.ex). Follow the count change and the [CountTurns
+Plugin](count_turns.ex) separately. The same snapshot contains count 3 and one
+Turn.
 
 ## Run it
 
@@ -35,8 +37,4 @@ The Plugin permits only one committed Turn to make its failure deterministic.
 This artificial limit is not an application policy. The example does not teach
 Plugin processes or Directive dispatch.
 
-## Files
-
-- [Agent and Plugin source](plugin_state_agent.ex)
-- [Behavior tests](plugin_state_agent_test.exs)
 Previous: [Agents](../../04_agents/README.md) | Next: [Prepared Input](../05_02_prepared_input/README.md)

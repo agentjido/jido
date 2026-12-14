@@ -12,8 +12,11 @@ next. Run the same tick pattern with a standalone executor and a tool wrapper.
 
 ## Read the code
 
-Start with the [tree and Agent](behavior_tree.ex). Then read the
-[live runner](demo.exs) and the [standalone runner](standalone.exs).
+In the [test](behavior_tree_test.exs), follow two calls to
+`bt_tick_signal!/0` through the [tree and Agent](behavior_tree.ex).
+The first leaves all five units available. The second reserves three.
+Compare the [hosted runner](demo.exs) with the [standalone runner](standalone.exs)
+to see who supplies each tick.
 
 ## Run it
 
@@ -62,12 +65,5 @@ Actions. The example uses a zero-duration Wait so that the second tick always
 completes it. An application that needs periodic ticks can use the Timer
 Plugin or send tick Signals from its own scheduler.
 
-Next lesson [Cancel a Statechart deadline](../11_10_statechart_deadline/README.md)
-
-## Files
-
-- [Tree and Agent](behavior_tree.ex)
-- [Live runner](demo.exs)
-- [Standalone runner](standalone.exs)
-- [Integration test](behavior_tree_test.exs)
-- [Previous example](../11_08_statechart_plugin/README.md)
+[Previous: Statechart Plugin](../11_08_statechart_plugin/README.md) |
+[Next: Cancel a Statechart deadline](../11_10_statechart_deadline/README.md)

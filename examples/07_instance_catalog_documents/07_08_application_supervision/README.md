@@ -10,7 +10,10 @@ Let one host OTP supervisor own the Jido instance and required startup Agents.
 
 ## Read the code
 
-Read [the host supervision tree](application_supervision.ex) first.
+Start with the host in the [test](application_supervision_test.exs). Trace its
+[supervision tree](application_supervision.ex) down to the instance and Agent.
+After `stop_supervised/1`, the test looks up the instance name again to check
+cleanup.
 
 ## Run it
 
@@ -34,10 +37,5 @@ activate from stable Addresses when work arrives.
 Jido child specifications and public Agent startup APIs compose with normal OTP
 supervision. Bootstrap policy remains application code because each host has a
 different set of required resident Agents.
-
-## Files
-
-- [Source](application_supervision.ex)
-- [Tests](application_supervision_test.exs)
 
 Previous: [Codec documents](../07_07_codec_documents/README.md)

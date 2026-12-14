@@ -15,6 +15,13 @@ token and model-call budgets still apply to repair work.
 Read [the tests](repair_and_budgets_test.exs), then read the
 [scripted inference client](../support/scripted_inference_client.ex).
 
+Look for `repair_request?` in the scripted client to see how a repair
+changes the next reply. The client delegates other operations to the
+[shared offline client](../../support/offline_inference_client.ex).
+
+Compare the model calls in the test with the limits on the
+[Agent](../support/resilient_agent.ex).
+
 ## Run it
 
 `mix test.examples examples/18_model_resilience/18_02_repair_and_budgets --warnings-as-errors`
@@ -38,12 +45,6 @@ cost, or elapsed time. Repair can still return a wrong answer.
 ReAct keeps provider attempts, output repair, usage, and the final answer in
 one public result. The application must choose limits that fit each model and
 must not treat a valid shape as a correct answer.
-
-## Files
-
-- [Tests](repair_and_budgets_test.exs)
-- [Agent](../support/resilient_agent.ex)
-- [Offline client](../support/scripted_inference_client.ex)
 
 [Previous: Retry and fallback](../18_01_retry_and_fallback/README.md)
 

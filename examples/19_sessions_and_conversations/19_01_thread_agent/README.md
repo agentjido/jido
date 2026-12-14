@@ -9,7 +9,10 @@ This lesson builds and queries one immutable, append-only, portable `Jido.Thread
 
 ## Read the code
 
-Read [the Thread builder](thread_agent.ex) first.
+Follow `ThreadValue.build/0` in the [test](thread_agent_test.exs) to
+the [builder](thread_agent.ex). It appends `:case_opened` and `:note`
+for case 7. Compare revision 2 with sequence numbers 0 and 1.
+The JSON round trip must preserve both entries.
 
 ## Run it
 
@@ -30,10 +33,5 @@ feature-specific view.
 
 The public Thread and Entry value APIs are sufficient. Storage ownership and
 concurrent update policy belong to the application or Agent runtime.
-
-## Files
-
-- [Source](thread_agent.ex)
-- [Tests](thread_agent_test.exs)
 
 [Next: Session values](../19_02_session_value/README.md)

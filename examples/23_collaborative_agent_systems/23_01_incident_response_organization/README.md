@@ -14,8 +14,11 @@ restores the coordinator under the same logical Agent Address.
 
 ## Read the code
 
-Read [the organization definitions](incident_response.ex), then read the
-[recovery and failure-isolation test](incident_response_test.exs).
+Start with the six resident Agents in the [test](incident_response_test.exs).
+Find the audit team and coordinator in the
+[organization](incident_response.ex). The audit team stays at revision 0 while
+the coordinator waits for approval. Compare the pending state before shutdown
+with the restored state.
 
 ## Run it
 
@@ -61,10 +64,5 @@ observer can turn it into a domain Signal when required.
   restores under a new activation ID.
 - Limits and non-guarantees: no organization-wide transaction or child
   checkpoint exists.
-
-## Files
-
-- [Source](incident_response.ex)
-- [Tests](incident_response_test.exs)
 
 [Next: Specialist pipeline](../23_02_specialist_pipeline/README.md)

@@ -9,7 +9,11 @@ Route one expense Signal to the triage Flow and return a new Agent value.
 
 ## Read the code
 
-Read [the Agent and Flow](routed_agent.ex), then read the behavior test.
+The [test](routed_agent_test.exs) calls `submit_signal/1`, which the
+[Agent](routed_agent.ex) generates from `as: :submit`. Follow that route to
+`RoutedExpense.Triage` in the same file. It returns the complete candidate
+state. Compare `source.state.status` and `candidate.state.status` after
+`Jido.Agent.cmd/3`.
 
 ## Run it
 
@@ -28,11 +32,6 @@ commit state or run AgentServer effects.
 ## Limits
 
 This lesson does not start or supervise an Agent process.
-
-## Files
-
-- [Source](routed_agent.ex)
-- [Tests](routed_agent_test.exs)
 
 Previous: [Triage Flow](../00_03_triage_flow/README.md) |
 Next: [Hosted Agent](../00_05_hosted_agent/README.md)

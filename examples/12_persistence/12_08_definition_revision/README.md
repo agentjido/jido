@@ -11,7 +11,10 @@ from an unintended change to executable behavior.
 
 ## Read the code
 
-Read [the Agent and upgrade Action](definition_revision.ex), then the tests.
+Find the cart at version 7 in the [test](definition_revision_test.exs). Follow
+it through `snapshot/1` and `restore/1`. Compare the saved version with the
+current [definition and upgrade Action](definition_revision.ex) to see why
+restore alone does not upgrade the cart.
 
 ## Run it
 
@@ -46,11 +49,5 @@ A snapshot stores trusted code references, not BEAM code. Restore needs a
 compatible installed release. A saved parent does not create one coordinated
 checkpoint for member state.
 
-## Files
-
-- [Source](definition_revision.ex)
-- [Tests](definition_revision_test.exs)
-- [Schema and state upgrade](../12_09_state_migration/README.md)
-
 Previous: [Indeterminate Write](../12_06_indeterminate_write/README.md) |
-Next: [Durable Agents](../../13_durable_execution/README.md)
+Next: [Offline Snapshot Migration](../12_09_state_migration/README.md)

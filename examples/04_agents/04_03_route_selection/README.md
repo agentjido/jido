@@ -10,7 +10,9 @@ One Agent selects an exact order route, an order wildcard, or a final fallback.
 
 ## Read the code
 
-Read [the router Agent](route_selection.ex), then read its behavior test.
+The [test](route_selection_test.exs) uses the [router](route_selection.ex) to
+build each Signal. Compare `state.handler` after direct execution with the same
+field on the hosted Agent. Try the exact match, wildcard and fallback in order.
 
 ## Run it
 
@@ -39,11 +41,6 @@ last. Without a matching route, the command returns
 
 This example does not build a second application dispatcher. It uses the Agent
 route table as the command boundary.
-
-## Files
-
-- [Source](route_selection.ex)
-- [Tests](route_selection_test.exs)
 
 Forward and transform routes are shown in
 [Direct Connections](../../10_declared_agent_topologies/10_02_direct_connections/README.md).

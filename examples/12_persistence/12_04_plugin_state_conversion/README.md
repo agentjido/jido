@@ -9,7 +9,10 @@ A Plugin converts only its owned state field to and from a portable stored form.
 
 ## Read the code
 
-Read [the Agent](persisted_state.ex), then [the Plugin callbacks](persisted_state_plugin.ex), and then the behavior test.
+Start with `visible: 3` and `owned: 7` in the [test](persisted_state_test.exs).
+Follow the [Agent](persisted_state.ex) through the [Plugin
+callbacks](persisted_state_plugin.ex). Compare the stored form of the owned
+field with the complete Agent after loading.
 
 ## Run it
 
@@ -24,11 +27,5 @@ Each callback receives only its paired Plugin value. It cannot change the comple
 ## Limits
 
 The example uses a small string format. It does not define a schema migration policy.
-
-## Files
-
-- [Agent](persisted_state.ex)
-- [Plugin callbacks](persisted_state_plugin.ex)
-- [Tests](persisted_state_test.exs)
 
 Previous: [Portable Checkpoint](../12_03_portable_checkpoint/README.md) | Next: [Durable Delete](../12_05_durable_delete/README.md)

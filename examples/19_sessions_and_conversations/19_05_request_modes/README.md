@@ -11,7 +11,11 @@ excluding unsafe messages from later model context.
 
 ## Read the code
 
-Read [the two exchange builders](failed_and_incomplete.ex) first.
+Open [`failed_request/0`](failed_and_incomplete.ex) and follow the two
+entries to the [test](failed_and_incomplete_test.exs). `Projection.messages/1`
+returns an empty list. `Projection.explain/2` gives the reason
+`:request_not_completed`. Compare that decision with the missing tool
+result in `incomplete_tool_exchange/0`.
 
 ## Run it
 
@@ -33,11 +37,6 @@ This lesson does not retry or repair a failed model or tool call.
 
 The public projection explanation makes exclusions observable. Recovery policy
 and user-visible error text remain application concerns.
-
-## Files
-
-- [Source](failed_and_incomplete.ex)
-- [Tests](failed_and_incomplete_test.exs)
 
 [Previous: Conversation history](../19_04_conversation_history/README.md)
 

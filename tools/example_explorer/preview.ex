@@ -1,7 +1,7 @@
 defmodule Jido.Examples.ExplorerPreview do
   @moduledoc false
 
-  @examples Path.expand("..", __DIR__)
+  @examples Path.expand("../../examples", __DIR__)
   @root Path.dirname(@examples)
   @source "https://github.com/agentjido/jido/blob/main/"
 
@@ -39,14 +39,31 @@ defmodule Jido.Examples.ExplorerPreview do
     |> Phoenix.HTML.raw()
   end
 
-  def source(body, filename) do
-    language = if Path.extname(filename) == ".livemd", do: "markdown", else: "elixir"
+  # Show the same instructions above each file without a second copy in the source.
+  def reading_guide(example, catalog, mode) do
+    case String.split(example.body, "\n## Read the code\n", parts: 2) do
+      [_, rest] ->
+        [guide | _] = String.split(rest, "\n## ", parts: 2)
+        readme(%{example | body: guide}, catalog, mode)
 
-    case highlight(body, language, true) do
+      _ ->
+        nil
+    end
+  end
+
+  def source(body, filename) do
+    highlighted =
+      case Path.extname(filename) do
+        ext when ext in [".ex", ".exs"] -> highlight(body, "elixir", true)
+        ext when ext in [".livemd", ".md"] -> highlight(body, "markdown", true)
+        _ -> :plain_text
+      end
+
+    case highlighted do
       {:ok, html} ->
         Phoenix.HTML.raw(html)
 
-      {:error, _} ->
+      _ ->
         {:safe, escaped} = Phoenix.HTML.html_escape(body)
         Phoenix.HTML.raw(["<pre><code>", escaped, "</code></pre>"])
     end
@@ -67,7 +84,8 @@ defmodule Jido.Examples.ExplorerPreview do
     case URI.parse(url) do
       %URI{scheme: nil, host: nil, path: path, query: nil, fragment: fragment}
       when is_binary(path) ->
-        target = Path.expand(URI.decode(path), Path.join([@examples, example.chapter, example.id]))
+        base = Path.join([@examples, example.chapter, example.id])
+        target = Path.expand(URI.decode(path), base)
 
         lesson_file =
           Enum.find_value(catalog, fn entry ->
@@ -90,9 +108,13 @@ defmodule Jido.Examples.ExplorerPreview do
               else: @source <> Path.relative_to(target, @root) <> suffix
 
           nil ->
-            if String.starts_with?(target, @root <> "/"),
-              do: @source <> Path.relative_to(target, @root) <> suffix,
-              else: url
+            relative = Path.relative_to(target, base, force: true)
+
+            cond do
+              relative in example.support_files -> lesson_url(mode, example.id, relative) <> suffix
+              String.starts_with?(target, @root <> "/") -> @source <> Path.relative_to(target, @root) <> suffix
+              true -> url
+            end
         end
 
       _ ->

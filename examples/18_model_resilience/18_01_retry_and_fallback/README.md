@@ -14,6 +14,14 @@ failure and applies ordered fallback within explicit budgets.
 Read [the shared bounded Agent](../support/resilient_agent.ex), then read the
 [scripted inference client](../support/scripted_inference_client.ex).
 
+Follow the first error in `generate_text/3`. The model name selects the
+scripted failure. The [shared client](../../support/offline_inference_client.ex)
+supplies the other offline operations.
+
+The [test](retry_and_fallback_test.exs) checks the answer from
+`offline:fallback`. Compare the attempt outcomes to see which model supplied
+the final usage and cost.
+
 ## Run it
 
 `mix test.examples examples/18_model_resilience/18_01_retry_and_fallback --warnings-as-errors`
@@ -38,11 +46,5 @@ health router.
 ReAct exposes explicit fallback and attempt records through the public Agent
 reply. Request limits bound the retry boundary. The application must confirm
 that fallback models have compatible capabilities and valid credentials.
-
-## Files
-
-- [Tests](retry_and_fallback_test.exs)
-- [Agent](../support/resilient_agent.ex)
-- [Offline client](../support/scripted_inference_client.ex)
 
 [Next: Repair and budgets](../18_02_repair_and_budgets/README.md)

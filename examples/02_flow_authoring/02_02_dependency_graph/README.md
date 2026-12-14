@@ -9,7 +9,10 @@ Result references and `needs` create separate data and control dependencies.
 
 ## Read the code
 
-Read [the Flow](dependency_graph.ex), then [the test](dependency_graph_test.exs).
+In the [definition](dependency_graph.ex), `save` reads the result of `charge`
+and waits for `audit`. Find both names in `effective` in the
+[test](dependency_graph_test.exs). Compare the `needs` and `references` lists
+to see how each name got there.
 
 ## Run it
 
@@ -26,11 +29,6 @@ running process.
 ## Limits
 
 This lesson does not prove parallel scheduling or execution order.
-
-## Files
-
-- [Flow](dependency_graph.ex)
-- [Tests](dependency_graph_test.exs)
 
 [Previous: Single Step](../02_01_single_step/README.md) |
 [Next: DSL Flow](../02_03_dsl_flow/README.md)

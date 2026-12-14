@@ -11,8 +11,10 @@ final Agent state candidate.
 
 ## Read the code
 
-Read [the Agent and selected targets](executable_continuation.ex) first. Then
-read [the behavior tests](executable_continuation_test.exs).
+Trace `add_repeatedly_signal/1` from the
+[test](executable_continuation_test.exs) to the [selected
+targets](executable_continuation.ex). The value starts at 2 with two additions
+left. Find the single commit with value 4 and request `chain`.
 
 ## Run it
 
@@ -35,10 +37,5 @@ previous Agent state. No `max_continuations` execution option is used.
 
 This example does not teach retries, background jobs, or Agent Server
 cancellation.
-
-## Files
-
-- [Source](executable_continuation.ex)
-- [Tests](executable_continuation_test.exs)
 
 Previous: [Nested Flow](../03_23_nested_flow/README.md) | Next: [Flow Directives](../03_25_flow_directives/README.md)

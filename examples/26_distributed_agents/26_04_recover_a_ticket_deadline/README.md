@@ -14,6 +14,13 @@ namespace on the surviving BEAM and let Jido recover the deadline from SQL.
 Start with [the Ticket Agent and deadline Flow](../support/ticket.ex). Then
 read [the result lookup](result_lookup.ex) and [the crash test](ticket_deadline_test.exs).
 
+The tests use the [peer controls](../support/peer_hosts.exs) to
+kill the node with the open ticket.
+
+The [SQL setup](../support/sql_hosts.exs) connects both peers to the store.
+The [test repositories](../support/sql_repos.ex) select SQLite or PostgreSQL.
+The default test uses a local SQLite file.
+
 ## Run it
 
 `mix test.examples examples/26_distributed_agents/26_04_recover_a_ticket_deadline --warnings-as-errors`
@@ -50,12 +57,5 @@ matching Signal. The store persists the waiting Turn and its deadline.
 ownership grant. Run the same assertions with both hosts eligible from the
 start. After a hard kill, the survivor must acquire the namespace, restore the
 deadline, and commit the same Turn once.
-
-## Files
-
-- [Ticket Agent and Flow](../support/ticket.ex)
-- [Result lookup](result_lookup.ex)
-- [Tests](ticket_deadline_test.exs)
-- [SQL test setup](../support/sql_hosts.exs)
 
 [Previous lesson](../26_03_shared_store_ownership/README.md) · [Next lesson](../26_05_partition_without_ownership/README.md)

@@ -20,8 +20,11 @@ contract. All inference is deterministic and offline.
 14. [Offline testing](15_14_offline_testing/README.md)
 15. [Read a release note with an AI Agent](15_15_browser_release_notes/README.md)
 
-All tests are offline. They use deterministic inference clients and local
-fixtures. They do not call a model provider or MCP server.
+To run a request offline in your own code, start with the client in
+[Basic Agent](15_01_basic_agent/README.md). Tests 15_02 through 15_07
+use Mimic and the [AIModel test helper](../../test/support/jido_examples/ai_model.ex)
+to replace ReqLLM calls in this repository. Keep the Agent definitions.
+Replace the test setup when you move them into an application.
 
 ```sh
 mix test.examples examples/15_ai_agents --warnings-as-errors

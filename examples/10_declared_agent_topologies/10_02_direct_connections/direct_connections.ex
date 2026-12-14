@@ -30,6 +30,7 @@ defmodule Jido.Examples.Topology.DirectConnections do
     agent :sink, Jido.Examples.Topology.PipelineSink
 
     connections do
+      # worker.ex emits completion. The transform in sink.ex returns a receipt to this root.
       connect "examples.topology.pipeline.completed", from: :worker, to: :sink
       connect "examples.topology.pipeline.receipt", from: :sink, to: :root
     end

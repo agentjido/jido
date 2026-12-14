@@ -10,7 +10,9 @@ state before work starts.
 
 ## Read the code
 
-Read [the Agent](validated_state.ex), then read the behavior test.
+Start with `instantiate!` in the [test](validated_state_test.exs).
+The [state schema](validated_state.ex) fills in a draft when the caller
+supplies only an ID. Follow the second test to see why `-1` fails at `[:state]`.
 
 ## Run it
 
@@ -28,10 +30,5 @@ The Agent is a value. This lesson does not start a process.
 ## Limits
 
 The Agent has no routes or behavior yet.
-
-## Files
-
-- [Source](validated_state.ex)
-- [Tests](validated_state_test.exs)
 
 Next: [Submit Action](../00_02_submit_action/README.md)

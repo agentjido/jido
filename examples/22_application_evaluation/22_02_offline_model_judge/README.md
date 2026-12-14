@@ -11,7 +11,10 @@ deterministic offline judge and records its exact input and output.
 
 ## Read the code
 
-Read [the judge Action and Flow](offline_model_judge.ex) first.
+Follow `@input` through the [judge Flow](offline_model_judge.ex) in the
+[test](offline_model_judge_test.exs). The [offline
+client](../../support/offline_inference_client.ex) evaluates the same questions
+twice. Compare both results and inspect the recorded input, model and digest.
 
 ## Run it
 
@@ -36,12 +39,6 @@ agreement. Model judges can be biased, unstable, and sensitive to prompt form.
 The inference-client evaluation callback and a normal Flow are sufficient. The
 application owns judge prompts, output parsing, calibration, and stored
 evidence. Jido core does not need an Eval runtime.
-
-## Files
-
-- [Source](offline_model_judge.ex)
-- [Tests](offline_model_judge_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: Datasets and scorers](../22_01_datasets_and_scorers/README.md)
 

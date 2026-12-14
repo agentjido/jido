@@ -14,6 +14,9 @@ only dropped messages to an offline compaction Action.
 Read [the trimming and compaction Actions](trim_and_compact.ex), then read the
 [offline inference client](../../support/offline_inference_client.ex).
 
+Follow the dropped messages in the [test](trim_and_compact_test.exs). Only
+three enter compaction. Check that the summary takes one model call.
+
 ## Run it
 
 `mix test.examples examples/20_context_and_memory_flows/20_02_trim_and_compact --warnings-as-errors`
@@ -39,12 +42,6 @@ policy inputs for a real client, not measured by this local fixture.
 Normal Actions and Flow references keep deterministic and model-assisted work
 separate. The inference-client compaction callback is sufficient. Jido does not
 own automatic Session compaction or deletion policy.
-
-## Files
-
-- [Source](trim_and_compact.ex)
-- [Tests](trim_and_compact_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: Context assembly](../20_01_context_assembly/README.md)
 

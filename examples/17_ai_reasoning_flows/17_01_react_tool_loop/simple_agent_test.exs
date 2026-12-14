@@ -25,7 +25,18 @@ defmodule Jido.Examples.AI.SimpleAgentTest do
     assert {:error, _} = SimpleAgent.preflight(%{})
   end
 
-  test "one deterministic tool round commits the final answer" do
+  test "the scripted reply uses both tool results even when they arrive in reverse order" do
+    context =
+      ReqLLM.Context.new([
+        ReqLLM.Context.tool_result("multiply-1", "multiply", %{"value" => 12}),
+        ReqLLM.Context.tool_result("add-1", "add", %{"value" => 7})
+      ])
+
+    assert {:ok, answer} = ReActOfflineClient.generate_text("offline:tools", context, [])
+    assert ReqLLM.Response.text(answer) == "Results: 7 and 12."
+  end
+
+  test "one deterministic tool round returns both results in the Session" do
     agent =
       SimpleAgent.instantiate!(id: "simple-ai-#{System.unique_integer([:positive])}")
 
@@ -37,6 +48,14 @@ defmodule Jido.Examples.AI.SimpleAgentTest do
     assert reply.data.output == "Results: 5 and 20."
     assert reply.data.tool_calls == 2
     assert reply.data.tool_rounds == 1
-    assert next.state.session.thread.rev > 0
+
+    results =
+      for entry <- next.state.session.thread.entries,
+          entry.kind == :ai_message,
+          entry.payload["role"] == "tool",
+          into: %{},
+          do: {entry.payload["tool_call_id"], entry.payload["output"]}
+
+    assert results == %{"add-1" => %{"value" => 5}, "multiply-1" => %{"value" => 20}}
   end
 end

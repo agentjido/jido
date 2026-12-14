@@ -10,8 +10,9 @@ target.
 
 ## Read the code
 
-Read [the host and owner](inline_actions.ex), then read
-[the tests](inline_actions_test.exs).
+Follow `Greeting.run/2` from the [test](inline_actions_test.exs) to the [inline
+Action](inline_actions.ex). The caller supplies Ada as input and a prefix in
+context. Compare the greeting with the validation failure on the next call.
 
 ## Run it
 
@@ -38,7 +39,5 @@ form used by a declaration with a `do` block. This is public extension code,
 not a core gap. The [inline host guide](../../../guides/flows/building-dsls-with-inline-actions.md#build-a-callback-host)
 shows both arities and explains how Elixir selects them.
 
-## Files
-
-- [Host and owner](inline_actions.ex)
-- [Tests](inline_actions_test.exs)
+[Previous: Effects as Data](../01_04_effects_as_data/README.md) |
+[Next: Testing Actions](../01_06_testing_actions/README.md)

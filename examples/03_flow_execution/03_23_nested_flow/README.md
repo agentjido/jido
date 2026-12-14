@@ -11,8 +11,10 @@ result.
 
 ## Read the code
 
-Read [the Agent, child Flow, and parent Flow](nested_flow.ex) first. Then read
-[the behavior tests](nested_flow_test.exs).
+The [test](nested_flow_test.exs) passes `draft` to `draft_and_review_signal/1`.
+Follow the two child calls in the [parent Flow](nested_flow.ex). Check the
+final text `draft:writer:editor` and the shared request value. The root
+revision increases once.
 
 ## Run it
 
@@ -33,10 +35,5 @@ is the reusable contract.
 
 The `request` context value is a small context-propagation example. It is not a
 trace or persistence contract.
-
-## Files
-
-- [Source](nested_flow.ex)
-- [Tests](nested_flow_test.exs)
 
 Previous: [Bounded Iteration](../03_22_bounded_iteration/README.md) | Next: [Executable Continuation](../03_24_executable_continuation/README.md)

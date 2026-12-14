@@ -11,8 +11,9 @@ A stable Agent Address resolves the current conversation process after replaceme
 
 ## Read the code
 
-Read [the conversation Agent and Address client](stable_address.ex), then read the
-behavior tests.
+The [test](stable_address_test.exs) saves one Address and replaces the process.
+Follow the second append through the [Address client](stable_address.ex). The
+snapshot of the replacement process still contains the first message.
 
 ## Run it
 
@@ -48,11 +49,6 @@ Decoding rejects unknown keys and empty identity fields.
 
 The test store is local and in memory. An Address does not provide cluster-wide
 ownership, routing, or fencing.
-
-## Files
-
-- [Source](stable_address.ex)
-- [Tests](stable_address_test.exs)
 
 Previous: [Namespaces and partitions](../07_02_namespaces_and_partitions/README.md) |
 Next: [Catalog discovery](../07_05_catalog_discovery/README.md)

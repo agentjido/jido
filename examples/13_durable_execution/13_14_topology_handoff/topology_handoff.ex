@@ -33,6 +33,7 @@ defmodule Jido.Examples.Durable.TopologyHandoff do
     route "ticket.assign", as: :assign do
       action _input, schema: Joi.object(%{}), context: context do
         signal = Signal.new!("ticket.assigned", %{}, source: "/examples/topology-handoff")
+        # The sender saves this handoff. Responder increments assigned in its own Turn.
         {:ok, context.agent_state, [Directive.emit(signal, {:durable, {:agent, :responder, 1}})]}
       end
     end

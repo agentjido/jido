@@ -9,8 +9,9 @@ An Agent and Plugin combine replaceable OTP timers with an ordered batch policy.
 
 ## Read the code
 
-Read [the burst buncher](burst_buncher.ex) first. Then read the
-[Timer Plugin](timer.ex) and the behavior test.
+Send two items as shown in the [test](burst_buncher_test.exs). Follow the size
+check in the [Agent](burst_buncher.ex) and the timer operations in the
+[Plugin](timer.ex). Check `last_flush_reason` to see why the batch was sent.
 
 ## Run it
 
@@ -29,11 +30,5 @@ The buffer commits before the emitted batch is dispatched.
 ## Limits
 
 The timers are not durable. Plugin or Agent loss removes pending timer processes.
-
-## Files
-
-- [Agent](burst_buncher.ex)
-- [Timer Plugin](timer.ex)
-- [Tests](burst_buncher_test.exs)
 
 Previous: [Scheduled Signals](../11_02_scheduled_signals/README.md) | Next: [Heartbeat](../11_04_heartbeat/README.md)

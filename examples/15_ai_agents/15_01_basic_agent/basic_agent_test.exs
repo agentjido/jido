@@ -1,16 +1,13 @@
+Code.require_file("../../support/offline_inference_client.ex", __DIR__)
 Code.require_file("agent.ex", __DIR__)
 
 defmodule Jido.Examples.AI.BasicAgentTest do
-  use Jido.Test.Case, async: false
-  import Mimic
+  use ExUnit.Case, async: true
 
   @moduletag :integration
 
-  setup :set_mimic_global
-  setup :verify_on_exit!
-
   alias Jido.Examples.AI.BasicAgent.Agent, as: Example
-  alias Jido.Test.Examples.AIModel
+  alias Jido.Examples.Support.OfflineInferenceClient
 
   test "the Agent stores current reasoning defaults" do
     assert %{defaults: defaults, tools: []} = Example.explain()
@@ -19,13 +16,21 @@ defmodule Jido.Examples.AI.BasicAgentTest do
   end
 
   test "one offline model result returns a correlated reply" do
-    AIModel.expect_text("OTP is a runtime for reliable systems.")
-    agent = Example.instantiate!(id: unique_id("basic-ai"))
-    request = Example.request_signal!(%{input: "What is OTP?"})
+    agent = Example.instantiate!(id: "basic-ai")
+
+    request =
+      Example.request_signal!(%{
+        input: "What is OTP?",
+        options: %{offline_response: "OTP is a runtime for reliable systems."}
+      })
+
+    # Keep the client in execution context. The Agent definition only selects the model.
+    context = %{jido_ai_inference_client: OfflineInferenceClient}
 
     assert {:ok, next, [%Jido.Agent.Directive.Reply{signal: reply}]} =
-             Example.cmd(agent, request)
+             Example.cmd(agent, request, context: context)
 
+    assert agent.state.session == nil
     assert reply.data.status == :completed
     assert reply.data.output == "OTP is a runtime for reliable systems."
     assert next.state.session.thread.rev > 0

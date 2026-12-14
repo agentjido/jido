@@ -9,7 +9,9 @@ Invoke validates a decision, then selects one Action or Flow at run time.
 
 ## Read the code
 
-Read [the Invoke Flow](invoke.ex), then [the test](invoke_test.exs).
+Compare the two requests in the [test](invoke_test.exs). Follow target
+selection in the [Flow](invoke.ex). The request `calculate` returns 42. The
+request `Elixir` selects search and returns the query.
 
 ## Run it
 
@@ -25,11 +27,6 @@ The dynamic target does not change the parent Runic graph.
 ## Limits
 
 Invoke does not accept arbitrary modules or unvalidated plans.
-
-## Files
-
-- [Invoke Flow](invoke.ex)
-- [Tests](invoke_test.exs)
 
 [Previous: Subflow](../03_08_subflow/README.md) |
 [Next: Handoff](../03_10_handoff/README.md)

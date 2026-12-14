@@ -11,8 +11,10 @@ an unconfirmed Directive.
 
 ## Read the code
 
-Read [the Agent](indeterminate_write_probe.ex), then the deterministic
-[fault adapter](indeterminate_store.ex), and then the behavior test.
+In the [test](indeterminate_write_test.exs), follow the
+[Agent](indeterminate_write_probe.ex) through a write to the [fault
+adapter](indeterminate_store.ex). A lost reply leaves the first activation
+uncertain. Inspect the replacement snapshot to see that the count reached 1.
 
 ## Run it
 
@@ -42,11 +44,5 @@ access. An application must reconcile before it can stop this activation
 safely. Jido does not guess whether an indeterminate remote write won. The
 [hibernate and activation guide](../../../guides/agent-servers/hibernate-thaw-and-activate.md#handle-a-failed-hibernation)
 now gives reconcile-before-stop as the standard operator response.
-
-## Files
-
-- [Source](indeterminate_write_probe.ex)
-- [Fault adapter](indeterminate_store.ex)
-- [Tests](indeterminate_write_test.exs)
 
 Previous: [Durable Delete](../12_05_durable_delete/README.md) | Next: [Definition Revision](../12_08_definition_revision/README.md)

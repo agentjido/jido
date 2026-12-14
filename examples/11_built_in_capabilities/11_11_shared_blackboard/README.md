@@ -17,6 +17,9 @@ Start with the [desk and counters](example.ex). Read the [job board
 owner](job_board.ex) to see how to choose a name at runtime. Then read the
 [lifecycle tests](example_test.exs) and the [swarm tests](swarm_test.exs).
 
+The [store fixture](support/store_fixture.exs) configures ETS, Mnesia and
+Ecto for the tests. The inventory logic stays in the desk and counters.
+
 ## Run it
 
 `mix test.examples examples/11_built_in_capabilities/11_11_shared_blackboard --warnings-as-errors`
@@ -81,3 +84,5 @@ and reconciliation. A read can show current board values after a missed
 result. It might be insufficient to tell which request changed a value.
 
 Previous [Cancel a Statechart deadline](../11_10_statechart_deadline/README.md).
+
+[Next: Route a ticket with Open Workflow](../11_12_open_workflow_route/README.md)

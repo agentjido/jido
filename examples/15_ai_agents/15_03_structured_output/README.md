@@ -11,7 +11,10 @@ completed response output.
 
 ## Read the code
 
-Read [the Agent](agent.ex), then [the tests](structured_output_test.exs).
+The [test](structured_output_test.exs) calls `preflight/1` with “Assess OTP”.
+Compare the returned schema with [`answer_schema/0`](agent.ex).
+The second test uses [AIModel](../../../test/support/jido_examples/ai_model.ex) to supply a structured response.
+Look for the same answer and confidence of 0.95 in `reply.data.output`.
 
 ## Run it
 
@@ -30,10 +33,5 @@ Invalid structured output fails at the declared schema boundary.
 
 Schema validation proves output shape, not factual quality. The local client
 does not call a provider.
-
-## Files
-
-- [Agent](agent.ex)
-- [Tests](structured_output_test.exs)
 
 Previous: [Action and Flow tools](../15_02_tool_flow/README.md) | Next: [Limits and tool policy](../15_04_controls/README.md)

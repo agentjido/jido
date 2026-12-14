@@ -10,7 +10,10 @@ Plugins use one Agent definition, one state value, and one commit boundary.
 
 ## Read the code
 
-Read [the composed Agent](agent.ex), then [the tests](core_composition_test.exs).
+Start with the Plugin list in the [test](core_composition_test.exs).
+The [Agent](agent.ex) adds `Audit` to the built-in AI Plugin. The initial
+Session is empty. In the second test [AIModel](../../../test/support/jido_examples/ai_model.ex) supplies “A composed answer.”
+Follow `cmd/3` to the reply and the new Thread revision in `next.state.session`.
 
 ## Run it
 
@@ -34,10 +37,5 @@ part of one distributed transaction.
 
 The Plugin contracts compose without a separate AI host or state model. No
 core gap was found.
-
-## Files
-
-- [Composed Agent](agent.ex)
-- [Tests](core_composition_test.exs)
 
 Previous: [Request contract](../15_06_request_contract/README.md) | Next: [Model defaults](../15_08_model_helpers/README.md)

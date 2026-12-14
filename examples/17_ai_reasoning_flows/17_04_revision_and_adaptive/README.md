@@ -11,7 +11,13 @@ selection of an existing reasoning Flow.
 
 ## Read the code
 
-Read [the comparison Flow](revision_and_adaptive.ex) first.
+The [test](revision_and_adaptive_test.exs) compares two paths in the
+[Flow](revision_and_adaptive.ex). In the [scripted
+client](../support/structured_reasoning_client.ex), follow the initial answer,
+critique and revision. Compare those three calls with the one call for
+`:chain_of_draft`. The [shared
+client](../../support/offline_inference_client.ex) supplies the other
+callbacks.
 
 ## Run it
 
@@ -37,12 +43,6 @@ production workload.
 The application owns strategy policy and evaluation. A production policy must
 measure quality, cost, latency, and failure by case type before it claims that
 adaptive selection is useful.
-
-## Files
-
-- [Source](revision_and_adaptive.ex)
-- [Tests](revision_and_adaptive_test.exs)
-- [Structured offline client](../support/structured_reasoning_client.ex)
 
 [Previous: Branching reasoning comparison](../17_03_branching_reasoning_comparison/README.md)
 

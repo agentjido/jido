@@ -11,7 +11,10 @@ semantic recall through an application Action and offline embeddings.
 
 ## Read the code
 
-Read [the working-memory and recall Flow](working_memory_and_recall.ex) first.
+Find `memory-1` in the [test](working_memory_and_recall_test.exs). Follow the
+requested scope through the [recall Flow](working_memory_and_recall.ex) and the
+[offline client](../../support/offline_inference_client.ex). Check that only
+one record qualifies and that its source is `policy-4`.
 
 ## Run it
 
@@ -36,12 +39,6 @@ records do not prove vector-store consistency, deletion, or concurrent writes.
 Normal Actions and the public inference-client embedding callback are
 sufficient. Jido core does not need a Memory or Retriever API. A production
 adapter must define storage consistency, authorization, and index refresh.
-
-## Files
-
-- [Source](working_memory_and_recall.ex)
-- [Tests](working_memory_and_recall_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: Trim and compact](../20_02_trim_and_compact/README.md)
 

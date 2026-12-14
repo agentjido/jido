@@ -9,7 +9,11 @@ An Agent creates revision zero, saves each durable command, and restores the exa
 
 ## Read the code
 
-Read [the persistent Agent](persistent_agent.ex), then the [identity probe](checkpoint_identity_probe.ex), and then the behavior tests.
+The [persistence test](persistent_agent_test.exs) passes `command-1` and 2 to
+the [counter](persistent_agent.ex). Follow the count across restoration. In the
+separate [identity test](checkpoint_identity_test.exs), the
+[probe](checkpoint_identity_probe.ex) supplies a mismatched Agent ID. Check
+that loading fails with `:checkpoint_identity`.
 
 ## Run it
 
@@ -28,13 +32,6 @@ state change. A required missing record fails startup.
 ## Limits
 
 The example uses local ETS storage. ETS data does not survive a BEAM restart.
-
-## Files
-
-- [Persistent Agent](persistent_agent.ex)
-- [Identity probe](checkpoint_identity_probe.ex)
-- [Agent tests](persistent_agent_test.exs)
-- [Identity test](checkpoint_identity_test.exs)
 
 ```elixir
 store = {Jido.Persistence.File, path: "tmp/counters"}

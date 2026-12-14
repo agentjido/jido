@@ -9,7 +9,9 @@ An ordered Choice runs the first matching branch or its fallback.
 
 ## Read the code
 
-Read [the Choice Flow](choice.ex), then [the test](choice_test.exs).
+Trace scores 95, 70 and 40 from the [test](choice_test.exs) through the
+[Choice](choice.ex). Match each score to its first applicable branch and
+compare the three labels.
 
 ## Run it
 
@@ -25,11 +27,6 @@ Only the selected branch runs.
 ## Limits
 
 This lesson does not retry a failed branch or select several branches.
-
-## Files
-
-- [Choice Flow](choice.ex)
-- [Tests](choice_test.exs)
 
 [Previous: Steps and References](../03_02_steps_and_references/README.md) |
 [Next: Parallel](../03_04_parallel/README.md)

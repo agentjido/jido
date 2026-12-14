@@ -12,9 +12,9 @@ application meaning of the Signal, not a separate timer engine.
 
 ## Read the code
 
-Read [the two periodic Agents](heartbeat.ex). One uses the default Signal type.
-The other uses an application Signal type. Both declare one static Timer
-interval.
+The [test](heartbeat_test.exs) starts [two Agents](heartbeat.ex) with periodic
+timers. Compare the first event on each Agent with its declaration. One uses
+the default Signal type. The other supplies its own.
 
 ## Run it
 
@@ -40,11 +40,6 @@ and Signal data must be a plain map.
 
 A periodic Timer Signal does not replay occurrences that pass while its runtime
 is offline. Use an external delivery design when missed work must be recovered.
-
-## Files
-
-- [Source](heartbeat.ex)
-- [Tests](heartbeat_test.exs)
 
 Previous: [Keyed Timers](../11_03_keyed_timers/README.md) |
 Next: [Sensor Manager](../11_05_sensor_manager/README.md)

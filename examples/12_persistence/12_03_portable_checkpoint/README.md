@@ -9,7 +9,9 @@ Persistence accepts portable domain data and rejects process-local BEAM values.
 
 ## Read the code
 
-Read [the payload Agent](checkpoint_portability_probe.ex), then read its behavior test.
+The [test](checkpoint_portability_test.exs) inserts `self()` in the saved
+worker field of the [payload Agent](checkpoint_portability_probe.ex). Follow
+`Persistence.load_agent` to the error that identifies the invalid value.
 
 ## Run it
 
@@ -24,10 +26,5 @@ Schema acceptance does not prove storage portability. Jido checks portability af
 ## Limits
 
 This example does not test a VM restart. The core suite tests all prohibited term classes and cross-BEAM atom loading.
-
-## Files
-
-- [Source](checkpoint_portability_probe.ex)
-- [Tests](checkpoint_portability_test.exs)
 
 Previous: [Hibernate And Thaw](../12_02_hibernate_and_thaw/README.md) | Next: [Plugin State Conversion](../12_04_plugin_state_conversion/README.md)

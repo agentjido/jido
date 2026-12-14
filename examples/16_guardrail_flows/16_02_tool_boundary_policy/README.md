@@ -11,7 +11,10 @@ result before any model can reuse it.
 
 ## Read the code
 
-Read [the Flow and its three Actions](tool_boundary_policy.ex) first.
+The [test](tool_boundary_policy_test.exs) asks for the retention policy. Follow
+the three [Actions](tool_boundary_policy.ex) in order. Check permission before
+the call, then compare the returned content with `safe_result`. The audit
+result records both decisions.
 
 ## Run it
 
@@ -39,11 +42,6 @@ Normal Action validation and Flow ordering make both tool boundaries explicit.
 The application owns the tool policy and audit record. Jido core does not need
 a new guardrail, middleware, or tool-policy API for this composition. A larger
 application can move the rule set to a shared policy package.
-
-## Files
-
-- [Source](tool_boundary_policy.ex)
-- [Tests](tool_boundary_policy_test.exs)
 
 [Previous: Input and output policy](../16_01_input_output_policy/README.md)
 

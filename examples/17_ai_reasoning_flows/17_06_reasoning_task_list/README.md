@@ -11,8 +11,13 @@ task list, and a work Flow reports progress as it works through the list.
 
 ## Read the code
 
-Read the [Agent](example.ex), then the [planning Flow](plan.ex) and the
-[work Flow](work.ex). Finish with the [hosted tests](example_test.exs).
+Follow the first request in the [hosted test](example_test.exs) to the
+[Agent](example.ex). The [planning Flow](plan.ex) checks the list from the
+[scripted client](support/plan_client.ex) against the [task
+schema](task_list.ex). Each advance runs the [work Flow](work.ex). Compare the
+task IDs with the progress shown by the [demo](demo.exs). The [shared offline
+client](../../support/offline_inference_client.ex) supplies the other model
+callbacks.
 
 ## Run it
 
@@ -56,17 +61,6 @@ The AI Agent authoring docs can show this custom state pattern. The
 `use Jido.AI.Agent` macro declares a state block, so a second block fails to
 compile. This example uses `Jido.Agent` with `Jido.AI.Agent.Plugin` to define
 its own state schema.
-
-## Files
-
-- [Agent](example.ex)
-- [Task list schema and progress reply](task_list.ex)
-- [Planning Flow](plan.ex)
-- [Work Flow](work.ex)
-- [Integration tests](example_test.exs)
-- [Offline demo](demo.exs)
-- [Plan fixture client](support/plan_client.ex)
-- [Shared offline inference client](../../support/offline_inference_client.ex)
 
 [Previous lesson](../17_05_custom_reasoning_flow/README.md) |
 [Next application example](../../24_application_patterns/24_09_support_desk/README.md)

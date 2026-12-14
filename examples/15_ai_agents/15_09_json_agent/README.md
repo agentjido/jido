@@ -11,8 +11,11 @@ Plugin, reasoning Flow, tool, and schema references. It stores no Elixir code.
 
 ## Read the code
 
-Read [the JSON Agent](json_agent.ex), then [the runner](run.exs), and then
-[the tests](json_agent_test.exs).
+Start at `JSONAgent.import/0` in the [runner](run.exs). It reads the
+[stored definition](fixtures/agent.json). Match the tool IDs to the
+`registry/0` entries in [JSONAgent](json_agent.ex). They select the
+[Add and Multiply Actions](../../support/arithmetic_tools.ex). The
+[tests](json_agent_test.exs) also try an empty Catalog.
 
 ## Run it
 
@@ -41,11 +44,5 @@ Agent, Plugin, reasoning Flow, tool, schema, Catalog, and Codec contracts
 compose into one portable definition boundary. No new AI document API is
 needed.
 
-## Files
-
-- [JSON Agent](json_agent.ex)
-- [Runner](run.exs)
-- [Tests](json_agent_test.exs)
-
 Previous: [Model defaults](../15_08_model_helpers/README.md) |
-Next: [AI Conversations](../../19_sessions_and_conversations/README.md)
+Next: [Capability Preflight](../15_10_capability_preflight/README.md)

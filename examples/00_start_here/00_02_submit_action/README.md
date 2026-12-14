@@ -9,7 +9,10 @@ Validate and prepare one submitted expense with a named Action.
 
 ## Read the code
 
-Read [the Action](submit_action.ex), then read the behavior test.
+Follow `Jido.Exec.run` in the [test](submit_action_test.exs).
+The [Action](submit_action.ex) requires a report ID and at least one cent.
+Its `run/2` callback adds `status: :submitted`. The output schema checks the
+result. The second test sends zero cents and an empty ID.
 
 ## Run it
 
@@ -27,11 +30,6 @@ returns a validation error.
 ## Limits
 
 The Action returns a value. It does not store Agent state.
-
-## Files
-
-- [Source](submit_action.ex)
-- [Tests](submit_action_test.exs)
 
 Previous: [Validated state](../00_01_validated_state/README.md) |
 Next: [Triage Flow](../00_03_triage_flow/README.md)

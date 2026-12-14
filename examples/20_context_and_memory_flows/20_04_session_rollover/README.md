@@ -11,7 +11,10 @@ that starts with a lossy summary and explicit lineage.
 
 ## Read the code
 
-Read [the rollover Action and Flow](session_rollover.ex) first.
+The [test](session_rollover_test.exs) starts with one note in `session-old`.
+Follow the [rollover Flow](session_rollover.ex) to the two decoded Sessions.
+The closed Session retains the note. The open one contains a summary and the
+previous Session ID.
 
 ## Run it
 
@@ -52,11 +55,6 @@ creates a coordinated checkpoint of other Agents or resources.
 - Injected failure: stale expected revision.
 - Recovery result: no candidate document is returned for stale input.
 - Limits and non-guarantees: the example has no two-record atomic store.
-
-## Files
-
-- [Source](session_rollover.ex)
-- [Tests](session_rollover_test.exs)
 
 [Previous: Working memory and recall](../20_03_working_memory_and_recall/README.md)
 

@@ -12,8 +12,14 @@ moves from A to B.
 ## Read the code
 
 Read the [ticket operations](example.ex) and the [ticket Flow](../support/ticket.ex).
-The [peer tests](example_test.exs) provision a disk table on B and join A as a
-RAM-only client.
+The [peer tests](example_test.exs) use the [Mnesia setup](../support/mnesia_hosts.exs)
+to put the disk table on B and join A as a RAM-only client.
+
+The tests use the [peer controls](../support/peer_hosts.exs) to
+stop the old home before B restores the deadline.
+
+The [persistence gate](../support/persistence_gate.ex) pauses a write so
+the test can control when the home fails.
 
 ## Run it
 
@@ -38,14 +44,8 @@ its own delivery contract.
 ## Core Fit and Gaps
 
 Jido owns Address routing, persistence, and Wake. Schema setup, the stop fence,
-and the deployment procedure belong to the application operator. Automatic
-takeover needs a separate [write authority](../../../docs/plans/2026-11-23-native-otp-clustering-plan.md#u4-prove-one-way-automatic-takeover).
-
-## Files
-
-- [Source](example.ex)
-- [Tests](example_test.exs)
-- [Mnesia test setup](../support/mnesia_hosts.exs)
-- [Ticket](../support/ticket.ex)
+and the deployment procedure belong to the application operator. [Distributed Waterpark](../26_09_distributed_waterpark/README.md)
+shows automatic takeover for a waiting approval. It does not transfer
+scheduled wakes.
 
 [Previous](../26_06_native_fixed_home/README.md) · [Next](../26_08_agent_round_trip/README.md)

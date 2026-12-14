@@ -11,8 +11,9 @@ portable Agent snapshot.
 
 ## Read the code
 
-Read [the Agent and upgrade Action](state_migration.ex), then
-[the tests](state_migration_test.exs).
+Follow the saved wallet through [`WalletV1ToV2`](state_migration.ex) in the
+[test](state_migration_test.exs). Restore the upgraded snapshot and check the
+version, amount and currency. A new wallet still starts at version 1.
 
 ## Run it
 
@@ -36,11 +37,6 @@ Action or Flow. See [Definition Changes](../../06_agent_server/06_10_definition_
 The offline operation does not quiesce, replace, or resume a running
 activation. The application must keep both definition and state revisions
 compatible.
-
-## Files
-
-- [Source](state_migration.ex)
-- [Tests](state_migration_test.exs)
 
 Previous: [Definition Revision](../12_08_definition_revision/README.md) |
 Next: [Durable Execution](../../13_durable_execution/README.md)

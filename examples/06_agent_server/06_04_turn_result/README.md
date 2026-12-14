@@ -12,8 +12,9 @@ committed Agent state.
 
 ## Read the code
 
-Read [the failure Agent](failure_outcome.ex). Its reject Action returns an
-execution error. Its accept Action updates Agent state.
+Compare the snapshots in the [test](failure_outcome_test.exs) before and after
+the [Agent](failure_outcome.ex) rejects a request. The Turn has status
+`:failed`. Follow the next accepted request to see when the state can change.
 
 ## Run it
 
@@ -33,11 +34,6 @@ committed Agent remains available for later work.
 
 A failed `TurnResult` describes accepted work. Admission and transport errors
 still return `{:error, reason}` before a Turn result exists.
-
-## Files
-
-- [Source](failure_outcome.ex)
-- [Tests](failure_outcome_test.exs)
 
 Previous: [Request Modes](../06_03_request_modes/README.md) |
 Next: [Commit Before Effects](../06_05_commit_before_effects/README.md)

@@ -10,8 +10,10 @@ from an independently addressed worker.
 
 ## Read the code
 
-Read [the coordinator Agent](correlated_requests.ex), then read the shared
-[Worker Agent](../support/worker.ex).
+Start at `CorrelatedRequests.run/5` in the
+[test](correlated_requests_test.exs). The [coordinator](correlated_requests.ex)
+sends 7 to the [worker](../support/worker.ex). Check that the completed result
+is 14 and still has ID `request-1`.
 
 ## Run it
 
@@ -33,9 +35,5 @@ coordinator commit.
 This example handles one pending request. It does not define a queue, retry
 policy, or durable request ledger.
 
-## Files
-
-- [Source](correlated_requests.ex)
-- [Tests](correlated_requests_test.exs)
-- [Worker Agent](../support/worker.ex)
-Previous: [Child Lifecycle](../09_01_child_lifecycle/README.md) | Next: [Orphan Adoption](../09_03_orphan_adoption/README.md)
+[Previous: Logical Agent lifecycle](../09_01_child_lifecycle/README.md) |
+[Next: Process replacement](../09_03_orphan_adoption/README.md)

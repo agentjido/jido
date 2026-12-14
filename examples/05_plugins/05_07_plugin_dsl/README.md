@@ -14,8 +14,7 @@ threshold state.
 
 ## Read the code
 
-Start with [the Agent](plugin_dsl.ex). Its declarations are the main Plugin
-point:
+Find these two thresholds in the [Agent](plugin_dsl.ex).
 
 ```elixir
 thresholds do
@@ -28,12 +27,12 @@ end
 Read [the Plugin and entity](thresholds.ex) next. The Spark section defines the
 syntax. `lower/2` converts it to `%{on: type, thresholds: entries}`.
 `normalize/1` checks positive bounds and unique names. `verify/2` checks the
-route. `state_spec/1` and `reduce/2` add the behavior. One Plugin supplies all
-of these parts; no Agent compiler change is required.
+route. `state_spec/1` and `reduce/2` add the behavior. The same Plugin supplies
+all these operations.
 
 The Agent's `registry/0` gives installed code and known atoms stable names for
-JSON. The [tests](plugin_dsl_test.exs)
-show the DSL data, direct and live commands, Map validation, and JSON import.
+JSON. In the [test](plugin_dsl_test.exs), follow the count to 3 and check
+that both `:first` and `:third` appear in `reached`.
 
 ## Run it
 
@@ -61,12 +60,6 @@ whether a value was reached; decreasing the count does not remove that record.
 The example has no external effects. JSON requires the Plugin, Agent, schema,
 and generated Action code to be installed. It cannot install code or define
 new atoms.
-
-## Files
-
-- [Agent and trusted Registry](plugin_dsl.ex)
-- [Plugin, section, and entity](thresholds.ex)
-- [Tests](plugin_dsl_test.exs)
 
 Previous: [Supervised Runtime](../05_06_supervised_runtime/README.md) |
 Next: [Composition](../05_09_composition/README.md)

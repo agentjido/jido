@@ -15,8 +15,11 @@ department can stop while the company root stays active.
 
 ## Read the code
 
-Read [the four-level topology](nested_organization.ex), then read the
-[lifecycle test](nested_organization_test.exs).
+Find the departments under the company in the
+[topology](nested_organization.ex). In the
+[test](nested_organization_test.exs), trace `Company.remove_department(root,
+1)`. The resident count falls from 15 to 8. The root stays alive and the same
+removal can run again.
 
 ## Run it
 
@@ -53,10 +56,5 @@ isolation, selected-subtree removal, and complete root shutdown. The example
 uses only the public AgentServer API. Applications that need membership changes
 that survive root replacement must use a new static definition or separately
 owned dynamic Agents.
-
-## Files
-
-- [Source](nested_organization.ex)
-- [Tests](nested_organization_test.exs)
 
 [Previous: Service operations](../23_05_service_operations_team/README.md)

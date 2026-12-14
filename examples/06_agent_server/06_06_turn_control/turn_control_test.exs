@@ -41,12 +41,23 @@ defmodule Jido.Examples.Runtime.TurnControlTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
 
+  alias Jido.Examples.TurnControl
   alias Jido.Test.Examples.Runtime.TurnControlBlockingAgent
   alias Jido.Test.AgentServer.RuntimeBarrier
 
   setup do
     start_supervised!(RuntimeBarrier)
     :ok
+  end
+
+  test "the example Agent commits a completed name before returning to idle", %{jido: jido} do
+    assert {:ok, server} = Jido.start_agent(jido, TurnControl, id: unique_id("turn-control"))
+    assert :ok = Jido.AgentServer.await_ready(server)
+    assert {:ok, signal} = TurnControl.complete_signal(%{name: "report"})
+    assert {:ok, %{status: :committed}} = Jido.AgentServer.call(server, signal)
+    assert %{agent_revision: 1, agent: %{state: %{completed: ["report"]}}} = Jido.AgentServer.snapshot(server)
+    assert %{work_state: :idle, active_turn_id: nil} = Jido.AgentServer.status(server)
+    assert :ok = Jido.stop_agent(jido, server)
   end
 
   test "public status identifies and cancels only the matching active Turn", %{jido: jido} do

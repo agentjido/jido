@@ -9,8 +9,10 @@ DSL, direct data, and trusted JSON produce the same canonical Flow.
 
 ## Read the code
 
-Read [the comparison](authoring_equivalence.ex), then
-[the test](authoring_equivalence_test.exs).
+Compare the DSL, data and JSON builders in the
+[source](authoring_equivalence.ex). In the
+[test](authoring_equivalence_test.exs), follow each returned Flow into
+`Jido.Flow.semantic_identity/1` to see what stays the same across formats.
 
 ## Run it
 
@@ -26,11 +28,6 @@ target.
 ## Limits
 
 The example does not compare runtime services or code-only callbacks.
-
-## Files
-
-- [Comparison](authoring_equivalence.ex)
-- [Tests](authoring_equivalence_test.exs)
 
 [Previous: Stored JSON](../02_04_stored_json/README.md) |
 [Next: Validation](../02_06_validation/README.md)

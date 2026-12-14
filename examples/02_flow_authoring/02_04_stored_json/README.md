@@ -9,7 +9,9 @@ A trusted Catalog encodes and decodes one Flow as a portable JSON document.
 
 ## Read the code
 
-Read [the codec example](stored_json.ex), then [the test](stored_json_test.exs).
+Follow the stored document through [`decode/0`](stored_json.ex). The
+[test](stored_json_test.exs) compares it with the original Flow and checks that
+the only component is `echo`.
 
 ## Run it
 
@@ -31,11 +33,6 @@ Catalog trust and document transport remain application responsibilities.
 The bundled selector supports only the Agent and Flow document types and
 versions that ship with this Jido release. Application codecs still use an
 explicit codec module or the published codec index.
-
-## Files
-
-- [Codec example](stored_json.ex)
-- [Tests](stored_json_test.exs)
 
 [Previous: DSL Flow](../02_03_dsl_flow/README.md) |
 [Next: Authoring Equivalence](../02_05_authoring_equivalence/README.md)

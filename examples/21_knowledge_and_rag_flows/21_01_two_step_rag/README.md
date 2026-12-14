@@ -11,7 +11,11 @@ assembles citations, and applies retrieval and answer quality gates.
 
 ## Read the code
 
-Read [the three-stage RAG Flow](two_step_rag.ex) first.
+Start with the policy query in the [test](two_step_rag_test.exs). Follow
+`retrieve`, `generate` and `quality` in the [Flow](two_step_rag.ex). The
+[offline client](../../support/offline_inference_client.ex) supplies reranking
+and generation. Compare the retrieved ID `doc-1` with the citation in the
+answer. Then try the unrelated query.
 
 ## Run it
 
@@ -36,11 +40,5 @@ citation marker does not prove that the cited source supports every claim.
 Actions, Flow ordering, and the inference-client callbacks compose cleanly.
 Storage and retrieval remain application concerns. Jido core does not need a
 Retriever API for this pattern.
-
-## Files
-
-- [Source](two_step_rag.ex)
-- [Tests](two_step_rag_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Next: Agentic RAG tool](../21_02_agentic_rag_tool/README.md)

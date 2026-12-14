@@ -11,8 +11,18 @@ and inspect one later failure.
 
 ## Read the code
 
-Read [the Agent and approval Flow](runtime_inspection.ex), then read the
-[notification capability](notification.ex) and behavior test.
+1. The [test](runtime_inspection_test.exs) starts a named instance with
+   ETS storage, then calls `review_signal/1`. This lesson starts at the
+   review step. It does not run the previous lesson's amount check.
+2. In [ObservedExpense.Approval](runtime_inspection.ex), `decision` waits
+   for an approval or rejection with the same report ID, or a timer.
+   Compare the Turn IDs before and after the test sends `decision_signal/2`.
+3. The `finish` step returns the approved state and an `ExpenseNotification`.
+   Follow [dispatch/4](notification.ex) to the notification runtime.
+   It reads a snapshot when it records the effect. The test checks that
+   this snapshot already contains the approval at revision 1.
+4. The test sends invalid data. The approved state survives. The cleanup
+   test monitors the runtime and checks that it stops with the Agent.
 
 ## Run it
 
@@ -24,14 +34,6 @@ Expected result: the Agent waits, approves the expense, records one
 post-commit notification, preserves the approved state after a failed Turn,
 and cleans up its notification runtime.
 
-## Important behavior
-
-The waiting Turn has one stable Turn ID. The approval Signal resumes that Turn.
-The Jido instance uses a stable namespace and a local ETS persistence adapter
-because AgentServer waits require a durable execution host. AgentServer
-commits the approved state before it dispatches the notification. The later
-validation failure does not change committed state.
-
 ## Limits
 
 The ETS record can restore an Agent process in the same BEAM. It does not
@@ -39,32 +41,9 @@ survive BEAM loss. The notification has no retry or idempotency contract.
 
 ## Core Fit and Gaps
 
-- Logical owner: the expense Agent.
-- Process owner: the Jido activation supervisor.
-- Canonical state owner: the expense Agent state.
-- Commit point: the approved candidate commit before notification dispatch.
-- Persisted data: the Agent record, open wait, and Flow progress in local ETS.
-- Retry boundary: none in this lesson.
-- Idempotency rule: none for notifications.
-- Injected failure: invalid data in a later accepted Turn.
-- Recovery result: the approved committed state stays unchanged.
-- Non-guarantees: no durable wait, effect replay, or exactly-once delivery.
-
-The public wait, status, snapshot, persistence, Plugin, and effect contracts
-compose without a private runtime API.
-
-The first implementation used an in-memory AgentServer and returned
-`unsupported_host` for the wait capability. Adding persistence then required a
-stable namespace. Configuring both public contracts fixes the behavior. This
-is a documentation and learning-order friction point: the first-hour path
-needs namespace and persistence concepts before their later chapters. It is
-not a missing SDK operation. The [Flow Waits guide](../../../guides/flow-runtime/flow-waits.md#know-where-waits-can-run)
-now states both setup requirements at the first wait boundary.
-
-## Files
-
-- [Agent and Flow](runtime_inspection.ex)
-- [Notification capability](notification.ex)
-- [Tests](runtime_inspection_test.exs)
+The wait requires a persistent instance with a stable namespace. Set
+`persistence: :inherit` on the Agent. See [where waits can run](../../../guides/flow-runtime/flow-waits.md#know-where-waits-can-run)
+for the setup and [EX-001](../../core_gaps.md#ex-001-a-first-hour-wait-requires-persistence-setup-resolved)
+for the failure that led to this rule.
 
 Previous: [Hosted Agent](../00_05_hosted_agent/README.md)

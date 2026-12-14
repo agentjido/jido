@@ -11,7 +11,10 @@ quality review, and correlated human approval.
 
 ## Read the code
 
-Read [the role Actions and durable Flow](service_operations.ex).
+Find the waiting status in the [test](service_operations_test.exs). Follow the
+request through assignment and quality review in the
+[Flow](service_operations.ex). After approval, check `result.quality` and the
+reviewer ID `operator-1`.
 
 ## Run it
 
@@ -38,11 +41,6 @@ BEAM loss.
 Actions, Flow, Wait, Signals, and durable execution compose without a team
 orchestration API. Use separate hosted Agents only when a role needs its own
 identity, lifecycle, concurrency, or persistence boundary.
-
-## Files
-
-- [Source](service_operations.ex)
-- [Tests](service_operations_test.exs)
 
 [Previous: Research and publishing](../23_04_research_publishing_team/README.md)
 

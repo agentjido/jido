@@ -10,7 +10,9 @@ Use a chart to approve a release. Use a separate Agent route to record notes.
 
 ## Read the code
 
-Read [the Agent and its chart](example.ex), then [the behavior test](example_test.exs).
+The [test](example_test.exs) first sends `reviewed` with failed checks. Follow
+the guard in the [chart](example.ex). A note increments the count while the
+state stays in review. Only a review with passing checks reaches approval.
 
 ## Run it
 
@@ -33,3 +35,5 @@ The example uses in-memory state. The caller supplies the result of the
 release checks.
 
 Previous: [Standalone approval chart](../11_07_statechart_approval/README.md).
+
+[Next: Behavior Tree](../11_09_behavior_tree/README.md)

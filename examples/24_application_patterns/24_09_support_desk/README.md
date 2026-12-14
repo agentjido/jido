@@ -14,11 +14,24 @@ human support** send separate ticket-control Signals.
 
 ## Read the code
 
-Read the [custom reasoning Flow](reasoning.ex), then the [ticket Agent and its
-Actions](support_desk.ex) and [scripted inference client](scripted_client.ex).
-Start with [ticket policy for stock ReAct](../../16_guardrail_flows/16_04_support_desk/README.md)
-and [custom reasoning input](../../17_ai_reasoning_flows/17_05_custom_reasoning_flow/README.md)
-for the individual contracts.
+1. In the [test](support_desk_test.exs), find the request that starts
+   with “My printer is offline.” The caller sends `request_signal!` to the
+   hosted [ticket Agent](support_desk.ex). Its `ai` block selects `Reasoning`.
+2. In the [reasoning Flow](reasoning.ex), `Admit` keeps only the text before
+   “ Also, ”. `Expand` sends an accepted excerpt to ReAct. It sends other
+   requests to `Reject` without starting a model call.
+3. The [scripted client](scripted_client.ex) requests `Troubleshoot` from
+   the Agent file. Its next response is “Check the printer cable.” The
+   [shared client](../../support/offline_inference_client.ex) supplies the
+   other inference callbacks.
+4. Back in the Agent, `CheckReply` compares the text with the ticket status.
+   Only the separate `SetStatus` route can change that status. The test
+   blocks a false claim, escalates the ticket and restores the approved
+   conversation at the same Address.
+
+Reuse the Agent and Flow. Replace the scripted client and the printer
+lookup with your services. For smaller examples, see [stock guards](../../16_guardrail_flows/16_04_support_desk/README.md)
+and [custom reasoning input](../../17_ai_reasoning_flows/17_05_custom_reasoning_flow/README.md).
 
 ## Run it
 

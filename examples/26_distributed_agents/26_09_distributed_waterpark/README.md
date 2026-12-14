@@ -27,6 +27,10 @@ Signal. The [test gate](../support/turn_start_gate.ex) holds an admitted visit.
 The [persistence gate](../support/persistence_gate.ex) pauses a write before
 it reaches the Store.
 
+Compare the first two tests. With a fixed home, all 300 visits go to A. With
+placement by Address, look for the guests whose workers change. Check their
+saved counts after the move.
+
 ## Run it
 
 `mix test.examples examples/26_distributed_agents/26_09_distributed_waterpark --warnings-as-errors`

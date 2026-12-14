@@ -11,8 +11,10 @@ rules inside each Action.
 
 ## Read the code
 
-Read [the Agent and its state contract](typed_command_agent.ex) first. Then read
-[the behavior tests](typed_command_agent_test.exs).
+Find the two calls to `patch_profile_signal/1` in the
+[test](typed_command_agent_test.exs). Follow the empty patch and the supplied
+name through the [Agent schema and route](typed_command_agent.ex). Compare the
+returned candidate with the first committed snapshot.
 
 ## Run it
 
@@ -40,10 +42,5 @@ The tests wait for `Server.await_ready/1` before reading the initial snapshot.
 
 This example does not define routing-error policy, Plugin state, or Directive
 effects. The profile merge is shallow, not recursive.
-
-## Files
-
-- [Agent and state contract](typed_command_agent.ex)
-- [Behavior tests](typed_command_agent_test.exs)
 
 Previous: [Agent Definition](../04_01_agent_definition/README.md) | Next: [Route Selection](../04_03_route_selection/README.md)

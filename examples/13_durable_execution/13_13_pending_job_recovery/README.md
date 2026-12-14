@@ -9,8 +9,11 @@ An Agent saves approval and requires an explicit new attempt after runtime loss.
 
 ## Read the code
 
-Read [the pending-job Agent](pending_job_recovery.ex), then the local
-[job runtime](job_runtime.ex), and then the behavior test.
+Follow `job-1` through the [test](pending_job_recovery_test.exs). The
+[Agent](pending_job_recovery.ex) saves approval for `attempt-1`. The
+[job runtime](job_runtime.ex) starts the work. A [test barrier](../../support/job_runner.exs)
+holds it while the test stops the process. After restore, find
+`retry_job_signal/1` and check why only `attempt-2` can finish the job.
 
 ## Run it
 
@@ -31,11 +34,5 @@ is still alive. The caller must choose retry or cancellation after loss.
 Jido does not choose the retry policy or generate application attempt IDs. The
 runtime service must be supplied again when a retry needs a non-default client.
 
-## Files
-
-- [Agent](pending_job_recovery.ex)
-- [Local job runtime](job_runtime.ex)
-- [Tests](pending_job_recovery_test.exs)
-
 Previous: [Durable Timed Resume](../13_12_durable_timed_resume/README.md) |
-Next: [Observability](../../14_observability/README.md)
+Next: [Recover a durable topology handoff](../13_14_topology_handoff/README.md)

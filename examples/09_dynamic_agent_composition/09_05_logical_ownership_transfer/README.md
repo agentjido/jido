@@ -11,7 +11,10 @@ replacing the child process.
 
 ## Read the code
 
-Read [the ownership transfer client](ownership_ledger.ex) first.
+Start with the [test setup](ownership_ledger_test.exs). It creates three
+instances of the [Worker](../support/worker.ex). In the [client](ownership_ledger.ex),
+`adopt/4` expects no owner. `transfer/5` requires the record from that call.
+Check that the owner and fence change while the worker PID stays the same.
 
 ## Run it
 
@@ -46,10 +49,5 @@ distributed ownership, remote failover, or authorization.
 Stable Addresses, `Jido.AgentOwnership`, and the public transfer operation
 compose cleanly. The runtime keeps process ownership separate from durable
 Agent state. A distributed or durable lease remains outside this contract.
-
-## Files
-
-- [Source](ownership_ledger.ex)
-- [Tests](ownership_ledger_test.exs)
 
 Previous: [Independent Agents](../09_04_independent_agents/README.md) | Next: [Shutdown behavior](../09_06_shutdown_behavior/README.md)

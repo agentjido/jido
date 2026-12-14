@@ -26,6 +26,7 @@ defmodule Jido.Examples.AI.StreamingTest do
     assert Enum.any?(signals, &(&1.type == "jido.ai.model.stream.chunk"))
     assert Enum.map(signals, & &1.data.sequence) == Enum.to_list(0..(length(signals) - 1))
     assert reply.data.output == "Streamed answer"
-    assert next.state.session.thread.rev > 0
+    assert {:ok, messages} = Jido.AI.Thread.Projection.messages(next.state.session)
+    assert for(message <- messages, message.role == :assistant, do: message.content) == ["Streamed answer"]
   end
 end

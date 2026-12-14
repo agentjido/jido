@@ -13,8 +13,10 @@ resumes the same Turn.
 
 ## Read the code
 
-Read [the Agent and Flow](durable_wait.ex), then
-[the behavior tests](durable_wait_test.exs).
+Start with `report-1` in the [test](durable_wait_test.exs). Follow the approval
+wait in the [Flow](durable_wait.ex). A different request ID produces
+`:wait_not_matched`. When the right approval arrives, compare the Turn ID and
+activation ID with the original ones.
 
 ## Run it
 
@@ -81,7 +83,5 @@ contracts compose without a private runtime operation.
 - Limits and non-guarantees: an external effect still needs its own stable
   operation ID and reconciliation policy.
 
-## Files
-
-- [Agent and Flow](durable_wait.ex)
-- [Behavior tests](durable_wait_test.exs)
+[Previous: Saved Completion](../13_05_saved_completion/README.md) |
+[Next: External Uncertainty](../13_07_external_uncertainty/README.md)

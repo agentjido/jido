@@ -9,13 +9,16 @@ Reduce updates one accumulator in collection order.
 
 ## Read the code
 
-Read [the Reduce Flow](reduce.ex), then [the test](reduce_test.exs).
+Follow `[1, 2, 3]` from the [test](reduce_test.exs) into the [Reduce
+step](reduce.ex). The total becomes 6. Compare the empty input to see why the
+initial value matters.
 
 ## Run it
 
 `mix test.examples examples/03_flow_execution/03_06_reduce --warnings-as-errors`
 
-Expected result: the final value reflects every item in order.
+The values `[1, 2, 3]` give a total of 6. An empty list gives 0. Addition
+alone cannot detect a change in the order of the items.
 
 ## Important behavior
 
@@ -24,11 +27,6 @@ The complete Reduce compiles to one execution node.
 ## Limits
 
 This lesson does not parallelize accumulator updates.
-
-## Files
-
-- [Reduce Flow](reduce.ex)
-- [Tests](reduce_test.exs)
 
 [Previous: Map](../03_05_map/README.md) |
 [Next: Iterate](../03_07_iterate/README.md)

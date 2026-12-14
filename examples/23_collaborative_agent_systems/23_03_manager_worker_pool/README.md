@@ -12,7 +12,10 @@ canonical manager state.
 
 ## Read the code
 
-Read [the manager, worker, and pool runner](manager_worker_pool.ex).
+The [test](manager_worker_pool_test.exs) creates one manager and three workers.
+Follow `mission-pool-1` through [`ManagerPool.run/5`](manager_worker_pool.ex).
+Compare the expected IDs from `task-a` through `task-c` with the results that
+the manager collected.
 
 ## Run it
 
@@ -38,11 +41,6 @@ version does not reject duplicate execution before the Action runs.
 Stable Addresses, AgentServer serialization, and normal application
 concurrency compose without a worker-pool API. Durable parallel dispatch needs
 an application idempotency rule at the worker boundary.
-
-## Files
-
-- [Source](manager_worker_pool.ex)
-- [Tests](manager_worker_pool_test.exs)
 
 [Previous: Specialist pipeline](../23_02_specialist_pipeline/README.md)
 

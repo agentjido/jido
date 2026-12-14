@@ -11,7 +11,10 @@ one offline case and compares their structured results.
 
 ## Read the code
 
-Read [the comparison Flow](linear_reasoning_comparison.ex) first.
+Pass the [offline client](../../support/offline_inference_client.ex) to the
+[Flow](linear_reasoning_comparison.ex) as shown in the
+[test](linear_reasoning_comparison_test.exs). All three strategies return 42
+after one model call each. Compare their reasoning fields to see what differs.
 
 ## Run it
 
@@ -37,12 +40,6 @@ Normal Flow composition and the inference-client boundary are sufficient. The
 application owns the comparison case and fixture. A useful quality comparison
 still needs a dataset, repeat runs, scoring, and measured provider evidence.
 That is application evaluation work, not a new reasoning runtime.
-
-## Files
-
-- [Source](linear_reasoning_comparison.ex)
-- [Tests](linear_reasoning_comparison_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 [Previous: ReAct tool loop](../17_01_react_tool_loop/README.md)
 

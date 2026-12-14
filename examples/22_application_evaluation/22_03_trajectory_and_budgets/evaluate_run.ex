@@ -28,9 +28,35 @@ end
 defmodule Jido.Examples.Evaluation.RunChecks do
   alias Jido.Joi
 
+  # A missing limit is a malformed fixture. Reject it before any comparison.
+  @usage %{
+    "total_tokens" => Joi.integer() |> Joi.min(0),
+    "total_cost" => Joi.number() |> Joi.min(0)
+  }
+  @latency Joi.integer() |> Joi.min(0)
+  @tool Joi.object(%{
+          "tool" => Joi.string() |> Joi.min(1),
+          "arguments" => Joi.map(),
+          "status" => Joi.string() |> Joi.min(1)
+        })
+  @checks %{
+    "tool_trajectory" => Joi.list(@tool),
+    "guardrail" => Joi.object(%{"decision" => Joi.string() |> Joi.min(1), "findings" => Joi.list()})
+  }
+  @run Map.merge(@checks, %{
+         "id" => Joi.string() |> Joi.min(1),
+         "usage" => Joi.object(@usage),
+         "latency_ms" => @latency
+       })
+  @budgets Joi.object(Map.put(@usage, "latency_ms", @latency))
+
   use Jido.Flow,
     name: "example_evaluation_run_checks",
-    schema: Joi.object(%{run: Joi.map(), expected: Joi.map()})
+    schema:
+      Joi.object(%{
+        run: Joi.object(@run),
+        expected: Joi.object(Map.put(@checks, "budgets", @budgets))
+      })
 
   flow do
     step "check",

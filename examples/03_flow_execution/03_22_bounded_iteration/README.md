@@ -11,8 +11,10 @@ fixed limit.
 
 ## Read the code
 
-Read [the Agent and Flow](bounded_iteration.ex) first. Then read
-[the behavior tests](bounded_iteration_test.exs).
+In the [test](bounded_iteration_test.exs), compare `missing: 0` with `missing:
+3`. Follow the stop condition in the [Flow](bounded_iteration.ex). The first
+call skips the body. The second succeeds on the last permitted repair. Check
+the snapshot after exhaustion in the next case.
 
 ## Run it
 
@@ -37,10 +39,5 @@ data, not an anonymous loop predicate.
 
 Iteration is local to one Flow execution. Use a child Flow that runs to
 completion without waits or handoffs.
-
-## Files
-
-- [Source](bounded_iteration.ex)
-- [Tests](bounded_iteration_test.exs)
 
 Previous: [Ordered Batch](../03_21_ordered_batch/README.md) | Next: [Nested Flow](../03_23_nested_flow/README.md)

@@ -13,7 +13,10 @@ telemetry data agree on the outcome.
 
 ## Read the code
 
-Read [the validated Agent](failed_turn.ex), then the synchronized failure proof.
+The [test](failed_turn_test.exs) sends −1 to the [Agent](failed_turn.ex).
+Compare the failed Turn result with the settled event from
+[EventProbe](../support/event_probe.ex). The Agent is idle again and its
+revision stays at 0.
 
 ## Run it
 
@@ -40,12 +43,6 @@ The three public surfaces give consistent failure evidence. The difference
 between Signal construction and Action-input validation is a documentation
 boundary that client authors must understand. A production incident timeline
 still needs a host collector and retention policy.
-
-## Files
-
-- [Source](failed_turn.ex)
-- [Tests](failed_turn_test.exs)
-- [Shared event probe](../support/event_probe.ex)
 
 Previous: [Runtime Timeline](../14_05_runtime_timeline/README.md) |
 Next: [Safe Metadata](../14_07_safe_metadata/README.md)

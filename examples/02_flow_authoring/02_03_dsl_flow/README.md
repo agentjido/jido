@@ -9,7 +9,9 @@ The Flow DSL compiles to the same canonical data model as direct authoring.
 
 ## Read the code
 
-Read [the DSL Flow](dsl_flow.ex), then [the test](dsl_flow_test.exs).
+Follow the `echo` step and its output in the [DSL](dsl_flow.ex). Compare them
+with the component and `Ref.result("echo")` in the [test](dsl_flow_test.exs).
+Both forms must build the same Flow.
 
 ## Run it
 
@@ -25,11 +27,6 @@ The DSL is an authoring form. It does not create a second Flow model.
 ## Limits
 
 This lesson does not compare stored JSON or execute the Flow.
-
-## Files
-
-- [Flow](dsl_flow.ex)
-- [Tests](dsl_flow_test.exs)
 
 [Previous: Dependency Graph](../02_02_dependency_graph/README.md) |
 [Next: Stored JSON](../02_04_stored_json/README.md)

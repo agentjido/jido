@@ -13,6 +13,13 @@ A report and its completed Turn survive a lost storage reply.
 Read [the Agent and report Flow](saved_completion.ex). The Flow returns a report
 and completion count. It has no recovery code. AgentServer owns recovery.
 
+Follow the lost storage reply in the [test](saved_completion_test.exs). Compare
+the report and completion count after reactivation to see whether the Flow ran
+again.
+
+The [completion probe](../support/durable_completion_probe.exs) counts
+executions and controls the storage reply. It belongs to the test.
+
 ## Important behavior
 
 The test adapter saves the final record, then holds the storage reply. The test
@@ -20,9 +27,7 @@ kills the Server at that boundary. The replacement loads the completed Agent
 with a count of one. Execution hooks confirm that completed work did not repeat.
 A later request starts a new Turn and increases the count to two.
 
-The barrier adapter and execution counter are
-[test support](../support/durable_completion_probe.exs), not
-application code. Storage uses the existing File adapter.
+Storage uses the File adapter.
 
 ## Limits
 
@@ -35,12 +40,6 @@ request deduplication, caller reply replay, or replay of post-commit effects.
 mix test.examples examples/13_durable_execution/13_05_saved_completion --warnings-as-errors
 ```
 
-Expected result: the success, recovery, and rejection assertions pass. Tests stop
-the Agents and release all held test calls. No external service is required.
-
-## Files
-
-- [Source](saved_completion.ex)
-- [Tests](saved_completion_test.exs)
+The restored count is 1. Only a new request raises it to 2.
 
 Previous: [Accepted Work](../13_04_accepted_work/README.md) | Next: [Durable Wait](../13_06_durable_wait/README.md)

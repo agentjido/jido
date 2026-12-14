@@ -12,8 +12,9 @@ its package key.
 
 ## Read the code
 
-Read [the Plugin and Agent](prepared_input.ex), then read the
-[behavior tests](prepared_input_test.exs).
+Inspect the original Signal in the [test](prepared_input_test.exs). Follow the
+[Plugin and Agent](prepared_input.ex) to see where the tenant `acme` comes
+from. Compare the Signal ID and subject after direct and hosted execution.
 
 ## Run it
 
@@ -36,11 +37,5 @@ this pure boundary.
 Prepared input is not live authorization. This example does not use private
 runtime state or grant external authority.
 
-## Files
-
-- [Plugin and Agent](prepared_input.ex)
-- [Tests](prepared_input_test.exs)
-
-Previous: [Topologies](../../10_declared_agent_topologies/README.md) |
 Previous: [Plugin-Owned State](../05_01_plugin_owned_state/README.md) |
 Next: [Runtime Admission](../05_03_runtime_admission/README.md)

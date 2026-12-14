@@ -29,9 +29,25 @@ end
 defmodule Jido.Examples.Evaluation.DeterministicCase do
   alias Jido.Joi
 
+  # The fixture uses JSON keys. Require both sides before comparing their values.
+  @fields %{
+    "output" => Joi.string(),
+    "status" => Joi.string() |> Joi.min(1),
+    "refusal" => Joi.boolean()
+  }
+  @citation Joi.string() |> Joi.min(1) |> Joi.nullable()
+
   use Jido.Flow,
     name: "example_evaluation_deterministic_case",
-    schema: Joi.object(%{case: Joi.map()})
+    schema:
+      Joi.object(%{
+        case:
+          Joi.object(%{
+            "id" => Joi.string() |> Joi.min(1),
+            "actual" => Joi.object(@fields),
+            "expected" => Joi.object(Map.put(@fields, "required_citation", @citation))
+          })
+      })
 
   flow do
     step "score",

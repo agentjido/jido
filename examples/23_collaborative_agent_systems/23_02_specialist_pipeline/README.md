@@ -12,7 +12,10 @@ Agent and then to a responder Agent through correlated reply data.
 
 ## Read the code
 
-Read [the three Agents and coordinator function](specialist_pipeline.ex).
+Follow `mission-7` from the [test](specialist_pipeline_test.exs) into
+[`SpecialistPipeline.run/2`](specialist_pipeline.ex). The input reports slow
+database requests. Check that every artifact from the three Agents still
+belongs to the same mission.
 
 ## Run it
 
@@ -40,11 +43,6 @@ specialist pipeline. A reply selector does not disable default state mapping,
 so each route selects both its complete candidate state and its reply. The
 [route guide](../../../guides/agents/build-agent-routes.livemd#select-state-and-a-reply)
 states this rule. The example does not need a role or task orchestration API.
-
-## Files
-
-- [Source](specialist_pipeline.ex)
-- [Tests](specialist_pipeline_test.exs)
 
 [Previous: Incident response](../23_01_incident_response_organization/README.md)
 

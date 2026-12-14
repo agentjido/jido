@@ -11,7 +11,11 @@ The request tool policy selects what the model can use at run time.
 
 ## Read the code
 
-Read [the Agent](agent.ex), then [the tests](request_contract_test.exs).
+In the first [test](request_contract_test.exs), compare the two tools
+in the [Agent](agent.ex) with the one visible tool in `preflight/1`.
+The final test sends a separate request. [AIModel](../../../test/support/jido_examples/ai_model.ex) supplies “Ready.”
+Look for the request ID, run ID and seven tokens in the reply. The test
+checks the order of the entries in the returned Session.
 
 ## Run it
 
@@ -30,10 +34,5 @@ Tool policy selects from declared tools. It does not register new targets.
 
 Preflight validates and compiles the request. It does not reserve provider
 capacity, authorize a user, or predict model output quality.
-
-## Files
-
-- [Agent](agent.ex)
-- [Tests](request_contract_test.exs)
 
 Previous: [Streaming](../15_05_streaming/README.md) | Next: [Core composition](../15_07_core_composition/README.md)

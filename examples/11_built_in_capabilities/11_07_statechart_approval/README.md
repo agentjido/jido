@@ -10,7 +10,10 @@ Start one Agent per order and choose a final decision with a Signal.
 
 ## Read the code
 
-Read [the approval chart](example.ex), then [the behavior test](example_test.exs).
+Start at `Statechart.spawn/3` in the [test](example_test.exs). Follow the
+[chart](example.ex) from pending to rejected. The test sends an approval after
+the decision. Check that the session stays completed with the original
+decision.
 
 ## Run it
 
@@ -29,4 +32,5 @@ test stops each Agent after checking its decision.
 
 This example uses an in-memory Agent and two application events.
 
+[Previous: Bus Delivery](../11_06_bus_delivery/README.md) |
 Next: [Add a chart to an Agent](../11_08_statechart_plugin/README.md).

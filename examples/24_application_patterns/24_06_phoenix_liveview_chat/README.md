@@ -13,8 +13,20 @@ Session-backed Jido Agent and one transient LiveView client.
 
 ## Read the code
 
-Read the [framework-neutral chat application](chat_application.ex), then the
-[LiveView](chat_live.ex), and then the [Playground script](playground.exs).
+Start in the [LiveView check](playground_check.exs). Follow the first
+form submission into the [LiveView](chat_live.ex). It starts a task to call
+the [chat application](chat_application.ex). During the call, PubSub sends
+chunks to the page. After a reconnect the application reads committed
+messages from the Session. The [Playground](playground.exs) starts the same
+LiveView and its supervised processes.
+
+The chat client supplies the stream and uses the
+[shared offline client](../../support/offline_inference_client.ex) for the
+remaining inference callbacks. Keep the application and LiveView when
+you replace the fixture.
+
+The [application test](chat_application_test.exs) sends an attachment
+and replaces the Agent process. Check the restored history there.
 
 ## Run it
 
@@ -32,7 +44,8 @@ Start the interactive Playground:
 
 `JIDO_PLAYGROUND=1 HEX_OFFLINE=1 mix run examples/24_application_patterns/24_06_phoenix_liveview_chat/playground.exs`
 
-Expected result: a normal exchange renders ordered start, chunk, and completion
+Open [localhost on port 4012](http://localhost:4012) and send a message.
+A normal exchange renders ordered start, chunk, and completion
 Signals. A new LiveView process rebuilds the same committed conversation. The
 failure switch renders a failed stream without adding an assistant message.
 
@@ -87,14 +100,6 @@ transient local runs.
   replacement; failed output does not enter public history.
 - Limits and non-guarantees: stream chunks are not durable or replayable, and a
   conversation ID does not grant access.
-
-## Files
-
-- [Chat application](chat_application.ex)
-- [LiveView](chat_live.ex)
-- [Offline integration tests](chat_application_test.exs)
-- [Phoenix Playground](playground.exs)
-- [LiveView check](playground_check.exs)
 
 [Previous: Compensation](../24_05_compensation/README.md)
 

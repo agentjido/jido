@@ -9,8 +9,10 @@ One Action accepts a validated profile and returns one validated public result.
 
 ## Read the code
 
-Read [the Action](input_output_schemas.ex), then read
-[the tests](input_output_schemas_test.exs).
+Run the [test](input_output_schemas_test.exs) with `" Ada "` and age 36. Follow
+the inputs through the [Action](input_output_schemas.ex) to `display_name:
+"ADA"` and `adult?: true`. Compare the negative age case to see where
+validation stops the call.
 
 ## Run it
 
@@ -28,7 +30,4 @@ the declared output schema.
 
 This lesson does not start a process or perform I/O.
 
-## Files
-
-- [Action](input_output_schemas.ex)
-- [Tests](input_output_schemas_test.exs)
+[Next: Action Context](../01_02_action_context/README.md)

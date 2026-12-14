@@ -9,7 +9,10 @@ A host reads `next_wake_at`, schedules a callback, and resumes one saved Flow.
 
 ## Read the code
 
-Read [the timed Flow](timed_resume.ex), then [the test](timed_resume_test.exs).
+The [test](timed_resume_test.exs) starts a [timed Flow](timed_resume.ex).
+Compare `next_wake_at` with the time supplied to `Durable.resume/3`. The result
+records `fired_at: 61_000`. The test advances the supplied time without
+sleeping.
 
 ## Run it
 
@@ -31,11 +34,6 @@ application concerns.
 
 The status and resume operations expose enough data for a host-owned timer.
 No private scheduler API is required.
-
-## Files
-
-- [Timed Flow](timed_resume.ex)
-- [Tests](timed_resume_test.exs)
 
 [Previous: Signal Resume](../13_11_durable_signal_resume/README.md) |
 [Next: Pending Job Recovery](../13_13_pending_job_recovery/README.md)

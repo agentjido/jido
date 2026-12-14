@@ -10,8 +10,10 @@ A small Agent keeps a counter and changes it through one typed Signal route.
 
 ## Read the code
 
-Read [the Agent](minimal_agent.ex) first. Then read
-[the behavior tests](minimal_agent_test.exs).
+In the [test](minimal_agent_test.exs), each counter starts at 4. Check the
+default amount in the [Agent](minimal_agent.ex). An empty Signal gives 5, an
+amount of 3 gives 7 and an explicit 0 keeps 4. Compare direct and hosted
+results.
 
 ## Run it
 
@@ -48,10 +50,5 @@ still commit. Direct execution does not change the live Agent Server.
 
 This example does not teach Plugins, Directives, persistence, or concurrent
 Turns.
-
-## Files
-
-- [Agent source](minimal_agent.ex)
-- [Behavior tests](minimal_agent_test.exs)
 
 Previous: [Flow Execution](../../03_flow_execution/README.md) | Next: [State Schemas](../04_02_state_schemas/README.md)

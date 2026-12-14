@@ -10,8 +10,10 @@ same stored record after it attaches again.
 
 ## Read the code
 
-Read [the durable client](durable_subscription.ex), then read
-[the failure drill](durable_subscription_test.exs).
+Trace the cursor of the first delivery in the
+[test](durable_subscription_test.exs). The [durable
+client](durable_subscription.ex) loses its subscriber before acknowledgement.
+Compare the repeated cursor with the first one before calling `acknowledge`.
 
 ## Run it
 
@@ -36,7 +38,5 @@ Subscription identity, record cursor, process loss, repeated delivery, and
 acknowledgement are public and directly testable. Cross-BEAM recovery needs an
 application store that implements the Bus store contract.
 
-## Files
-
-- [Durable client](durable_subscription.ex)
-- [Failure drill](durable_subscription_test.exs)
+[Previous: Bus Publish and Replay](../08_05_bus_publish_and_replay/README.md) |
+[Next: Trace and Causation](../08_07_trace_and_causation/README.md)

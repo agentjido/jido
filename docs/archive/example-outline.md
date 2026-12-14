@@ -1,6 +1,9 @@
 # Aspirational example table of contents
 
-Status: Draft for discussion
+> **Archived on 2026-12-13.** This proposal came from the former
+> `examples/table_of_contents.md`. Its coverage and order can differ from
+> the shipped lessons. Use the [current index](../../examples/README.md)
+> and the [authoring rules](../../examples/AGENTS.md).
 
 This document proposes a new learning structure for the Jido examples. It is
 not the machine-readable example catalog. Chapter numbers and lesson IDs are
@@ -623,7 +626,7 @@ Proposed comparison lessons:
 3. Tree of Thoughts and Graph of Thoughts.
 4. TRM and Adaptive reasoning.
 5. Custom reasoning Flows, strategy selection, and trade-offs.
-6. [Build and work a task list](17_ai_reasoning_flows/17_06_reasoning_task_list/README.md) with a reasoning Flow and a work Flow.
+6. [Build and work a task list](../../examples/17_ai_reasoning_flows/17_06_reasoning_task_list/README.md) with a reasoning Flow and a work Flow.
 
 Primary coverage:
 
@@ -953,7 +956,7 @@ Use local BEAM nodes to test Agent identity, routing, ownership and Flow executi
 10. Distributed Flow. Place two branches on different nodes, kill a worker
     and recover the missing result without repeating the other branch.
 
-The [chapter](26_distributed_agents/README.md) links the runnable tests and
+The [chapter](../../examples/26_distributed_agents/README.md) links the runnable tests and
 the automatic takeover evidence gate.
 
 ## Structure decisions

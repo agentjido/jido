@@ -10,7 +10,10 @@ or AgentServer.
 
 ## Read the code
 
-Read [the Flow](start_and_result.ex), then [the test](start_and_result_test.exs).
+The [test](start_and_result_test.exs) sends a Signal with subtotal 10 to [the
+Flow](start_and_result.ex). Find the reference in the completed status returned
+by `Durable.start/3`. The caller passes that reference to `Durable.result/2` to
+read total 12.
 
 ## Run it
 
@@ -31,11 +34,6 @@ This mode has no Agent identity, Agent state, or AgentServer effects lifecycle.
 
 The public durable facade, Signal, Flow, and persistence contracts compose
 without a separate workflow model. No core gap was found.
-
-## Files
-
-- [Flow](start_and_result.ex)
-- [Tests](start_and_result_test.exs)
 
 [Previous: Waterpark](../13_08_waterpark/README.md) |
 [Next: Restart Recovery](../13_10_durable_flow_restart/README.md)

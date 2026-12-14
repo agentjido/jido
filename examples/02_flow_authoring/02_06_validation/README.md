@@ -9,7 +9,9 @@ Flow construction rejects unknown references and dependency cycles before run.
 
 ## Read the code
 
-Read [the invalid definitions](validation.ex), then [the test](validation_test.exs).
+Pass [`missing_result/0`](validation.ex) to `Jido.Flow.new/1` as in the
+[test](validation_test.exs). The error names `save` and the missing component.
+Compare that error with the cycle between `first` and `second`.
 
 ## Run it
 
@@ -24,11 +26,6 @@ No Action starts when Flow authoring fails.
 ## Limits
 
 This lesson does not cover runtime Action failure or retry policy.
-
-## Files
-
-- [Invalid definitions](validation.ex)
-- [Tests](validation_test.exs)
 
 [Previous: Authoring Equivalence](../02_05_authoring_equivalence/README.md) |
 [Next: Inputs and Output](../02_07_inputs_and_output/README.md)

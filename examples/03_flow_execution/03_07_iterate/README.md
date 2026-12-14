@@ -10,7 +10,9 @@ reached.
 
 ## Read the code
 
-Read [the Iterate Flow](iterate.ex), then [the test](iterate_test.exs).
+The [test](iterate_test.exs) starts at 1 and targets 3. Follow the
+[iteration](iterate.ex) through two updates. Compare the result with a target
+of 10, where the bound causes `:iterate_exhaustion`.
 
 ## Run it
 
@@ -26,11 +28,6 @@ The complete Iterate block compiles to one execution node.
 ## Limits
 
 The maximum is a run bound, not a durable retry policy.
-
-## Files
-
-- [Iterate Flow](iterate.ex)
-- [Tests](iterate_test.exs)
 
 [Previous: Reduce](../03_06_reduce/README.md) |
 [Next: Subflow](../03_08_subflow/README.md)

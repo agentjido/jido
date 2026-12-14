@@ -11,7 +11,10 @@ This lesson keeps logical Agent identity separate from local process location.
 
 ## Read the code
 
-Read [the identity boundary](distribution_boundaries.ex) first.
+Build an Address for `agent-7` in `tenant-7` as the
+[test](distribution_boundaries_test.exs) does. Follow [`encode_address/1` and
+`decode_address/1`](distribution_boundaries.ex). After shutdown, the runtime
+lookup fails and the Address still round-trips.
 
 ## Run it
 
@@ -36,11 +39,6 @@ claim transparent distributed AgentServer ownership.
 
 The [Distributed Agents chapter](../../26_distributed_agents/README.md) tests
 this boundary with two connected BEAM nodes.
-
-## Files
-
-- [Source](distribution_boundaries.ex)
-- [Tests](distribution_boundaries_test.exs)
 
 [Previous: Security boundaries](../25_06_security_boundaries/README.md)
 

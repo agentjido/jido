@@ -11,8 +11,10 @@ that produces the same result.
 
 ## Read the code
 
-Read [the Flow](compile_to_runic.ex), then [the runner](run.exs), and then
-[the test](compile_to_runic_test.exs).
+Start at the [runner](run.exs) and follow `main/0` into the
+[Flow](compile_to_runic.ex). The [test](compile_to_runic_test.exs) checks the
+connection from `add` to `multiply`. Running the compiled graph with 4 produces
+18.
 
 ## Run it
 
@@ -38,12 +40,6 @@ contracts stay behind the Jido execution and durable-runtime APIs.
 
 The public compile operation exposes the lower-level workflow without private
 runtime access. No core gap was found.
-
-## Files
-
-- [Flow](compile_to_runic.ex)
-- [Runner](run.exs)
-- [Tests](compile_to_runic_test.exs)
 
 [Previous: Wait and Signal](../03_12_wait_and_signal/README.md)
 

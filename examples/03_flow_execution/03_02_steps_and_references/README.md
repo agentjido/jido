@@ -9,8 +9,10 @@ Three Steps use input, result, and context references in one Flow run.
 
 ## Read the code
 
-Read [the Flow](steps_and_references.ex), then
-[the test](steps_and_references_test.exs).
+The [test](steps_and_references_test.exs) passes 3 as input and `total` as the
+prefix in context. In the [Flow](steps_and_references.ex), follow `add_one`,
+`double` and `label` in order. Compare the numeric value 8 with the final label
+`total=8`.
 
 ## Run it
 
@@ -26,11 +28,6 @@ Each authored Step compiles to one Action node.
 ## Limits
 
 This lesson does not introduce branches or parallel work.
-
-## Files
-
-- [Flow](steps_and_references.ex)
-- [Tests](steps_and_references_test.exs)
 
 [Previous: Single Action](../03_01_single_action/README.md) |
 [Next: Choice](../03_03_choice/README.md)

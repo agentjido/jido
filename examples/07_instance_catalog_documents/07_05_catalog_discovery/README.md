@@ -10,7 +10,10 @@ Publish one trusted package inventory as an immutable application Catalog.
 
 ## Read the code
 
-Read [the package catalog](package_catalog.ex) first.
+Call [`PackageCatalog.refresh/0`](package_catalog.ex) as shown in the
+[test](package_catalog_test.exs). After discovery is ready, follow the name
+`examples/catalog/normalize-name` and version 1 through `Catalog.resolve/2` to
+`NormalizeName`.
 
 ## Run it
 
@@ -37,10 +40,5 @@ Static package contributions and atomic publication compose through public
 APIs. Catalog publication is process-wide, so integration tests that refresh
 it must run serially. This is application test isolation, not a missing runtime
 operation.
-
-## Files
-
-- [Source](package_catalog.ex)
-- [Tests](package_catalog_test.exs)
 
 Previous: [Logical identity](../07_04_logical_identity/README.md) | Next: [Portable values](../07_06_portable_values/README.md)

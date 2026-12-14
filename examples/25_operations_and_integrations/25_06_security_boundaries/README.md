@@ -10,7 +10,9 @@ This lesson authorizes one allowlisted operation before a simulated effect.
 
 ## Read the code
 
-Read [the authorization and operation Flow](security_boundaries.ex) first.
+Trace `restart_service` from the [test](security_boundaries_test.exs) through
+the [authorization Flow](security_boundaries.ex). Compare the caller identity
+and the permitted operations with the result. Its status is `simulated`.
 
 ## Run it
 
@@ -34,11 +36,6 @@ resource limits, network policy, path controls, and audit outside Jido core.
 Normal Actions and Flows express application policy. Jido does not provide an
 authorization server or process sandbox. Those remain host and application
 security responsibilities.
-
-## Files
-
-- [Source](security_boundaries.ex)
-- [Tests](security_boundaries_test.exs)
 
 [Previous: Passive Agent Fleet measurement](../25_05_passive_fleet_measurement/README.md)
 

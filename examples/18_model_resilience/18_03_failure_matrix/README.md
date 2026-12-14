@@ -16,6 +16,14 @@ failure.
 Read [the matrix tests](failure_matrix_test.exs), then read the
 [scripted inference client](../support/scripted_inference_client.ex).
 
+Find `offline:partial-stream` in `stream_text/3`. Compare the events in the
+test with the absence of an assistant message in the Session. The fixture
+uses the [shared offline client](../../support/offline_inference_client.ex)
+for the other operations.
+
+The [Agent](../support/resilient_agent.ex) keeps the same limits while the
+fixture changes the failure.
+
 ## Run it
 
 `mix test.examples examples/18_model_resilience/18_03_failure_matrix --warnings-as-errors`
@@ -43,11 +51,5 @@ The custom inference-client boundary makes provider outcomes deterministic.
 Public ReqLLM stream types are sufficient for the local partial-failure
 fixture. Jido commits no incomplete assistant message. No new Jido core API is
 required.
-
-## Files
-
-- [Tests](failure_matrix_test.exs)
-- [Agent](../support/resilient_agent.ex)
-- [Offline client](../support/scripted_inference_client.ex)
 
 [Previous: Repair and budgets](../18_02_repair_and_budgets/README.md)

@@ -15,6 +15,13 @@ deterministic offline case.
 Read [the comparison Flow](branching_reasoning_comparison.ex), then read the
 [structured offline client](../support/structured_reasoning_client.ex).
 
+The structured client supplies the candidate data. It delegates other
+model operations to the [shared offline client](../../support/offline_inference_client.ex).
+
+In the [test](branching_reasoning_comparison_test.exs), compare the tree with
+the graph for the same input. Follow the edge from `facts` to `answer` and
+check its `supports` relationship.
+
 ## Run it
 
 `mix test.examples examples/17_ai_reasoning_flows/17_03_branching_reasoning_comparison --warnings-as-errors`
@@ -38,12 +45,6 @@ show that branching produces a better answer than a linear strategy.
 Normal Flows, nested Flow calls, and structured model output compose cleanly.
 The application must still decide when the added calls, latency, and cost are
 justified. Quality and scale claims require measured evaluation data.
-
-## Files
-
-- [Source](branching_reasoning_comparison.ex)
-- [Tests](branching_reasoning_comparison_test.exs)
-- [Structured offline client](../support/structured_reasoning_client.ex)
 
 [Previous: Linear reasoning comparison](../17_02_linear_reasoning_comparison/README.md)
 

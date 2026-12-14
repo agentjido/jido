@@ -11,7 +11,9 @@ callbacks.
 
 ## Read the code
 
-Read [the callback Agent](callback_agent.ex) first.
+The [test](callback_agent_test.exs) creates `case-7` with count 4. Find
+`initialize` in the [Agent](callback_agent.ex). It adds `initialized_for`
+before validation. Check both fields on the returned value.
 
 ## Run it
 
@@ -30,10 +32,5 @@ as a complete snapshot.
 
 These callbacks convert Agent data. They do not start runtime resources or run
 post-commit effects.
-
-## Files
-
-- [Source](callback_agent.ex)
-- [Tests](callback_agent_test.exs)
 
 Previous: [Replies and Directives](../04_05_replies_and_directives/README.md) | Next: [Agent views](../04_07_agent_views/README.md)

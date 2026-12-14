@@ -11,8 +11,10 @@ its original position.
 
 ## Read the code
 
-Read the [import and run functions](example.ex), the [workflow](fixtures/batch.yaml),
-and the [test](example_test.exs).
+The [test](example_test.exs) passes two records to [`Batch.run/1`](example.ex).
+Follow `review` in the [YAML workflow](fixtures/batch.yaml). The Reduce step
+adds each record ID and its position to the list. Compare positions 0
+and 1 in the returned list with the order of `one` and `two` in the input.
 
 ## Run it
 

@@ -6,8 +6,8 @@ These offline lessons observe Jido through public semantic data.
    success from failure before commit.
 2. [Metrics](14_02_metrics/README.md) maps the public metric catalog to a local
    reporter.
-3. [Causal Trace](14_03_causal_trace/README.md) connects parent and child work
-   with trace and causation data.
+3. [Causal Trace](14_03_causal_trace/README.md) matches a Signal and its Turn
+   to a telemetry event.
 4. [OpenTelemetry Integration](14_04_open_telemetry/README.md) uses a
    host-managed offline tracer.
 5. [Runtime Timeline](14_05_runtime_timeline/README.md) projects public status

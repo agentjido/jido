@@ -11,8 +11,10 @@ commits both sides of the exchange to the Session.
 
 ## Read the code
 
-Read [the AI Agent and request builder](multimodal_agent.ex), then the Session
-projection assertions.
+Start at the [test](multimodal_agent_test.exs) with “Describe this image” and a
+PNG. The [request builder](multimodal_agent.ex) creates two input parts. After
+the [offline client](../../support/offline_inference_client.ex) replies,
+inspect the returned Session. The text precedes the image URL.
 
 ## Run it
 
@@ -41,12 +43,6 @@ without a separate multimodal runtime. Raw binary content does not fit the
 JSON-backed Session message contract. Media storage, durable references,
 authorization, size limits, and model compatibility remain application
 concerns.
-
-## Files
-
-- [Source](multimodal_agent.ex)
-- [Tests](multimodal_agent_test.exs)
-- [Offline client](../../support/offline_inference_client.ex)
 
 Previous: [Capability Preflight](../15_10_capability_preflight/README.md) |
 Next: [Media Operations](../15_12_media_operations/README.md)

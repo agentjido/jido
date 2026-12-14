@@ -101,7 +101,7 @@ The user's approved ladder defines the catalog requirements. The follow-up adds 
 
 ### Current system
 
-The [Explorer](../../examples/playground/explorer_live.ex) derives its catalog
+The [Explorer](../../tools/example_explorer/explorer_live.ex) derives its catalog
 from numbered folders. Browse currently shows one chapter at a time without
 search text. The released catalog has two numbered entries for batch work
 and two for stable Address identity.
@@ -183,10 +183,10 @@ change set.
 
 ### Planning sources
 
-- [Explorer](../../examples/playground/explorer_live.ex)
+- [Explorer](../../tools/example_explorer/explorer_live.ex)
 - [Browser policy and fetch](../../lib/jido/ai/browser.ex)
 - [Statechart guide](../../guides/built-in-plugins/statecharts.md)
-- [Example table of contents](../../examples/table_of_contents.md)
+- [Archived example outline](../archive/example-outline.md)
 
 ## Adapter Results
 

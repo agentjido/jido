@@ -10,6 +10,10 @@ A fresh BEAM restores the same AgentServer Turn from a synced DETS file.
 
 ## Read the code
 
+The [recovery test](vm_recovery_test.exs) starts two BEAM instances in
+succession. Follow the path to `flow.dets` to see how the second instance finds
+step 6. The [adapter test](dets_store_test.exs) checks storage separately.
+
 Read [the supervisor](vm_recovery.ex), then [the adapter](support/dets_store.ex).
 The Flow is shared with
 [Saved Progress](../support/saved_progress_agent.ex).
@@ -25,6 +29,14 @@ application supervisor (:rest_for_one)
 The adapter implements `get/2` and `compare_and_swap/4`. One GenServer serializes
 conditional writes and calls `:dets.sync/1` before success. Agent records and native
 graph checkpoints use the same adapter. AgentServer owns all execution decisions.
+
+Each numbered step calls [Advance](../support/saved_progress_advance.ex).
+It adds one. The test checks which steps ran on each BEAM so a repeated
+step cannot hide behind the final total.
+
+The [peer controls](../support/durable_peer.exs) start the two nodes. The
+[barrier](../support/durable_step_probe.exs) holds the step so the test can
+stop the first node at a known point.
 
 ## Run it
 
@@ -48,12 +60,5 @@ store and check that the DETS table closes.
 The adapter is an example for one BEAM and one local file. It is not a concurrent
 BEAM writer service. The test proves BEAM loss with retained storage, not power
 loss, host loss, or cluster takeover. Code must remain compatible during recovery.
-
-## Files
-
-- [Source](vm_recovery.ex)
-- [Adapter](support/dets_store.ex)
-- [Tests](vm_recovery_test.exs)
-- [Adapter tests](dets_store_test.exs)
 
 Previous: [Saved Progress](../13_02_saved_progress/README.md) | Next: [Accepted Work](../13_04_accepted_work/README.md)

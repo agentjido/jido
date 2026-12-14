@@ -9,7 +9,9 @@ One data-authored Step becomes one validated canonical Flow component.
 
 ## Read the code
 
-Read [the Flow](single_step.ex), then [the test](single_step_test.exs).
+Find `echo` in the [Flow](single_step.ex). In the [test](single_step_test.exs),
+its dependency lists are empty. Remove the output as the second case does. The
+error points to `[:output]`.
 
 ## Run it
 
@@ -25,10 +27,5 @@ Authoring validates structure before execution starts.
 ## Limits
 
 This lesson does not execute the Flow or teach runtime state.
-
-## Files
-
-- [Flow](single_step.ex)
-- [Tests](single_step_test.exs)
 
 [Next: Dependency Graph](../02_02_dependency_graph/README.md)

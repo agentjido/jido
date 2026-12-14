@@ -9,7 +9,9 @@ One parent Step calls a reusable child Flow.
 
 ## Read the code
 
-Read [the parent and child Flows](subflow.ex), then [the test](subflow_test.exs).
+Follow 4 from the [test](subflow_test.exs) through the [parent and child
+Flows](subflow.ex). Find the component named `child` in the compiled workflow,
+then check that the parent returns 5.
 
 ## Run it
 
@@ -25,11 +27,6 @@ that node.
 ## Limits
 
 This lesson does not hand work to another host or process.
-
-## Files
-
-- [Parent and child Flows](subflow.ex)
-- [Tests](subflow_test.exs)
 
 [Previous: Iterate](../03_07_iterate/README.md) |
 [Next: Invoke](../03_09_invoke/README.md)
