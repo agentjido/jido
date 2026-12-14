@@ -10,6 +10,18 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   Action context, including the committed Agent state. Guard Actions must be
   free of effects. Jido saves their targets with the Turn across tool review.
 
+  Stock ReAct also accepts two optional, effect-free tool guards. After
+  validation and any required approval, `:tool_call` receives
+  `%{call: %{id: id, name: name, arguments: arguments, params: params}, tool: identity}`.
+  The `:tool_result` guard also receives `:outcome`, with `:status` and
+  either `:value` or `:error`. It runs only if the tool ran.
+
+  Return `{:ok, %{allowed: true}}` to continue. Return
+  `{:ok, %{allowed: false, reason: "Copy the exact reference.", retryable?: true}}`
+  to skip a call or withhold its result. The reason is public. The optional
+  retry hint defaults to false and never replays work. A withheld result
+  keeps the tool's effects. An invalid decision or guard failure stops the Turn.
+
   An output guard withholds provider chunks from `:jido_ai_dispatch`.
   The transport receives progress Signals and a
   `jido.ai.model.stream.approved` Signal after the AgentServer commits an
@@ -19,6 +31,7 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   """
 
   alias Jido.Agent.Directive
+  alias Jido.Exec.Validation
 
   @doc false
   def capture(%{id: "jido.ai/reasoning/react"}, %{agent_module: module}) when is_atom(module) do
@@ -58,6 +71,38 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   def check(default, _kind, _params, _context), do: default
 
   @doc false
+  def check_tool(nil, _params, _context), do: :ok
+
+  def check_tool(action, params, context) do
+    # ExecuteTool already owns the task, deadline and receipt. Use the
+    # Action validators here without compiling a nested workflow per guard.
+    with {:ok, input} <- Validation.input(action, params),
+         {:ok, result} <- Validation.apply(action, :run, [input, context], :run),
+         {:ok, output} <- guard_output(result),
+         {:ok, decision} <- Validation.output(action, output) do
+      tool_decision(decision)
+    else
+      _ -> :error
+    end
+  end
+
+  defp guard_output({:ok, output}), do: {:ok, output}
+  defp guard_output({:ok, output, []}), do: {:ok, output}
+  defp guard_output(_), do: :error
+
+  defp tool_decision(%{allowed: true}), do: :ok
+
+  defp tool_decision(%{allowed: false, reason: reason} = decision) when is_binary(reason) and reason != "" do
+    retryable? = Map.get(decision, :retryable?, false)
+
+    if is_boolean(retryable?) and String.valid?(reason),
+      do: {:reject, reason, retryable?},
+      else: :error
+  end
+
+  defp tool_decision(_), do: :error
+
+  @doc false
   def release(envelope, %{stream: true} = turn, %{status: :completed} = result, %{jido_ai_dispatch: dispatch} = context)
       when not is_nil(dispatch) do
     if output?(turn) do
@@ -79,7 +124,7 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
 
   defp validate(guards) when is_map(guards) and not is_struct(guards) do
     if Enum.all?(guards, fn {kind, target} ->
-         kind in [:input, :output] and is_atom(target) and
+         kind in [:input, :output, :tool_call, :tool_result] and is_atom(target) and
            match?({:ok, %{kind: :action}}, Jido.Instruction.resolve(target))
        end),
        do: {:ok, guards},

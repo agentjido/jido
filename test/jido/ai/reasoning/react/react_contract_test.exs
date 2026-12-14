@@ -42,6 +42,7 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
     assert [first, second] = flow.components["tools"].actions
     assert first.name == "tool_0"
     assert first.call.params.call.name == "multiply"
+    refute Map.has_key?(first.call.params.call, :tool_guards)
     assert second.name == "tool_1"
     assert second.call.params.call.name == "add"
 

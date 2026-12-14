@@ -21,6 +21,17 @@ defmodule Jido.AI.Perf.ConversationTest do
     assert Enum.all?(report["cases"], &(&1["calls"] == 4 and &1["tools"] == 6))
   end
 
+  @tag :load
+  @tag timeout: 120_000
+  test "tool guards keep ordered results across the durable history window", %{tmp_dir: root} do
+    path = Path.join(root, "guarded")
+    assert run("react_conversation", ["bounded", "guarded", "8", path]) =~ "Verified 8 archived Turns"
+    report = Path.join(path, "report.json") |> File.read!() |> JSON.decode!()
+    assert Result.validate(report) == []
+    assert report["summary"]["max_history_reads"] <= 6
+    assert Enum.all?(report["cases"], &(&1["calls"] == 4 and &1["tools"] == 6 and &1["tool_errors"] == 2))
+  end
+
   @tag timeout: 180_000
   test "a new VM recovers a committed tool Turn at each handoff boundary", %{tmp_dir: root} do
     for fault <- ["commit", "archive", "ack", "review"] do

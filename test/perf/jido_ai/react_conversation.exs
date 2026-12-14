@@ -49,6 +49,35 @@ defmodule Jido.Test.Perf.Conversation.Agent do
   end
 end
 
+defmodule Jido.Test.Perf.Conversation.Guard do
+  use Jido.Action, name: "history_guard", schema: Jido.Joi.map()
+
+  @impl true
+  def run(%{call: %{id: id}} = params, _context) do
+    case {Map.has_key?(params, :outcome), String.slice(id, -3..-1)} do
+      {false, "1-1"} -> {:ok, %{allowed: false, reason: "Check the reference.", retryable?: true}}
+      {true, "2-1"} -> {:ok, %{allowed: false, reason: "Result withheld."}}
+      _ -> {:ok, %{allowed: true}}
+    end
+  end
+end
+
+defmodule Jido.Test.Perf.Conversation.GuardedAgent do
+  use Jido.AI.Agent, name: "history_guarded"
+
+  alias Jido.Test.Perf.Conversation.Guard
+
+  ai do
+    reasoning Jido.AI.Reasoning.ReAct
+
+    tools do
+      action Jido.Test.Perf.Conversation.Lookup
+    end
+  end
+
+  def jido_react_guards, do: %{tool_call: Guard, tool_result: Guard}
+end
+
 defmodule Jido.Test.Perf.Conversation.Client do
   @behaviour Jido.AI.InferenceClient
 
@@ -85,7 +114,7 @@ defmodule Jido.Test.Perf.Conversation do
   alias Jido.{AgentServer, Session, Thread}
   alias Jido.Examples.ContextMemory.LongRunning
   alias Jido.Examples.ContextMemory.LongRunning.Transcript
-  alias Jido.Test.Perf.Conversation.{Agent, Client, Store}
+  alias Jido.Test.Perf.Conversation.{Agent, Client, GuardedAgent, Store}
   @limits %{max_messages: 64, max_bytes: 200_000}
 
   def run(["--profile", "quick"]) do
@@ -94,10 +123,11 @@ defmodule Jido.Test.Perf.Conversation do
 
   def run(["report", output]), do: Jido.Test.Perf.Conversation.Report.write!(output)
 
-  def run([mode, load, count, output]) when mode in ["full", "bounded"] and load in ["simple", "tools"] do
+  def run([mode, load, count, output]) when mode in ["full", "bounded"] and load in ["simple", "tools", "guarded"] do
     turns = String.to_integer(count)
     true = turns in 1..1_000 and (mode != "full" or turns <= 32)
-    rounds = if load == "tools", do: 3, else: 0
+    rounds = if load == "simple", do: 0, else: 3
+    agent = if load == "guarded", do: GuardedAgent, else: Agent
     File.mkdir_p!(Path.dirname(output))
     File.mkdir!(output)
     IO.puts("Conversation results in #{output}")
@@ -136,10 +166,11 @@ defmodule Jido.Test.Perf.Conversation do
       )
 
     try do
-      {:ok, ^address} = Jido.create_agent(__MODULE__, address, Agent)
+      {:ok, ^address} = Jido.create_agent(__MODULE__, address, agent)
       {:ok, _} = Jido.activate_agent(__MODULE__, address)
 
       app = %{
+        agent: agent,
         instance: __MODULE__,
         address: address,
         table: table,
@@ -202,7 +233,7 @@ defmodule Jido.Test.Perf.Conversation do
     request = %{number: n, turn_id: Jido.Id.uuid7()}
 
     signal =
-      Agent.request_signal!(%{
+      app.agent.request_signal!(%{
         input: "Request #{n}",
         instructions: "Answer.",
         model: "bench:deterministic",
@@ -232,9 +263,8 @@ defmodule Jido.Test.Perf.Conversation do
     {last, _} = :erlang.statistics(:reductions)
     bytes = :ets.lookup_element(Store, :written, 2) - written
 
-    true =
-      data.status == :completed and data.tool_rounds == rounds and data.tool_calls == 2 * rounds and
-        data.tool_errors == 0
+    true = data.status == :completed and data.tool_rounds == rounds and data.tool_calls == 2 * rounds
+    check_tools!(app.agent, data, n)
 
     true = :ets.lookup_element(Client, :calls, 2) == rounds + 1
     true = record.entries == data.session_entries and record.turn_id == request.turn_id and record.number == n
@@ -259,8 +289,35 @@ defmodule Jido.Test.Perf.Conversation do
       entries: length(record.entries),
       vm_bytes: vm,
       tools: data.tool_calls,
+      tool_errors: data.tool_errors,
       calls: rounds + 1
     }
+  end
+
+  defp check_tools!(Agent, %{tool_errors: 0}, _n), do: :ok
+
+  defp check_tools!(GuardedAgent, %{tool_errors: 2, retries: 0, tool_attempts: attempts}, n) do
+    expected = for round <- 1..3, item <- 1..2, do: "call-#{n}-#{round}-#{item}"
+    ^expected = Enum.map(attempts, & &1.tool_call_id)
+
+    [
+      %{
+        rejection_stage: :tool_call,
+        execution_status: :skipped,
+        output: %{"error" => %{"type" => "tool_call_rejected"}}
+      },
+      %{status: :ok},
+      %{
+        rejection_stage: :tool_result,
+        execution_status: :ok,
+        output: %{"error" => %{"type" => "tool_result_withheld"}}
+      },
+      %{status: :ok},
+      %{status: :ok},
+      %{status: :ok}
+    ] = attempts
+
+    :ok
   end
 
   # The reference uses the committed entries, independently of the archive

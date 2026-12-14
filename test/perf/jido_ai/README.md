@@ -71,6 +71,16 @@ for load in simple tools; do
 done
 ```
 
+To exercise both guards, run the same bounded workload with `guarded`.
+Each Turn requests six calls. The call guard skips the first call in round
+one. The result guard withholds the first 2 KiB result in round two. The
+runner verifies the call IDs, both decisions, four successes and zero retries.
+Compare growth within each workload. The guarded run stores less output.
+
+```sh
+MIX_ENV=test HEX_OFFLINE=1 ERL_FLAGS='+S 4:4 +SDcpu 2 +SDio 1' mix run test/perf/jido_ai/react_conversation.exs bounded guarded 256 tmp/perf/bounded-guarded
+```
+
 Each run uses one durable address, the File adapter and a local DETS
 transcript. A simple Turn makes one model call. A tool Turn makes four
 model calls and runs three pairs of tools. Each result contains 2 KiB

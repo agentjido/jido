@@ -2,6 +2,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
   alias Jido.Joi
   @moduledoc "Executes one resolved tool and returns a timed observation envelope."
 
+  alias Jido.AI.Reasoning.ReAct.Guards
   alias Jido.AI.{ToolResult, ToolSource}
 
   use Jido.Action,
@@ -20,7 +21,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
     result =
       case params do
         %{slot: slot, max_output_bytes: max_bytes} when is_function(recorder, 3) ->
-          identity = Map.take(call, [:name, :arguments, :params, :executor, :tool])
+          identity = Map.take(call, [:name, :arguments, :params, :executor, :tool, :tool_guards])
           recorder.(slot, {identity, max_bytes}, fn -> normalize_observation(execute.(), max_bytes) end)
 
         _ ->
@@ -52,7 +53,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
     started_at_ms = System.system_time(:millisecond)
     started_at = System.monotonic_time(:millisecond)
 
-    {outcome, effects} = execute(call, context)
+    {outcome, effects, fields} = guarded_execution(call, context)
     outcome = ToolResult.portable_outcome(outcome)
     completed_at_ms = System.system_time(:millisecond)
 
@@ -67,7 +68,50 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
       effects_count: length(effects)
     }
 
-    {observation, effects}
+    {Map.merge(observation, fields), effects}
+  end
+
+  # Both decisions belong inside the receipt. A confirmed replay must not
+  # rerun a guard, and a withheld value must never reach the receipt encoder.
+  defp guarded_execution(%{tool_guards: guards} = call, context) do
+    params = %{call: Map.take(call, [:id, :name, :arguments, :params]), tool: call.tool}
+
+    case Guards.check_tool(guards[:tool_call], params, context) do
+      :ok ->
+        {outcome, effects} = execute(call, context)
+        check_result(guards[:tool_result], params, context, outcome, effects)
+
+      decision ->
+        rejected(decision, :tool_call, :skipped, [])
+    end
+  end
+
+  defp guarded_execution(call, context) do
+    {outcome, effects} = execute(call, context)
+    {outcome, effects, %{}}
+  end
+
+  defp check_result(nil, _params, _context, outcome, effects), do: {outcome, effects, %{}}
+
+  defp check_result(guard, params, context, outcome, effects) do
+    case Guards.check_tool(guard, Map.put(params, :outcome, outcome), context) do
+      :ok -> {outcome, effects, %{}}
+      decision -> rejected(decision, :tool_result, outcome.status, effects)
+    end
+  end
+
+  defp rejected({:reject, reason, retryable?}, stage, status, effects) do
+    type = if stage == :tool_call, do: :tool_call_rejected, else: :tool_result_withheld
+    error = %{type: type, message: reason, retryable?: retryable?}
+    fields = %{rejection_stage: stage, execution_status: status}
+    {%{status: :error, error: error}, effects, fields}
+  end
+
+  defp rejected(:error, stage, _status, _effects) do
+    # Persist only a safe failure marker. The join stops the Turn even
+    # though the parallel node collects ordinary tool errors.
+    error = %{type: :tool_guard_failed, message: "Tool guard failed"}
+    {%{status: :error, error: error}, [], %{guard_failure: stage}}
   end
 
   defp execute(%{executor: %{kind: :action, target: action}, params: params}, context) do

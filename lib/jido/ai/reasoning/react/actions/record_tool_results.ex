@@ -20,6 +20,9 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
         results,
         {:ok, Jido.Session.decode!(turn.session), []},
         fn
+          %{outcome: %{status: :ok, value: %{guard_failure: stage}}}, _acc ->
+            {:halt, {:error, {:tool_guard_failed, stage}}}
+
           %{outcome: %{status: :error, error: %{details: %{reason: :jido_tool_result_store, storage_reason: reason}}}},
           _acc ->
             {:halt, {:error, {:jido_tool_result_store, reason}}}
@@ -105,7 +108,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
   defp normalized_result(%{outcome: outcome}, max_bytes), do: ToolResult.normalize(outcome, max_bytes)
 
   defp tool_attempt(turn, result, execution, normalized) do
-    %{
+    attempt = %{
       version: 1,
       tool_call_id: result.id,
       tool_name: result.name,
@@ -124,6 +127,14 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
       tool_round: turn.tool_rounds + 1,
       review: review(turn, result.name)
     }
+
+    case execution do
+      %{rejection_stage: stage, execution_status: status} ->
+        Map.merge(attempt, %{rejection_stage: stage, execution_status: status})
+
+      _ ->
+        attempt
+    end
   end
 
   defp review(turn, name) do
