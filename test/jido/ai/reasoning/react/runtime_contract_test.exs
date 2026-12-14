@@ -51,6 +51,101 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     end
   end
 
+  defmodule Ticket do
+    use Jido.Action,
+      name: "ticket",
+      description: "Act on one ticket reference",
+      schema: Jido.Joi.object(%{ref: Jido.Joi.string()})
+
+    @impl true
+    def run(%{ref: ref}, _context) do
+      send(__MODULE__, {:ran, ref})
+
+      case ref do
+        "lookup" ->
+          {:ok, %{ref: "abcD"}}
+
+        "secret" ->
+          {:ok, %{receipt: "private-receipt"}}
+
+        "failed" ->
+          {:error, Jido.Error.execution_error("private-failure")}
+
+        "send" ->
+          signal = Jido.Signal.new!("ticket.sent", %{}, source: "/test")
+          effect = Jido.Agent.Directive.emit(signal, {:named, target: {:name, __MODULE__}})
+          {:ok, %{receipt: "private-receipt"}, [effect]}
+
+        _ ->
+          {:ok, %{used: ref}}
+      end
+    end
+  end
+
+  defmodule TicketGuard do
+    use Jido.Action,
+      name: "ticket_guard",
+      schema: Jido.Joi.map(),
+      output_schema: Jido.Joi.object(%{allowed: Jido.Joi.boolean(), reason: Jido.Joi.optional(Jido.Joi.string())})
+
+    @impl true
+    def on_before_validate_params(%{call: %{params: %{ref: "invalid-input"}}}), do: {:error, :bad_input}
+    def on_before_validate_params(params), do: {:ok, params}
+
+    @impl true
+    def run(%{outcome: outcome, call: call}, _context) do
+      send(Ticket, {:checked_result, call.id})
+
+      case outcome do
+        %{value: %{used: "fail-result"}} -> {:error, :guard_unavailable}
+        %{value: %{receipt: _}} -> {:ok, %{allowed: false, reason: "Already sent. Do not repeat."}}
+        %{status: :error} -> {:ok, %{allowed: false, reason: "Cannot display failure."}}
+        _ -> {:ok, %{allowed: true}}
+      end
+    end
+
+    def run(%{call: %{params: %{ref: ref}}}, _context) do
+      send(Ticket, {:checked_call, ref})
+
+      case ref do
+        "abcd" ->
+          {:ok, %{allowed: false, reason: "Copy the exact reference.", retryable?: true, internal: "private-data"}}
+
+        "fail" ->
+          {:error, :guard_unavailable}
+
+        "invalid-output" ->
+          {:ok, %{allowed: true, reason: 42}}
+
+        "bad" ->
+          {:ok, %{allowed: false, reason: "Retry", retryable?: :unknown}}
+
+        "crash" ->
+          raise "private-crash"
+
+        "effect" ->
+          {:ok, %{allowed: true}, [:forbidden]}
+
+        _ ->
+          {:ok, %{allowed: true}}
+      end
+    end
+  end
+
+  defmodule TicketAgent do
+    use Jido.AI.Agent, name: "ticket_agent"
+
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct
+
+      tools do
+        action Ticket
+      end
+    end
+
+    def jido_react_guards, do: %{tool_call: TicketGuard, tool_result: TicketGuard}
+  end
+
   setup :set_mimic_global
   setup :verify_on_exit!
 
@@ -804,6 +899,228 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
     refute Jason.encode!(tool_entry.payload) =~ "local-only-local-only"
   end
+
+  describe "recoverable tool rejection" do
+    setup do
+      Process.register(self(), Ticket)
+      :ok
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "a mixed batch returns ordered safe errors and a corrected call runs once" do
+      handler = make_ref()
+
+      :ok =
+        :telemetry.attach_many(
+          handler,
+          Jido.Telemetry.AI.events(),
+          fn event, measurements, meta, pid ->
+            if :erlang.term_to_binary({measurements, meta}) =~ "private-", do: send(pid, {:leak, event})
+            if event == [:jido, :ai, :tool, :result], do: send(pid, {:observed, meta})
+          end,
+          self()
+        )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      expect(ReqLLM, :generate_text, 3, fn model, context, _ ->
+        refute :erlang.term_to_binary(context) =~ "private-"
+        tools = for %{role: :tool} = msg <- context.messages, do: {msg.tool_call_id, msg.metadata.tool_output}
+
+        case tools do
+          [] ->
+            calls = [ticket("a", "lookup"), ticket("b", "abcd"), ticket("c", "secret"), ticket("d", "failed")]
+            {:ok, tool_response(model, context, calls, "mixed")}
+
+          [_, _, _, _] ->
+            assert [
+                     {"a", %{"ref" => "abcD"}},
+                     {"b", %{"error" => %{"type" => "tool_call_rejected", "retryable" => true}}},
+                     {"c", %{"error" => %{"type" => "tool_result_withheld", "retryable" => false}}},
+                     {"d", %{"error" => %{"type" => "tool_result_withheld"}}}
+                   ] = tools
+
+            {:ok, tool_response(model, context, [ticket("fixed", "abcD")], "corrected")}
+
+          _ ->
+            assert {"fixed", %{"used" => "abcD"}} = List.last(tools)
+            {:ok, response(model, context, "Done", "done")}
+        end
+      end)
+
+      agent = TicketAgent.instantiate!(id: "mixed")
+      assert {:ok, reply, agent} = run_as(TicketAgent, agent, %{input: "Use the reference"})
+      assert %{status: :completed, tool_calls: 5, tool_errors: 3, retries: 0} = reply
+      assert Enum.map(reply.tool_attempts, & &1.tool_call_id) == ~w(a b c d fixed)
+      assert Enum.all?(reply.tool_attempts, &(&1.tool_name == "ticket"))
+      refute :erlang.term_to_binary({reply, agent.state.session}) =~ "private-"
+      assert_received {:ran, "lookup"}
+      assert_received {:ran, "secret"}
+      assert_received {:ran, "failed"}
+      assert_received {:ran, "abcD"}
+      refute_received {:ran, _}
+      refute_received {:checked_result, "b"}
+      refute_received {:leak, _}
+
+      for {id, stage, status} <- [{"b", :tool_call, :skipped}, {"c", :tool_result, :ok}, {"d", :tool_result, :error}] do
+        assert_received {:observed, %{tool_call_id: ^id, rejection_stage: ^stage, execution_status: ^status} = meta}
+        refute Map.has_key?(meta, :reason)
+        refute Map.has_key?(meta, :error)
+      end
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "a rejected call counts toward cycle detection and the call budget" do
+      expect(ReqLLM, :generate_text, 3, fn model, context, _ ->
+        count = Enum.count(context.messages, &(&1.role == :tool))
+        if count == 2, do: assert(message_text(List.last(context.messages)) =~ "tool calls repeated")
+        {:ok, tool_response(model, context, [ticket("bad-#{count}", "abcd")], "repeat")}
+      end)
+
+      agent = TicketAgent.instantiate!(id: "repeated")
+      assert {:ok, reply, _} = run_as(TicketAgent, agent, %{input: "Repeat", limits: %{tool_calls: 2}})
+      assert %{status: :blocked, reason_code: :limits, tool_calls: 2, tool_errors: 2, retries: 0} = reply
+      assert reply.tool_cycles >= 1
+      refute_received {:ran, _}
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "schema and authorization failures still stop a mixed batch before any guard" do
+      for invalid <- [ReqLLM.ToolCall.new("bad", "ticket", "{}"), ReqLLM.ToolCall.new("bad", "hidden", "{}")] do
+        expect(ReqLLM, :generate_text, fn model, context, _ ->
+          {:ok, tool_response(model, context, [ticket("ok", "lookup"), invalid], "invalid")}
+        end)
+
+        agent = TicketAgent.instantiate!(id: "invalid")
+
+        assert {:ok, %{status: :blocked, reason_code: :output, tool_calls: 0}, _} =
+                 run_as(TicketAgent, agent, %{input: "Check", limits: %{retries: 0}})
+
+        refute_received {:checked_call, _}
+        refute_received {:ran, _}
+      end
+    end
+
+    @tag :tmp_dir
+    @tag obligation: "jido.ai.react.I11"
+    test "review precedes the saved call guard and a rejected call never executes", c do
+      {_, server, _, _} = start_persisted_agent(c.tmp_dir, "reject-review", [], TicketAgent)
+
+      expect(ReqLLM, :generate_text, fn model, context, _ ->
+        {:ok, tool_response(model, context, [ticket("review", "abcd")], "review")}
+      end)
+
+      request = TicketAgent.request_signal!(%{input: "Check", review_tools: true})
+      pending = Server.submit(server, request)
+      wait = waiting(server)
+      assert {:ok, %{status: :waiting}} = Server.await(pending)
+      refute_received {:checked_call, _}
+
+      expect(ReqLLM, :generate_text, fn model, context, _ ->
+        assert List.last(context.messages).metadata.tool_output["error"]["type"] == "tool_call_rejected"
+        {:ok, response(model, context, "Check your reference.", "done")}
+      end)
+
+      approval = Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
+      assert {:ok, %{status: :committed, reply: %{data: reply}}} = Server.call(server, approval)
+      assert [%{review: %{status: :approved}, execution_status: :skipped}] = reply.tool_attempts
+      assert_received {:checked_call, "abcd"}
+      refute_received {:ran, _}
+    end
+
+    @tag :tmp_dir
+    @tag obligation: "jido.ai.react.I11"
+    test "restart reuses safe receipts with new provider IDs and delivers the effect once", c do
+      {instance, server, store, address} = start_persisted_agent(c.tmp_dir, "guard-replay", [], TicketAgent)
+      activation = Jido.Test.AgentServer.Assertions.activation(server)
+      calls = start_supervised!({Agent, fn -> 0 end})
+      parent = self()
+
+      expect(ReqLLM, :generate_text, 4, fn model, context, _ ->
+        round = Agent.get_and_update(calls, &{&1 + 1, &1 + 1})
+        refute :erlang.term_to_binary(context) =~ "private-"
+
+        if round in [1, 3] do
+          batch = [ticket("skip-#{round}", "abcd"), ticket("send-#{round}", "send")]
+          {:ok, tool_response(model, context, batch, "tools-#{round}")}
+        else
+          assert ["skip-#{round - 1}", "send-#{round - 1}"] ==
+                   for(%{role: :tool} = msg <- context.messages, do: msg.tool_call_id)
+
+          if round == 2 do
+            monitor = Process.monitor(server)
+            send(parent, :receipts_saved)
+
+            receive do
+              {:DOWN, ^monitor, :process, ^server, :killed} -> exit(:shutdown)
+            after
+              15_000 -> flunk("The AgentServer did not stop")
+            end
+          end
+
+          {:ok, response(model, context, "Done", "done")}
+        end
+      end)
+
+      pending = Server.submit(server, TicketAgent.request_signal!(%{input: "Send"}), result_handoff: true)
+      assert_receive :receipts_saved, 5_000
+      assert {:ok, records, nil} = Jido.Persistence.Store.scan(store, "jido:execution:", limit: 256)
+      assert Enum.any?(records, fn {_key, data} -> data =~ "tool_result_withheld" end)
+      refute Enum.any?(records, fn {_key, data} -> data =~ "private-" end)
+      Process.exit(server, :kill)
+      assert {:error, %Jido.Error.ExecutionError{}} = Server.await(pending)
+      restored = Jido.Test.AgentServer.Assertions.replacement(activation, server, timeout: 10_000)
+      assert {:ok, %{last_outcome: %{committed?: true}}} = Server.quiesce(restored, timeout: 10_000)
+      assert {:ok, %{reply: %{data: reply}}} = Jido.turn_result(instance, address, pending.turn_id)
+
+      assert [
+               %{tool_call_id: "skip-3", execution_status: :skipped, effects_count: 0},
+               %{tool_call_id: "send-3", execution_status: :ok, effects_count: 1}
+             ] = reply.tool_attempts
+
+      refute :erlang.term_to_binary(reply) =~ "private-"
+      assert_received {:checked_call, "abcd"}
+      assert_received {:checked_call, "send"}
+      assert_received {:checked_result, "send-1"}
+      assert_received {:ran, "send"}
+      assert_receive {:signal, %{type: "ticket.sent"}}, 1_000
+      refute_received {:signal, %{type: "ticket.sent"}}
+      refute_received {:checked_call, _}
+      refute_received {:checked_result, _}
+      refute_received {:ran, _}
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "a failed result guard stops the turn without replaying the tool" do
+      expect(ReqLLM, :generate_text, fn model, context, _ ->
+        {:ok, tool_response(model, context, [ticket("after", "fail-result")], "terminal")}
+      end)
+
+      agent = TicketAgent.instantiate!(id: "terminal-result")
+      assert {:error, error} = run_as(TicketAgent, agent, %{input: "Check"})
+      assert inspect(error) =~ "tool_guard_failed"
+      assert_received {:ran, "fail-result"}
+      refute_received {:ran, _}
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "errors, invalid decisions, crashes and effects stop the turn" do
+      for ref <- ~w(invalid-input invalid-output fail bad crash effect) do
+        expect(ReqLLM, :generate_text, fn model, context, _ ->
+          {:ok, tool_response(model, context, [ticket("terminal", ref)], "terminal")}
+        end)
+
+        agent = TicketAgent.instantiate!(id: "terminal-#{ref}")
+        assert {:error, error} = run_as(TicketAgent, agent, %{input: "Check"})
+        assert inspect(error) =~ "tool_guard_failed"
+        refute inspect(error) =~ "private-crash"
+        refute_received {:ran, _}
+        refute_received {:checked_call, "invalid-input"}
+      end
+    end
+  end
+
+  defp ticket(id, ref), do: ReqLLM.ToolCall.new(id, "ticket", JSON.encode!(%{ref: ref}))
 
   test "a tool Action failure becomes a tool result that the model can repair" do
     expect(Tools.Add, :run, fn _params, _context ->

@@ -130,7 +130,7 @@ families:
     owner: jido.ai.conversation
     command: MIX_ENV=test mix run test/perf/jido_ai/react_conversation.exs --profile quick
     evidence: test/perf/jido_ai/react_conversation.exs
-    workload: Durable caller-owned ReAct with disk archive and result acknowledgement
+    workload: Durable caller-owned ReAct with simple, tools or guarded calls, disk archive and result acknowledgement
     limiter: History admission, projection, checkpoint writes and Agent reactivation
     quick_profile: quick
     supported_profiles: [quick, full, bounded]

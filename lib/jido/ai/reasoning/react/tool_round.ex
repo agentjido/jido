@@ -77,6 +77,8 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
   end
 
   defp parallel(calls, turn) do
+    guards = Map.take(Map.get(turn, :react_guards, %{}), [:tool_call, :tool_result])
+
     %{
       kind: :parallel,
       name: "tools",
@@ -88,15 +90,15 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
           %{
             name: action_name(index),
             action: ExecuteTool,
-            params:
-              Map.put(
-                receipt_params(turn, index),
-                :call,
-                Map.take(call, [:id, :name, :arguments, :params, :executor, :tool])
-              )
+            params: Map.put(receipt_params(turn, index), :call, execution_call(call, guards))
           }
         end)
     }
+  end
+
+  defp execution_call(call, guards) do
+    call = Map.take(call, [:id, :name, :arguments, :params, :executor, :tool])
+    if map_size(guards) == 0, do: call, else: Map.put(call, :tool_guards, guards)
   end
 
   defp receipt_params(%{run_id: run_id, tool_rounds: round, max_tool_output_bytes: limit}, index),

@@ -7,7 +7,7 @@ This guide follows one tool call in `Jido.AI.Reasoning.ReAct` from the model's r
 1. The model returns a response with tool calls.
 2. `Jido.AI.Reasoning.Actions.GuardOutput` validates the whole batch. A bad batch runs no tools.
 3. If any call needs review, the Flow waits for approval.
-4. A Flow Parallel component runs each call as its own node. Results are joined in the order of the calls.
+4. A Flow Parallel component runs each call as its own node. Optional Agent guards can skip one call or withhold its result. Results stay in call order.
 5. `Jido.AI.Reasoning.ReAct.Actions.RecordToolResults` converts each result, then appends a `:ai_tool_attempt` entry and a `:tool` message to the Thread.
 6. The next model call sees the tool messages.
 
@@ -89,8 +89,25 @@ defmodule ToolCallsGuide.CheckStock do
   def run(%{sku: sku}, _context), do: {:ok, %{sku: sku, on_hand: 12}}
 end
 
+defmodule ToolCallsGuide.StockGuard do
+  use Jido.Action, name: "stock_guard", schema: Jido.Joi.map()
+
+  @impl true
+  def run(%{outcome: %{status: :ok, value: %{sku: "RESTRICTED"}}}, _context),
+    do: {:ok, %{allowed: false, reason: "Stock checked. Quantity unavailable."}}
+
+  def run(%{call: %{params: %{sku: "a-1"}}}, _context),
+    do: {:ok, %{allowed: false, reason: "Copy the exact SKU.", retryable?: true}}
+
+  def run(_params, _context), do: {:ok, %{allowed: true}}
+end
+
 defmodule ToolCallsGuide.StockAgent do
   use Jido.AI.Agent, name: "stock_agent"
+
+  def jido_react_guards do
+    %{tool_call: ToolCallsGuide.StockGuard, tool_result: ToolCallsGuide.StockGuard}
+  end
 
   ai do
     reasoning Jido.AI.Reasoning.ReAct do
@@ -155,7 +172,47 @@ reply =
 
 Each attempt also has `input`, `tool`, `error`, `content`, `metadata`, `result_metadata`, `started_at_ms`, `completed_at_ms`, `duration_ms`, `effects_count`, and `review`. The model sees only the projected output.
 
-## Calls the guard rejects
+## Reject one call or withhold a result
+
+Define either or both guards in `jido_react_guards/0`. They run after the
+batch passes validation and any required review. A guard Action must return
+no effects. Use a short public reason. The model and Session receive it.
+
+- `:tool_call` receives `call` and `tool`. The call has the original `id`,
+  `name` and `arguments`, plus the validated `params`. A reference with the
+  wrong case can pass the schema. Reject it here to skip the tool and the result guard.
+- `:tool_result` also receives `outcome`, with `status` and either `value` or
+  `error`. Reject it to replace the output before Jido saves it. The tool's
+  effects still apply. Keep private results out of those effects.
+
+```elixir
+reply =
+  ToolCallsGuide.ask([
+    {:tools, [{"bad", "check_stock", %{sku: "a-1"}}, {"hidden", "check_stock", %{sku: "RESTRICTED"}}]},
+    {:tools, [{"fixed", "check_stock", %{sku: "A-1"}}]},
+    "A-1 has 12 units."
+  ])
+
+%{status: :completed, tool_errors: 2, retries: 0} = reply
+[
+  %{tool_call_id: "bad", rejection_stage: :tool_call, execution_status: :skipped},
+  %{tool_call_id: "hidden", rejection_stage: :tool_result, execution_status: :ok},
+  %{tool_call_id: "fixed", status: :ok}
+] = reply.tool_attempts
+```
+
+The error type is `tool_call_rejected` or `tool_result_withheld`. The optional
+`retryable?` flag advises the model and defaults to false. It never triggers
+another execution. Each call counts toward the tool limits and cycle checks.
+The `[:jido, :ai, :tool, :result]` event includes the rejection stage and
+execution status (`skipped`, `ok` or `error`). A guard error, invalid decision
+or guard effect stops the Turn.
+
+On durable resume, a matching confirmed receipt supplies the decision and
+effects even if the provider assigns a new call ID. A crash before confirmation
+can repeat work. Use a stable operation ID for external effects.
+
+## Calls the batch guard rejects
 
 `Jido.AI.Reasoning.Actions.GuardOutput` rejects the whole response for any of these reasons. The Flow then asks the model to repair its response, within `limits.retries`.
 

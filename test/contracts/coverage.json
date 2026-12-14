@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 49,
+      "active": 50,
       "coverage": 1.0,
-      "covered": 49
+      "covered": 50
     },
     "jido.catalog": {
       "active": 1,
@@ -2795,10 +2795,10 @@
       }
     },
     "jido.ai.react": {
-      "active": 10,
+      "active": 11,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 10,
+      "covered": 11,
       "form": "light",
       "obligations": {
         "jido.ai.react.I1": {
@@ -2861,6 +2861,22 @@
           "tests": [
             "test a guarded tool review resumes with the same output policy",
             "test guarded ReAct sends only approved text after the Session commits"
+          ]
+        },
+        "jido.ai.react.I11": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 7,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test recoverable tool rejection a failed result guard stops the turn without replaying the tool",
+            "test recoverable tool rejection a mixed batch returns ordered safe errors and a corrected call runs once",
+            "test recoverable tool rejection a rejected call counts toward cycle detection and the call budget",
+            "test recoverable tool rejection errors, invalid decisions, crashes and effects stop the turn",
+            "test recoverable tool rejection restart reuses safe receipts with new provider IDs and delivers the effect once",
+            "test recoverable tool rejection review precedes the saved call guard and a rejected call never executes",
+            "test recoverable tool rejection schema and authorization failures still stop a mixed batch before any guard"
           ]
         },
         "jido.ai.react.I2": {
@@ -7598,8 +7614,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 313,
+    "active": 314,
     "coverage": 1.0,
-    "covered": 313
+    "covered": 314
   }
 }

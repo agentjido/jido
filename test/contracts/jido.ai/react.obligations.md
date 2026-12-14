@@ -2,6 +2,7 @@
 modules:
   - Jido.AI.Reasoning.ReAct
   - Jido.AI.Reasoning.ReAct.Guards
+  - Jido.AI.Reasoning.ReAct.ToolRound
   - Jido.AI.Reasoning.ReAct.Actions.Advance
   - Jido.AI.Reasoning.ReAct.Actions.Initialize
   - Jido.AI.Reasoning.ReAct.Actions.DecideNext
@@ -62,7 +63,7 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I6 — One durable observation per tool attempt
 
 - **scope:** `Jido.AI.Reasoning.ReAct.Actions.RecordToolResults`
-- **must:** Append one versioned `ai_tool_attempt` record for each executed call with identity, input, status, bounded output, content parts, error, timing, effects count, round, and review state.
+- **must:** Append one versioned `ai_tool_attempt` record for each executed or skipped call with identity, input, status, bounded output, content parts, error, timing, effects count, round, and review state.
 - **kind:** persisted-format
 - **status:** active
 
@@ -92,4 +93,11 @@ model-execution, conversation, and tools components.
 - **scope:** `Jido.AI.Reasoning.ReAct.Guards` and stock ReAct
 - **must:** Apply an Agent input guard before model work and an Agent output guard before saving or publishing final reply content. Retain both targets across a tool-review wait. Send progress without provider chunks when there is an output guard. Dispatch approved output after the hosted Agent commits. Exclude rejected reply content from the committed Session.
 - **kind:** ordering
+- **status:** active
+
+### jido.ai.react.I11 — A tool guard can reject one call or result
+
+- **scope:** ReAct tool guards, execution receipts and ordered tool observations
+- **must:** Run optional tool guards after validation and approval. A call rejection skips execution. A result rejection preserves effects and withholds the output before storage. Return one bounded error at the original position with the current call ID. Record the stage and execution status. Reuse confirmed decisions across restart. Apply cycle checks and budgets. Stop the Turn on guard failure.
+- **kind:** functional
 - **status:** active

@@ -460,7 +460,7 @@ defmodule Jido.Telemetry.AI do
     :telemetry.execute(
       @tool_result_event,
       Map.take(attempt, [:duration_ms, :effects_count]),
-      Map.merge(identifiers, Map.take(attempt, [:status, :tool_round]))
+      Map.merge(identifiers, Map.take(attempt, [:status, :tool_round, :rejection_stage, :execution_status]))
     )
   end
 
