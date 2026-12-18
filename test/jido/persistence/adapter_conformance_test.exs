@@ -68,22 +68,30 @@ defmodule Jido.Test.Persistence.AdapterConformanceTest do
         {:ok, Elixir.Agent.get(store, &Map.get(&1, key))}
 
       ["EVAL", _script, "1", key, mode, expected, value] ->
-        Elixir.Agent.get_and_update(store, fn values ->
-          current = Map.get(values, key, :not_found)
-          wanted = if mode == "missing", do: :not_found, else: expected
-
-          if current == wanted do
-            {{:ok, 1}, Map.put(values, key, value)}
-          else
-            {{:ok, 0}, values}
-          end
-        end)
+        redis_swap(store, key, mode, expected, value)
 
       ["DEL", key] ->
-        Elixir.Agent.get_and_update(store, fn values ->
-          deleted = if Map.has_key?(values, key), do: 1, else: 0
-          {{:ok, deleted}, Map.delete(values, key)}
-        end)
+        redis_delete(store, key)
     end
+  end
+
+  defp redis_delete(store, key) do
+    Elixir.Agent.get_and_update(store, fn values ->
+      deleted = if Map.has_key?(values, key), do: 1, else: 0
+      {{:ok, deleted}, Map.delete(values, key)}
+    end)
+  end
+
+  defp redis_swap(store, key, mode, expected, value) do
+    Elixir.Agent.get_and_update(store, fn values ->
+      current = Map.get(values, key, :not_found)
+      wanted = if mode == "missing", do: :not_found, else: expected
+
+      if current == wanted do
+        {{:ok, 1}, Map.put(values, key, value)}
+      else
+        {{:ok, 0}, values}
+      end
+    end)
   end
 end

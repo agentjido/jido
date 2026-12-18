@@ -337,8 +337,8 @@ defmodule Jido.PersistenceTest do
     observed = collect_persistence_events([])
     starts = Enum.filter(observed, &(elem(&1, 0) == :start))
     stops = Enum.filter(observed, &(elem(&1, 0) == :stop))
-    assert length(starts) == 6
-    assert length(stops) == 6
+    assert Enum.count(starts) == 6
+    assert Enum.count(stops) == 6
 
     assert Enum.map(stops, fn {_ending, metadata, _measurements} ->
              {metadata.operation, metadata.status}

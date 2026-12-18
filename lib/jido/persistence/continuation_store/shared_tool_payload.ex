@@ -1,8 +1,8 @@
 defmodule Jido.Persistence.ContinuationStore.SharedToolPayload do
   @moduledoc false
 
-  alias Jido.Persistence.Store
   alias Jido.Persistence.ContinuationStore.ToolPayload
+  alias Jido.Persistence.Store
 
   @prefix "jido:tool-payload:v1:"
 

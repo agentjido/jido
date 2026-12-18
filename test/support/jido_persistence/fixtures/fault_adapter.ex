@@ -43,12 +43,16 @@ defmodule Jido.Test.Persistence.FaultAdapter do
         {:error, reason}
 
       :pass ->
-        with {:ok, bytes, condition} <- Store.read(Keyword.fetch!(opts, :delegate), key) do
-          case condition do
-            {:token, token} -> {:ok, bytes, token}
-            ^bytes -> {:ok, bytes}
-          end
-        end
+        delegate_read(opts, key)
+    end
+  end
+
+  defp delegate_read(opts, key) do
+    with {:ok, bytes, condition} <- Store.read(Keyword.fetch!(opts, :delegate), key) do
+      case condition do
+        {:token, token} -> {:ok, bytes, token}
+        ^bytes -> {:ok, bytes}
+      end
     end
   end
 

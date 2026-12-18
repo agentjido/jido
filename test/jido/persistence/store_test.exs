@@ -18,14 +18,18 @@ defmodule Jido.Persistence.StoreTest do
     @impl true
     def get(key, opts) do
       Elixir.Agent.get(Keyword.fetch!(opts, :owner), fn values ->
-        case Map.fetch(values, key) do
-          :error ->
-            {:error, :not_found}
-
-          {:ok, {bytes, token}} ->
-            if opts[:token_reads], do: {:ok, bytes, token}, else: {:ok, bytes}
-        end
+        read_value(values, key, opts)
       end)
+    end
+
+    defp read_value(values, key, opts) do
+      case Map.fetch(values, key) do
+        :error ->
+          {:error, :not_found}
+
+        {:ok, {bytes, token}} ->
+          if opts[:token_reads], do: {:ok, bytes, token}, else: {:ok, bytes}
+      end
     end
 
     @impl true

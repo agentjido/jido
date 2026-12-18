@@ -43,14 +43,7 @@ defmodule Jido.Test.Persistence.ProbeStore do
 
     Elixir.Agent.get_and_update(Keyword.fetch!(opts, :store), fn records ->
       if Map.get(records, key, :not_found) == expected do
-        result =
-          case if(record_revision == fault_revision,
-                 do: Keyword.get(opts, :write_result, :ok),
-                 else: :ok
-               ) do
-            :ok -> :ok
-            :indeterminate -> {:error, :indeterminate}
-          end
+        result = write_result(record_revision, fault_revision, opts)
 
         {result, Map.put(records, key, value)}
       else
@@ -58,6 +51,15 @@ defmodule Jido.Test.Persistence.ProbeStore do
       end
     end)
   end
+
+  defp write_result(record_revision, fault_revision, opts) when record_revision == fault_revision do
+    case Keyword.get(opts, :write_result, :ok) do
+      :ok -> :ok
+      :indeterminate -> {:error, :indeterminate}
+    end
+  end
+
+  defp write_result(_record_revision, _fault_revision, _opts), do: :ok
 
   defp record_revision(value) do
     case Jido.Persistence.Codec.Term.decode(value, []) do

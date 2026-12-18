@@ -3,8 +3,8 @@ defmodule Jido.Persistence.Snapshot do
   @moduledoc false
   alias Jido.Agent
   alias Jido.Agent.Schema
-  alias Jido.Error
   alias Jido.Codec.Term
+  alias Jido.Error
 
   @format 1
   @keys [:format, :agent, :references, :state_format]
@@ -85,34 +85,39 @@ defmodule Jido.Persistence.Snapshot do
 
   @doc false
   def freeze(%Agent{} = agent) do
-    with {:ok, agents} <-
-           Schema.list(agent.topology.agents, fn member ->
-             with {:ok, definition} <- Agent.Validation.resolve(member.definition),
-                  {:ok, definition} <- freeze(definition),
-                  do: {:ok, %{member | definition: definition}}
-           end),
+    with {:ok, agents} <- Schema.list(agent.topology.agents, &freeze_member/1),
          do: {:ok, %{agent | topology: %{agent.topology | agents: agents}}}
+  end
+
+  defp freeze_member(member) do
+    with {:ok, definition} <- Agent.Validation.resolve(member.definition),
+         {:ok, definition} <- freeze(definition),
+         do: {:ok, %{member | definition: definition}}
   end
 
   defp dump_state(agent, context, convert, state_mode) do
     if state_mode == :auto and callback?(agent.module, :checkpoint) do
-      case Agent.Callback.invoke(agent.module, :checkpoint, [agent, context]) do
-        {:ok, payload} ->
-          with :ok <- Schema.plain_map(payload), do: {:ok, payload, :custom}
-
-        {:error, _} = error ->
-          error
-
-        result ->
-          Error.validation_result(
-            :invalid_snapshot_state,
-            [:agent, :state],
-            "Checkpoint callback must return {:ok, Map} or {:error, reason}",
-            %{result: result}
-          )
-      end
+      checkpoint_state(agent, context)
     else
       with {:ok, state} <- convert.(agent, agent.state), do: {:ok, state, :default}
+    end
+  end
+
+  defp checkpoint_state(agent, context) do
+    case Agent.Callback.invoke(agent.module, :checkpoint, [agent, context]) do
+      {:ok, payload} ->
+        with :ok <- Schema.plain_map(payload), do: {:ok, payload, :custom}
+
+      {:error, _} = error ->
+        error
+
+      result ->
+        Error.validation_result(
+          :invalid_snapshot_state,
+          [:agent, :state],
+          "Checkpoint callback must return {:ok, Map} or {:error, reason}",
+          %{result: result}
+        )
     end
   end
 
@@ -194,12 +199,7 @@ defmodule Jido.Persistence.Snapshot do
     if module in seen do
       []
     else
-      schemas =
-        Enum.flat_map([:schema, :output_schema], fn function ->
-          if function_exported?(module, function, 0),
-            do: schema_modules(apply(module, function, [])),
-            else: []
-        end)
+      schemas = module_schemas(module)
 
       calls =
         if kind == :flow and function_exported?(module, :flow, 0),
@@ -208,6 +208,14 @@ defmodule Jido.Persistence.Snapshot do
 
       [module | schemas ++ calls]
     end
+  end
+
+  defp module_schemas(module) do
+    Enum.flat_map([:schema, :output_schema], fn function ->
+      if function_exported?(module, function, 0),
+        do: schema_modules(apply(module, function, [])),
+        else: []
+    end)
   end
 
   defp flow_modules(flow, seen) do
@@ -241,11 +249,12 @@ defmodule Jido.Persistence.Snapshot do
   defp schema_modules(_), do: []
 
   defp fingerprints(modules) do
-    with {:ok, values} <-
-           Schema.list(modules, fn module ->
-             with {:ok, digest} <- fingerprint(module), do: {:ok, {module, digest}}
-           end),
+    with {:ok, values} <- Schema.list(modules, &fingerprint_entry/1),
          do: {:ok, Map.new(values)}
+  end
+
+  defp fingerprint_entry(module) do
+    with {:ok, digest} <- fingerprint(module), do: {:ok, {module, digest}}
   end
 
   defp fingerprint(module) do
@@ -258,21 +267,22 @@ defmodule Jido.Persistence.Snapshot do
   end
 
   defp verify_references(references) do
-    with {:ok, _} <-
-           Schema.list(Map.to_list(references), fn {module, expected} ->
-             with {:ok, actual} <- fingerprint(module) do
-               if actual == expected,
-                 do: {:ok, module},
-                 else:
-                   Error.validation_result(
-                     :changed_reference,
-                     [:references],
-                     "Snapshot code changed; use an explicit upgrade Action",
-                     %{module: module}
-                   )
-             end
-           end),
+    with {:ok, _} <- Schema.list(Map.to_list(references), &verify_reference/1),
          do: :ok
+  end
+
+  defp verify_reference({module, expected}) do
+    with {:ok, actual} <- fingerprint(module) do
+      if actual == expected,
+        do: {:ok, module},
+        else:
+          Error.validation_result(
+            :changed_reference,
+            [:references],
+            "Snapshot code changed; use an explicit upgrade Action",
+            %{module: module}
+          )
+    end
   end
 
   defp portable(value) do
