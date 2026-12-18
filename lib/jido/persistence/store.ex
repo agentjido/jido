@@ -96,9 +96,7 @@ defmodule Jido.Persistence.Store do
       when is_atom(adapter) and is_list(opts) and is_binary(key) and is_binary(value) do
     with true <- Keyword.keyword?(opts),
          :ok <- validate_condition(expected) do
-      observe(:compare_and_swap, adapter, fn ->
-        safe_write(:compare_and_swap, fn -> adapter.compare_and_swap(key, expected, value, opts) end)
-      end)
+      conditional_write(adapter, fn -> adapter.compare_and_swap(key, expected, value, opts) end)
     else
       false -> {:error, {:rejected, {:invalid_store_input, :options}}}
       {:error, _reason} = error -> error
@@ -107,6 +105,11 @@ defmodule Jido.Persistence.Store do
 
   def compare_and_swap(_config, _key, _expected, _value),
     do: {:error, {:rejected, {:invalid_store_input, :compare_and_swap}}}
+
+  @doc false
+  def conditional_write(adapter, write) do
+    observe(:compare_and_swap, adapter, fn -> safe_write(:compare_and_swap, write) end)
+  end
 
   @doc "Physically deletes one key from a validated Store."
   @spec delete(config(), binary()) :: :ok | {:error, term()}

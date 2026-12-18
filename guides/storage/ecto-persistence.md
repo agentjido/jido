@@ -111,8 +111,14 @@ to the changes in a single checkpoint before the outer compression and to
 the final encoded row. An oversized checkpoint fails with
 `:packed_checkpoint_too_large`. Jido does not switch layouts after a failure.
 
-A running Worker reads only the rows added since its last checkpoint.
-A new Worker or result query must read the full sequence of rows.
+A running Worker checks the previous row's write token and the end of
+the sequence in the same SQL statement that inserts the next row.
+If a tool receipt takes that position, the Worker reads the new rows
+and retries the save without repeating the Action or the tool.
+If a reply is lost, a retry can confirm the original write only if its
+position, token and bytes match. Otherwise, resume from storage.
+
+A new Worker or result query reads the full sequence of rows.
 A missing intermediate row stops recovery. Upgrade all readers of a
 shared store before you enable this layout. Older versions cannot read
 packed rows.
@@ -181,6 +187,10 @@ Jido.Persistence.Ecto.Migration.up(version: 1, prefix: "tenant_a")
 
 {Jido.Persistence.Ecto, repo: MyApp.Repo, repo_options: [prefix: "tenant_a"]}
 ```
+
+If the schema declares `@schema_prefix`, use the same prefix in
+`:repo_options` or omit the repository prefix. Jido rejects a mismatch
+because Ecto can read and write different tables in one statement.
 
 ## Keep the table plain
 

@@ -12,6 +12,16 @@ defmodule Jido.Persistence.External.PostgresTest do
     use Ecto.Repo, otp_app: :jido, adapter: Ecto.Adapters.Postgres
   end
 
+  defmodule CustomRecord do
+    use Ecto.Schema
+
+    @primary_key {:key, :binary, autogenerate: false, source: :id}
+    schema "custom_records" do
+      field(:value, :binary, source: :payload)
+      field(:write_token, :binary, source: :version)
+    end
+  end
+
   defmodule Increment do
     use Jido.Action, name: "postgres_increment"
 
@@ -41,6 +51,23 @@ defmodule Jido.Persistence.External.PostgresTest do
       assert {:error, :not_found} = Jido.Durable.delete(name, ref)
       assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) == before_count
     end
+  end
+
+  test "the packed insert checks and writes the configured table in the same schema" do
+    Repo.query!("CREATE SCHEMA packed_test")
+
+    Repo.query!(
+      "CREATE TABLE packed_test.custom_records (id bytea PRIMARY KEY, payload bytea NOT NULL, version bytea NOT NULL)"
+    )
+
+    opts = [repo: Repo, schema: CustomRecord, repo_options: [prefix: "packed_test"]]
+    persistence = [store: {Jido.Persistence.Ecto, opts}, direct_execution_layout: :packed]
+    name = :postgres_packed_prefix
+    start_supervised!({Jido, name: name, namespace: "postgres-prefix", persistence: persistence}, id: name)
+
+    assert {:ok, %{state: :completed, ref: ref}} = Jido.Durable.start(name, ExampleFlow, signal("run", %{value: 1}))
+    assert {:ok, %{value: 2}} = Jido.Durable.result(name, ref)
+    assert :ok = Jido.Durable.delete(name, ref)
   end
 
   setup_all do

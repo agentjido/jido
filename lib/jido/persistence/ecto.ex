@@ -42,7 +42,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
            {:ok, _adapter} <- validate_repo(repo),
            {:ok, schema} <- fetch_schema(opts),
            :ok <- validate_schema(schema),
-           :ok <- validate_repo_options(Keyword.get(opts, :repo_options, [])) do
+           :ok <- validate_repo_options(schema, repo_options(opts)) do
         :ok
       end
     end
@@ -67,7 +67,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
-    def read_range(first, last, opts) do
+    def read_range(first, last, opts, mode) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
       schema = Keyword.get(opts, :schema, @default_schema)
@@ -75,9 +75,14 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       query =
         from(record in schema,
           where: record.key >= ^first and record.key < ^last,
-          order_by: record.key,
-          select: {record.key, record.value}
+          order_by: record.key
         )
+
+      query =
+        case mode do
+          :values -> from(r in query, select: {r.key, r.value})
+          :checkpoints -> from(r in query, select: {r.key, r.value, r.write_token})
+        end
 
       protect_operation(fn -> {:ok, repo.all(query, repo_options(opts))} end)
     end
@@ -117,6 +122,29 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end
     end
 
+    # Check the last confirmed row and the whole remaining key range in the
+    # INSERT. The unique key also arbitrates concurrent attempts at this slot.
+    def append_checkpoint(key, value, token, {previous, expected, limit}, opts) do
+      validate_options!(opts)
+      repo = Keyword.fetch!(opts, :repo)
+      schema = Keyword.get(opts, :schema, @default_schema)
+
+      later = from(r in schema, where: r.key > ^previous and r.key < ^limit, select: r.key)
+
+      source =
+        from(r in schema,
+          where: r.key == ^previous and r.write_token == ^expected and not exists(later),
+          select: %{key: type(^key, :binary), value: type(^value, :binary), write_token: type(^token, :binary)}
+        )
+
+      with :ok <- reject_outer_transaction(repo) do
+        options =
+          Keyword.put_new(insert_options(opts), :cache_statement, "jido_checkpoint_#{schema.__schema__(:source)}")
+
+        protect_write(fn -> insert_records(repo, schema, source, options) end)
+      end
+    end
+
     def delete_checkpoints(key, opts) do
       validate_options!(opts)
       schema = Keyword.get(opts, :schema, @default_schema)
@@ -147,9 +175,11 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
     defp insert_missing(key, value, opts) do
       repo = Keyword.fetch!(opts, :repo)
       schema = Keyword.get(opts, :schema, @default_schema)
-      records = [record_attributes(key, value)]
+      insert_records(repo, schema, [record_attributes(key, value)], insert_options(opts))
+    end
 
-      case repo.insert_all(schema, records, insert_options(opts)) do
+    defp insert_records(repo, schema, records, options) do
+      case repo.insert_all(schema, records, options) do
         {1, _returned} -> :ok
         {0, _returned} -> {:error, :conflict}
         result -> {:error, {:indeterminate, {:invalid_ecto_result, result}}}
@@ -260,13 +290,18 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       kind, reason -> {:error, ":schema validation failed: #{inspect({kind, reason})}"}
     end
 
-    defp validate_repo_options(repo_options) do
+    defp validate_repo_options(schema, repo_options) do
+      prefix = schema.__schema__(:prefix)
+
       cond do
         not Keyword.keyword?(repo_options) ->
           {:error, ":repo_options must be a keyword list"}
 
         Enum.any?(@reserved_repo_options, &Keyword.has_key?(repo_options, &1)) ->
           {:error, ":repo_options cannot set :on_conflict or :conflict_target"}
+
+        not is_nil(prefix) and Keyword.get(repo_options, :prefix, prefix) != prefix ->
+          {:error, "the repository prefix must match the schema prefix"}
 
         true ->
           :ok
@@ -385,7 +420,8 @@ defmodule Jido.Persistence.Ecto do
 
   Use `repo_options: [prefix: "tenant"]` for an Ecto query prefix. To use a
   different table, supply a custom Ecto schema that has the exact required
-  fields and set it with `:schema`.
+  fields and set it with `:schema`. If the schema declares a prefix, any
+  explicit repository prefix must match it.
   """
 
   @behaviour Jido.Persistence.Store
@@ -407,8 +443,15 @@ defmodule Jido.Persistence.Ecto do
     do: call_or_unavailable!(:get, [key, opts])
 
   @doc false
-  def read_range(first, last, opts) when is_binary(first) and is_binary(last) and is_list(opts),
-    do: call_or_unavailable!(:read_range, [first, last, opts])
+  def read_range(first, last, opts, mode \\ :values) when is_binary(first) and is_binary(last) and is_list(opts),
+    do: call_or_unavailable!(:read_range, [first, last, opts, mode])
+
+  @doc false
+  def append_checkpoint(key, value, token, guard, opts) do
+    Jido.Persistence.Store.conditional_write(__MODULE__, fn ->
+      call_or_unavailable!(:append_checkpoint, [key, value, token, guard, opts])
+    end)
+  end
 
   @impl true
   def put(key, value, opts) when is_binary(key) and is_binary(value) and is_list(opts),

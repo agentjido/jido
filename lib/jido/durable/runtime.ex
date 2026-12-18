@@ -52,7 +52,7 @@ defmodule Jido.Durable.Runtime do
                resume_or_start_execution(
                  runner,
                  id,
-                 workflow,
+                 {workflow, saved},
                  instruction,
                  options,
                  on_started
@@ -244,41 +244,56 @@ defmodule Jido.Durable.Runtime do
     end)
   end
 
-  defp resume_or_start_execution(runner, id, workflow, instruction, options, on_started) do
+  defp resume_or_start_execution(runner, id, {workflow, saved}, instruction, options, on_started) do
+    case resume_worker(runner, id, options) do
+      {:error, :not_found} ->
+        with {:ok, worker} <- Runner.start_workflow(runner, id, Workflow.enable_event_emission(workflow), options),
+             :ok <- on_started.(worker) do
+          admit_input(runner, id, worker, instruction, options)
+        end
+
+      {:ok, worker} = resumed ->
+        if awaiting_initial_input?(id, saved), do: admit_input(runner, id, worker, instruction, options), else: resumed
+
+      error ->
+        error
+    end
+  end
+
+  defp resume_worker(runner, id, options) do
     case Runner.resume(runner, id, options) do
       {:error, {:unsupported_batch_rehydration, :hybrid}} ->
-        resume_or_start_execution(
-          runner,
-          id,
-          workflow,
-          instruction,
-          Keyword.put(options, :rehydration, :full),
-          on_started
-        )
-
-      {:error, :not_found} ->
-        with {:ok, worker} <-
-               Runner.start_workflow(
-                 runner,
-                 id,
-                 Workflow.enable_event_emission(workflow),
-                 options
-               ),
-             :ok <- on_started.(worker),
-             {:ok, _} <-
-               Runner.start_execution(
-                 runner,
-                 id,
-                 Jido.Exec.Fact.local_value(execution_input(instruction)),
-                 run_context: options[:run_context],
-                 scheduler_policies: options[:scheduler_policies]
-               ),
-             :ok <- checkpoint(runner, id) do
-          {:ok, worker}
-        end
+        Runner.resume(runner, id, Keyword.put(options, :rehydration, :full))
 
       result ->
         result
+    end
+  end
+
+  # Runic commits the graph before admitting the direct execution's input.
+  # A recovered input can be a reference even before a runnable has started.
+  defp awaiting_initial_input?(
+         {:jido_execution, _, :durable, :flow, _},
+         %Workflow{build_log: [_ | _], runnable_events: []} = saved
+       ) do
+    not Enum.any?(saved.graph.vertices, fn {_, vertex} ->
+      match?(%Fact{}, vertex) or match?(%Workflow.FactRef{}, vertex)
+    end)
+  end
+
+  defp awaiting_initial_input?(_id, _saved), do: false
+
+  defp admit_input(runner, id, worker, instruction, options) do
+    with {:ok, _} <-
+           Runner.start_execution(
+             runner,
+             id,
+             Jido.Exec.Fact.local_value(execution_input(instruction)),
+             run_context: options[:run_context],
+             scheduler_policies: options[:scheduler_policies]
+           ),
+         :ok <- checkpoint(runner, id) do
+      {:ok, worker}
     end
   end
 

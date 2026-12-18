@@ -4,6 +4,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   alias Jido.Persistence.{Config, Ecto, Store}
   alias Jido.Persistence.Codec.Term
+  alias Jido.Persistence.ContinuationStore.{FactIndex, ToolReceipt}
 
   @magic "JIDO_PACKED_EXEC"
   @max_bytes 1_048_576
@@ -47,16 +48,13 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   # Only a Runic Worker uses this entry point. Its cursor dies with the
   # Worker. A new owner always reconstructs the committed view from Ecto.
-  def checkpoint(%Config{store: {__MODULE__, opts}}, work) do
+  def checkpoint(%Config{store: {__MODULE__, opts}} = profile, work) do
     key = transaction_key(opts)
 
-    initial =
-      case Process.get({__MODULE__, :cursor}) do
-        {^key, records, ordinal} -> {records, ordinal}
-        _ -> {%{}, 0}
-      end
-
-    update_record(opts, key, work, initial, :worker)
+    case Process.get({__MODULE__, :cursor}) do
+      {^key, cursor} -> publish(opts, cursor, work, {:worker, profile})
+      _ -> update_record(opts, work, {:worker, profile})
+    end
   end
 
   def checkpoint(%Config{}, work), do: work.()
@@ -119,9 +117,9 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   end
 
   defp read_snapshot(profile, opts) do
-    with {:ok, records, next_ordinal} <- read_checkpoints(opts),
-         true <- next_ordinal > 0 do
-      {:ok, with_records(profile, opts, records)}
+    with {:ok, cursor} <- read_checkpoints(opts),
+         true <- cursor.next > 0 do
+      {:ok, with_records(profile, opts, cursor.records)}
     else
       false -> {:error, :not_found}
       error -> error
@@ -137,7 +135,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
         {:ok, records}
 
       nil ->
-        with {:ok, records, _next_ordinal} <- read_checkpoints(opts), do: {:ok, records}
+        with {:ok, cursor} <- read_checkpoints(opts), do: {:ok, cursor.records}
 
       records ->
         {:ok, records}
@@ -150,41 +148,42 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     cond do
       Keyword.has_key?(opts, :snapshot) -> {:error, {:rejected, :packed_snapshot_read_only}}
       Process.get(key) -> work.()
-      true -> update_record(opts, key, work, {%{}, 0}, scope)
+      true -> update_record(opts, work, scope)
     end
   end
 
-  defp update_record(opts, key, work, initial, scope) do
-    # Other writers, such as tool receipt saves, may have published a suffix.
-    with {:ok, original, ordinal} <- read_checkpoints(opts, initial) do
-      publish(opts, key, work, original, ordinal, scope)
+  defp update_record(opts, work, scope) do
+    case {scope, read_checkpoints(opts)} do
+      {{:worker, _}, {:ok, %{next: 0}}} -> {:error, :invalid_execution_checkpoint}
+      {_, {:ok, cursor}} -> publish(opts, cursor, work, scope)
+      {_, error} -> error
     end
   end
 
-  defp publish(opts, key, work, original, ordinal, scope) do
-    case stage(key, original, work) do
-      {:ok, result, records, touched} ->
-        case commit(opts, ordinal, original, records, touched) do
-          {:ok, next} ->
-            if scope == :worker, do: Process.put({__MODULE__, :cursor}, {key, records, next})
-            result
+  defp publish(opts, cursor, work, scope) do
+    key = transaction_key(opts)
 
-          {:error, :conflict} when scope == :receipt ->
-            # A different slot may have used our ordinal. Read only the new
-            # rows and recheck the slot and signature against the winning view.
-            with {:ok, latest, next} when next > ordinal <- read_checkpoints(opts, {original, ordinal}) do
-              publish(opts, key, work, latest, next, scope)
-            else
-              {:ok, _, _} -> {:error, :conflict}
-              error -> error
-            end
+    with {:ok, result, records, touched} <- stage(key, cursor.records, work),
+         {:ok, packed} <- encode_changes(cursor.records, records, touched) do
+      case commit(opts, cursor, packed) do
+        {:ok, next} ->
+          if match?({:worker, _}, scope), do: Process.put({__MODULE__, :cursor}, {key, %{next | records: records}})
+          result
 
-          error ->
-            error
-        end
+        {:error, :conflict} when scope != :once ->
+          # Only re-stage saved data. The Action or tool has already returned.
+          with {:ok, latest} <- refresh(opts, cursor, scope), do: publish(opts, latest, work, scope)
 
-      error ->
-        error
+        {:indeterminate, token, error} ->
+          if match?({:worker, _}, scope) do
+            Process.put({__MODULE__, :cursor}, {key, %{cursor | pending: {token, error}}})
+          end
+
+          error
+
+        error ->
+          error
+      end
     end
   end
 
@@ -205,45 +204,129 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     end
   end
 
-  defp commit(opts, ordinal, original, records, touched) do
+  defp encode_changes(original, records, touched) do
     keys = Enum.reject(touched, &(Map.get(original, &1) == Map.get(records, &1)))
-    changes = Map.take(records, keys)
-    removed = Enum.reject(keys, &Map.has_key?(records, &1))
 
     if keys == [] do
-      {:ok, ordinal}
+      {:ok, nil}
     else
-      with :ok <- insert(opts, ordinal, changes, removed), do: {:ok, ordinal + 1}
+      encode(Map.take(records, keys), Enum.reject(keys, &Map.has_key?(records, &1)))
     end
   end
 
-  defp insert(opts, ordinal, changes, removed) do
+  defp encode(changes, removed) do
     payload = {:jido_packed_checkpoint, 1, changes, removed}
 
     with true <- :erlang.external_size(payload) <= @max_bytes,
          {:ok, bytes} <- Term.encode_compact(payload),
          packed = <<@magic, bytes::binary>>,
          true <- byte_size(packed) <= @max_bytes do
-      Store.compare_and_swap(opts[:store], checkpoint_key(opts[:key], ordinal), :not_found, packed)
+      {:ok, packed}
     else
       false -> {:error, {:rejected, :packed_checkpoint_too_large}}
       error -> error
     end
   end
 
-  defp read_checkpoints(opts, {initial, next} \\ {%{}, 0}) do
-    {Ecto, ecto_opts} = opts[:store]
-    key = opts[:key]
+  # Runic retains pending events after a lost reply. On a second save, accept
+  # only this worker's exact write at the original ordinal. Never append it again.
+  defp commit(opts, %{pending: {token, error}} = cursor, packed) do
+    key = checkpoint_key(opts[:key], cursor.next)
 
-    with {:ok, rows} <- Ecto.read_range(checkpoint_key(key, next), key <> <<1>>, ecto_opts) do
-      Enum.reduce_while(rows, {:ok, initial, next}, fn {row_key, bytes}, {:ok, records, ordinal} ->
-        with true <- row_key == checkpoint_key(key, ordinal),
-             {:ok, changes, removed} <- decode(bytes) do
-          {:cont, {:ok, records |> Map.drop(removed) |> Map.merge(changes), ordinal + 1}}
-        else
-          _invalid -> {:halt, {:error, :invalid_execution_checkpoint}}
-        end
-      end)
+    case suffix(opts, cursor) do
+      {:ok, [{^key, ^packed, ^token}]} -> {:ok, advance(cursor, token)}
+      _ -> error
+    end
+  end
+
+  defp commit(_opts, cursor, nil), do: {:ok, cursor}
+
+  defp commit(opts, %{next: 0} = cursor, packed) do
+    with :ok <- Store.compare_and_swap(opts[:store], opts[:key], :not_found, packed), do: {:ok, advance(cursor, nil)}
+  end
+
+  defp commit(opts, cursor, packed) do
+    {Ecto, ecto_opts} = opts[:store]
+    key = checkpoint_key(opts[:key], cursor.next)
+    guard = {checkpoint_key(opts[:key], cursor.next - 1), cursor.token, opts[:key] <> <<1>>}
+    token = :crypto.strong_rand_bytes(16)
+
+    case Ecto.append_checkpoint(key, packed, token, guard, ecto_opts) do
+      :ok -> {:ok, advance(cursor, token)}
+      {:error, {:indeterminate, _}} = error -> {:indeterminate, token, error}
+      error -> error
+    end
+  end
+
+  defp advance(cursor, token), do: %{cursor | next: cursor.next + 1, token: token, pending: nil}
+
+  defp read_checkpoints(opts) do
+    cursor = %{records: %{}, next: 0, token: nil, pending: nil}
+    with {:ok, rows} <- suffix(opts, cursor), do: fold(rows, opts[:key], cursor, :read)
+  end
+
+  defp refresh(opts, cursor, scope) do
+    case suffix(opts, cursor) do
+      {:ok, []} -> {:error, :conflict}
+      {:ok, rows} -> fold(rows, opts[:key], cursor, scope)
+      error -> error
+    end
+  end
+
+  # Include the predecessor in the same read. Deletion or replacement must
+  # invalidate the cursor even if the execution ID is reused.
+  defp suffix(opts, %{next: next, token: token}) do
+    {Ecto, ecto_opts} = opts[:store]
+    first = checkpoint_key(opts[:key], max(next - 1, 0))
+
+    case Ecto.read_range(first, opts[:key] <> <<1>>, ecto_opts, :checkpoints) do
+      {:ok, rows} when next == 0 -> {:ok, rows}
+      {:ok, [{^first, _, ^token} | rows]} -> {:ok, rows}
+      {:ok, _} -> {:error, :conflict}
+      error -> error
+    end
+  end
+
+  defp fold(rows, key, cursor, scope) do
+    Enum.reduce_while(rows, {:ok, cursor}, fn {row_key, bytes, token}, {:ok, current} ->
+      with true <- row_key == checkpoint_key(key, current.next),
+           {:ok, changes, removed} <- decode(bytes),
+           :ok <- check_suffix(scope, changes, removed) do
+        records = current.records |> Map.drop(removed) |> Map.merge(changes)
+        {:cont, {:ok, advance(%{current | records: records}, token)}}
+      else
+        {:error, :conflict} -> {:halt, {:error, :conflict}}
+        _invalid -> {:halt, {:error, :invalid_execution_checkpoint}}
+      end
+    end)
+  end
+
+  # A worker may merge receipts, never another worker's graph or events.
+  defp check_suffix({:worker, profile}, changes, []) do
+    {indices, receipts} = Enum.split_with(changes, fn {key, _} -> String.ends_with?(key, ":facts:index") end)
+
+    if indices != [] and receipts != [] and Enum.all?(indices, &index?(profile, &1)) and
+         Enum.all?(receipts, &receipt?(profile, &1)),
+       do: :ok,
+       else: {:error, :conflict}
+  end
+
+  defp check_suffix({:worker, _}, _, _), do: {:error, :conflict}
+  defp check_suffix(_, _, _), do: :ok
+
+  defp index?(profile, {_key, bytes}) do
+    case Config.decode(profile, bytes) do
+      {:ok, index} -> FactIndex.check(index) == :ok
+      _ -> false
+    end
+  end
+
+  defp receipt?(profile, {key, bytes}) do
+    with true <- String.contains?(key, ":facts:"),
+         {:ok, receipt} <- Config.decode(profile, bytes) do
+      ToolReceipt.valid_record?(receipt)
+    else
+      _ -> false
     end
   end
 

@@ -2,10 +2,36 @@ defmodule Jido.Durable.PackedCheckpointTest do
   use Covenant.Case, component: "jido.durable", async: false
 
   alias Jido.Durable
+  alias Jido.Persistence.ContinuationStore
   alias Jido.Persistence.Ecto, as: EctoStore
 
   defmodule Repo do
     use Ecto.Repo, otp_app: :jido, adapter: Ecto.Adapters.SQLite3, log: false
+
+    defoverridable insert_all: 3
+
+    def insert_all(schema, rows, opts) do
+      insert = fn -> super(schema, rows, opts) end
+
+      case :ets.lookup(__MODULE__, :hook) do
+        [{:hook, n, hook}] ->
+          if :ets.update_counter(__MODULE__, :count, 1) == n, do: hook.(insert), else: insert.()
+
+        [] ->
+          insert.()
+      end
+    end
+
+    def intercept_insert(n, hook) do
+      :ets.insert(__MODULE__, [{:count, 0}, {:hook, n, hook}])
+    end
+
+    def lose_reply(n) do
+      intercept_insert(n, fn insert ->
+        {1, _} = insert.()
+        raise DBConnection.ConnectionError, message: "lost checkpoint reply"
+      end)
+    end
   end
 
   defmodule Add do
@@ -94,6 +120,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
   end
 
   setup do
+    :ets.new(Repo, [:named_table, :public])
     start_supervised!({Repo, database: ":memory:", pool_size: 1, journal_mode: :memory, temp_store: :memory})
 
     Ecto.Adapters.SQL.query!(
@@ -150,7 +177,6 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
   @tag obligation: "jido.durable.I6"
   test "competing packed tool receipts keep both results without invoking either tool again" do
-    alias Jido.Persistence.ContinuationStore
     instance = start_instance(:packed_test_receipts, :packed)
     {:ok, ref} = Durable.ref(instance, "two-tools")
     id = Jido.Durable.Ref.execution_id(ref)
@@ -215,6 +241,151 @@ defmodule Jido.Durable.PackedCheckpointTest do
   def pause_after_read(_event, _measurements, _metadata, _owner), do: :ok
 
   @tag obligation: "jido.durable.I6"
+  test "a resumed graph admits the initial input once after a lost build or input reply" do
+    instance = start_instance(:packed_lost_start, :packed)
+
+    for insert <- [2, 3] do
+      input = signal(%{value: 1})
+      before = execution_rows()
+      Repo.lose_reply(insert)
+      assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, OneAction, input)
+      assert execution_rows() == before + insert
+      assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, input)
+      assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+      assert execution_rows() == before + 10
+    end
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a lost reply to the final idle save does not append the same events twice" do
+    instance = start_instance(:packed_lost_final, :packed)
+    Repo.lose_reply(10)
+
+    assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, signal(%{value: 1}))
+    assert execution_rows() == 10
+    assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
+    assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+    assert execution_rows() == 10
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a new owner recovers a committed Action after the insert reply is lost" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_lost_action, :packed)
+    input = signal(%{step: 1})
+    {:ok, ref} = Durable.ref(instance, input.id)
+    Repo.lose_reply(8)
+
+    assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, RecoveryFlow, input)
+    assert_received {:action, 1, _}
+    refute_received {:action, 2, _}
+    assert execution_rows() == 8
+
+    task = Task.async(fn -> Durable.resume(instance, ref) end)
+    assert_receive {:action, 2, pid}, 2_000
+    send(pid, :continue)
+    assert {:ok, %{state: :completed}} = Task.await(task)
+    refute_received {:action, _, _}
+    assert {:ok, %{step: 2}} = Durable.result(instance, ref)
+    assert execution_rows() == 14
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a receipt that wins the worker's next row survives checkpoint retry and replay" do
+    instance = start_instance(:packed_worker_receipt, :packed)
+    input = signal(%{value: 1})
+    {:ok, ref} = Durable.ref(instance, input.id)
+    id = Durable.Ref.execution_id(ref)
+    recorder = ContinuationStore.tool_recorder(instance, id)
+    result = {%{normalized: %{status: :ok, model_content: "done"}}, []}
+    owner = self()
+
+    Repo.intercept_insert(8, fn insert ->
+      send(owner, {:ready, self()})
+
+      receive do
+        :commit -> insert.()
+      after
+        5_000 -> raise "worker was not released"
+      end
+    end)
+
+    task = Task.async(fn -> Durable.start(instance, OneAction, input) end)
+    assert_receive {:ready, worker}, 2_000
+    assert {:ok, ^result} = recorder.("lookup", %{id: 1}, fn -> result end)
+    send(worker, :commit)
+    assert {:ok, %{state: :completed, ref: ^ref}} = Task.await(task)
+    assert execution_rows() == 11
+    assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+
+    {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
+    {:ok, packed} = ContinuationStore.direct_profile(profile, id, {:jido_durable, 1, :execution}, :write)
+    assert :ok = ContinuationStore.register(instance, id, packed)
+    assert {:ok, ^result} = recorder.("lookup", %{id: 1}, fn -> flunk("replayed tool") end)
+    assert {:error, :tool_call_changed_on_replay} = recorder.("lookup", %{id: 2}, fn -> flunk("changed tool") end)
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a lost reply cannot confirm another writer's identical bytes" do
+    instance = start_instance(:packed_lost_replaced, :packed)
+    input = signal(%{value: 1})
+    {:ok, ref} = Durable.ref(instance, input.id)
+
+    Repo.intercept_insert(10, fn insert ->
+      {1, _} = insert.()
+      replace_last_token()
+      raise DBConnection.ConnectionError, message: "lost checkpoint reply"
+    end)
+
+    assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, OneAction, input)
+    assert execution_rows() == 10
+    assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
+    assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+    assert execution_rows() == 10
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a worker cannot merge a competing workflow batch" do
+    instance = start_instance(:packed_competing_batch, :packed)
+    input = signal(%{value: 1})
+    {:ok, ref} = Durable.ref(instance, input.id)
+
+    Repo.intercept_insert(8, fn insert ->
+      {1, _} = insert.()
+      insert.()
+    end)
+
+    assert {:error, {:persistence_failed, :conflict}} = Durable.start(instance, OneAction, input)
+    assert execution_rows() == 8
+    assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
+    assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+    assert execution_rows() == 10
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a worker cannot create a graph without its execution metadata" do
+    instance = start_instance(:packed_missing_root, :packed)
+    {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
+    packed = ContinuationStore.Packed.profile(profile, "missing-root")
+
+    assert {:error, :invalid_execution_checkpoint} =
+             ContinuationStore.Packed.checkpoint(packed, fn -> flunk("staged a graph without metadata") end)
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a worker cannot append after replacement of the preceding checkpoint" do
+    instance = start_instance(:packed_replaced, :packed)
+
+    Repo.intercept_insert(8, fn insert ->
+      replace_last_token()
+      insert.()
+    end)
+
+    assert {:error, {:persistence_failed, :conflict}} = Durable.start(instance, OneAction, signal(%{value: 1}))
+    assert execution_rows() == 7
+  end
+
+  @tag obligation: "jido.durable.I6"
   test "one insert per checkpoint groups the writes and serves the result with two reads" do
     separate = start_instance(:packed_test_separate, :separate)
     packed = start_instance(:packed_test_packed, :packed)
@@ -235,6 +406,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
       assert write_count(compact) == packed_writes
       assert compact["INSERT"] == packed_writes
+      assert compact["SELECT"] == 9
       assert Map.get(compact, "DELETE", 0) == 0
       assert execution_rows() - before == separate_rows + packed_writes
       assert {{:ok, %{value: ^result}}, %{"SELECT" => 2}} = queries(fn -> Durable.result(packed, ref) end)
@@ -259,6 +431,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
                  queries(fn -> Durable.start(instance, flow, signal(%{value: 0})) end)
 
         assert {:ok, %{value: ^size}} = Durable.result(instance, ref)
+        assert queries["SELECT"] == 9
         assert queries["rows"] <= queries["INSERT"] + 6
         assert queries["rows"] > 0
         queries["rows"]
@@ -394,6 +567,14 @@ defmodule Jido.Durable.PackedCheckpointTest do
   end
 
   defp signal(data), do: Jido.Signal.new!("packed.run", data, source: "/test/packed")
+
+  defp replace_last_token do
+    %{num_rows: 1} =
+      Ecto.Adapters.SQL.query!(Repo, """
+      UPDATE jido_persistence_records SET write_token = randomblob(16)
+      WHERE key = (SELECT max(key) FROM jido_persistence_records WHERE CAST(key AS TEXT) LIKE 'jido:execution:v3:%')
+      """)
+  end
 
   defp execution_rows do
     %{rows: [[count]]} =
