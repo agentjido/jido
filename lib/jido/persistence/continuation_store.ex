@@ -70,26 +70,18 @@ defmodule Jido.Persistence.ContinuationStore do
 
   def claim(_, _, _, _, _), do: :lookup
 
-  def direct_profile(%Config{store: {Jido.Persistence.Ecto, _opts}} = profile, id, metadata, :read) do
-    Packed.detect(Packed.profile(profile, fact_key(id, metadata)), profile)
-  end
+  def direct_profile(%Config{store: {Jido.Persistence.Ecto, _opts}} = profile, id, metadata, access) do
+    packed = Packed.profile(profile, fact_key(id, metadata))
 
-  def direct_profile(%Config{store: {Jido.Persistence.Ecto, _opts}} = profile, id, metadata, :write) do
-    metadata_key = fact_key(id, metadata)
-    packed = Packed.profile(profile, metadata_key)
-
-    case Store.read(profile.store, metadata_key) do
-      {:ok, bytes, _condition} ->
-        if Packed.packed_record?(bytes), do: {:ok, packed}, else: {:ok, profile}
-
-      {:error, :not_found} when profile.direct_execution_layout == :packed ->
+    case Packed.detect(packed, access) do
+      :empty when access == :write and profile.direct_execution_layout == :packed ->
         new_direct_profile(profile, packed, id)
 
-      {:error, :not_found} ->
+      layout when layout in [:empty, :separate] ->
         {:ok, profile}
 
-      error ->
-        error
+      result ->
+        result
     end
   end
 

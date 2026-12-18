@@ -101,6 +101,11 @@ and performance suite. Keep the scheduler count and other host work stable.
   value writes, including rewrites. They exclude keys, tokens and physical
   I/O. Pool wait is the sum of Ecto queue times. `memory_bytes` is a BEAM
   snapshot after the case. It excludes the database.
+- A fresh `packed/chain/10` with the default Term codec uses 28 SQL calls.
+  Each of the 26 inserts checks stored data in the same statement. Two
+  standalone reads each return all 26 rows. The first verifies the status
+  at the end of `start/4`. The second supplies the result to `result/2`.
+  A repeated ID, a retry or a wait can require more calls.
 - Each load row in `raw` contains the request ID, scheduled time, generator
   send time, client dispatch time, finish time and outcome. Times are in
   microseconds relative to the trial start. A separate BEAM process sends

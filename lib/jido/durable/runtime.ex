@@ -42,6 +42,7 @@ defmodule Jido.Durable.Runtime do
          {:ok, workflow} <- Jido.Exec.compile(%{instruction | context: %{}}, []),
          {:ok, saved} <- register_workflow(instance, id, persistence, owner, now, registration) do
       options = order_joins(options, workflow, notify_join)
+
       options =
         Keyword.put(options, :run_context, %{
           _global:

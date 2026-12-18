@@ -568,6 +568,9 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
     assert {:error, :invalid_execution_checkpoint} = Durable.start(instance, OneAction, input)
     assert {:error, :invalid_execution_checkpoint} = Durable.result(instance, ref)
+    stop_supervised!(instance)
+    start_instance(instance, :separate)
+    assert {:error, :invalid_execution_checkpoint} = Durable.start(instance, OneAction, input)
     assert execution_rows() == 7
   end
 

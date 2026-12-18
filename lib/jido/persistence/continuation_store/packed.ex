@@ -3,8 +3,8 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   @behaviour Jido.Persistence.Store
 
   alias Jido.Persistence.Codec.Term
-  alias Jido.Persistence.ContinuationStore.{FactIndex, ToolReceipt}
   alias Jido.Persistence.{Config, Ecto, Store}
+  alias Jido.Persistence.ContinuationStore.{FactIndex, ToolReceipt}
 
   @magic "JIDO_PACKED_EXEC"
   @max_bytes 1_048_576
@@ -20,22 +20,27 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   def packed_record?(<<@magic, _::binary>>), do: true
   def packed_record?(_bytes), do: false
 
-  # Inspect the layout and validate all packed rows in the same snapshot.
-  # A non-packed metadata row belongs to the separate layout.
-  def detect(%Config{store: {__MODULE__, opts}} = packed, separate) do
+  # Read the complete sequence once for status, result and delete. Writers
+  # need at most two rows to reject an orphan or a mixed layout before replay.
+  def detect(%Config{store: {__MODULE__, opts}} = packed, access) do
+    {Ecto, ecto_opts} = opts[:store]
     first = opts[:key]
+    mode = if access == :read, do: :checkpoints, else: :layout
 
-    case suffix(opts, @empty_cursor) do
+    case Ecto.read_range(first, first <> <<1>>, ecto_opts, mode) do
+      {:ok, [{^first, <<@magic, _::binary>>, _} | _]} when access == :write ->
+        {:ok, packed}
+
       {:ok, [{^first, <<@magic, _::binary>>, token} | _] = rows} ->
         with {:ok, cursor} <- fold(rows, first, @empty_cursor, :read) do
           {:ok, with_records(packed, Keyword.put(opts, :root_token, token), cursor.records)}
         end
 
       {:ok, []} ->
-        {:ok, separate}
+        :empty
 
       {:ok, [{^first, _, _}]} ->
-        {:ok, separate}
+        :separate
 
       {:ok, _} ->
         {:error, :invalid_execution_checkpoint}
@@ -211,18 +216,14 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
          {:ok, packed} <- encode_changes(cursor.records, records, touched) do
       case commit(opts, cursor, packed) do
         {:ok, next} ->
-          if match?({:worker, _}, scope), do: Process.put({__MODULE__, :cursor}, {key, %{next | records: records}})
+          remember_cursor(scope, key, %{next | records: records})
           result
 
         {:error, :conflict} when scope != :once ->
-          # Only re-stage saved data. The Action or tool has already returned.
-          with {:ok, latest} <- refresh(opts, cursor, scope), do: publish(opts, latest, work, scope)
+          retry_publish(opts, cursor, work, scope)
 
         {:indeterminate, token, error} ->
-          if match?({:worker, _}, scope) do
-            Process.put({__MODULE__, :cursor}, {key, %{cursor | pending: {token, error}}})
-          end
-
+          remember_cursor(scope, key, %{cursor | pending: {token, error}})
           error
 
         error ->
@@ -230,6 +231,14 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
       end
     end
   end
+
+  # Only re-stage saved data. The Action or tool has already returned.
+  defp retry_publish(opts, cursor, work, scope) do
+    with {:ok, latest} <- refresh(opts, cursor, scope), do: publish(opts, latest, work, scope)
+  end
+
+  defp remember_cursor({:worker, _}, key, cursor), do: Process.put({__MODULE__, :cursor}, {key, cursor})
+  defp remember_cursor(_scope, _key, _cursor), do: :ok
 
   defp stage(key, original, work) do
     Process.put(key, {original, MapSet.new()})

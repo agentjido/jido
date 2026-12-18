@@ -81,6 +81,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
         case mode do
           :values -> from(r in query, select: {r.key, r.value})
           :checkpoints -> from(r in query, select: {r.key, r.value, r.write_token})
+          :layout -> from(r in query, select: {r.key, r.value, r.write_token}, limit: 2)
         end
 
       protect_operation(fn -> {:ok, repo.all(query, repo_options(opts))} end)
@@ -166,7 +167,9 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
           select: %{key: type(^key, :binary), value: type(^value, :binary), write_token: type(^token, :binary)}
         )
 
-      options = Keyword.put_new(insert_options(opts), :cache_statement, "jido_#{operation}_#{schema.__schema__(:source)}")
+      options =
+        Keyword.put_new(insert_options(opts), :cache_statement, "jido_#{operation}_#{schema.__schema__(:source)}")
+
       protect_write(repo, fn -> insert_records(repo, schema, query, options) end)
     end
 

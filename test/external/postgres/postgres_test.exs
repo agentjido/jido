@@ -89,6 +89,19 @@ defmodule Jido.Persistence.External.PostgresTest do
              EctoStore.read_range(key, key <> <<1>>, opts, :checkpoints)
   end
 
+  test "a packed claim and delete reject an outer transaction" do
+    key = "transaction:#{unique_id()}"
+    opts = [repo: Repo]
+    on_exit(fn -> EctoStore.delete_checkpoints(key, opts) end)
+    rejected = {:error, {:rejected, :ecto_outer_transaction}}
+    claim = fn -> EctoStore.claim_execution(key, "row", <<1::128>>, key <> ":index", opts) end
+    assert {:ok, ^rejected} = Repo.transaction(claim)
+    assert {:error, :not_found} = EctoStore.get(key, opts)
+    assert :ok = claim.()
+    assert {:ok, ^rejected} = Repo.transaction(fn -> EctoStore.delete_checkpoints(key, opts, <<1::128>>) end)
+    assert {:ok, "row"} = EctoStore.get(key, opts)
+  end
+
   describe "packed checkpoint races" do
     setup do
       head = "checkpoint-race:#{unique_id()}"
