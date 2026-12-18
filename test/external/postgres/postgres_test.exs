@@ -5,6 +5,7 @@ defmodule Jido.Persistence.External.PostgresTest do
 
   @moduletag :service
   @moduletag timeout: 120_000
+  @pool_size 4
 
   use Jido.Test.Persistence.Contracts.Store
 
@@ -175,30 +176,57 @@ defmodule Jido.Persistence.External.PostgresTest do
     FOR EACH ROW EXECUTE FUNCTION pause_checkpoint()
     """)
 
-    {:ok, tasks} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT pg_advisory_xact_lock(851756)")
-        a = Task.async(first)
-        eventually(fn -> blocked_writers() == 1 end, timeout: 4_000)
-        b = Task.async(second)
-        eventually(fn -> blocked_writers() == 2 or not Process.alive?(b.pid) end, timeout: 4_000)
-        [a, b]
-      end)
+    {a, first_backend} = writer(first)
+    {b, second_backend} = writer(second)
+    refute first_backend == second_backend
 
-    Task.await_many(tasks, 5_000)
+    {:ok, true} =
+      Repo.transaction(
+        fn ->
+          Repo.query!("SELECT pg_advisory_xact_lock(851756)")
+          send(a.pid, :start)
+          eventually(fn -> blocked?(first_backend) end, timeout: 10_000)
+          send(b.pid, :start)
+          eventually(fn -> blocked?(second_backend) or not Process.alive?(b.pid) end, timeout: 10_000)
+        end,
+        timeout: 30_000
+      )
+
+    Task.await_many([a, b], 10_000)
   after
     Repo.query!("DROP TRIGGER IF EXISTS pause_checkpoint ON jido_persistence_records")
     Repo.query!("DROP FUNCTION IF EXISTS pause_checkpoint()")
   end
 
-  defp blocked_writers do
-    %{rows: [[count]]} =
-      Repo.query!("""
-      SELECT count(DISTINCT pid) FROM pg_locks
-      WHERE relation = 'jido_persistence_records'::regclass AND cardinality(pg_blocking_pids(pid)) > 0
-      """)
+  # Reserve both connections before holding the trigger lock. Observe the
+  # actual backend of each writer, independent of the other pool connections.
+  defp writer(operation) do
+    parent = self()
 
-    count
+    task =
+      Task.async(fn ->
+        Repo.checkout(fn -> run_writer(parent, operation) end, timeout: 45_000)
+      end)
+
+    pid = task.pid
+    assert_receive {:connected, ^pid, backend}, 10_000
+    {task, backend}
+  end
+
+  defp run_writer(parent, operation) do
+    %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+    send(parent, {:connected, self(), backend})
+
+    receive do
+      :start -> operation.()
+    after
+      30_000 -> flunk("writer was never released")
+    end
+  end
+
+  defp blocked?(backend) do
+    %{rows: [[blocked]]} = Repo.query!("SELECT cardinality(pg_blocking_pids($1)) > 0", [backend])
+    blocked
   end
 
   setup_all do
@@ -222,17 +250,16 @@ defmodule Jido.Persistence.External.PostgresTest do
        username: "postgres",
        password: "jido-system-only",
        database: "jido_system",
-       pool_size: 4,
+       pool_size: @pool_size,
        log: false}
     )
 
+    # The race tests need two writers and an independent lock holder.
+    # One successful query can precede authentication of the other connections.
+    %{pid: pool} = Ecto.Adapter.lookup_meta(Repo)
+
     eventually(
-      fn ->
-        case Ecto.Adapters.SQL.query(Repo, "SELECT 1", []) do
-          {:ok, %{rows: [[1]]}} -> true
-          _other -> nil
-        end
-      end,
+      fn -> match?([%{ready_conn_count: @pool_size}], DBConnection.get_connection_metrics(pool)) end,
       timeout: 30_000
     )
 
