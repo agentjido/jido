@@ -3,7 +3,8 @@ defmodule Jido.Durable.Runtime do
 
   @wait_input_limit 1_024
   @max_routing_candidates 64
-  @max_ordered_vertices 64
+  # A chain of 32 Actions has three vertices per Action plus input and output routing.
+  @max_ordered_vertices 128
   alias Jido.Exec.{Runtime, Wait}
   alias Jido.Persistence.ContinuationStore
   alias Runic.Runner

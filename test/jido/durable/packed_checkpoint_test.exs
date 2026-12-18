@@ -466,7 +466,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
         assert {:ok, %{value: ^size}} = Durable.result(instance, ref)
         assert queries["SELECT"] == 9
-        if size in [8, 16], do: assert(queries["INSERT"] == 2 * size + 6)
+        assert queries["INSERT"] == 2 * size + 6
         assert queries["rows"] <= queries["INSERT"] + 6
         assert queries["rows"] > 0
         queries["rows"]

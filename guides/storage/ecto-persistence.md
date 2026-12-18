@@ -108,7 +108,7 @@ checkpoints and Flow Turns keep their usual formats. No migration is needed.
 
 With the default Term codec, Jido can save internal joins together with
 the next input binding. It does this only when all possible next steps
-are internal routing work. On compiled graphs with up to 64 vertices,
+are internal routing work. On compiled graphs with up to 128 vertices,
 Jido gives ready joins priority over bindings at the same depth. This
 keeps a binding from making an Action ready before its sibling joins run.
 Larger graphs still prepare one candidate at a time and can need more
