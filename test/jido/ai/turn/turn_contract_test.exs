@@ -1,9 +1,11 @@
 defmodule Jido.AI.Turn.ContractTest do
   use Covenant.Case, component: "jido.ai.turn", async: true
 
+  import Jido.Test.InvalidCall
+
   alias Jido.AI.{Context, Usage}
-  alias Jido.Telemetry.AI.CorrelationStore
   alias Jido.AI.Reasoning.Result
+  alias Jido.Telemetry.AI.CorrelationStore
 
   alias Jido.AI.Reasoning.Actions.{
     DecideInput,
@@ -16,10 +18,10 @@ defmodule Jido.AI.Turn.ContractTest do
   }
 
   alias Jido.AI.Thread.Projection
+  alias Jido.{Session, Thread}
   alias Jido.Test.AI.DynamicToolSource
   alias Jido.Test.AI.SimpleAgent
   alias Jido.Test.AI.Tools.Add
-  alias Jido.{Session, Thread}
 
   @outcome_keys [
     :version,
@@ -94,13 +96,13 @@ defmodule Jido.AI.Turn.ContractTest do
              reasoning: nil
            }
 
-    for invalid <- [
-          fn -> apply(Result, :new, [:unknown, nil, :none, nil]) end,
-          fn -> apply(Result, :new, [:failed, nil, "not-an-atom", nil]) end,
-          fn -> apply(Result, :new, [:failed, nil, :none, :not_a_string]) end,
-          fn -> apply(Result, :new, [:failed, nil, :none, nil, :not_a_map]) end
+    for args <- [
+          [:unknown, nil, :none, nil],
+          [:failed, nil, "not-an-atom", nil],
+          [:failed, nil, :none, :not_a_string],
+          [:failed, nil, :none, nil, :not_a_map]
         ] do
-      assert_raise FunctionClauseError, invalid
+      assert_rejected(FunctionClauseError, {Result, :new, args})
     end
   end
 

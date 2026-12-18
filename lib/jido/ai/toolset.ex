@@ -48,30 +48,34 @@ defmodule Jido.AI.Toolset do
         selected = select_tools(tools, visible, hidden, requirement)
         selected_names = names(selected)
 
-        cond do
-          requirement == :required and selected == [] ->
-            {:error, {:tool_requirement_without_visible_tools, requirement}}
-
-          Enum.any?(review, &(&1 not in selected_names)) ->
-            {:error, {:review_tool_not_visible, Enum.find(review, &(&1 not in selected_names))}}
-
-          true ->
-            {:ok,
-             %{
-               tools: selected,
-               actions: Enum.filter(selected, &action?/1),
-               visible: selected_names,
-               hidden: allowed -- selected_names,
-               review: review,
-               requirement: requirement,
-               reason: reason
-             }}
-        end
+        selection(selected, selected_names, allowed, review, requirement, reason)
       end
     end
   end
 
   def select(_actions, _policy), do: {:error, :invalid_tool_policy}
+
+  defp selection(selected, selected_names, allowed, review, requirement, reason) do
+    cond do
+      requirement == :required and selected == [] ->
+        {:error, {:tool_requirement_without_visible_tools, requirement}}
+
+      Enum.any?(review, &(&1 not in selected_names)) ->
+        {:error, {:review_tool_not_visible, Enum.find(review, &(&1 not in selected_names))}}
+
+      true ->
+        {:ok,
+         %{
+           tools: selected,
+           actions: Enum.filter(selected, &action?/1),
+           visible: selected_names,
+           hidden: allowed -- selected_names,
+           review: review,
+           requirement: requirement,
+           reason: reason
+         }}
+    end
+  end
 
   @doc """
   Combines an Agent tool policy with one request tool policy.
@@ -90,10 +94,7 @@ defmodule Jido.AI.Toolset do
 
     requirement = narrow_requirement(field(agent, :requirement), field(request, :requirement))
 
-    kept_review =
-      Enum.filter(field(agent, :review) || [], fn name ->
-        requirement != :disabled and name not in hidden and (visible == [] or name in visible)
-      end)
+    kept_review = retained_review(agent, visible, hidden, requirement)
 
     %{
       visible: visible,
@@ -102,6 +103,12 @@ defmodule Jido.AI.Toolset do
       requirement: requirement,
       reason: field(request, :reason) || field(agent, :reason)
     }
+  end
+
+  defp retained_review(agent, visible, hidden, requirement) do
+    Enum.filter(field(agent, :review) || [], fn name ->
+      requirement != :disabled and name not in hidden and (visible == [] or name in visible)
+    end)
   end
 
   @doc "Lowers semantic tool-use policy to one provider tool-choice value."

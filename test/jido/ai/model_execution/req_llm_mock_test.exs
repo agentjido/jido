@@ -1,9 +1,9 @@
 defmodule Jido.AI.ModelExecution.ReqLLMMockTest do
   use ExUnit.Case, async: true
 
+  alias Jido.Agent.Directive.Reply
   alias Jido.AI.Context.Snapshot
   alias Jido.Test.AI.{ChainOfThoughtAgent, SimpleAgent}
-  alias Jido.Agent.Directive.Reply
 
   setup {Req.Test, :set_req_test_from_context}
   setup {Req.Test, :verify_on_exit!}

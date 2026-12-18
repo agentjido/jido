@@ -29,7 +29,7 @@ defmodule Jido.AI.Reasoning.Adaptive.Actions.Select do
       any?(words, @tool) -> :react
       any?(words, @algorithm) -> :algorithm_of_thoughts
       any?(words, @explore) -> :tree_of_thoughts
-      length(words) < 12 -> :chain_of_draft
+      Enum.count_until(words, 12) < 12 -> :chain_of_draft
       true -> :chain_of_thought
     end
   end

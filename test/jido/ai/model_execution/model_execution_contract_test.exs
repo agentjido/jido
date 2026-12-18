@@ -1,8 +1,8 @@
 defmodule Jido.AI.ModelExecution.ContractTest do
   use Covenant.Case, component: "jido.ai.model_execution", async: true
 
-  alias Jido.AI.{Budget, Context, Usage}
   alias Jido.AI.Actions.Embed
+  alias Jido.AI.{Budget, Context, Usage}
   alias Jido.AI.Context.Snapshot
   alias Jido.AI.Reasoning.Actions.CallModel
 

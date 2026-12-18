@@ -3,9 +3,9 @@ defmodule Jido.AI.Agent.PluginContractTest do
 
   alias Jido.AI.Agent.Plugin
   alias Jido.AI.Reasoning.ReAct
-  alias Jido.Test.AI.Tools.Add
   alias Jido.Catalog
   alias Jido.Catalog.Error, as: CatalogError
+  alias Jido.Test.AI.Tools.Add
 
   defmodule AmbiguousReasoning do
     use Jido.Flow,

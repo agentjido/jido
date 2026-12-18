@@ -5,8 +5,8 @@ defmodule Jido.AI.Observability.BoundariesContractTest do
 
   alias Jido.Telemetry.AI, as: Telemetry
   alias Jido.Telemetry.AI.{CorrelationStore, OpenTelemetry}
-  alias Jido.Test.Telemetry.OpenTelemetryTracer, as: TestTracer
   alias Jido.Test.AI.{SimpleAgent, Tools}
+  alias Jido.Test.Telemetry.OpenTelemetryTracer, as: TestTracer
 
   defmodule CleanupProbe do
     def throw(_key, _value), do: throw(:cleanup_failed)
