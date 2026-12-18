@@ -174,19 +174,23 @@ defmodule Jido.Agent.Schema do
           :ok
 
         {:error, issues} ->
-          cond do
-            Enum.any?(issues, &(Joi.changed_value?(&1) or invalid_stored_schema?(&1))) ->
-              Error.validation_result(:state_conversion, [], "Validation cannot change stored state")
-
-            Enum.any?(issues, &(Joi.error_code(&1) == :required)) ->
-              Error.validation_result(:incomplete_state, [], "State does not match its schema", %{
-                issues: issues
-              })
-
-            true ->
-              Error.validation_result(:invalid_state, [], "State does not match its schema", %{issues: issues})
-          end
+          state_validation_error(issues)
       end
+    end
+  end
+
+  defp state_validation_error(issues) do
+    cond do
+      Enum.any?(issues, &(Joi.changed_value?(&1) or invalid_stored_schema?(&1))) ->
+        Error.validation_result(:state_conversion, [], "Validation cannot change stored state")
+
+      Enum.any?(issues, &(Joi.error_code(&1) == :required)) ->
+        Error.validation_result(:incomplete_state, [], "State does not match its schema", %{
+          issues: issues
+        })
+
+      true ->
+        Error.validation_result(:invalid_state, [], "State does not match its schema", %{issues: issues})
     end
   end
 

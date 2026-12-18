@@ -60,19 +60,23 @@ defmodule Jido.AI.Browser do
          {:ok, agent_rules, host_rules, config} <- policies(context, "search"),
          {:ok, key} <- brave_key(config) do
       bounded(fn deadline ->
-        url = @brave_url <> "?" <> URI.encode_query(q: query, count: 10, text_decorations: false)
-        # This fixed provider endpoint has a separate trust policy. Never follow a provider redirect.
-        uri = URI.parse(url)
-
-        with {:ok, %{body: body, status: 200} = response} <-
-               request(uri, [{"x-subscription-token", key}, {"accept", "application/json"}], deadline),
-             :ok <- unencoded(response),
-             {:ok, %{} = payload} <- Jason.decode(body) do
-          {:ok, %{results: normalize_results(payload, agent_rules, host_rules)}}
-        else
-          _error -> {:error, :search_failed}
-        end
+        search_results(query, key, agent_rules, host_rules, deadline)
       end)
+    end
+  end
+
+  defp search_results(query, key, agent_rules, host_rules, deadline) do
+    url = @brave_url <> "?" <> URI.encode_query(q: query, count: 10, text_decorations: false)
+    # This fixed provider endpoint has a separate trust policy. Never follow a provider redirect.
+    uri = URI.parse(url)
+
+    with {:ok, %{body: body, status: 200} = response} <-
+           request(uri, [{"x-subscription-token", key}, {"accept", "application/json"}], deadline),
+         :ok <- unencoded(response),
+         {:ok, %{} = payload} <- Jason.decode(body) do
+      {:ok, %{results: normalize_results(payload, agent_rules, host_rules)}}
+    else
+      _error -> {:error, :search_failed}
     end
   end
 
@@ -86,35 +90,41 @@ defmodule Jido.AI.Browser do
     end
   end
 
-  defp read_page(uri, agent_rules, host_rules, {format, transport} = fetch_options, deadline, redirects) do
+  defp read_page(uri, agent_rules, host_rules, fetch_options, deadline, redirects) do
     if Policy.allowed?(uri, agent_rules, host_rules) do
-      case page_request(uri, transport, deadline) do
-        {:ok, %{body: body}} when byte_size(body) > @max_body ->
-          {:error, :response_too_large}
-
-        {:ok, %{status: 200} = response} ->
-          with :ok <- unencoded(response),
-               {:ok, text} <- readable(response, format) do
-            {:ok, %{url: URI.to_string(uri), text: text}}
-          end
-
-        {:ok, %{status: status, headers: headers}} when status in [301, 302, 303, 307, 308] ->
-          if redirects == 0 do
-            {:error, :redirect_limit}
-          else
-            with {:ok, destination} <- Policy.redirect(uri, header(headers, "location")) do
-              read_page(destination, agent_rules, host_rules, fetch_options, deadline, redirects - 1)
-            end
-          end
-
-        {:ok, _response} ->
-          {:error, :unexpected_http_status}
-
-        {:error, _reason} = error ->
-          error
-      end
+      fetch_allowed_page(uri, agent_rules, host_rules, fetch_options, deadline, redirects)
     else
       {:error, :destination_blocked}
+    end
+  end
+
+  defp follow_redirect(_uri, _headers, _rules, _options, _deadline, 0), do: {:error, :redirect_limit}
+
+  defp follow_redirect(uri, headers, {agent_rules, host_rules}, fetch_options, deadline, redirects) do
+    with {:ok, destination} <- Policy.redirect(uri, header(headers, "location")) do
+      read_page(destination, agent_rules, host_rules, fetch_options, deadline, redirects - 1)
+    end
+  end
+
+  defp fetch_allowed_page(uri, agent_rules, host_rules, {format, transport} = fetch_options, deadline, redirects) do
+    case page_request(uri, transport, deadline) do
+      {:ok, %{body: body}} when byte_size(body) > @max_body ->
+        {:error, :response_too_large}
+
+      {:ok, %{status: 200} = response} ->
+        with :ok <- unencoded(response),
+             {:ok, text} <- readable(response, format) do
+          {:ok, %{url: URI.to_string(uri), text: text}}
+        end
+
+      {:ok, %{status: status, headers: headers}} when status in [301, 302, 303, 307, 308] ->
+        follow_redirect(uri, headers, {agent_rules, host_rules}, fetch_options, deadline, redirects)
+
+      {:ok, _response} ->
+        {:error, :unexpected_http_status}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

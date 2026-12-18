@@ -51,63 +51,64 @@ defmodule Jido.Exec.ActionBoundary do
     }
 
     Telemetry.span(:action, Telemetry.action_metadata(metadata_node, context), fn ->
-      with {:ok, params} <-
-             Validation.callback(instruction.target, :validate_params, instruction.params, :input),
-           result <-
-             Runtime.with_tool_recorder(Map.get(context.runtime, :__jido_tool_recorder__), fn ->
-               invoke(instruction.target, params, Runtime.user_context(action_context), control)
-             end),
-           result <- validate_output(instruction.target, result) do
-        result
-      end
+      run_validated(instruction, action_context, context, control)
     end)
+  end
+
+  defp run_validated(instruction, action_context, context, control) do
+    with {:ok, params} <-
+           Validation.callback(instruction.target, :validate_params, instruction.params, :input),
+         result <-
+           Runtime.with_tool_recorder(Map.get(context.runtime, :__jido_tool_recorder__), fn ->
+             invoke(instruction.target, params, Runtime.user_context(action_context), control)
+           end) do
+      validate_output(instruction.target, result)
+    end
   end
 
   defp invoke(action, params, context, control) do
     case action
          |> Validation.apply(:run, [params, context], :run)
          |> tap(&record_effect_count/1) do
-      {:ok, {:ok, output}} ->
-        {:ok, output, [], :none}
-
-      {:ok, {:ok, output, effects}} when is_list(effects) ->
-        if List.improper?(effects), do: invalid_effects(action, effects), else: {:ok, output, effects, :none}
-
-      {:ok, {:ok, _output, effects}} ->
-        invalid_effects(action, effects)
-
-      {:ok, {:error, reason}} ->
-        {:error, normalize_error(action, reason)}
-
-      {:ok, {:error, reason, _effects}} ->
-        {:error, normalize_error(action, reason)}
-
-      {:ok, {:handoff, input, target}} when control in [:handoff, :invoke] ->
-        {:handoff, input, target}
-
-      {:ok, {:handoff, _input, _target}} ->
-        {:error,
-         Error.execution_error("only a Handoff selector can hand off", %{
-           action: action,
-           phase: :run,
-           reason: :unsupported_handoff
-         })}
-
-      {:ok, {:continue, input, target}} ->
-        continue_result(control, action, input, target)
-
-      {:ok, other} ->
-        {:error,
-         Error.execution_error("Action returned an invalid value", %{
-           action: action,
-           phase: :run,
-           return: other,
-           reason: :invalid_return
-         })}
+      {:ok, result} ->
+        action_result(result, action, control)
 
       {:error, error} ->
         {:error, error}
     end
+  end
+
+  defp action_result({:ok, output}, _action, _control), do: {:ok, output, [], :none}
+
+  defp action_result({:ok, output, effects}, action, _control) do
+    if is_list(effects) and not List.improper?(effects),
+      do: {:ok, output, effects, :none},
+      else: invalid_effects(action, effects)
+  end
+
+  defp action_result({:error, reason}, action, _control), do: {:error, normalize_error(action, reason)}
+  defp action_result({:error, reason, _effects}, action, _control), do: {:error, normalize_error(action, reason)}
+  defp action_result({:handoff, _, _} = handoff, _action, control) when control in [:handoff, :invoke], do: handoff
+
+  defp action_result({:handoff, _, _}, action, _control) do
+    {:error,
+     Error.execution_error("only a Handoff selector can hand off", %{
+       action: action,
+       phase: :run,
+       reason: :unsupported_handoff
+     })}
+  end
+
+  defp action_result({:continue, input, target}, action, control), do: continue_result(control, action, input, target)
+
+  defp action_result(other, action, _control) do
+    {:error,
+     Error.execution_error("Action returned an invalid value", %{
+       action: action,
+       phase: :run,
+       return: other,
+       reason: :invalid_return
+     })}
   end
 
   defp validate_output(action, {:ok, value, effects, :none}) do

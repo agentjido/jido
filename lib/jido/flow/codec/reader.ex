@@ -1,13 +1,13 @@
 defmodule Jido.Flow.Codec.Reader do
   @moduledoc false
 
-  alias Jido.Error
-  alias Jido.Flow.Component
-  alias Jido.Flow.Codec
   alias Jido.Catalog
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.Reference
+  alias Jido.Error
+  alias Jido.Flow.Codec
   alias Jido.Flow.Codec.{Limits, Paths, Value}
+  alias Jido.Flow.Component
 
   @root [
     name: :name,
@@ -55,21 +55,7 @@ defmodule Jido.Flow.Codec.Reader do
     with :ok <- reject_field_keys(unknown, [:kind | Keyword.keys(fields)], stored) do
       {values, paths} =
         Enum.reduce(fields, {unknown, %{canonical => stored}}, fn {field, type}, {result, paths} ->
-          key = Atom.to_string(field)
-
-          case Map.fetch(values, key) do
-            :error ->
-              {result, paths}
-
-            {:ok, value} ->
-              case field(type, value, registry, stored ++ [key], canonical ++ [field]) do
-                {:ok, value, nested_paths} ->
-                  {Map.put(result, field, value), Map.merge(paths, nested_paths)}
-
-                {:error, nested} ->
-                  {Map.put(result, field, Component.stored_field_error(nested)), paths}
-              end
-          end
+          read_field({field, type}, values, {result, paths}, registry, stored, canonical)
         end)
 
       {:ok, values, paths}
@@ -82,6 +68,24 @@ defmodule Jido.Flow.Codec.Reader do
        Component.stored_field_error([
          Error.validation_error("stored Flow field must be a map", %{path: stored})
        ]), %{canonical => stored}}
+
+  defp read_field({field, type}, values, {result, paths}, registry, stored, canonical) do
+    key = Atom.to_string(field)
+
+    case Map.fetch(values, key) do
+      :error ->
+        {result, paths}
+
+      {:ok, value} ->
+        case field(type, value, registry, stored ++ [key], canonical ++ [field]) do
+          {:ok, value, nested_paths} ->
+            {Map.put(result, field, value), Map.merge(paths, nested_paths)}
+
+          {:error, nested} ->
+            {Map.put(result, field, Component.stored_field_error(nested)), paths}
+        end
+    end
+  end
 
   defp reject_field_keys(unknown, reserved, stored) do
     errors =

@@ -2,9 +2,9 @@ defmodule Jido.Persistence.Checkpoint do
   @moduledoc false
 
   alias Jido.Agent
+  alias Jido.Persistence.Plugin, as: PersistencePlugin
   alias Jido.Persistence.Record
   alias Jido.Persistence.Snapshot
-  alias Jido.Persistence.Plugin, as: PersistencePlugin
   alias Jido.Plugin.Spec.Agent, as: AgentSpec
   alias Jido.Plugin.Spec.Persistence, as: PersistenceSpec
 

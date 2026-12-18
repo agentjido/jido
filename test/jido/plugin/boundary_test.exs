@@ -128,6 +128,8 @@ end
 defmodule Jido.Plugin.DefinitionContractTest do
   use Covenant.Case, component: "jido.plugin.definition", async: false
 
+  import Jido.Test.InvalidCall
+
   import Jido.Test.PublicAPI
 
   alias Jido.Error.ValidationError
@@ -158,15 +160,11 @@ defmodule Jido.Plugin.DefinitionContractTest do
     assert Manifest.options_for(manifest, :agent_server, options) == options
     assert Manifest.options_for(%{manifest | option_keys: %{}}, :agent, options) == options
 
-    assert_raise FunctionClauseError, fn -> apply(Manifest, :facet, [manifest, :unknown]) end
+    assert_rejected(FunctionClauseError, {Manifest, :facet, [manifest, :unknown]})
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Manifest, :options_for, [manifest, :unknown, options])
-    end
+    assert_rejected(FunctionClauseError, {Manifest, :options_for, [manifest, :unknown, options]})
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Manifest, :options_for, [manifest, :agent, %{}])
-    end
+    assert_rejected(FunctionClauseError, {Manifest, :options_for, [manifest, :agent, %{}]})
 
     assert_raise ArgumentError, fn -> Manifest.options_for(manifest, :agent, [:invalid]) end
 

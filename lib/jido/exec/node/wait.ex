@@ -2,8 +2,8 @@ defmodule Jido.Exec.Node.Wait do
   @moduledoc false
   alias Jido.Exec.ValueResolver
   alias Jido.Exec.Wait, as: WaitValue
-  alias Runic.Workflow.{Fact, Runnable}
   alias Runic.Workflow.Events.{ActivationConsumed, FactProduced}
+  alias Runic.Workflow.{Fact, Runnable}
 
   @enforce_keys [:id, :name, :hash, :options, :node_path]
   defstruct [:id, :name, :hash, :options, :node_path, :location]

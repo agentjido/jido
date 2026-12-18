@@ -1,13 +1,13 @@
 defmodule Jido.Flow.ConditionNormalizationTest do
   use ExUnit.Case, async: true
 
+  alias Jido.Error.ValidationError
   alias Jido.Expr
   alias Jido.Flow
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Flow.DSL.ValueParser
-  alias Jido.Error.ValidationError
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   test "Boolean literals and references keep one shape across authoring forms" do
     cases = [

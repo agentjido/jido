@@ -112,7 +112,7 @@ defmodule Jido.AI.ModelExecution.ContextTest do
     assert manifest.request.options[:api_key] == "[REDACTED]"
     assert manifest.response.status == :ok
     assert manifest.response.call_metadata.usage.input_tokens == 12
-    assert length(manifest.response.context.messages) == 3
+    assert [_, _, _] = manifest.response.context.messages
     refute Map.has_key?(hd(manifest.request.context.messages), :content)
 
     full = completed |> Snapshot.new(content: :full) |> Snapshot.to_map()

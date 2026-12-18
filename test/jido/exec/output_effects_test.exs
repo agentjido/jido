@@ -62,7 +62,7 @@ defmodule Jido.Exec.OutputEffectsTest do
 
     {_output, join} = chain |> Exec.Compiler.compile!() |> output_join()
 
-    assert length(join.joins) == 2
+    assert [_, _] = join.joins
     assert {:ok, %{label: "x"}, effects} = Exec.run(chain, %{prefix: "x"})
     assert effects == List.duplicate("x", 20)
   end

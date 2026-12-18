@@ -50,18 +50,22 @@ defmodule Jido.Test.Examples.Catalog do
     records
     |> Enum.with_index(1)
     |> Enum.reduce(errors, fn {record, index}, current ->
-      Enum.reduce(fields, current, fn field, field_errors ->
-        if present?(Map.get(record, field)) do
-          field_errors
-        else
-          ["#{label} #{index} is missing #{field}" | field_errors]
-        end
-      end)
+      check_fields(fields, current, record, index, label)
     end)
   end
 
   defp require_fields(errors, _records, _fields, label),
     do: ["#{label} register must be a list" | errors]
+
+  defp check_fields(fields, current, record, index, label) do
+    Enum.reduce(fields, current, fn field, field_errors ->
+      if present?(Map.get(record, field)) do
+        field_errors
+      else
+        ["#{label} #{index} is missing #{field}" | field_errors]
+      end
+    end)
+  end
 
   defp validate_categories(errors, categories) when is_list(categories) do
     errors
@@ -161,36 +165,7 @@ defmodule Jido.Test.Examples.Catalog do
 
     {errors, locations} =
       Enum.reduce(assets, {errors, []}, fn {label, path, root}, {current, found} ->
-        case numbered_location(path, root) do
-          {:ok, chapter, lesson} ->
-            chapter_number = String.slice(chapter, 0, 2)
-
-            lesson_number =
-              case Regex.run(@lesson_pattern, lesson) do
-                [_, number] -> number
-                _ -> nil
-              end
-
-            next =
-              current
-              |> maybe_error(
-                not Regex.match?(@chapter_pattern, chapter),
-                "#{label} chapter must use NN_chapter: #{path}"
-              )
-              |> maybe_error(
-                is_nil(lesson_number),
-                "#{label} lesson must use NN_NN_lesson: #{path}"
-              )
-              |> maybe_error(
-                is_binary(lesson_number) and lesson_number != chapter_number,
-                "#{label} lesson chapter prefix does not match its parent: #{path}"
-              )
-
-            {next, [{chapter, lesson} | found]}
-
-          :error ->
-            {["#{label} path must use NN_chapter/NN_NN_lesson: #{path}" | current], found}
-        end
+        check_location(label, path, root, current, found)
       end)
 
     unique_locations = Enum.uniq(locations)
@@ -203,13 +178,46 @@ defmodule Jido.Test.Examples.Catalog do
 
     errors
     |> maybe_error(
-      length(unique_locations) > 1,
+      match?([_, _ | _], unique_locations),
       "paired assets are not co-located in one numbered lesson: #{entry["id"]}"
     )
     |> maybe_error(
       is_binary(expected_id) and entry["id"] != expected_id,
       "example id does not match its numbered lesson: #{entry["id"]}"
     )
+  end
+
+  defp check_location(label, path, root, current, found) do
+    case numbered_location(path, root) do
+      {:ok, chapter, lesson} ->
+        chapter_number = String.slice(chapter, 0, 2)
+
+        lesson_number =
+          case Regex.run(@lesson_pattern, lesson) do
+            [_, number] -> number
+            _ -> nil
+          end
+
+        next =
+          current
+          |> maybe_error(
+            not Regex.match?(@chapter_pattern, chapter),
+            "#{label} chapter must use NN_chapter: #{path}"
+          )
+          |> maybe_error(
+            is_nil(lesson_number),
+            "#{label} lesson must use NN_NN_lesson: #{path}"
+          )
+          |> maybe_error(
+            is_binary(lesson_number) and lesson_number != chapter_number,
+            "#{label} lesson chapter prefix does not match its parent: #{path}"
+          )
+
+        {next, [{chapter, lesson} | found]}
+
+      :error ->
+        {["#{label} path must use NN_chapter/NN_NN_lesson: #{path}" | current], found}
+    end
   end
 
   defp numbered_location(path, root) do

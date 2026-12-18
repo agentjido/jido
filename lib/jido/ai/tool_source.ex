@@ -141,22 +141,26 @@ defmodule Jido.AI.ToolSource do
     if List.improper?(definitions) do
       {:error, :invalid_tool_source_definitions}
     else
-      definitions
-      |> Enum.reduce_while({:ok, []}, fn definition, {:ok, tools} ->
-        case normalize_definition(definition, module, config) do
-          {:ok, normalized} -> {:cont, {:ok, [normalized | tools]}}
-          {:error, reason} -> {:halt, {:error, reason}}
-        end
-      end)
-      |> case do
-        {:ok, tools} -> {:ok, Enum.reverse(tools)}
-        error -> error
-      end
+      collect_definitions(definitions, module, config)
     end
   end
 
   defp normalize_definitions(_definitions, _module, _config),
     do: {:error, :invalid_tool_source_definitions}
+
+  defp collect_definitions(definitions, module, config) do
+    definitions
+    |> Enum.reduce_while({:ok, []}, fn definition, {:ok, tools} ->
+      case normalize_definition(definition, module, config) do
+        {:ok, normalized} -> {:cont, {:ok, [normalized | tools]}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, tools} -> {:ok, Enum.reverse(tools)}
+      error -> error
+    end
+  end
 
   defp normalize_definition(%ReqLLM.Tool{} = definition, module, config) do
     definition

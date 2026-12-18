@@ -76,8 +76,8 @@ defmodule Jido.Signal.Router do
       {:ok, [:create_user, :user_event]} = MyApp.UserRouter.route(signal)
   """
 
-  alias Jido.Signal
   alias Jido.Error
+  alias Jido.Signal
   alias Jido.Signal.Router.Index
 
   @type path :: String.t() | module()
@@ -152,7 +152,17 @@ defmodule Jido.Signal.Router do
     end
   end
 
-  def normalize(routes) when is_list(routes) and is_integer(length(routes)) do
+  def normalize(route_spec) when is_tuple(route_spec), do: normalize([route_spec])
+
+  def normalize(routes) do
+    if is_list(routes) and not List.improper?(routes) do
+      normalize_routes(routes)
+    else
+      invalid_route_spec(routes)
+    end
+  end
+
+  defp normalize_routes(routes) do
     routes
     |> Enum.reduce_while({:ok, []}, fn input, {:ok, acc} ->
       with {:ok, route} <- normalize_route_spec(input),
@@ -164,9 +174,6 @@ defmodule Jido.Signal.Router do
     end)
     |> reverse_normalized_routes()
   end
-
-  def normalize(route_spec) when is_tuple(route_spec), do: normalize([route_spec])
-  def normalize(invalid), do: invalid_route_spec(invalid)
 
   @doc """
   Creates a Router from route specifications.
@@ -220,16 +227,18 @@ defmodule Jido.Signal.Router do
 
   @doc "Removes all routes that have one of the specified paths."
   @spec remove(t(), path() | [path()]) :: {:ok, t()} | {:error, term()}
-  def remove(%State{} = router, paths) when is_list(paths) and is_integer(length(paths)) do
-    with {:ok, paths} <- resolve_paths(paths) do
-      {:ok, Index.remove(router, paths)}
-    end
-  end
-
   def remove(%State{} = router, path) when is_binary(path) or is_atom(path),
     do: remove(router, [path])
 
-  def remove(%State{}, invalid), do: invalid_path(invalid)
+  def remove(%State{} = router, paths) do
+    if is_list(paths) and not List.improper?(paths) do
+      with {:ok, paths} <- resolve_paths(paths) do
+        {:ok, Index.remove(router, paths)}
+      end
+    else
+      invalid_path(paths)
+    end
+  end
 
   @doc "Appends routes or another Router to a Router."
   @spec merge(t(), t() | [Route.t()] | [route_spec()]) ::
@@ -270,7 +279,19 @@ defmodule Jido.Signal.Router do
     end
   end
 
-  def validate(routes) when is_list(routes) and is_integer(length(routes)) do
+  def validate(routes) do
+    if is_list(routes) and not List.improper?(routes) do
+      validate_routes(routes)
+    else
+      {:error,
+       Error.validation_error(
+         "Expected Route struct or list of Route structs",
+         %{kind: :input, subject: "routes", field: "routes", value: routes}
+       )}
+    end
+  end
+
+  defp validate_routes(routes) do
     routes
     |> Enum.reduce_while({:ok, []}, fn
       %Route{} = route, {:ok, acc} ->
@@ -293,14 +314,6 @@ defmodule Jido.Signal.Router do
       {:ok, validated} -> {:ok, Enum.reverse(validated)}
       {:error, _error} = error -> error
     end
-  end
-
-  def validate(invalid) do
-    {:error,
-     Error.validation_error(
-       "Expected Route struct or list of Route structs",
-       %{kind: :input, subject: "routes", field: "routes", value: invalid}
-     )}
   end
 
   @doc """
@@ -355,7 +368,15 @@ defmodule Jido.Signal.Router do
 
   @doc "Filters Signals whose types match a route path pattern."
   @spec filter([Signal.t()] | term(), String.t() | term()) :: [Signal.t()]
-  def filter(signals, pattern) when is_list(signals) and is_integer(length(signals)) do
+  def filter(signals, pattern) do
+    if is_list(signals) and not List.improper?(signals) do
+      filter_signals(signals, pattern)
+    else
+      []
+    end
+  end
+
+  defp filter_signals(signals, pattern) do
     case query_path(pattern) do
       {:ok, pattern} ->
         Enum.filter(signals, fn
@@ -367,8 +388,6 @@ defmodule Jido.Signal.Router do
         []
     end
   end
-
-  def filter(_signals, _pattern), do: []
 
   @doc "Checks if an exact route path is registered."
   @spec has_route?(t(), term()) :: boolean()

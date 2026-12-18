@@ -3,8 +3,8 @@ defmodule Jido.Persistence.MnesiaTest do
 
   alias Jido.Persistence
   alias Jido.Persistence.{Mnesia, Store}
-  alias Jido.Test.Persistence.AdapterConformance
   alias Jido.Test.AgentServer.RuntimeFixtures.RuntimeAgent
+  alias Jido.Test.Persistence.AdapterConformance
 
   setup do
     {:ok, _started} = Application.ensure_all_started(:mnesia)

@@ -11,8 +11,8 @@ defmodule Jido.AI.Thread.Projection do
   are also excluded.
   """
 
-  alias Jido.{Session, Thread}
   alias Jido.AI.ContentPartCodec
+  alias Jido.{Session, Thread}
 
   @roles [:system, :user, :assistant, :tool]
 
@@ -174,43 +174,45 @@ defmodule Jido.AI.Thread.Projection do
   @doc "Projects a Thread and reports why each model message was included or excluded."
   @spec explain(Session.t(), map()) :: {:ok, map()} | {:error, :invalid_context}
   def explain(%Session{thread: thread}, config) when is_map(config) do
-    with {:ok, _thread} <- Thread.validate(thread) do
-      entries = Thread.to_list(thread)
-      outcomes = request_outcomes(entries)
-      message_entries = Enum.filter(entries, &message_entry?/1)
-      eligible_entries = Enum.filter(message_entries, &context_entry?(&1, outcomes))
+    case Thread.validate(thread) do
+      {:ok, _thread} ->
+        entries = Thread.to_list(thread)
+        outcomes = request_outcomes(entries)
+        message_entries = Enum.filter(entries, &message_entry?/1)
+        eligible_entries = Enum.filter(message_entries, &context_entry?(&1, outcomes))
 
-      case decode_entry_pairs(eligible_entries) do
-        {:ok, pairs} ->
-          completed = complete_exchanges(pairs)
-          selected = select_turns(completed, config)
-          completed_sequences = entry_sequences(completed)
-          selected_sequences = entry_sequences(selected)
+        case decode_entry_pairs(eligible_entries) do
+          {:ok, pairs} ->
+            completed = complete_exchanges(pairs)
+            selected = select_turns(completed, config)
+            completed_sequences = entry_sequences(completed)
+            selected_sequences = entry_sequences(selected)
 
-          {:ok,
-           %{
-             messages: Enum.map(selected, &elem(&1, 1)),
-             entries: Enum.map(selected, &portable_pair/1),
-             decisions:
-               projection_decisions(
-                 message_entries,
-                 eligible_entries,
-                 completed_sequences,
-                 selected_sequences,
-                 outcomes
-               ),
-             available_messages: length(completed),
-             included_messages: length(selected),
-             dropped_messages: length(completed) - length(selected),
-             first_seq: sequence(List.first(selected)),
-             last_seq: sequence(List.last(selected))
-           }}
+            {:ok,
+             %{
+               messages: Enum.map(selected, &elem(&1, 1)),
+               entries: Enum.map(selected, &portable_pair/1),
+               decisions:
+                 projection_decisions(
+                   message_entries,
+                   eligible_entries,
+                   completed_sequences,
+                   selected_sequences,
+                   outcomes
+                 ),
+               available_messages: length(completed),
+               included_messages: length(selected),
+               dropped_messages: length(completed) - length(selected),
+               first_seq: sequence(List.first(selected)),
+               last_seq: sequence(List.last(selected))
+             }}
 
-        error ->
-          error
-      end
-    else
-      _other -> {:error, :invalid_context}
+          error ->
+            error
+        end
+
+      _other ->
+        {:error, :invalid_context}
     end
   end
 
@@ -310,17 +312,21 @@ defmodule Jido.AI.Thread.Projection do
   defp request_outcomes(entries) do
     Enum.reduce(entries, %{}, fn entry, outcomes ->
       if entry.kind in [:ai_request_outcome, "ai_request_outcome"] do
-        case field(entry.refs, :run_id) do
-          run_id when is_binary(run_id) and run_id != "" ->
-            Map.put(outcomes, run_id, field(entry.payload, :status) in [:completed, "completed"])
-
-          _other ->
-            outcomes
-        end
+        put_request_outcome(outcomes, entry)
       else
         outcomes
       end
     end)
+  end
+
+  defp put_request_outcome(outcomes, entry) do
+    case field(entry.refs, :run_id) do
+      run_id when is_binary(run_id) and run_id != "" ->
+        Map.put(outcomes, run_id, field(entry.payload, :status) in [:completed, "completed"])
+
+      _other ->
+        outcomes
+    end
   end
 
   defp context_entry?(entry, outcomes) do
@@ -333,35 +339,45 @@ defmodule Jido.AI.Thread.Projection do
   # Keep an assistant tool request only when every call has one matching tool result.
   defp complete_exchanges(pairs) do
     {completed, _pending, _open} =
-      Enum.reduce(pairs, {[], [], %{}}, fn {entry, message} = pair, {completed, pending, open} ->
-        cond do
-          message.role == :assistant and message.tool_calls != [] ->
-            ids = Enum.map(message.tool_calls, & &1.id)
-
-            if ids == Enum.uniq(ids) and Enum.all?(ids, &(is_binary(&1) and &1 != "")) do
-              {completed, [pair], Map.new(message.tool_calls, &{&1.id, &1.name})}
-            else
-              {completed, [], %{}}
-            end
-
-          message.role == :tool and Map.has_key?(open, message.tool_call_id) and
-              message.name in [nil, open[message.tool_call_id]] ->
-            next_open = Map.delete(open, message.tool_call_id)
-            next_pending = [{entry, message} | pending]
-
-            if map_size(next_open) == 0,
-              do: {next_pending ++ completed, [], next_open},
-              else: {completed, next_pending, next_open}
-
-          message.role == :tool ->
-            {completed, pending, open}
-
-          true ->
-            {[pair | completed], [], %{}}
-        end
-      end)
+      Enum.reduce(pairs, {[], [], %{}}, &collect_exchange/2)
 
     Enum.reverse(completed)
+  end
+
+  defp collect_exchange({_entry, message} = pair, {completed, pending, open} = acc) do
+    cond do
+      message.role == :assistant and message.tool_calls != [] ->
+        start_exchange(pair, message.tool_calls, completed)
+
+      message.role == :tool and Map.has_key?(open, message.tool_call_id) and
+          message.name in [nil, open[message.tool_call_id]] ->
+        close_tool_call(pair, completed, pending, open)
+
+      message.role == :tool ->
+        acc
+
+      true ->
+        {[pair | completed], [], %{}}
+    end
+  end
+
+  defp start_exchange(pair, calls, completed) do
+    ids = Enum.map(calls, & &1.id)
+
+    if ids == Enum.uniq(ids) and Enum.all?(ids, &(is_binary(&1) and &1 != "")) do
+      {completed, [pair], Map.new(calls, &{&1.id, &1.name})}
+    else
+      {completed, [], %{}}
+    end
+  end
+
+  defp close_tool_call({entry, message}, completed, pending, open) do
+    next_open = Map.delete(open, message.tool_call_id)
+    next_pending = [{entry, message} | pending]
+
+    if map_size(next_open) == 0,
+      do: {next_pending ++ completed, [], next_open},
+      else: {completed, next_pending, next_open}
   end
 
   defp select_turns(pairs, config) do
@@ -528,10 +544,12 @@ defmodule Jido.AI.Thread.Projection do
 
   defp req_llm_messages(entries) do
     Enum.reduce_while(entries, {:ok, []}, fn entry, {:ok, messages} ->
-      with {:ok, message} <- entry.message |> restore_content() |> req_llm_message() do
-        {:cont, {:ok, [put_thread_source(message, entry) | messages]}}
-      else
-        _error -> {:halt, {:error, :invalid_context}}
+      case entry.message |> restore_content() |> req_llm_message() do
+        {:ok, message} ->
+          {:cont, {:ok, [put_thread_source(message, entry) | messages]}}
+
+        _error ->
+          {:halt, {:error, :invalid_context}}
       end
     end)
     |> case do

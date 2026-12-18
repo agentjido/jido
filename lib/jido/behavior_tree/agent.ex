@@ -35,7 +35,7 @@ defmodule Jido.BehaviorTree.Agent do
   use GenServer
 
   alias Jido.Agent, as: JidoAgent
-  alias Jido.BehaviorTree.{Tree, Tick, Blackboard, Error, Status}
+  alias Jido.BehaviorTree.{Blackboard, Error, Status, Tick, Tree}
 
   @typedoc "Agent execution mode"
   @type mode :: :manual | :auto

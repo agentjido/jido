@@ -132,17 +132,7 @@ defmodule Jido.AgentServer.Worker.Options do
              runner = Jido.Instance.Names.exec_runner(jido),
              true <- Keyword.get(opts, :runner, runner) == runner,
              true <- valid_partition?(opts[:partition]) do
-          defaults = Jido.Instance.RuntimeStore.instance_agent_server_options(jido)
-          idle_policy = if opts[:persistence] == false, do: :stop, else: Keyword.fetch!(defaults, :idle_policy)
-
-          merged =
-            defaults
-            |> Keyword.merge(opts)
-            |> Keyword.put(:idle_timeout, Keyword.fetch!(defaults, :idle_timeout))
-            |> Keyword.put(:idle_policy, idle_policy)
-            |> Keyword.put(:runner, runner)
-
-          {:ok, merged}
+          merge_instance_options(jido, opts, runner)
         else
           {:error, _reason} = error -> error
           _ -> Lifecycle.invalid_options("invalid Jido instance, partition, or Runner ownership")
@@ -151,6 +141,20 @@ defmodule Jido.AgentServer.Worker.Options do
       _ ->
         Lifecycle.invalid_options("jido must name a running instance")
     end
+  end
+
+  defp merge_instance_options(jido, opts, runner) do
+    defaults = Jido.Instance.RuntimeStore.instance_agent_server_options(jido)
+    idle_policy = if opts[:persistence] == false, do: :stop, else: Keyword.fetch!(defaults, :idle_policy)
+
+    merged =
+      defaults
+      |> Keyword.merge(opts)
+      |> Keyword.put(:idle_timeout, Keyword.fetch!(defaults, :idle_timeout))
+      |> Keyword.put(:idle_policy, idle_policy)
+      |> Keyword.put(:runner, runner)
+
+    {:ok, merged}
   end
 
   defp instance_children_live?(pid, jido) do
@@ -211,13 +215,12 @@ defmodule Jido.AgentServer.Worker.Options do
          :ok <- Lifecycle.validate_timeout(opts, :commit_timeout),
          :ok <- Lifecycle.validate_timeout(opts, :idle_timeout, false),
          :ok <- Lifecycle.validate_setting(opts[:idle_policy] in [:stop, :hibernate], :idle_policy),
-         :ok <- Lifecycle.validate_limit(opts, :max_directives_per_turn),
-         :ok <-
-           Lifecycle.validate_setting(
-             Effects.validate_dispatch(opts[:default_dispatch]) == :ok,
-             :default_dispatch
-           ),
-         do: :ok
+         :ok <- Lifecycle.validate_limit(opts, :max_directives_per_turn) do
+      Lifecycle.validate_setting(
+        Effects.validate_dispatch(opts[:default_dispatch]) == :ok,
+        :default_dispatch
+      )
+    end
   end
 
   defp validate_activation_scope(opts) do

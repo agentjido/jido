@@ -65,13 +65,17 @@ defmodule Jido.Test.Property.Signal.FaultStore do
     if fault do
       fault(fault)
     else
-      Agent.get_and_update(agent, fn state ->
-        case fun.(state.memory) do
-          {:ok, memory} -> {{:ok, agent}, %{state | memory: memory}}
-          error -> {error, state}
-        end
-      end)
+      apply_write(agent, fun)
     end
+  end
+
+  defp apply_write(agent, fun) do
+    Agent.get_and_update(agent, fn state ->
+      case fun.(state.memory) do
+        {:ok, memory} -> {{:ok, agent}, %{state | memory: memory}}
+        error -> {error, state}
+      end
+    end)
   end
 
   defp fault("error"), do: {:error, :injected}

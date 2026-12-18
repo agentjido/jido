@@ -1,7 +1,7 @@
 defmodule Jido.AI.Tools.ContractTest do
   use Covenant.Case, component: "jido.ai.tools", async: true
 
-  alias Jido.AI.{ToolResult, ToolSource, Toolset}
+  alias Jido.AI.{ToolResult, Toolset, ToolSource}
   alias Jido.Test.AI.{DynamicToolSource, Tools}
 
   @tag obligation: ["jido.ai.tools.I1", "jido.ai.tools.I3", "jido.ai.tools.I4"]

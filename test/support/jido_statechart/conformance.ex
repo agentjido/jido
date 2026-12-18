@@ -2,8 +2,8 @@ defmodule Jido.Statechart.Conformance do
   @moduledoc false
 
   alias Jido.{AgentServer, Signal}
-  alias Jido.Statechart
   alias Jido.Plugin.Statechart, as: Plugin
+  alias Jido.Statechart
   alias Jido.Statechart.{BasicHTTP, SCXML}
   alias Jido.Statechart.Conformance.Template
   alias Jido.Statechart.SCXML.Unsupported
@@ -176,14 +176,18 @@ defmodule Jido.Statechart.Conformance do
     case logs do
       %{"fixture" => [{"name is ", "childToParent"}, {"type is ", "external"} | _] = original}
       when map_size(logs) == 2 ->
-        if Enum.map(original, &elem(&1, 0)) == labels and
-             Enum.all?(logs, fn {_, entries} -> entries == original end),
-           do: :ok,
-           else: {:fail, {:forwarded_event_logs, logs}}
+        check_forwarded_logs(original, logs, labels)
 
       _ ->
         {:fail, {:forwarded_event_logs, logs}}
     end
+  end
+
+  defp check_forwarded_logs(original, logs, labels) do
+    if Enum.map(original, &elem(&1, 0)) == labels and
+         Enum.all?(logs, fn {_, entries} -> entries == original end),
+       do: :ok,
+       else: {:fail, {:forwarded_event_logs, logs}}
   end
 
   # Fixture 513 supplies a manual POST and requires an HTTP 200 response.

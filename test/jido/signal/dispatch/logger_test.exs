@@ -106,7 +106,7 @@ defmodule Jido.Signal.Dispatch.LoggerAdapterTest do
         assert :ok = LoggerAdapter.deliver(signal, level: :invalid)
       end)
 
-    assert length(Regex.scan(~r/SIGNAL: log\.test/, log)) == 2
+    assert [_, _] = Regex.scan(~r/SIGNAL: log\.test/, log)
   end
 
   defp signal(data), do: Signal.new!("log.test", data, source: "/test")

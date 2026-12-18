@@ -1,10 +1,10 @@
 defmodule Jido.Flow.Definition do
   @moduledoc false
 
-  alias Jido.Instruction.Config
   alias Jido.Error
   alias Jido.Error.ValidationError
   alias Jido.Flow.{Component, Graph, Ref, Validation, Value}
+  alias Jido.Instruction.Config
 
   @keys [:name, :description, :schema, :output_schema, :components, :output]
   @type call :: Component.call()

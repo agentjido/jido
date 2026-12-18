@@ -24,9 +24,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
           :ok
 
         length(hashes) >= @page_size ->
-          with :ok <- seal(config, page_key(key, count + 1), hashes) do
-            replace(config, key, condition, count + 1, [hash])
-          end
+          start_page(config, key, hash, count, hashes, condition)
 
         true ->
           replace(config, key, condition, count, [hash | hashes])
@@ -35,6 +33,12 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
         {:error, :conflict} -> add(config, key, hash, attempts - 1)
         result -> result
       end
+    end
+  end
+
+  defp start_page(config, key, hash, count, hashes, condition) do
+    with :ok <- seal(config, page_key(key, count + 1), hashes) do
+      replace(config, key, condition, count + 1, [hash])
     end
   end
 
@@ -122,7 +126,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
 
   defp page(config, key, opts \\ [trusted: true]) do
     case head(config, key, opts) do
-      {:ok, {0, hashes, _condition}} when length(hashes) >= @page_size -> {:ok, hashes}
+      {:ok, {0, hashes, _condition}} -> if full_page?(hashes), do: {:ok, hashes}, else: @invalid
       {:ok, _invalid} -> @invalid
       error -> error
     end
@@ -139,12 +143,16 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
       if count == 0 do
         remove(config, key)
       else
-        with {:ok, previous} <- page(config, page_key(key, count)),
-             :ok <- replace(config, key, condition, count - 1, previous),
-             {:ok, head} <- head(config, key) do
-          collect(config, key, head, delete)
-        end
+        collect_previous(config, key, count, condition, delete)
       end
+    end
+  end
+
+  defp collect_previous(config, key, count, condition, delete) do
+    with {:ok, previous} <- page(config, page_key(key, count)),
+         :ok <- replace(config, key, condition, count - 1, previous),
+         {:ok, head} <- head(config, key) do
+      collect(config, key, head, delete)
     end
   end
 
@@ -172,8 +180,9 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
       {:ok, :not_found} when newer_removed? ->
         drain_pages(config, key, number - 1, delete, true)
 
-      {:ok, {0, hashes, _condition}} when length(hashes) >= @page_size ->
-        with :ok <- delete.(hashes),
+      {:ok, {0, hashes, _condition}} ->
+        with :ok <- validate_page(hashes),
+             :ok <- delete.(hashes),
              :ok <- remove(config, page_key),
              do: drain_pages(config, key, number - 1, delete, false)
 
@@ -185,10 +194,12 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
     end
   end
 
-  defp delete_duplicate(config, key, count, hashes) when length(hashes) >= @page_size,
-    do: remove(config, page_key(key, count + 1))
+  defp delete_duplicate(config, key, count, hashes) do
+    if full_page?(hashes), do: remove(config, page_key(key, count + 1)), else: :ok
+  end
 
-  defp delete_duplicate(_config, _key, _count, _hashes), do: :ok
+  defp validate_page(hashes), do: if(full_page?(hashes), do: :ok, else: @invalid)
+  defp full_page?(hashes), do: Enum.count_until(hashes, @page_size) >= @page_size
 
   defp remove(config, key) do
     case Store.delete(config.store, key) do

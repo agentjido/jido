@@ -169,7 +169,7 @@ defmodule Jido.Signal.CodecTest do
                  max_payload_bytes: byte_size(encoded)
                )
 
-      assert length(signals) == 20_000
+      assert Enum.count(signals) == 20_000
     end
   end
 

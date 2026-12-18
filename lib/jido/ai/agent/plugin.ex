@@ -22,8 +22,8 @@ defmodule Jido.AI.Agent.Plugin do
   """
 
   alias Jido.Agent.Schema
-  alias Jido.Error
   alias Jido.Codec.{Issue, Reference}
+  alias Jido.Error
   alias Jido.Joi
   alias Spark.Dsl.Extension, as: SparkExtension
 
@@ -113,7 +113,7 @@ defmodule Jido.AI.Agent.Plugin do
     declarations = expressions(block)
     {browser, tools} = Enum.split_with(declarations, &match?({:browser, _, _}, &1))
 
-    unless Enum.all?(tools, &tool_declaration?/1) and length(browser) <= 1 do
+    unless Enum.all?(tools, &tool_declaration?/1) and not match?([_, _ | _], browser) do
       compile_error!(caller, caller.line, "tools accepts action, flow, and at most one browser block")
     end
 

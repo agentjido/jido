@@ -265,4 +265,34 @@ defmodule Jido.Instance.Options do
     {:error, error} = invalid(message, details)
     raise error
   end
+
+  @doc false
+  @spec invalid_runtime_input(atom(), map()) :: {:error, Error.ValidationError.t()}
+  def invalid_runtime_input(operation, details) do
+    {:error,
+     Jido.Error.validation_error("Jido runtime input is invalid",
+       kind: :input,
+       subject: Jido,
+       details: Map.put(details, :operation, operation)
+     )}
+  end
+
+  @doc false
+  @spec startup_agent(term(), keyword(), keyword()) :: {:ok, Jido.Agent.t()} | {:error, term()}
+  def startup_agent(%Jido.Agent{id: id} = agent, opts, _runtime_opts) when is_binary(id) do
+    if Keyword.delete(opts, :id) == [] and Keyword.get(opts, :id, id) == id,
+      do: {:ok, agent},
+      else: invalid_runtime_input(:start_agent, %{opts: opts})
+  end
+
+  def startup_agent(source, opts, runtime_opts) do
+    if runtime_opts[:persistence_mode] == :restore do
+      with {:ok, definition} <- Jido.Agent.Validation.resolve(source),
+           {:ok, opts} <- Jido.Agent.Schema.options(opts, [:id]),
+           :ok <- Jido.Agent.Schema.nonempty(opts[:id]),
+           do: {:ok, %{definition | id: opts.id}}
+    else
+      Jido.Agent.instantiate(source, opts)
+    end
+  end
 end

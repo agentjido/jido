@@ -79,19 +79,19 @@ defmodule Jido.Signal.Router.PatternTest do
 
     test "filters by exact match", %{signals: signals} do
       filtered = Router.filter(signals, "user.created")
-      assert length(filtered) == 1
+      assert [_] = filtered
       assert hd(filtered).type == "user.created"
     end
 
     test "filters by single wildcard", %{signals: signals} do
       filtered = Router.filter(signals, "user.*")
-      assert length(filtered) == 2
+      assert [_, _] = filtered
       assert Enum.all?(filtered, &String.starts_with?(&1.type, "user."))
     end
 
     test "filters by multi-level wildcard", %{signals: signals} do
       filtered = Router.filter(signals, "audit.**")
-      assert length(filtered) == 2
+      assert [_, _] = filtered
       assert Enum.all?(filtered, &String.starts_with?(&1.type, "audit."))
     end
 
@@ -108,7 +108,7 @@ defmodule Jido.Signal.Router.PatternTest do
     test "handles signals with nil types", %{signals: signals} do
       signals = [%Signal{type: nil, source: "test", id: "6"} | signals]
       filtered = Router.filter(signals, "user.*")
-      assert length(filtered) == 2
+      assert [_, _] = filtered
       assert Enum.all?(filtered, &String.starts_with?(&1.type, "user."))
     end
   end

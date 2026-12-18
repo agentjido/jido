@@ -51,7 +51,7 @@ defmodule Jido.Telemetry.ApiTest do
       {[:jido, :agent_server, :turn, :settled], [:status, :stage]}
     ]
 
-    assert length(names) == 13
+    assert Enum.count(names) == 13
     assert length(Enum.uniq(names)) == length(names)
 
     for {prefix, endings, tags} <- spans, ending <- endings, kind <- [:count, :duration] do

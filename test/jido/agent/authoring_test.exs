@@ -713,8 +713,8 @@ end
 defmodule Jido.Agent.AuthoringRuntimeTest do
   use Jido.Test.Case, async: false
 
-  alias Jido.AgentServer, as: Server
   alias Jido.Agent.AuthoringTest.{Counter, InlineCounter, PreparedCounter}
+  alias Jido.AgentServer, as: Server
 
   test "generated Action and Flow helpers commit the direct candidate", %{jido: jido} do
     agent = Counter.instantiate!(id: Jido.Id.uuid7())

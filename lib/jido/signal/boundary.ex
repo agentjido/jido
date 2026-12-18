@@ -162,22 +162,7 @@ defmodule Jido.Signal.Boundary do
     if depth >= opts.max_depth do
       collection_summary(value, profile)
     else
-      entries =
-        value
-        |> Enum.take(opts.max_items + 1)
-        |> Enum.sort_by(fn {key, _value} -> bounded_key_token(key, 160, opts, depth + 1) end)
-
-      {entries, truncated?} = bounded(entries, opts.max_items)
-
-      sanitized =
-        Map.new(entries, fn {key, item} ->
-          item =
-            if sensitive_key?(key), do: @redacted, else: sanitize(item, profile, opts, depth + 1)
-
-          {bounded_boundary_key(profile, key, opts, depth + 1), item}
-        end)
-
-      mark_map_truncation(sanitized, truncated?, map_size(value), profile)
+      sanitize_entries(value, profile, opts, depth)
     end
   end
 
@@ -246,6 +231,25 @@ defmodule Jido.Signal.Boundary do
        }
 
   defp sanitize(value, _profile, opts, _depth), do: truncate(inspect(value), opts.max_binary)
+
+  defp sanitize_entries(value, profile, opts, depth) do
+    entries =
+      value
+      |> Enum.take(opts.max_items + 1)
+      |> Enum.sort_by(fn {key, _value} -> bounded_key_token(key, 160, opts, depth + 1) end)
+
+    {entries, truncated?} = bounded(entries, opts.max_items)
+
+    sanitized =
+      Map.new(entries, fn {key, item} ->
+        item =
+          if sensitive_key?(key), do: @redacted, else: sanitize(item, profile, opts, depth + 1)
+
+        {bounded_boundary_key(profile, key, opts, depth + 1), item}
+      end)
+
+    mark_map_truncation(sanitized, truncated?, map_size(value), profile)
+  end
 
   defp format_struct(uri, URI) do
     uri

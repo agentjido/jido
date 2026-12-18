@@ -1,9 +1,9 @@
 defmodule Jido.BehaviorTree.Nodes.ActionTest do
   use ExUnit.Case, async: true
 
+  alias Jido.BehaviorTree.{Blackboard, Tick}
   alias Jido.BehaviorTree.Nodes.Action
   alias Jido.Joi
-  alias Jido.BehaviorTree.{Tick, Blackboard}
 
   # Define a simple test action
   defmodule SuccessAction do

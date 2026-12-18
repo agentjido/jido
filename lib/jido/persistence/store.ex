@@ -79,9 +79,7 @@ defmodule Jido.Persistence.Store do
   def read({adapter, opts}, key)
       when is_atom(adapter) and is_list(opts) and is_binary(key) do
     if Keyword.keyword?(opts) do
-      observe(:load, adapter, fn ->
-        protect(:get, fn -> get(adapter, key, opts) end)
-      end)
+      observed_read(:load, :get, adapter, fn -> get(adapter, key, opts) end)
     else
       {:error, {:invalid_persistence_config, :options}}
     end
@@ -108,19 +106,17 @@ defmodule Jido.Persistence.Store do
 
   @doc false
   def conditional_write(adapter, write) do
-    observe(:compare_and_swap, adapter, fn -> safe_write(:compare_and_swap, write) end)
+    observed_write(:compare_and_swap, adapter, write)
   end
 
   @doc "Physically deletes one key from a validated Store."
   @spec delete(config(), binary()) :: :ok | {:error, term()}
   def delete({adapter, opts}, key)
       when is_atom(adapter) and is_list(opts) and is_binary(key) do
-    cond do
-      not Keyword.keyword?(opts) ->
-        {:error, {:invalid_persistence_config, :options}}
-
-      true ->
-        observe(:delete, adapter, fn -> safe_write(:delete, fn -> adapter.delete(key, opts) end) end)
+    if Keyword.keyword?(opts) do
+      observed_write(:delete, adapter, fn -> adapter.delete(key, opts) end)
+    else
+      {:error, {:invalid_persistence_config, :options}}
     end
   end
 
@@ -135,19 +131,7 @@ defmodule Jido.Persistence.Store do
       when is_atom(adapter) and is_list(adapter_opts) and is_binary(prefix) and is_list(opts) do
     with true <- Keyword.keyword?(adapter_opts) and Keyword.keyword?(opts),
          :ok <- validate_scan_options(opts) do
-      if function_exported?(adapter, :scan, 4) do
-        cursor = Keyword.get(opts, :cursor)
-        limit = Keyword.get(opts, :limit, 100)
-
-        observe(:scan, adapter, fn ->
-          protect(:scan, fn ->
-            adapter.scan(prefix, cursor, limit, adapter_opts)
-            |> validate_scan_page(prefix, cursor, limit)
-          end)
-        end)
-      else
-        {:error, :scan_not_supported}
-      end
+      scan_adapter(adapter, adapter_opts, prefix, opts)
     else
       false -> {:error, {:invalid_store_input, :scan}}
       {:error, _reason} = error -> error
@@ -155,6 +139,28 @@ defmodule Jido.Persistence.Store do
   end
 
   def scan(_config, _prefix, _opts), do: {:error, {:invalid_store_input, :scan}}
+
+  defp scan_adapter(adapter, adapter_opts, prefix, opts) do
+    if function_exported?(adapter, :scan, 4) do
+      cursor = Keyword.get(opts, :cursor)
+      limit = Keyword.get(opts, :limit, 100)
+
+      observed_read(:scan, :scan, adapter, fn ->
+        adapter.scan(prefix, cursor, limit, adapter_opts)
+        |> validate_scan_page(prefix, cursor, limit)
+      end)
+    else
+      {:error, :scan_not_supported}
+    end
+  end
+
+  defp observed_read(event, operation, adapter, read) do
+    observe(event, adapter, fn -> protect(operation, read) end)
+  end
+
+  defp observed_write(operation, adapter, write) do
+    observe(operation, adapter, fn -> safe_write(operation, write) end)
+  end
 
   defp validate_scan_page({:ok, entries, next_cursor} = page, prefix, cursor, limit)
        when is_list(entries) and (is_nil(next_cursor) or (is_binary(next_cursor) and next_cursor != cursor)) do
@@ -235,33 +241,22 @@ defmodule Jido.Persistence.Store do
   defp invalid_adapter(adapter), do: {:error, {:invalid_persistence_adapter, adapter}}
 
   defp get(adapter, key, opts) do
-    case adapter.get(key, opts) do
-      {:ok, value} when is_binary(value) ->
-        {:ok, value, value}
-
-      {:ok, value, token} when is_binary(value) and is_binary(token) and byte_size(token) > 0 ->
-        {:ok, value, {:token, token}}
-
-      result when is_tuple(result) and tuple_size(result) > 2 and elem(result, 0) == :ok ->
-        invalid_adapter_result(:get, :invalid_token_read)
-
-      {:error, _reason} = error ->
-        error
-
-      result ->
-        invalid_adapter_result(:get, result)
-    end
+    adapter.get(key, opts) |> read_result()
   end
 
+  defp read_result({:ok, value}) when is_binary(value), do: {:ok, value, value}
+
+  defp read_result({:ok, value, token}) when is_binary(value) and is_binary(token) and byte_size(token) > 0,
+    do: {:ok, value, {:token, token}}
+
+  defp read_result(result) when is_tuple(result) and tuple_size(result) > 2 and elem(result, 0) == :ok,
+    do: invalid_adapter_result(:get, :invalid_token_read)
+
+  defp read_result({:error, _reason} = error), do: error
+  defp read_result(result), do: invalid_adapter_result(:get, result)
+
   defp safe_write(operation, write) do
-    result =
-      try do
-        write.()
-      rescue
-        error -> {:callback_fault, :error, error}
-      catch
-        kind, reason -> {:callback_fault, kind, reason}
-      end
+    result = invoke_write(write)
 
     case result do
       :ok ->
@@ -288,6 +283,14 @@ defmodule Jido.Persistence.Store do
       invalid ->
         {:error, {:indeterminate, invalid_adapter_result_value(operation, invalid)}}
     end
+  end
+
+  defp invoke_write(write) do
+    write.()
+  rescue
+    error -> {:callback_fault, :error, error}
+  catch
+    kind, reason -> {:callback_fault, kind, reason}
   end
 
   defp invalid_adapter_result(operation, result),

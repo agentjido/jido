@@ -297,9 +297,8 @@ defmodule Jido.AgentServer.Worker.Execution do
 
   defp admit_turn(agent, signal, context, data) do
     with {:ok, inputs} <- Jido.Agent.Plugin.prepare(agent, signal, data.plugin_specs),
-         {:ok, command} <- Command.new_trusted_agent(agent, signal, context),
-         command = %{command | plugin_inputs: inputs} do
-      Plugin.admit(command, data)
+         {:ok, command} <- Command.new_trusted_agent(agent, signal, context) do
+      Plugin.admit(%{command | plugin_inputs: inputs}, data)
     end
   end
 

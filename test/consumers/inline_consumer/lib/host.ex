@@ -1,4 +1,5 @@
 defmodule InlineConsumer.Host do
+  @moduledoc false
   alias Jido.Action.Inline
 
   defmacro __using__(_) do

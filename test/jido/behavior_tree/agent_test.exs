@@ -1,10 +1,10 @@
 defmodule Jido.BehaviorTree.AgentTest do
   use ExUnit.Case, async: true
 
-  alias Jido.BehaviorTree.{Agent, Tree, Blackboard}
-  alias Jido.Joi
+  alias Jido.BehaviorTree.{Agent, Blackboard, Tree}
   alias Jido.BehaviorTree.Nodes.{Action, SetBlackboard}
-  alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, RunningNode, FailureNode}
+  alias Jido.BehaviorTree.Test.Nodes.{FailureNode, RunningNode, SimpleNode}
+  alias Jido.Joi
 
   defmodule RuntimeStateAction do
     use Jido.Action,
@@ -213,7 +213,7 @@ defmodule Jido.BehaviorTree.AgentTest do
       assert Agent.get(agent, :last_result) == %{status: :effect_applied}
 
       directives = Agent.directives(agent)
-      assert length(directives) == 1
+      assert [_] = directives
       assert match?([%Jido.Agent.Directive.Emit{}], directives)
 
       GenServer.stop(agent)

@@ -26,20 +26,30 @@ defmodule Jido.Test.Property.Config do
     }
   }
 
-  def families, do: @families
+  def families do
+    if Version.match?(System.version(), "~> 1.20") do
+      Map.put(@families, "jido_joi", %{
+        module_prefixes: ["Jido.Joi.Property."],
+        fuzz_ids: ["guarded_parity"],
+        required_observations: %{"guarded_parity" => ~w(wire invalid_type builder)}
+      })
+    else
+      @families
+    end
+  end
 
-  def family!(id), do: Map.fetch!(@families, id)
+  def family!(id), do: Map.fetch!(families(), id)
 
   def family_for_module(module) do
     name = inspect(module)
 
-    Enum.find_value(@families, fn {id, config} ->
+    Enum.find_value(families(), fn {id, config} ->
       if Enum.any?(config.module_prefixes, &String.starts_with?(name, &1)), do: id
     end)
   end
 
   def family_for_measurement(id) do
-    Enum.find_value(@families, fn {family, config} ->
+    Enum.find_value(families(), fn {family, config} ->
       if id in config.fuzz_ids, do: family
     end)
   end

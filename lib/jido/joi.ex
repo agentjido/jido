@@ -28,6 +28,47 @@ defmodule Jido.Joi do
   @type options :: Zoi.options()
   @type error :: Zoi.Error.t()
 
+  @doc """
+  Imports a static schema from a trusted `Jido.Joi.Adapter` module.
+
+  Pass module names from application code only. Zoi schemas work directly.
+  Adapter errors are returned unchanged. Use `from!/3` in Action declarations.
+  """
+  @spec from(module(), term(), keyword()) :: {:ok, schema()} | {:error, term()}
+  def from(adapter, source, opts \\ []) do
+    cond do
+      not Keyword.keyword?(opts) ->
+        {:error, "adapter options must be a keyword list"}
+
+      not is_atom(adapter) or not match?({:module, _}, Code.ensure_compiled(adapter)) or
+          not function_exported?(adapter, :schema, 2) ->
+        {:error, "expected an available schema adapter with schema/2"}
+
+      true ->
+        adapter.schema(source, opts) |> check_import()
+    end
+  end
+
+  @doc "Imports a schema or raises ArgumentError with the adapter and reason."
+  @spec from!(module(), term(), keyword()) :: schema()
+  def from!(adapter, source, opts \\ []) do
+    case from(adapter, source, opts) do
+      {:ok, schema} -> schema
+      {:error, reason} -> raise ArgumentError, "cannot import schema with #{inspect(adapter)}: #{inspect(reason)}"
+    end
+  end
+
+  defp check_import({:ok, schema}) do
+    if Jido.Joi.Schema.schema?(schema) do
+      with :ok <- validate_static(schema), do: {:ok, canonicalize(schema)}
+    else
+      {:error, "adapter did not return a Joi schema"}
+    end
+  end
+
+  defp check_import({:error, _} = error), do: error
+  defp check_import(_), do: {:error, "expected {:ok, schema} or {:error, reason} from adapter"}
+
   # This is the curated Zoi 0.19 function surface that Jido supports.
   @zoi_delegates [
     any: 0,
@@ -135,7 +176,7 @@ defmodule Jido.Joi do
     do: module |> Zoi.struct(fields, closed_options(opts)) |> Jido.Joi.Schema.canonicalize_fields()
 
   @doc "Creates an open map schema."
-  def map(), do: Zoi.map(open_options([]))
+  def map, do: Zoi.map(open_options([]))
   def map(opts) when is_list(opts), do: Zoi.map(open_options(opts))
 
   def map(fields),

@@ -244,10 +244,8 @@ defmodule Jido.AgentServer.Worker.Client do
     do: {:turn, {turn_id, make_ref()}, signal, context, deadline, reply_gate, true}
 
   defp safe_runtime_call(server, request, timeout) do
-    try do
-      :gen_statem.call(server, request, timeout)
-    catch
-      :exit, _reason -> {:error, :unavailable}
-    end
+    :gen_statem.call(server, request, timeout)
+  catch
+    :exit, _reason -> {:error, :unavailable}
   end
 end

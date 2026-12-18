@@ -1,9 +1,9 @@
 defmodule Jido.BehaviorTree.Nodes.SelectorTest do
   use ExUnit.Case, async: true
 
+  alias Jido.BehaviorTree.{Blackboard, Tick}
   alias Jido.BehaviorTree.Nodes.Selector
-  alias Jido.BehaviorTree.{Tick, Blackboard}
-  alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, FailureNode, RunningNode}
+  alias Jido.BehaviorTree.Test.Nodes.{FailureNode, RunningNode, SimpleNode}
 
   describe "new/1" do
     test "creates a selector with children" do

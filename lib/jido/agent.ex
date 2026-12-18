@@ -13,8 +13,8 @@ defmodule Jido.Agent do
   Routes select one handler in declaration order. Connections select recipients
   for outputs. Plugins add explicit, validated data to `plugins`.
   """
-  alias Jido.Agent.{Schema, Validation}
   alias Jido.Agent.Runner
+  alias Jido.Agent.{Schema, Validation}
   alias Jido.Error
   alias Jido.Signal
 

@@ -3,8 +3,8 @@ defmodule Jido.Signal.Router.PrecedenceContractTest do
 
   @moduletag obligation: "jido.signal.routing.I3"
 
-  alias Jido.Signal
   alias Jido.Error
+  alias Jido.Signal
   alias Jido.Signal.Router
 
   defp signal(type, data \\ %{}) do

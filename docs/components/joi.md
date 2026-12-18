@@ -1,7 +1,7 @@
 ---
 title: Jido.Joi component
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-12-18
 ---
 
 # Jido.Joi component
@@ -18,6 +18,7 @@ and `null/0,1` because Jido does not use them.
 
 | Surface | Public operations |
 | --- | --- |
+| External schema import | `from/2,3` and `from!/2,3` with `Jido.Joi.Adapter`. See [ADR 0031](../adr/0031-static-schema-adapters.md). |
 | Schema constructors | Scalar, collection, object, struct, union, intersection, enum, literal, lazy, codec, and refinement constructors |
 | External input | `parse/2,3` and `parse!/2,3` |
 | Stored-state creation | `initialize/2` |
@@ -72,15 +73,19 @@ all definition, Agent, Plugin, persistence, and AI namespaces consume Joi.
 
 ## Covenant and evidence
 
-The active Covenant component is `jido.joi`. Its four active obligations
-(`jido.joi.I1` through `jido.joi.I4`) cover the curated schema facade and
+The four obligations of `jido.joi` cover the curated schema facade and
 parse/initialize/validate lifecycle, stored-schema safety and unchanged-value
 validation, static schema purity and path diagnostics, and JSON Schema
 required-field projection.
 
+The `jido.joi.adapter.I1` obligation covers static adapter imports and parity
+with native schemas.
+
 Primary evidence:
 
 - `test/jido/joi_test.exs`
+- `test/jido/joi_adapter_test.exs` and `test/jido/joi_guarded_struct_test.exs`
+- `test/property/jido_joi/adapter_parity_test.exs`
 - `test/jido/joi_rebuild_test.exs` (compiles the same schema-based Action in two
   independent VMs with different atom creation order, restores its checkpoint,
   and confirms that a real executable body change still rejects recovery)
@@ -88,9 +93,9 @@ Primary evidence:
 
 ## Boundary review
 
-Joi is one utility component. `Jido.Joi.Schema` and `Jido.Joi.Runtime` are
-internal parts, not sub-components. The source, Reach layer (`primitives`), and
-Covenant owner (`jido.joi`) agree.
+The `jido.joi` contract owns the facade, schema inspection and runtime.
+The `jido.joi.adapter` contract owns the adapter behaviour and GuardedStruct
+implementation. Both stay in the `primitives` layer.
 
 ## Sources
 
@@ -99,5 +104,5 @@ Covenant owner (`jido.joi`) agree.
 - [`Jido.Joi.Runtime`](../../lib/jido/joi/runtime.ex)
 - [Joi tests](../../test/jido/joi_test.exs)
 - [Joi Covenant obligations](../../test/contracts/jido/joi.obligations.md)
+- [Adapter obligations](../../test/contracts/jido.joi/adapter.obligations.md)
 - [Reach layers](../../.reach.exs)
-

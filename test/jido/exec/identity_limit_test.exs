@@ -38,7 +38,7 @@ defmodule Jido.Exec.IdentityLimitTest do
   test "output join hashes only the referenced result" do
     flow = flow!("limit_b", [big("a", 50_100), big("b", 50_100)], %{items: Ref.result("a", :items)})
     assert {:ok, %{items: items}, ["a", "b"]} = Exec.run(flow, %{})
-    assert length(items) == 50_100
+    assert Enum.count(items) == 50_100
   end
 
   test "output join ignores values behind effects-only connections" do
@@ -49,7 +49,7 @@ defmodule Jido.Exec.IdentityLimitTest do
   test "output still reads the Flow input when its expression uses it" do
     flow = flow!("limit_i", [big("a", 10)], %{tag: Ref.input(:tag), items: Ref.result("a", :items)})
     assert {:ok, %{tag: "x", items: items}, ["a"]} = Exec.run(flow, %{tag: "x"})
-    assert length(items) == 10
+    assert Enum.count(items) == 10
   end
 
   test "a component join hashes only referenced results, with an ordering-only need" do
@@ -73,8 +73,8 @@ defmodule Jido.Exec.IdentityLimitTest do
 
     assert {:ok, results, effects} = Exec.run(flow!("limit_w", components, output), %{})
     assert map_size(results) == 150
-    assert length(effects) == 150
-    assert Enum.all?(results, fn {_name, items} -> length(items) == 800 end)
+    assert Enum.count(effects) == 150
+    assert Enum.all?(results, fn {_name, items} -> Enum.count(items) == 800 end)
   end
 
   defp blob_flow(name) do
@@ -95,7 +95,7 @@ defmodule Jido.Exec.IdentityLimitTest do
 
   test "medium binaries that together exceed the byte limit" do
     assert {:ok, %{blobs: blobs}} = Exec.run(blob_flow("limit_z"), %{bytes: 60_000, count: 200})
-    assert length(blobs) == 200
+    assert Enum.count(blobs) == 200
     assert Enum.all?(blobs, &(byte_size(&1) == 60_000))
   end
 

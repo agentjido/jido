@@ -1,4 +1,5 @@
 defmodule InlineConsumer.Embedded do
+  @moduledoc false
   use Jido.Flow.Inline
   require InlineConsumer.Host
 

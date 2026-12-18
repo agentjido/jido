@@ -10,8 +10,8 @@ defmodule Jido.Telemetry.Signal do
   """
 
   alias Jido.Signal
-  alias Jido.Signal.Context
   alias Jido.Signal.Boundary
+  alias Jido.Signal.Context
   alias Jido.Trace
 
   @type event_name :: [atom()]

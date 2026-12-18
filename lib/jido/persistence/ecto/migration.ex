@@ -64,20 +64,13 @@ if Code.ensure_loaded?(Ecto.Migration) do
     end
 
     defp options!(opts) when is_list(opts) do
-      unless Keyword.keyword?(opts) do
-        raise ArgumentError, "migration options must be a keyword list"
-      end
-
-      case Keyword.keys(opts) -- @options do
-        [] -> :ok
-        unknown -> raise ArgumentError, "unknown migration options: #{inspect(unknown)}"
-      end
+      validate_keys!(opts)
 
       version = Keyword.get(opts, :version, @current_version)
       table = Keyword.get(opts, :table, :jido_persistence_records)
       prefix = Keyword.get(opts, :prefix)
 
-      unless is_integer(version) and version >= 1 and version <= @current_version do
+      unless version in 1..@current_version do
         raise ArgumentError,
               "migration version must be between 1 and #{@current_version}, got: #{inspect(version)}"
       end
@@ -95,6 +88,17 @@ if Code.ensure_loaded?(Ecto.Migration) do
 
     defp options!(opts),
       do: raise(ArgumentError, "migration options must be a keyword list, got: #{inspect(opts)}")
+
+    defp validate_keys!(opts) do
+      unless Keyword.keyword?(opts) do
+        raise ArgumentError, "migration options must be a keyword list"
+      end
+
+      case Keyword.keys(opts) -- @options do
+        [] -> :ok
+        unknown -> raise ArgumentError, "unknown migration options: #{inspect(unknown)}"
+      end
+    end
 
     defp table_options(config, opts \\ []) do
       if config.prefix, do: Keyword.put(opts, :prefix, config.prefix), else: opts

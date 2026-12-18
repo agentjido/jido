@@ -41,9 +41,8 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
            {:ok, repo} <- fetch_repo(opts),
            {:ok, _adapter} <- validate_repo(repo),
            {:ok, schema} <- fetch_schema(opts),
-           :ok <- validate_schema(schema),
-           :ok <- validate_repo_options(schema, repo_options(opts)) do
-        :ok
+           :ok <- validate_schema(schema) do
+        validate_repo_options(schema, repo_options(opts))
       end
     end
 
@@ -95,14 +94,12 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       schema = Keyword.get(opts, :schema, @default_schema)
       records = [record_attributes(key, value)]
 
-      with :ok <- reject_outer_transaction(repo) do
-        protect_write(fn ->
-          case repo.insert_all(schema, records, upsert_options(opts)) do
-            {1, _returned} -> :ok
-            result -> {:error, {:invalid_ecto_result, result}}
-          end
-        end)
-      end
+      protect_write(repo, fn ->
+        case repo.insert_all(schema, records, upsert_options(opts)) do
+          {1, _returned} -> :ok
+          result -> {:error, {:invalid_ecto_result, result}}
+        end
+      end)
     end
 
     @impl true
@@ -112,14 +109,12 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
 
-      with :ok <- reject_outer_transaction(repo) do
-        protect_write(fn ->
-          case expected do
-            :not_found -> insert_missing(key, value, opts)
-            expected_value -> update_expected(key, expected_value, value, opts)
-          end
-        end)
-      end
+      protect_write(repo, fn ->
+        case expected do
+          :not_found -> insert_missing(key, value, opts)
+          expected_value -> update_expected(key, expected_value, value, opts)
+        end
+      end)
     end
 
     # The metadata key reserves the ID in both layouts. An interrupted
@@ -171,12 +166,8 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
           select: %{key: type(^key, :binary), value: type(^value, :binary), write_token: type(^token, :binary)}
         )
 
-      with :ok <- reject_outer_transaction(repo) do
-        options =
-          Keyword.put_new(insert_options(opts), :cache_statement, "jido_#{operation}_#{schema.__schema__(:source)}")
-
-        protect_write(fn -> insert_records(repo, schema, query, options) end)
-      end
+      options = Keyword.put_new(insert_options(opts), :cache_statement, "jido_#{operation}_#{schema.__schema__(:source)}")
+      protect_write(repo, fn -> insert_records(repo, schema, query, options) end)
     end
 
     def delete_checkpoints(key, opts, expected) do
@@ -189,9 +180,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       if repo.__adapter__() == Ecto.Adapters.Postgres do
         root = from(r in schema, where: r.key == ^key, select: r.write_token, lock: "FOR UPDATE")
 
-        with :ok <- reject_outer_transaction(repo) do
-          protect_write(fn -> delete_locked(repo, root, rows, expected, repo_options(opts)) end)
-        end
+        protect_write(repo, fn -> delete_locked(repo, root, rows, expected, repo_options(opts)) end)
       else
         delete_rows(rows, opts)
       end
@@ -236,14 +225,12 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
     defp delete_rows(query, opts) do
       repo = Keyword.fetch!(opts, :repo)
 
-      with :ok <- reject_outer_transaction(repo) do
-        protect_write(fn ->
-          case repo.delete_all(query, repo_options(opts)) do
-            {count, _returned} when is_integer(count) and count >= 0 -> :ok
-            result -> {:error, {:invalid_ecto_result, result}}
-          end
-        end)
-      end
+      protect_write(repo, fn ->
+        case repo.delete_all(query, repo_options(opts)) do
+          {count, _returned} when is_integer(count) and count >= 0 -> :ok
+          result -> {:error, {:invalid_ecto_result, result}}
+        end
+      end)
     end
 
     defp insert_missing(key, value, opts) do
@@ -400,6 +387,10 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       kind, reason -> {:error, ecto_failure(kind, reason)}
     end
 
+    defp protect_write(repo, fun) do
+      with :ok <- reject_outer_transaction(repo), do: protect_write(fun)
+    end
+
     defp protect_write(fun) do
       fun.()
     rescue
@@ -505,10 +496,9 @@ defmodule Jido.Persistence.Ecto do
 
   @impl true
   def validate_options(opts) do
-    if Code.ensure_loaded?(@implementation) do
-      apply(@implementation, :validate_options, [opts])
-    else
-      {:error, @unavailable}
+    case Code.ensure_loaded(@implementation) do
+      {:module, implementation} -> implementation.validate_options(opts)
+      {:error, _reason} -> {:error, @unavailable}
     end
   end
 

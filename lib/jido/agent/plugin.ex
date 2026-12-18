@@ -17,9 +17,9 @@ defmodule Jido.Agent.Plugin do
   owned field.
   """
 
+  alias Jido.Agent.Plugin.{Preparation, RouteSelection}
   alias Jido.Agent.{Route, Schema}
   alias Jido.Error
-  alias Jido.Agent.Plugin.{Preparation, RouteSelection}
   alias Jido.Plugin, as: PluginBoundary
   alias Jido.Plugin.Input
   alias Jido.Plugin.Normalizer
@@ -54,22 +54,26 @@ defmodule Jido.Agent.Plugin do
          {:ok, fields} <- Joi.Schema.fields(domain_schema) do
       agent_specs = specs(plugin_specs)
 
-      with :ok <- state_key_conflicts(fields, agent_specs) do
-        plugin_fields =
-          for %Spec{state_key: key, state_schema: schema} <- agent_specs,
-              not is_nil(key),
-              into: %{},
-              do: {key, schema}
-
-        extended = Joi.extend(domain_schema, plugin_fields)
-        {:ok, extended_fields} = Joi.Schema.fields(extended)
-        {:ok, Joi.Schema.put_fields(domain_schema, extended_fields)}
-      end
+      extend_schema(domain_schema, fields, agent_specs)
     else
       _ ->
         PluginBoundary.validation_error("Agent domain schema must be a field-based Joi object", %{
           schema: domain_schema
         })
+    end
+  end
+
+  defp extend_schema(domain_schema, fields, agent_specs) do
+    with :ok <- state_key_conflicts(fields, agent_specs) do
+      plugin_fields =
+        for %Spec{state_key: key, state_schema: schema} <- agent_specs,
+            not is_nil(key),
+            into: %{},
+            do: {key, schema}
+
+      extended = Joi.extend(domain_schema, plugin_fields)
+      {:ok, extended_fields} = Joi.Schema.fields(extended)
+      {:ok, Joi.Schema.put_fields(domain_schema, extended_fields)}
     end
   end
 
@@ -96,18 +100,22 @@ defmodule Jido.Agent.Plugin do
       plugin_specs
       |> specs()
       |> Enum.reduce_while({:ok, %{}}, fn spec, {:ok, inputs} ->
-        case prepare_one(agent, signal, candidates, spec) do
-          :none ->
-            {:cont, {:ok, inputs}}
-
-          {:ok, input} ->
-            package_input = %Input{} |> Input.put_prepared(input)
-            {:cont, {:ok, Map.put(inputs, spec.package, package_input)}}
-
-          {:error, _reason} = error ->
-            {:halt, error}
-        end
+        prepare_input(agent, signal, candidates, spec, inputs)
       end)
+    end
+  end
+
+  defp prepare_input(agent, signal, candidates, spec, inputs) do
+    case prepare_one(agent, signal, candidates, spec) do
+      :none ->
+        {:cont, {:ok, inputs}}
+
+      {:ok, input} ->
+        package_input = %Input{} |> Input.put_prepared(input)
+        {:cont, {:ok, Map.put(inputs, spec.package, package_input)}}
+
+      {:error, _reason} = error ->
+        {:halt, error}
     end
   end
 
@@ -140,35 +148,39 @@ defmodule Jido.Agent.Plugin do
   def prepare_route_input(route, request, params, specs) do
     Enum.reduce_while(specs, {:ok, params}, fn spec, {:ok, current} ->
       if function_exported?(spec.module, :prepare_route_input, 4) do
-        result =
-          PluginBoundary.invoke(
-            spec.package,
-            spec.module,
-            :prepare_route_input,
-            [route, request, current, spec.options],
-            "Agent Plugin route input preparation failed"
-          )
-
-        case result do
-          {:ok, params} when is_map(params) and not is_struct(params) ->
-            {:cont, {:ok, params}}
-
-          {:error, _reason} = error ->
-            {:halt, error}
-
-          other ->
-            {:halt,
-             PluginBoundary.invalid_callback(
-               "Agent Plugin prepare_route_input/4 returned an invalid result",
-               spec.package,
-               spec.module,
-               %{result: other}
-             )}
-        end
+        prepare_route_params(spec, route, request, current)
       else
         {:cont, {:ok, current}}
       end
     end)
+  end
+
+  defp prepare_route_params(spec, route, request, current) do
+    result =
+      PluginBoundary.invoke(
+        spec.package,
+        spec.module,
+        :prepare_route_input,
+        [route, request, current, spec.options],
+        "Agent Plugin route input preparation failed"
+      )
+
+    case result do
+      {:ok, params} when is_map(params) and not is_struct(params) ->
+        {:cont, {:ok, params}}
+
+      {:error, _reason} = error ->
+        {:halt, error}
+
+      other ->
+        {:halt,
+         PluginBoundary.invalid_callback(
+           "Agent Plugin prepare_route_input/4 returned an invalid result",
+           spec.package,
+           spec.module,
+           %{result: other}
+         )}
+    end
   end
 
   @doc false

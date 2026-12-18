@@ -1,8 +1,8 @@
 defmodule Jido.Instruction.ConfigTest do
   use Covenant.Case, component: "jido.action", async: false
 
-  alias Jido.Instruction.Config
   alias Jido.Error.ValidationError
+  alias Jido.Instruction.Config
 
   def options do
     send(self(), :options_built)

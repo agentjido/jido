@@ -2,9 +2,9 @@ defmodule Jido.Flow.ExprBoundaryTest do
   use ExUnit.Case, async: true
   alias Jido.Expr
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Flow.DSL.ValueParser
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   test "encoding rejects expression documents that exceed the reader's depth limit" do
     for count <- [1, 20] do

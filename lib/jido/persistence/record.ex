@@ -3,8 +3,8 @@ defmodule Jido.Persistence.Record do
 
   alias Jido.Agent
   alias Jido.Agent.Address
-  alias Jido.Error
   alias Jido.Codec.Term
+  alias Jido.Error
   alias Jido.Persistence.Config
 
   @format_version 3

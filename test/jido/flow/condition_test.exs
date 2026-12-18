@@ -1,8 +1,8 @@
 defmodule Jido.Flow.ConditionTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Expr
   alias Jido.Error.ValidationError
+  alias Jido.Expr
   alias Jido.Flow.Ref
   alias Jido.Flow.Value
 

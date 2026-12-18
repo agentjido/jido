@@ -10,10 +10,10 @@ defmodule Jido.AI.Reasoning.Strategies.ChainOfThoughtTest do
 
   import Mimic
 
-  alias Jido.AI.Reasoning.ChainOfThought
-  alias Jido.Test.AI.ChainOfThoughtAgent
   alias Jido.Agent.Directive.Reply
   alias Jido.AgentServer
+  alias Jido.AI.Reasoning.ChainOfThought
+  alias Jido.Test.AI.ChainOfThoughtAgent
 
   setup :set_mimic_global
   setup :verify_on_exit!

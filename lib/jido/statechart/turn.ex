@@ -390,23 +390,10 @@ defmodule Jido.Statechart.Turn do
       do: execute_action({:if, [{condition, actions}]}, work)
 
     defp execute_action({:foreach, expression, item, index, actions}, work) do
-      with {:ok, array} when is_list(array) and is_integer(length(array)) <- evaluate(expression, work),
+      with {:ok, array} when is_list(array) <- evaluate(expression, work),
+           false <- List.improper?(array),
            true <- local_variable?(item) and (is_nil(index) or local_variable?(index)) do
-        data = Map.put_new(work.session.data, item, nil)
-        data = if index, do: Map.put_new(data, index, nil), else: data
-        work = put_in(work.session.data, data)
-
-        array
-        |> Enum.with_index()
-        |> Enum.reduce_while({:ok, work}, fn {value, offset}, {:ok, work} ->
-          work = put_in(work.session.data[item], value)
-          work = if index, do: put_in(work.session.data[index], offset), else: work
-
-          case execute_actions(actions, work) do
-            {:ok, _work} = next -> {:cont, next}
-            error -> {:halt, error}
-          end
-        end)
+        execute_foreach(array, item, index, actions, work)
       else
         _ -> {:event_error, "error.execution"}
       end
@@ -477,6 +464,24 @@ defmodule Jido.Statechart.Turn do
       end
     end
 
+    defp execute_foreach(array, item, index, actions, work) do
+      data = Map.put_new(work.session.data, item, nil)
+      data = if index, do: Map.put_new(data, index, nil), else: data
+      work = put_in(work.session.data, data)
+
+      array
+      |> Enum.with_index()
+      |> Enum.reduce_while({:ok, work}, fn {value, offset}, {:ok, work} ->
+        work = put_in(work.session.data[item], value)
+        work = if index, do: put_in(work.session.data[index], offset), else: work
+
+        case execute_actions(actions, work) do
+          {:ok, _work} = next -> {:cont, next}
+          error -> {:halt, error}
+        end
+      end)
+    end
+
     defp send_error(work, name, id) do
       event = %{name: name, type: "platform", data: %{}}
       event = if id, do: Map.put(event, :sendid, id), else: event
@@ -507,11 +512,15 @@ defmodule Jido.Statechart.Turn do
     defp send_payload({:params, params}, work) do
       with {:ok, reversed} <-
              reduce_work(params, [], fn {name, expression}, pairs ->
-               with {:ok, value} <- evaluate(expression, work),
-                    do: {:ok, [{name, value} | pairs]}
+               evaluate_param(name, expression, pairs, work)
              end) do
         {:ok, Enum.reverse(reversed)}
       end
+    end
+
+    defp evaluate_param(name, expression, pairs, work) do
+      with {:ok, value} <- evaluate(expression, work),
+           do: {:ok, [{name, value} | pairs]}
     end
 
     defp send_to(
@@ -742,12 +751,15 @@ defmodule Jido.Statechart.Turn do
       pending: true
     }
 
-    with {:ok, %{state: %{pending: false, session: stable, effects: effects, ready_invokes: invokes}}} <-
-           Jido.Exec.run(__MODULE__, input) do
-      {:ok, stable, Enum.reverse(effects), invokes}
-    else
-      {:ok, _state} -> {:error, :statechart_microstep_limit}
-      {:error, _reason} = error -> error
+    case Jido.Exec.run(__MODULE__, input) do
+      {:ok, %{state: %{pending: false, session: stable, effects: effects, ready_invokes: invokes}}} ->
+        {:ok, stable, Enum.reverse(effects), invokes}
+
+      {:ok, _state} ->
+        {:error, :statechart_microstep_limit}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 end

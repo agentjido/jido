@@ -30,11 +30,15 @@ defmodule Jido.Persistence.ContinuationStore.BinaryDictionary do
         {:ok, bytes}
 
       [_ | _] ->
-        {entries, parts} = dictionary(bytes, repeats)
+        encode_repeats(bytes, repeats)
+    end
+  end
 
-        with {:ok, packed} <- Term.encode({@tag, 1, entries, parts}) do
-          if byte_size(packed) < byte_size(bytes), do: {:ok, packed}, else: {:ok, bytes}
-        end
+  defp encode_repeats(bytes, repeats) do
+    {entries, parts} = dictionary(bytes, repeats)
+
+    with {:ok, packed} <- Term.encode({@tag, 1, entries, parts}) do
+      if byte_size(packed) < byte_size(bytes), do: {:ok, packed}, else: {:ok, bytes}
     end
   end
 

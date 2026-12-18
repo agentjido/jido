@@ -11,10 +11,10 @@ defmodule Jido.AI.Observability.TelemetryTest do
   import ExUnit.CaptureLog
   import Mimic
 
+  alias Jido.AgentServer
   alias Jido.AI.Reasoning.Actions.GuardOutput
   alias Jido.Telemetry.AI, as: Telemetry
   alias Jido.Test.AI.SimpleAgent
-  alias Jido.AgentServer
 
   setup :set_mimic_global
   setup :verify_on_exit!

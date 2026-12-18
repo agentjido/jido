@@ -1,10 +1,10 @@
 defmodule Jido.Flow.DSL.ValueParser do
   @moduledoc false
 
-  alias Jido.Expr
   alias Jido.Error
-  alias Jido.Flow.Ref
+  alias Jido.Expr
   alias Jido.Flow.DSL.SourceMap
+  alias Jido.Flow.Ref
 
   @doc "Parses quoted fields in declaration order and keeps the first error location."
   @spec parse_fields(struct(), keyword(:value | :condition | {:value | :condition, term()})) ::
@@ -89,15 +89,19 @@ defmodule Jido.Flow.DSL.ValueParser do
         if Map.has_key?(values, key) do
           {:halt, {:error, %Expr.Error{reason: :duplicate_key}}}
         else
-          case parse_value(value) do
-            {:ok, value} -> {:cont, {:ok, Map.put(values, key, value)}}
-            {:error, error} -> {:halt, {:error, error}}
-          end
+          put_map_value(values, key, value)
         end
 
       _pair, _values ->
         {:halt, {:error, %Expr.Error{reason: :invalid_map_key}}}
     end)
+  end
+
+  defp put_map_value(values, key, value) do
+    case parse_value(value) do
+      {:ok, value} -> {:cont, {:ok, Map.put(values, key, value)}}
+      {:error, error} -> {:halt, {:error, error}}
+    end
   end
 
   @doc "Parses one DSL condition into canonical Flow data."

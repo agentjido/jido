@@ -61,13 +61,17 @@ defmodule Jido.AI.RequestPolicy do
          {:ok, policy_fields} when is_list(policy_fields) <- Joi.Schema.fields(schema) do
       # A custom Flow can omit standard fields when they have no policy effect.
       Map.update!(effective, :tool_policy, fn tool_policy ->
-        Map.reject(tool_policy, fn {key, value} ->
-          not Keyword.has_key?(policy_fields, key) and Map.fetch!(@neutral_tool_policy, key) == value
-        end)
+        drop_neutral_fields(tool_policy, policy_fields)
       end)
     else
       _other -> effective
     end
+  end
+
+  defp drop_neutral_fields(tool_policy, policy_fields) do
+    Map.reject(tool_policy, fn {key, value} ->
+      not Keyword.has_key?(policy_fields, key) and Map.fetch!(@neutral_tool_policy, key) == value
+    end)
   end
 
   defp invalid_policy_field?(fields, request, key) do

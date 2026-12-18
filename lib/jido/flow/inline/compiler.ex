@@ -92,7 +92,7 @@ defmodule Jido.Flow.Inline.Compiler do
 
         @doc false
         @spec __jido_inline_flow__() :: {module(), Jido.Flow.Inline.path()}
-        def __jido_inline_flow__(), do: unquote(Macro.escape({owner, path}))
+        def __jido_inline_flow__, do: unquote(Macro.escape({owner, path}))
       end
 
     env = %{

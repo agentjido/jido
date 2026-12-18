@@ -2,8 +2,8 @@ defmodule Jido.Plugin.Bus.ContractTest do
   use Jido.Test.Case, async: false
   use Covenant.Case, component: "jido.plugin.bus", async: false
 
-  alias Jido.Error.ValidationError, as: Error
   alias Jido.AgentServer, as: Server
+  alias Jido.Error.ValidationError, as: Error
   alias Jido.Plugin.Bus.Client
   alias Jido.Plugin.Bus.Client.Runtime
   alias Jido.Plugin.Bus.DSL

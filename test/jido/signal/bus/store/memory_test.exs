@@ -208,7 +208,7 @@ defmodule Jido.Signal.Bus.Store.MemoryTest do
     assert {:ok, state} = Memory.append(burst, state)
     assert {:ok, 12} = Memory.latest_cursor(state)
     assert {:ok, retained} = Memory.read([], state)
-    assert length(retained) == 3
+    assert [_, _, _] = retained
     assert Enum.map(retained, & &1["cursor"]) == [10, 11, 12]
     assert {:ok, ^state} = Memory.append([], state)
     assert {:ok, state} = Memory.append([record(13, "r13")], state)

@@ -50,46 +50,50 @@ defmodule Jido.Test.Perf.Signal.SelectorCases do
     selected = event(:source_subject, count)
 
     for {outcome, signal} <- [{:hit, selected}, {:miss, miss(selected, :source_subject)}] do
-      stateful(
-        "bus/selector_#{outcome}",
-        signal,
-        fn state ->
-          bus = Helpers.bus(state, 1)
-
-          for index <- 1..count do
-            {:ok, _} =
-              Bus.subscribe(bus, path(index),
-                subscription_id: "selector#{index}",
-                selector: fields(:source_subject, index)
-              )
-          end
-
-          Map.put(state, :bus, bus)
-        end,
-        fn state ->
-          {:ok, records} = Bus.publish(state.bus, [signal])
-          records
-        end,
-        fn records, _state ->
-          Helpers.records(records, [signal])
-
-          if outcome == :hit do
-            receive do
-              {:signal, ^signal} -> :ok
-            after
-              0 -> raise "selected Signal was not delivered"
-            end
-          end
-
-          Helpers.empty_mailbox!()
-        end,
-        %{
-          subscriptions: count,
-          selector_fields: [:source, :subject],
-          matching_subscriptions: if(outcome == :hit, do: 1, else: 0)
-        }
-      )
+      publication_case(outcome, signal, count)
     end
+  end
+
+  defp publication_case(outcome, signal, count) do
+    stateful(
+      "bus/selector_#{outcome}",
+      signal,
+      fn state ->
+        bus = Helpers.bus(state, 1)
+
+        for index <- 1..count do
+          {:ok, _} =
+            Bus.subscribe(bus, path(index),
+              subscription_id: "selector#{index}",
+              selector: fields(:source_subject, index)
+            )
+        end
+
+        Map.put(state, :bus, bus)
+      end,
+      fn state ->
+        {:ok, records} = Bus.publish(state.bus, [signal])
+        records
+      end,
+      fn records, _state ->
+        Helpers.records(records, [signal])
+
+        if outcome == :hit do
+          receive do
+            {:signal, ^signal} -> :ok
+          after
+            0 -> raise "selected Signal was not delivered"
+          end
+        end
+
+        Helpers.empty_mailbox!()
+      end,
+      %{
+        subscriptions: count,
+        selector_fields: [:source, :subject],
+        matching_subscriptions: if(outcome == :hit, do: 1, else: 0)
+      }
+    )
   end
 
   defp churn(size) do

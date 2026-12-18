@@ -5,8 +5,8 @@ defmodule Jido.Plugin.Statechart.Effects do
 
   alias Jido.{AgentServer, Signal}
   alias Jido.Instance.Names
-  alias Jido.Statechart
   alias Jido.Plugin.Statechart, as: Plugin
+  alias Jido.Statechart
   alias Jido.Statechart.{BasicHTTP, SCXML, Sends}
 
   def dispatch(runtime, session, effects, context) do
@@ -60,22 +60,26 @@ defmodule Jido.Plugin.Statechart.Effects do
         end
 
       {:error, reason} ->
-        {stops, remaining} = Enum.split_with(effects, &match?({:stop, _}, &1))
-
-        if stops != [],
-          do: Sends.start_task(runtime, fn -> dispatch_effects(stops, runtime, context) end)
-
-        remaining =
-          Enum.map(remaining, fn
-            {:start, _module, %{child: child}, _data} ->
-              {:start_rejected, child, reason}
-
-            effect ->
-              effect
-          end)
-
-        dispatch_effects(remaining, runtime, context)
+        dispatch_after_rejection(effects, runtime, context, reason)
     end
+  end
+
+  defp dispatch_after_rejection(effects, runtime, context, reason) do
+    {stops, remaining} = Enum.split_with(effects, &match?({:stop, _}, &1))
+
+    if stops != [],
+      do: Sends.start_task(runtime, fn -> dispatch_effects(stops, runtime, context) end)
+
+    remaining =
+      Enum.map(remaining, fn
+        {:start, _module, %{child: child}, _data} ->
+          {:start_rejected, child, reason}
+
+        effect ->
+          effect
+      end)
+
+    dispatch_effects(remaining, runtime, context)
   end
 
   defp launch(supervisor, run) do
@@ -98,7 +102,8 @@ defmodule Jido.Plugin.Statechart.Effects do
     Enum.reduce(effects, :ok, fn effect, result ->
       case dispatch_committed(effect, runtime, context) do
         :ok -> result
-        {:error, _reason} = error -> if(result == :ok, do: error, else: result)
+        {:error, _reason} = error when result == :ok -> error
+        {:error, _reason} -> result
       end
     end)
   end
@@ -159,15 +164,7 @@ defmodule Jido.Plugin.Statechart.Effects do
     with sender when is_pid(sender) <- Jido.whereis_agent(instance, owner, opts),
          :ok <-
            Sends.schedule(runtime, event[:sendid], delay, fn ->
-             deliver = fn ->
-               if active?(sender),
-                 do: dispatch_effect({kind, target, event, 0}, instance, owner, opts)
-             end
-
-             case Task.Supervisor.start_child(Names.task_supervisor(instance), deliver) do
-               {:ok, _pid} -> :ok
-               {:error, _reason} -> AgentServer.cast(sender, communication_error(event))
-             end
+             deliver_after_delay(sender, kind, target, event, instance, owner, opts)
            end) do
       :ok
     else
@@ -178,6 +175,18 @@ defmodule Jido.Plugin.Statechart.Effects do
 
   defp dispatch_committed(effect, _runtime, instance, owner, opts),
     do: dispatch_effect(effect, instance, owner, opts)
+
+  defp deliver_after_delay(sender, kind, target, event, instance, owner, opts) do
+    deliver = fn ->
+      if active?(sender),
+        do: dispatch_effect({kind, target, event, 0}, instance, owner, opts)
+    end
+
+    case Task.Supervisor.start_child(Names.task_supervisor(instance), deliver) do
+      {:ok, _pid} -> :ok
+      {:error, _reason} -> AgentServer.cast(sender, communication_error(event))
+    end
+  end
 
   defp dispatch_effect({:start, module, %{id: id, child: child}, data}, instance, agent, opts) do
     parent = %{agent: agent, id: id, child: child}
@@ -237,10 +246,12 @@ defmodule Jido.Plugin.Statechart.Effects do
   end
 
   defp dispatch_effect({:http_post, target, event, 0}, instance, owner, opts) do
-    with sender when is_pid(sender) <- Jido.whereis_agent(instance, owner, opts) do
-      post(sender, target, event)
-    else
-      _ -> {:error, :statechart_agent_not_found}
+    case Jido.whereis_agent(instance, owner, opts) do
+      sender when is_pid(sender) ->
+        post(sender, target, event)
+
+      _ ->
+        {:error, :statechart_agent_not_found}
     end
   end
 

@@ -1,7 +1,9 @@
 defmodule Jido.Flow.DSL.InlineStepTest do
   use Covenant.Case, component: "jido.action.inline", async: false
 
-  alias Jido.Flow.DSL.{ValueParser, InlineStep}
+  import Jido.Test.InvalidCall
+
+  alias Jido.Flow.DSL.{InlineStep, ValueParser}
   alias Jido.Flow.Ref
 
   @source_file "inline_header.ex"
@@ -1037,9 +1039,11 @@ defmodule Jido.Flow.DSL.InlineStepTest do
       InlineStep.parse!([], [needs: [:first]], caller())
     end
 
-    assert_raise CompileError, ~r/inline Step options must be a keyword list/, fn ->
-      apply(InlineStep, :parse!, [[], :invalid, caller()])
-    end
+    assert_rejected(
+      CompileError,
+      ~r/inline Step options must be a keyword list/,
+      {InlineStep, :parse!, [[], :invalid, caller()]}
+    )
 
     assert parse("step :read, [], do: nil").body_ast == nil
   end

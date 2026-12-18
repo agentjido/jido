@@ -1,7 +1,7 @@
 defmodule Jido.Flow.DSL.NeedsTest do
   use ExUnit.Case, async: false
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Action.Fixtures.Actions.Add
+  alias Jido.Test.Flow.Codec, as: Codec
 
   test "keyword and block needs preserve defaults, nil, scalar, and list order" do
     for form <- [:keyword, :block],
@@ -158,17 +158,18 @@ end"
     end)
 
     Code.compile_string(
-      "defmodule #{inspect(owner)} do
-  use Jido.Flow, name: \"needs\"
-  alias Jido.Test.Action.Fixtures.Actions.Add
-  flow do
-    step \"first\", action: Add, params: %{}
-    step \"second\", action: Add, params: %{}
-    #{declaration}
-    output #{output}
-  end
-end
-",
+      """
+      defmodule #{inspect(owner)} do
+        use Jido.Flow, name: "needs"
+        alias Jido.Test.Action.Fixtures.Actions.Add
+        flow do
+          step "first", action: Add, params: %{}
+          step "second", action: Add, params: %{}
+          #{declaration}
+          output #{output}
+        end
+      end
+      """,
       "flow_needs.ex"
     )
   end

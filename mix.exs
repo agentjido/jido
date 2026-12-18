@@ -351,6 +351,11 @@ defmodule Jido.MixProject do
     if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
   end
 
+  # GuardedStruct requires Elixir 1.20. Retain the optional Hex requirement on older hosts.
+  defp guarded_struct_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test, :prod], else: []
+  end
+
   defp deps do
     [
       # Runtime
@@ -369,6 +374,7 @@ defmodule Jido.MixProject do
 
       # Optional integrations
       {:ecto_sql, "~> 3.14", optional: true},
+      {:guarded_struct, "~> 0.1.12", optional: true, only: guarded_struct_envs()},
       {:html2markdown, "~> 0.3.2", optional: true},
       {:opentelemetry_api, "~> 1.0", optional: true},
       {:phoenix_pubsub, "~> 2.1", optional: true},
@@ -555,6 +561,7 @@ defmodule Jido.MixProject do
           "README.md",
           "lib",
           "mix.exs",
+          "test/support/joi_adapter_case.exs",
           "usage-rules.md"
         ] ++ guide_files,
       maintainers: ["Mike Hostetler"],

@@ -55,20 +55,24 @@ defmodule Jido.Durable do
          {:ok, config} <- persistence(jido),
          {:ok, ref} <- Ref.new(jido, Keyword.get(opts, :id, signal.id)) do
       Operation.with_owner(jido, ref, opts, fn deadline ->
-        with {:ok, params} <- signal_params(signal),
-             {:ok, context} <- durable_context(signal, Keyword.get(opts, :context, %{})),
-             {:ok, exec_opts} <- exec_options(Keyword.get(opts, :exec_opts, [])),
-             {:ok, instruction} <- durable_instruction(target, params, context),
-             {:ok, execution} <- Execution.new(ref, instruction, signal, context, exec_opts),
-             {:ok, profile, registration} <- prepare_execution(jido, config, execution) do
-          Operation.execute(jido, execution, profile, Keyword.put(opts, :new_registration, registration), deadline)
-        end
+        start_owned(jido, ref, target, signal, config, opts, deadline)
       end)
     end
   end
 
   def start(_jido, _target, _signal, _opts),
     do: {:error, Jido.Error.validation_error("durable input must be a Jido.Signal")}
+
+  defp start_owned(jido, ref, target, signal, config, opts, deadline) do
+    with {:ok, params} <- signal_params(signal),
+         {:ok, context} <- durable_context(signal, Keyword.get(opts, :context, %{})),
+         {:ok, exec_opts} <- exec_options(Keyword.get(opts, :exec_opts, [])),
+         {:ok, instruction} <- durable_instruction(target, params, context),
+         {:ok, execution} <- Execution.new(ref, instruction, signal, context, exec_opts),
+         {:ok, profile, registration} <- prepare_execution(jido, config, execution) do
+      Operation.execute(jido, execution, profile, Keyword.put(opts, :new_registration, registration), deadline)
+    end
+  end
 
   @doc "Resumes a stored execution and runs until its next durable stop."
   @spec resume(atom(), Ref.t(), keyword()) :: operation_result()
@@ -79,14 +83,18 @@ defmodule Jido.Durable do
          :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
       Operation.with_owner(jido, ref, opts, fn deadline ->
-        with {:ok, config} <- execution_profile(config, ref, :write),
-             {:ok, execution} <- load_execution(config, ref),
-             do: Operation.execute(jido, execution, config, opts, deadline)
+        resume_owned(jido, ref, config, opts, deadline)
       end)
     end
   end
 
   def resume(_jido, _ref, _opts), do: invalid_ref()
+
+  defp resume_owned(jido, ref, config, opts, deadline) do
+    with {:ok, config} <- execution_profile(config, ref, :write),
+         {:ok, execution} <- load_execution(config, ref),
+         do: Operation.execute(jido, execution, config, opts, deadline)
+  end
 
   @doc "Saves one Signal for an addressed wait and continues the durable Flow."
   @spec signal(atom(), Ref.t(), Jido.Exec.Wait.id(), Signal.t(), keyword()) ::
@@ -98,21 +106,25 @@ defmodule Jido.Durable do
          :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
       Operation.with_owner(jido, ref, opts, fn deadline ->
-        with {:ok, config} <- execution_profile(config, ref, :write),
-             {:ok, execution} <- load_execution(config, ref),
-             {:ok, input} <- Jido.Exec.Wait.input(wait_id, signal),
-             :ok <- Runtime.accept_input(jido, Ref.execution_id(ref), config, input, now_option(opts)) do
-          Operation.execute(jido, execution, config, opts, deadline)
-        else
-          {:rejected, reason} -> {:error, reason}
-          error -> error
-        end
+        signal_owned(jido, ref, config, wait_id, signal, opts, deadline)
       end)
     end
   end
 
   def signal(_jido, _ref, _wait_id, _signal, _opts),
     do: {:error, Jido.Error.validation_error("durable wait input must be a Jido.Signal")}
+
+  defp signal_owned(jido, ref, config, wait_id, signal, opts, deadline) do
+    with {:ok, config} <- execution_profile(config, ref, :write),
+         {:ok, execution} <- load_execution(config, ref),
+         {:ok, input} <- Jido.Exec.Wait.input(wait_id, signal),
+         :ok <- Runtime.accept_input(jido, Ref.execution_id(ref), config, input, now_option(opts)) do
+      Operation.execute(jido, execution, config, opts, deadline)
+    else
+      {:rejected, reason} -> {:error, reason}
+      error -> error
+    end
+  end
 
   @doc "Reads the last committed durable execution status."
   @spec status(atom(), Ref.t()) :: operation_result()
@@ -152,20 +164,28 @@ defmodule Jido.Durable do
     with :ok <- validate_ref_instance(jido, ref),
          {:ok, config} <- persistence(jido) do
       Operation.exclusive(ref, fn ->
-        id = Ref.execution_id(ref)
-
-        if Runic.Runner.lookup(Jido.Instance.Names.exec_runner(jido), id) do
-          {:error, :execution_busy}
-        else
-          with {:ok, profile} <- execution_profile(config, ref, :read) do
-            ContinuationStore.delete_durable(jido, id, profile, fn -> check_finished(profile, ref) end)
-          end
-        end
+        delete_owned(jido, config, ref)
       end)
     end
   end
 
   def delete(_jido, _ref), do: invalid_ref()
+
+  defp delete_finished(jido, id, config, ref) do
+    with {:ok, profile} <- execution_profile(config, ref, :read) do
+      ContinuationStore.delete_durable(jido, id, profile, fn -> check_finished(profile, ref) end)
+    end
+  end
+
+  defp delete_owned(jido, config, ref) do
+    id = Ref.execution_id(ref)
+
+    if Runic.Runner.lookup(Jido.Instance.Names.exec_runner(jido), id) do
+      {:error, :execution_busy}
+    else
+      delete_finished(jido, id, config, ref)
+    end
+  end
 
   defp check_finished(config, ref) do
     with {:ok, _execution} <- load_execution(config, ref),
@@ -355,5 +375,5 @@ defmodule Jido.Durable do
          details: details
        )}
 
-  defp invalid_ref(), do: invalid("durable execution reference is invalid", %{})
+  defp invalid_ref, do: invalid("durable execution reference is invalid", %{})
 end

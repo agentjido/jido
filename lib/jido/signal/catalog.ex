@@ -59,9 +59,9 @@ defmodule Jido.Signal.Catalog do
   execute commands. Registered schemas and their callbacks are trusted code.
   """
 
-  alias Jido.Signal
   alias Jido.Error
   alias Jido.Error.ValidationError
+  alias Jido.Signal
   alias Jido.Signal.Codec, as: SignalCodec
 
   @definitions_schema Joi.list(Joi.atom() |> Joi.refine({__MODULE__, :validate_definition, []}))
@@ -106,15 +106,16 @@ defmodule Jido.Signal.Catalog do
   The supplied modules are trusted application configuration.
   """
   @spec new([module()]) :: {:ok, t()} | {:error, ValidationError.t()}
-  def new(modules) when is_list(modules) and is_integer(length(modules)) do
-    case Joi.parse(@definitions_schema, modules) do
-      {:ok, modules} -> build(modules)
-      {:error, errors} -> error(:invalid_definitions, %{reason: errors})
+  def new(modules) do
+    if is_list(modules) and not List.improper?(modules) do
+      case Joi.parse(@definitions_schema, modules) do
+        {:ok, modules} -> build(modules)
+        {:error, errors} -> error(:invalid_definitions, %{reason: errors})
+      end
+    else
+      error(:invalid_definitions, %{reason: [Joi.invalid_type_issue(:list)]})
     end
   end
-
-  def new(_modules),
-    do: error(:invalid_definitions, %{reason: [Joi.invalid_type_issue(:list)]})
 
   @doc "Builds a catalog, or raises `Jido.Error.ValidationError`."
   @spec new!([module()]) :: t() | no_return()

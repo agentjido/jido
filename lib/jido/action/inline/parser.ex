@@ -38,6 +38,23 @@ defmodule Jido.Action.Inline.Parser do
 
     clauses = classify_body!(body, caller)
 
+    validate_pattern!(clauses, mode, pattern, caller)
+
+    patterns = if clauses, do: Enum.map(clauses, &elem(&1, 0)), else: List.wrap(pattern)
+    context = context_from_options!(options, patterns, caller)
+
+    %{
+      mode: mode,
+      params_ast: params,
+      pattern_ast: if(clauses && mode == :callback, do: nil, else: pattern),
+      body_ast: body,
+      clauses: clauses,
+      options: Keyword.drop(options, [:do, :context]),
+      context_ast: context
+    }
+  end
+
+  defp validate_pattern!(clauses, mode, pattern, caller) do
     cond do
       clauses && mode == :callback && not is_nil(pattern) ->
         error!(
@@ -56,19 +73,6 @@ defmodule Jido.Action.Inline.Parser do
       true ->
         :ok
     end
-
-    patterns = if clauses, do: Enum.map(clauses, &elem(&1, 0)), else: List.wrap(pattern)
-    context = context_from_options!(options, patterns, caller)
-
-    %{
-      mode: mode,
-      params_ast: params,
-      pattern_ast: if(clauses && mode == :callback, do: nil, else: pattern),
-      body_ast: body,
-      clauses: clauses,
-      options: Keyword.drop(options, [:do, :context]),
-      context_ast: context
-    }
   end
 
   @doc false

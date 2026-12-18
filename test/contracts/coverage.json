@@ -40,6 +40,11 @@
       "coverage": 1.0,
       "covered": 3
     },
+    "jido.joi": {
+      "active": 1,
+      "coverage": 1.0,
+      "covered": 1
+    },
     "jido.plugin": {
       "active": 54,
       "coverage": 1.0,
@@ -5517,6 +5522,37 @@
         }
       }
     },
+    "jido.joi.adapter": {
+      "active": 1,
+      "app": "jido.joi",
+      "coverage": 1.0,
+      "covered": 1,
+      "form": "light",
+      "obligations": {
+        "jido.joi.adapter.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 11,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Action authoring and AI tools agree on the wire shape and final values",
+            "test a declaration waits for an adapter in the same compilation",
+            "test checks default values after trimming and reports the declaration path",
+            "test coercion must not hide explicit nulls or duplicate keys",
+            "test fuzz: GuardedStruct matches independent Zoi and builder results",
+            "test generated values preserve omission, explicit false and the exact output type",
+            "test imports a native schema with static options",
+            "test invalid fields keep paths without exposing values",
+            "test rejects transforms in stored schemas at any depth",
+            "test rejects unsupported declarations at the source path",
+            "test returns adapter errors and rejects invalid or dynamic schemas",
+            "test the imported schema keeps the builder values and is stable on repeated parses",
+            "test the native Zoi scalar contract holds for both type spellings"
+          ]
+        }
+      }
+    },
     "jido.persistence": {
       "active": 17,
       "app": "jido",
@@ -7629,8 +7665,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 314,
+    "active": 315,
     "coverage": 1.0,
-    "covered": 314
+    "covered": 315
   }
 }

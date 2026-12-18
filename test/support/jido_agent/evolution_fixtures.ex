@@ -1,10 +1,13 @@
 defmodule Jido.Test.Agent.EvolutionFixtures do
+  @moduledoc false
   defmodule Work do
+    @moduledoc false
     use Jido.Action, name: "evolution_work"
     def run(input, context), do: {:ok, context.agent_state, Map.get(input, :directives, [])}
   end
 
   defmodule Worker do
+    @moduledoc false
     use Jido.Agent, name: "evolution_worker"
 
     state do
@@ -17,6 +20,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
   end
 
   defmodule Flow do
+    @moduledoc false
     use Jido.Flow, name: "evolution_flow"
 
     flow do
@@ -26,11 +30,13 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
   end
 
   defmodule Owned do
+    @moduledoc false
     use Jido.Agent.Directive
     defstruct []
   end
 
   defmodule Counter do
+    @moduledoc false
     use Jido.Plugin, id: "evolution.counter"
     def state_spec(opts), do: {Keyword.get(opts, :key, :counter), Jido.Joi.integer() |> Jido.Joi.default(3)}
     def directives(_), do: [Jido.Test.Agent.EvolutionFixtures.Owned]
@@ -40,19 +46,23 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
   end
 
   defmodule Migrations do
+    @moduledoc false
     def add(value, n), do: {:ok, value + n}
     def fail(_), do: {:error, :migration_failed}
   end
 
   defmodule Checks do
+    @moduledoc false
     def valid(_, _), do: :ok
   end
 
   defmodule Transform do
+    @moduledoc false
     def run(signal), do: {:ok, %{signal | type: "normalized"}}
   end
 
   defmodule Upgrade do
+    @moduledoc false
     use Jido.Action,
       name: "evolution_upgrade"
 
@@ -69,6 +79,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
   end
 
   defmodule Custom do
+    @moduledoc false
     use Jido.Agent, name: "evolution_custom"
 
     state do
@@ -84,6 +95,7 @@ defmodule Jido.Test.Agent.EvolutionFixtures do
   end
 
   defmodule BadUpgrade do
+    @moduledoc false
     use Jido.Action,
       name: "evolution_bad_upgrade"
 

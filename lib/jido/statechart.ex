@@ -89,17 +89,21 @@ defmodule Jido.Statechart do
           {:ok, server}
 
         result ->
-          reason = {:statechart_initialization, result}
-
-          case Jido.stop_agent(instance, server, Keyword.take(agent_opts, [:partition])) do
-            :ok -> {:error, reason}
-            {:error, :not_found} -> {:error, reason}
-            {:error, cleanup} -> {:error, {:statechart_cleanup_failed, server, reason, cleanup}}
-          end
+          cleanup_failed_spawn(instance, server, agent_opts, result)
       end
     else
       false -> {:error, :invalid_statechart_initialization}
       result -> result
+    end
+  end
+
+  defp cleanup_failed_spawn(instance, server, agent_opts, result) do
+    reason = {:statechart_initialization, result}
+
+    case Jido.stop_agent(instance, server, Keyword.take(agent_opts, [:partition])) do
+      :ok -> {:error, reason}
+      {:error, :not_found} -> {:error, reason}
+      {:error, cleanup} -> {:error, {:statechart_cleanup_failed, server, reason, cleanup}}
     end
   end
 

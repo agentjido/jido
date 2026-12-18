@@ -63,13 +63,17 @@ defmodule Jido.Action.Validation do
   defp parse(schema, data, details, on_success) do
     if Joi.Schema.schema?(schema) do
       safely_validate(details, fn ->
-        case Joi.parse(schema, data) do
-          {:ok, validated} -> on_success.(validated)
-          {:error, errors} -> validation_error(errors, details)
-        end
+        parse_validated(schema, data, details, on_success)
       end)
     else
       {:error, Error.validation_error("Unsupported schema type", details)}
+    end
+  end
+
+  defp parse_validated(schema, data, details, on_success) do
+    case Joi.parse(schema, data) do
+      {:ok, validated} -> on_success.(validated)
+      {:error, errors} -> validation_error(errors, details)
     end
   end
 

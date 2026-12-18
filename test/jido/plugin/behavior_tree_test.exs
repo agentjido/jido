@@ -4,9 +4,9 @@ defmodule Jido.Plugin.BehaviorTreeTest do
   alias Jido.BehaviorTree.{Blackboard, Tick, Tree}
   alias Jido.BehaviorTree.Nodes.{Action, Sequence, SetBlackboard, Wait}
   alias Jido.BehaviorTree.Test.Nodes.{ErrorNode, FailureNode}
+  alias Jido.{Joi, Signal}
   alias Jido.Plugin.BehaviorTree
   alias Jido.Plugin.BehaviorTree.StateUpdate
-  alias Jido.{Joi, Signal}
 
   defmodule Add do
     use Jido.Action,

@@ -74,7 +74,7 @@ defmodule Jido.Exec.ActionEffectCountTest do
 
   test "each Map item counts the effects of its Action" do
     assert {:ok, _, effects} = Jido.Exec.run(MapFlow, %{items: [1, 2]})
-    assert length(effects) == 4
+    assert [_, _, _, _] = effects
     assert_received {:action_stop, Effects, :ok, 2}
     assert_received {:action_stop, Effects, :ok, 2}
   end

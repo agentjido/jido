@@ -88,20 +88,9 @@ defmodule Jido.Signal.Property.CatalogBoundariesTest do
     catalog = Catalog.new!(definitions)
     type = "catalog." <> family
 
-    schema =
-      case version do
-        "none" -> nil
-        "v1" -> "urn:catalog:message:1"
-        "v2" -> "urn:catalog:message:2"
-        "unknown" -> "urn:catalog:unknown"
-      end
+    schema = schema_uri(version)
 
-    data =
-      case {family, version} do
-        {"sensor", _} -> %{"reading" => n}
-        {"message", "v2"} -> %{"text" => text, "revision" => n}
-        _ -> %{"text" => text}
-      end
+    data = sample_data(family, version, n, text)
 
     wire = %{
       "specversion" => "1.0",
@@ -116,14 +105,7 @@ defmodule Jido.Signal.Property.CatalogBoundariesTest do
     }
 
     # This table is independent of catalog metadata and lookup implementation.
-    expected =
-      case {family, version} do
-        {"message", "v1"} -> {:ok, MessageV1}
-        {"message", "v2"} -> {:ok, MessageV2}
-        {"sensor", "none"} -> {:ok, Sensor}
-        {"unknown", _} -> {:error, :unknown_type}
-        _ -> {:error, :unknown_dataschema}
-      end
+    expected = expected_definition(family, version)
 
     assert {:ok, generic} = Codec.from_map(wire)
 
@@ -161,6 +143,33 @@ defmodule Jido.Signal.Property.CatalogBoundariesTest do
         assert_code(Catalog.decode(catalog, Jason.encode!(wire)), code)
         assert_code(Catalog.validate(catalog, generic), code)
         [Atom.to_string(code)]
+    end
+  end
+
+  defp expected_definition(family, version) do
+    case {family, version} do
+      {"message", "v1"} -> {:ok, MessageV1}
+      {"message", "v2"} -> {:ok, MessageV2}
+      {"sensor", "none"} -> {:ok, Sensor}
+      {"unknown", _} -> {:error, :unknown_type}
+      _ -> {:error, :unknown_dataschema}
+    end
+  end
+
+  defp sample_data(family, version, n, text) do
+    case {family, version} do
+      {"sensor", _} -> %{"reading" => n}
+      {"message", "v2"} -> %{"text" => text, "revision" => n}
+      _ -> %{"text" => text}
+    end
+  end
+
+  defp schema_uri(version) do
+    case version do
+      "none" -> nil
+      "v1" -> "urn:catalog:message:1"
+      "v2" -> "urn:catalog:message:2"
+      "unknown" -> "urn:catalog:unknown"
     end
   end
 

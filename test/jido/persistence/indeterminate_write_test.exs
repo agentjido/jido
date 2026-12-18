@@ -3,8 +3,8 @@ defmodule Jido.Persistence.IndeterminateWriteTest do
   @moduletag :research
   @moduletag capability: "PERSIST-03"
 
-  alias Jido.Persistence
   alias Jido.AgentServer.TurnResult
+  alias Jido.Persistence
   alias Jido.Test.Persistence.IndeterminateWriteProbe, as: Probe
   alias Jido.Test.Persistence.ProbeStore, as: Store
 

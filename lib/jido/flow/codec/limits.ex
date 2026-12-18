@@ -19,14 +19,21 @@ defmodule Jido.Flow.Codec.Limits do
 
   @doc false
   @spec size(term()) :: :ok | {:error, Exception.t()}
-  def size(values) when length(values) <= @maximum_collection_size, do: :ok
+  def size(values) when is_list(values) do
+    limit = @maximum_collection_size
+
+    if not List.improper?(values) and Enum.count_until(values, limit + 1) <= limit,
+      do: :ok,
+      else: collection_limit()
+  end
 
   def size(values)
       when is_map(values) and map_size(values) <= @maximum_collection_size,
       do: :ok
 
-  def size(_values),
-    do: limit_error(:collection, %{maximum_size: @maximum_collection_size})
+  def size(_values), do: collection_limit()
+
+  defp collection_limit, do: limit_error(:collection, %{maximum_size: @maximum_collection_size})
 
   @doc false
   @spec check(term()) :: :ok | {:error, Exception.t()}

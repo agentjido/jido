@@ -1,11 +1,11 @@
 defmodule Jido.Flow.DataAuthoringShapeTest do
   use ExUnit.Case, async: true
 
+  alias Jido.Error.ValidationError
   alias Jido.Flow
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
-  alias Jido.Error.ValidationError
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Flow.Fixtures.NestedFlow
 
   test "compact definitions produce valid canonical artifacts and one stored format" do

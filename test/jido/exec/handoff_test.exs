@@ -3,13 +3,13 @@ defmodule Jido.Exec.HandoffTest do
   @moduletag obligation: "jido.execution.action_boundary.I8"
   @moduletag capture_log: true
 
+  alias Jido.Catalog
   alias Jido.Exec
   alias Jido.Exec.Runtime
   alias Jido.Flow
-  alias Jido.Catalog
   alias Jido.Flow.Ref
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Instruction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   defmodule Echo do
     use Jido.Action, name: "handoff_echo"
@@ -341,7 +341,7 @@ defmodule Jido.Exec.HandoffTest do
       for target <- [Example, data, restored],
           do: Exec.run(target, %{value: 7}, %{})
 
-    assert length(Enum.uniq(results)) == 1
+    assert [_] = Enum.uniq(results)
     assert {:handoff, %Instruction{}, _effects} = hd(results)
   end
 

@@ -2,8 +2,8 @@ defmodule Jido.Flow.DSL.InlineStep do
   @moduledoc false
 
   alias Jido.Action.Inline
-  alias Jido.Instruction.Config
   alias Jido.Flow.DSL.{Authoring, ValueParser}
+  alias Jido.Instruction.Config
 
   @action_fields [:name, :description, :schema, :output_schema, :context]
   @component_fields [:needs, :meta]

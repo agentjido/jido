@@ -2,9 +2,9 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   @moduledoc false
   @behaviour Jido.Persistence.Store
 
-  alias Jido.Persistence.{Config, Ecto, Store}
   alias Jido.Persistence.Codec.Term
   alias Jido.Persistence.ContinuationStore.{FactIndex, ToolReceipt}
+  alias Jido.Persistence.{Config, Ecto, Store}
 
   @magic "JIDO_PACKED_EXEC"
   @max_bytes 1_048_576

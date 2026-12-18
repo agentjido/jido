@@ -382,20 +382,22 @@ defmodule Jido.Error do
 
   @doc "Prefixes a structured error path. A missing or malformed existing path uses the prefix."
   @spec prefix_path(term(), list()) :: term()
-  def prefix_path(%ValidationError{details: details} = error, path)
-      when is_map(details) and is_list(path) and is_integer(length(path)) do
+  def prefix_path(%{details: details} = error, path) when is_map(details) do
+    if proper_list?(path), do: prepend_path(error, path), else: error
+  end
+
+  def prefix_path(error, _path), do: error
+
+  defp prepend_path(%ValidationError{details: details} = error, path) do
     prefixed = path ++ existing_validation_path(error)
     %{error | path: prefixed, details: Map.put(details, :path, prefixed)}
   end
 
-  def prefix_path(%{details: details} = error, path)
-      when is_map(details) and is_list(path) and is_integer(length(path)) do
+  defp prepend_path(%{details: details} = error, path) do
     existing = Map.get(details, :path)
     path = if proper_list?(existing), do: path ++ existing, else: path
     %{error | details: Map.put(details, :path, path)}
   end
-
-  def prefix_path(error, _path), do: error
 
   @doc "Creates a validation error result with a stable code and field path."
   @spec validation_result(atom(), term(), String.t(), map()) :: {:error, ValidationError.t()}
@@ -981,18 +983,11 @@ defmodule Jido.Error do
   defp extract_retry_hint(_term, 0), do: nil
 
   defp extract_retry_hint(%{} = map, depth) do
-    cond do
-      is_boolean(Map.get(map, :retry)) -> Map.get(map, :retry)
-      is_boolean(Map.get(map, "retry")) -> Map.get(map, "retry")
-      is_boolean(Map.get(map, :retryable)) -> Map.get(map, :retryable)
-      is_boolean(Map.get(map, "retryable")) -> Map.get(map, "retryable")
-      is_boolean(Map.get(map, :retryable?)) -> Map.get(map, :retryable?)
-      is_boolean(Map.get(map, "retryable?")) -> Map.get(map, "retryable?")
-      Map.has_key?(map, :details) -> extract_retry_hint(Map.get(map, :details), depth - 1)
-      Map.has_key?(map, "details") -> extract_retry_hint(Map.get(map, "details"), depth - 1)
-      Map.has_key?(map, :reason) -> extract_retry_hint(Map.get(map, :reason), depth - 1)
-      Map.has_key?(map, "reason") -> extract_retry_hint(Map.get(map, "reason"), depth - 1)
-      true -> nil
+    keys = [:retry, "retry", :retryable, "retryable", :retryable?, "retryable?"]
+
+    case Enum.find(keys, &is_boolean(Map.get(map, &1))) do
+      nil -> nested_retry_hint(map, depth)
+      key -> Map.fetch!(map, key)
     end
   end
 
@@ -1004,6 +999,16 @@ defmodule Jido.Error do
         is_boolean(Keyword.get(keyword, :retryable?)) -> Keyword.get(keyword, :retryable?)
         true -> nil
       end
+    end
+  end
+
+  defp nested_retry_hint(map, depth) do
+    cond do
+      Map.has_key?(map, :details) -> extract_retry_hint(Map.get(map, :details), depth - 1)
+      Map.has_key?(map, "details") -> extract_retry_hint(Map.get(map, "details"), depth - 1)
+      Map.has_key?(map, :reason) -> extract_retry_hint(Map.get(map, :reason), depth - 1)
+      Map.has_key?(map, "reason") -> extract_retry_hint(Map.get(map, "reason"), depth - 1)
+      true -> nil
     end
   end
 

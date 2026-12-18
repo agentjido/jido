@@ -1,8 +1,8 @@
 defmodule Jido.Signal.RouterTest do
   use Covenant.Case, component: "jido.signal.routing", async: true
 
-  alias Jido.Signal
   alias Jido.Id
+  alias Jido.Signal
   alias Jido.Signal.Router
 
   setup do
@@ -159,7 +159,7 @@ defmodule Jido.Signal.RouterTest do
       }
 
       assert {:ok, targets} = Router.route(router, signal)
-      assert length(targets) == 2
+      assert [_, _] = targets
       assert Enum.member?(targets, {:noop, [type: :error]})
       assert Enum.member?(targets, {:pid, [delivery_mode: :async, target: test_pid]})
     end
@@ -413,7 +413,7 @@ defmodule Jido.Signal.RouterTest do
       signal = %Signal{type: "test", source: "/test", id: Id.uuid7()}
       {:ok, actions} = Router.route(router, signal)
       # Should have both actions
-      assert length(actions) == 2
+      assert [_, _] = actions
 
       # Test removing non-existent route
       {:ok, router} = Router.remove(router, "nonexistent")
@@ -504,7 +504,7 @@ defmodule Jido.Signal.RouterTest do
 
       signal = %Signal{type: "test", source: "/test", id: Id.uuid7()}
       {:ok, targets} = Router.route(router, signal)
-      assert length(targets) == 3
+      assert [_, _, _] = targets
 
       # Test dispatch config with pattern matching
       {:ok, router} =
@@ -522,7 +522,7 @@ defmodule Jido.Signal.RouterTest do
       }
 
       {:ok, targets} = Router.route(router, signal)
-      assert length(targets) == 1
+      assert [_] = targets
       assert Enum.member?(targets, {:pid, [delivery_mode: :async, target: test_pid]})
 
       # Test mixing actions and dispatch configs
@@ -534,7 +534,7 @@ defmodule Jido.Signal.RouterTest do
 
       signal = %Signal{type: "test", source: "/test", id: Id.uuid7()}
       {:ok, targets} = Router.route(router, signal)
-      assert length(targets) == 2
+      assert [_, _] = targets
       assert Enum.any?(targets, &(&1 == :test_action))
       assert Enum.any?(targets, &match?({:logger, [level: :info]}, &1))
     end

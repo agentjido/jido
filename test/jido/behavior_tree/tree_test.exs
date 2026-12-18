@@ -1,9 +1,9 @@
 defmodule Jido.BehaviorTree.TreeTest do
   use ExUnit.Case, async: true
 
-  alias Jido.BehaviorTree.{Tick, Tree}
   alias Jido.BehaviorTree.Nodes.{Selector, Sequence, SetBlackboard}
   alias Jido.BehaviorTree.Test.Nodes.{FailureNode, RunningNode, SimpleNode}
+  alias Jido.BehaviorTree.{Tick, Tree}
 
   test "tick_with_context/2 threads updated tick from root node" do
     tree = Tree.new(SetBlackboard.new(:result, :ok))

@@ -39,15 +39,7 @@ defmodule Jido.Instance.ContractTest do
             {{:ok, "OK"}, Map.put(state, key, value)}
 
           ["EVAL", _script, "1", key, mode, expected, value] ->
-            matches? =
-              case mode do
-                "missing" -> not Map.has_key?(state, key)
-                "value" -> Map.get(state, key) == expected
-              end
-
-            if matches?,
-              do: {{:ok, 1}, Map.put(state, key, value)},
-              else: {{:ok, 0}, state}
+            compare_and_swap(state, key, mode, expected, value)
 
           ["DEL" | keys] ->
             deleted = Enum.count(keys, &Map.has_key?(state, &1))
@@ -57,6 +49,18 @@ defmodule Jido.Instance.ContractTest do
             {{:ok, {:echo, command}}, state}
         end
       end)
+    end
+
+    defp compare_and_swap(state, key, mode, expected, value) do
+      matches? =
+        case mode do
+          "missing" -> not Map.has_key?(state, key)
+          "value" -> Map.get(state, key) == expected
+        end
+
+      if matches?,
+        do: {{:ok, 1}, Map.put(state, key, value)},
+        else: {{:ok, 0}, state}
     end
   end
 

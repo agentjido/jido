@@ -190,11 +190,14 @@ defmodule Jido.Catalog do
     end)
   end
 
-  defp build(entries) when length(entries) > @maximum_entries,
-    do: {:error, {:catalog_limit, length(entries), @maximum_entries}}
-
   defp build(entries) do
-    with {:ok, entries} <- validate_entries(entries), do: index(entries)
+    count = length(entries)
+
+    if count > @maximum_entries do
+      {:error, {:catalog_limit, count, @maximum_entries}}
+    else
+      with {:ok, entries} <- validate_entries(entries), do: index(entries)
+    end
   end
 
   defp validate_entries(entries) do

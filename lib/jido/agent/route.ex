@@ -111,11 +111,7 @@ defmodule Jido.Agent.Route do
   defp handler_target(kind, target, related?) when kind in [:action, :flow, :executable] do
     with :ok <- Schema.name(target) do
       if related? do
-        with {:ok, actual} <- executable(target) do
-          if actual.kind == kind,
-            do: {:ok, target},
-            else: Error.validation_result(:executable_kind, [], "Executable kind does not match the declared kind")
-        end
+        require_executable_kind(target, kind)
       else
         {:ok, target}
       end
@@ -145,6 +141,14 @@ defmodule Jido.Agent.Route do
   defp helper(route) do
     with :ok <- Error.prefix_result_path(Schema.name(route.as), :as),
          do: Error.prefix_result_path(helper_name(route.as), :as)
+  end
+
+  defp require_executable_kind(target, kind) do
+    with {:ok, actual} <- executable(target) do
+      if actual.kind == kind,
+        do: {:ok, target},
+        else: Error.validation_result(:executable_kind, [], "Executable kind does not match the declared kind")
+    end
   end
 
   defp helper_name(value) do

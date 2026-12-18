@@ -3,8 +3,8 @@ defmodule Jido.Plugin.Normalizer do
 
   alias Jido.Agent.Directive.Kind, as: DirectiveKind
   alias Jido.Joi
-  alias Jido.Plugin.{Manifest, Spec}
   alias Jido.Plugin, as: PluginBoundary
+  alias Jido.Plugin.{Manifest, Spec}
   alias Jido.Plugin.Spec.Agent, as: AgentSpec
   alias Jido.Plugin.Spec.Persistence, as: PersistenceSpec
   alias Jido.Plugin.Spec.Runtime, as: ServerSpec
@@ -162,19 +162,23 @@ defmodule Jido.Plugin.Normalizer do
 
   defp validate_normalized_specs(specs) do
     if Enum.all?(specs, &match?(%Spec{manifest: %Manifest{}}, &1)) do
-      specs
-      |> Enum.reduce_while({:ok, []}, fn spec, {:ok, validated} ->
-        case validate_normalized_spec(spec) do
-          :ok -> {:cont, {:ok, [spec | validated]}}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
-      |> case do
-        {:ok, validated} -> {:ok, Enum.reverse(validated)}
-        {:error, _reason} = error -> error
-      end
+      validate_manifest_specs(specs)
     else
       PluginBoundary.validation_error("Plugin specs require a manifest", %{specs: specs})
+    end
+  end
+
+  defp validate_manifest_specs(specs) do
+    specs
+    |> Enum.reduce_while({:ok, []}, fn spec, {:ok, validated} ->
+      case validate_normalized_spec(spec) do
+        :ok -> {:cont, {:ok, [spec | validated]}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, validated} -> {:ok, Enum.reverse(validated)}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -416,7 +420,7 @@ defmodule Jido.Plugin.Normalizer do
   defp build_persistence_spec(%Manifest{} = manifest, options) do
     facet = manifest.persistence
 
-    with true <- function_exported?(facet, :dump, 3) and function_exported?(facet, :load, 3) do
+    if function_exported?(facet, :dump, 3) and function_exported?(facet, :load, 3) do
       {:ok,
        %PersistenceSpec{
          package: manifest.module,
@@ -425,10 +429,9 @@ defmodule Jido.Plugin.Normalizer do
          vsn: manifest.vsn
        }}
     else
-      false ->
-        PluginBoundary.validation_error("Persistence Plugin facet must define dump/3 and load/3", %{
-          plugin: manifest.module
-        })
+      PluginBoundary.validation_error("Persistence Plugin facet must define dump/3 and load/3", %{
+        plugin: manifest.module
+      })
     end
   end
 
@@ -439,15 +442,12 @@ defmodule Jido.Plugin.Normalizer do
           plugin: package
         })
 
-      not is_nil(server) and server.dispatch? and
-          (is_nil(agent) or agent.directive_modules == []) ->
+      dispatch_without_directives?(agent, server) ->
         PluginBoundary.validation_error("Agent Server Plugin dispatch requires Agent-owned Directives", %{
           plugin: package
         })
 
-      not is_nil(agent) and agent.directive_modules != [] and
-        not reducer?(agent) and
-          (is_nil(server) or not server.dispatch?) ->
+      unhandled_directives?(agent, server) ->
         PluginBoundary.validation_error(
           "Agent Plugin Directives must reduce state or dispatch runtime work",
           %{plugin: package}
@@ -456,6 +456,17 @@ defmodule Jido.Plugin.Normalizer do
       true ->
         :ok
     end
+  end
+
+  defp dispatch_without_directives?(agent, server) do
+    not is_nil(server) and server.dispatch? and
+      (is_nil(agent) or agent.directive_modules == [])
+  end
+
+  defp unhandled_directives?(agent, server) do
+    not is_nil(agent) and agent.directive_modules != [] and
+      not reducer?(agent) and
+      (is_nil(server) or not server.dispatch?)
   end
 
   defp read_package_marker(module) do
@@ -628,12 +639,7 @@ defmodule Jido.Plugin.Normalizer do
 
   defp validate_state_spec({key, schema}, package)
        when is_atom(key) and not is_nil(key) and key != :__struct__ and is_struct(schema) do
-    if not Joi.Schema.schema?(schema) do
-      PluginBoundary.validation_error("Plugin-owned Agent state schema must be a Joi schema", %{
-        plugin: package,
-        schema: schema
-      })
-    else
+    if Joi.Schema.schema?(schema) do
       case Joi.validate_static(schema) do
         :ok ->
           {:ok, {key, schema}}
@@ -645,6 +651,11 @@ defmodule Jido.Plugin.Normalizer do
             reason: reason
           })
       end
+    else
+      PluginBoundary.validation_error("Plugin-owned Agent state schema must be a Joi schema", %{
+        plugin: package,
+        schema: schema
+      })
     end
   end
 
@@ -689,13 +700,7 @@ defmodule Jido.Plugin.Normalizer do
   defp validate_proper_directive_modules(directives, package) do
     atom_modules? = Enum.all?(directives, &is_atom/1)
 
-    unloaded_index =
-      if atom_modules?,
-        do: Enum.find_index(directives, &(is_nil(&1) or not Code.ensure_loaded?(&1)))
-
-    not_struct =
-      if atom_modules? and is_nil(unloaded_index),
-        do: Enum.find(directives, &(not function_exported?(&1, :__struct__, 0)))
+    {unloaded_index, not_struct} = directive_module_errors(directives, atom_modules?)
 
     cond do
       not atom_modules? ->
@@ -730,6 +735,18 @@ defmodule Jido.Plugin.Normalizer do
       true ->
         {:ok, directives}
     end
+  end
+
+  defp directive_module_errors(directives, atom_modules?) do
+    unloaded_index =
+      if atom_modules?,
+        do: Enum.find_index(directives, &(is_nil(&1) or not Code.ensure_loaded?(&1)))
+
+    not_struct =
+      if atom_modules? and is_nil(unloaded_index),
+        do: Enum.find(directives, &(not function_exported?(&1, :__struct__, 0)))
+
+    {unloaded_index, not_struct}
   end
 
   defp invalid_directive_list_error(package, value) do

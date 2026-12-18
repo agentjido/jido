@@ -1,8 +1,8 @@
 defmodule Jido.Flow.DSL.ExpressionTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Flow.Ref
   alias Jido.Flow.DSL.ValueParser
+  alias Jido.Flow.Ref
 
   test "lowers the closed Flow expression vocabulary" do
     expression =

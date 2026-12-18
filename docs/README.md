@@ -1,7 +1,7 @@
 ---
 title: Jido documentation
 status: current
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-18
 ---
 
 # Jido documentation
@@ -20,6 +20,7 @@ This page is the index for Jido project documentation.
 - [Error component](components/error.md)
 - [ID component](components/id.md)
 - [Joi component](components/joi.md)
+- [Joi schema adapters and type parity](plans/2026-12-18-joi-guarded-struct.md)
 - [Expression component](components/expr.md)
 - [Trace component](components/trace.md)
 - [Codec component](components/codec.md)

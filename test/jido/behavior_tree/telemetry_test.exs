@@ -13,7 +13,7 @@ defmodule Jido.BehaviorTree.TelemetryTest do
   test "metrics/0 returns telemetry metric definitions" do
     metrics = Jido.BehaviorTree.Telemetry.metrics()
     assert is_list(metrics)
-    assert length(metrics) >= 1
+    assert [_ | _] = metrics
   end
 
   test "child_spec/1 returns a valid worker spec" do

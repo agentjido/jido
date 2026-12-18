@@ -168,10 +168,7 @@ defmodule Jido.Instruction.Config do
             {values, [{field, :required} | rev_errors]}
 
           _ ->
-            case validate_field(kind, field, Map.get(attrs, field)) do
-              {:ok, value} -> {Map.put(values, field, value), rev_errors}
-              {:error, reason} -> {values, [{field, reason} | rev_errors]}
-            end
+            collect_field(kind, field, attrs, values, rev_errors)
         end
       end)
 
@@ -191,6 +188,13 @@ defmodule Jido.Instruction.Config do
   end
 
   defp validate_config(_kind, _attrs, _keys), do: {:error, [{nil, :map}]}
+
+  defp collect_field(kind, field, attrs, values, rev_errors) do
+    case validate_field(kind, field, Map.get(attrs, field)) do
+      {:ok, value} -> {Map.put(values, field, value), rev_errors}
+      {:error, reason} -> {values, [{field, reason} | rev_errors]}
+    end
+  end
 
   defp validate_field(_kind, :id, value) when is_binary(value) do
     case Catalog.validate_identifier(value) do

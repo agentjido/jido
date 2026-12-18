@@ -63,7 +63,7 @@ defmodule Jido.Error.TransportTest do
     group = Error.to_class(errors)
 
     assert %{details: %{errors: projected}, message: message} = Error.to_map(group)
-    assert length(projected) == 20
+    assert Enum.count(projected) == 20
     assert List.last(projected).message == "child 20"
     refute message =~ "child 21"
 

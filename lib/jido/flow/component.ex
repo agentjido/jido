@@ -1,10 +1,10 @@
 defmodule Jido.Flow.Component do
   @moduledoc false
 
-  alias Jido.Instruction.Config
   alias Jido.Error
   alias Jido.Error.ValidationError
   alias Jido.Flow.Value
+  alias Jido.Instruction.Config
 
   @common [name: :name, needs: :needs, meta: :meta]
   @fields %{
@@ -434,7 +434,7 @@ defmodule Jido.Flow.Component do
     if List.improper?(values) do
       failure("component needs must be a proper list")
     else
-      with {:ok, names} <- sequence(values, fn value -> need_name(value, mode) end) do
+      with {:ok, names} <- sequence(values, &need_name(&1, mode)) do
         unique(names, names, "component needs contains a duplicate")
       end
     end
@@ -557,15 +557,7 @@ defmodule Jido.Flow.Component do
   defp validate(:wait_options, values, mode) when is_list(values) do
     if values != [] and not List.improper?(values) do
       with {:ok, options} <- sequence(values, &record(&1, @wait_option, mode)) do
-        valid? =
-          Enum.all?(options, fn o ->
-            (is_nil(o.event) and is_integer(o.after_ms) and o.match == %{}) or
-              (is_binary(o.event) and is_nil(o.after_ms) and is_map(o.match))
-          end)
-
-        if valid? and is_nil(duplicate(Enum.map(options, & &1.name))),
-          do: {:ok, options},
-          else: failure("wait options need unique names and exactly one timer or event")
+        validate_wait_options(options)
       end
     else
       failure("wait options must be a non-empty proper list")
@@ -592,6 +584,17 @@ defmodule Jido.Flow.Component do
   defp validate(:options, _value, _mode), do: failure("choice options must be a list")
   defp validate(:state, value, mode), do: state(value, mode)
 
+  defp validate_wait_options(options) do
+    if Enum.all?(options, &valid_wait_option?/1) and is_nil(duplicate(Enum.map(options, & &1.name))),
+      do: {:ok, options},
+      else: failure("wait options need unique names and exactly one timer or event")
+  end
+
+  defp valid_wait_option?(o) do
+    (is_nil(o.event) and is_integer(o.after_ms) and o.match == %{}) or
+      (is_binary(o.event) and is_nil(o.after_ms) and is_map(o.match))
+  end
+
   defp target_record(value, kinds, mode),
     do: record(value, [kind: {:kind, kinds}, target: :module], mode)
 
@@ -612,17 +615,20 @@ defmodule Jido.Flow.Component do
 
           {:error, nested} ->
             # A failed item always reports an error. It is never dropped.
-            nested =
-              case List.wrap(nested) do
-                [] -> [Error.validation_error("Flow field is invalid")]
-                nested -> nested
-              end
+            nested = field_errors(nested)
 
             {values, Enum.reduce(nested, errors, &[Error.prefix_path(&1, [location]) | &2])}
         end
       end)
 
     if errors == [], do: {:ok, Enum.reverse(values)}, else: {:error, Enum.reverse(errors)}
+  end
+
+  defp field_errors(nested) do
+    case List.wrap(nested) do
+      [] -> [Error.validation_error("Flow field is invalid")]
+      nested -> nested
+    end
   end
 
   defp unique(values, names, message) do

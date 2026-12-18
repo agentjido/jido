@@ -1,10 +1,10 @@
 defmodule Jido.Flow.ValidationTest do
   use Covenant.Case, component: "jido.flow", async: true
   @moduletag obligation: "jido.flow.I8"
-  alias Jido.Expr
-  alias Jido.Error
-  alias Jido.Flow
   alias Jido.Catalog
+  alias Jido.Error
+  alias Jido.Expr
+  alias Jido.Flow
   alias Jido.Flow.Ref
   alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Flow.Fixtures.NestedFlow

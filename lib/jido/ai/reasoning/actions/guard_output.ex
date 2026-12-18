@@ -94,12 +94,14 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
         "model requested a tool that is not allowed"
 
       true ->
-        Enum.find_value(calls, fn call ->
-          case Toolset.validate_call(turn.tools, call) do
-            :ok -> nil
-            {:error, reason} -> "invalid tool call: #{inspect(reason)}"
-          end
-        end)
+        Enum.find_value(calls, &invalid_call_reason(turn.tools, &1))
+    end
+  end
+
+  defp invalid_call_reason(tools, call) do
+    case Toolset.validate_call(tools, call) do
+      :ok -> nil
+      {:error, reason} -> "invalid tool call: #{inspect(reason)}"
     end
   end
 

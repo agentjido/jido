@@ -1,16 +1,12 @@
 defmodule Jido.InstructionTest do
   use Covenant.Case, component: "jido.instruction", async: true
 
+  import Jido.Test.InvalidCall
+
   alias Jido.Instruction
   alias Jido.Test.Flow.Fixtures.MathFlow
 
-  alias Jido.Test.Action.Fixtures.Actions.{
-    Add,
-    BasicAction,
-    MissingRun,
-    MissingValidateParams,
-    MissingValidateOutput
-  }
+  alias Jido.Test.Action.Fixtures.Actions.{Add, BasicAction, MissingRun, MissingValidateOutput, MissingValidateParams}
 
   describe "template/3" do
     @describetag obligation: "jido.instruction.I2"
@@ -32,20 +28,14 @@ defmodule Jido.InstructionTest do
     end
 
     test "requires a declared kind, module atom, and metadata map" do
-      assert_raise ArgumentError, ~r/kind/, fn ->
-        apply(Instruction, :template, [:worker, BasicAction])
-      end
+      assert_rejected(ArgumentError, ~r/kind/, {Instruction, :template, [:worker, BasicAction]})
 
       for target <- ["Elixir.MyApp.Action", nil, 42] do
-        assert_raise ArgumentError, ~r/module atom/, fn ->
-          apply(Instruction, :template, [:action, target])
-        end
+        assert_rejected(ArgumentError, ~r/module atom/, {Instruction, :template, [:action, target]})
       end
 
       for metadata <- [[source: :stored], URI.parse("https://example.com")] do
-        assert_raise ArgumentError, ~r/metadata/, fn ->
-          apply(Instruction, :template, [:action, BasicAction, metadata])
-        end
+        assert_rejected(ArgumentError, ~r/metadata/, {Instruction, :template, [:action, BasicAction, metadata]})
       end
 
       for non_portable <- [
@@ -571,17 +561,21 @@ defmodule Jido.InstructionTest do
                    ~r/unknown Instruction target/,
                    fn -> Instruction.normalize!(invalid) end
 
-      assert_raise ArgumentError, ~r/expected params to be a map or keyword list/, fn ->
-        apply(Instruction, :normalize!, [Add, 123])
-      end
+      assert_rejected(
+        ArgumentError,
+        ~r/expected params to be a map or keyword list/,
+        {Instruction, :normalize!, [Add, 123]}
+      )
 
       assert_raise ArgumentError, ~r/expected a map or keyword list/, fn ->
         Instruction.normalize!(Add, [:not, :keyword])
       end
 
-      assert_raise ArgumentError, ~r/expected context to be a map or keyword list/, fn ->
-        apply(Instruction, :normalize!, [Add, %{}, 123])
-      end
+      assert_rejected(
+        ArgumentError,
+        ~r/expected context to be a map or keyword list/,
+        {Instruction, :normalize!, [Add, %{}, 123]}
+      )
 
       uri = URI.parse("https://example.com")
 
@@ -595,13 +589,17 @@ defmodule Jido.InstructionTest do
 
       assert context_msg =~ "Invalid context format"
 
-      assert_raise ArgumentError, ~r/expected params to be a map or keyword list/, fn ->
-        apply(Instruction, :normalize!, [Add, uri, %{}])
-      end
+      assert_rejected(
+        ArgumentError,
+        ~r/expected params to be a map or keyword list/,
+        {Instruction, :normalize!, [Add, uri, %{}]}
+      )
 
-      assert_raise ArgumentError, ~r/expected context to be a map or keyword list/, fn ->
-        apply(Instruction, :normalize!, [Add, %{}, uri])
-      end
+      assert_rejected(
+        ArgumentError,
+        ~r/expected context to be a map or keyword list/,
+        {Instruction, :normalize!, [Add, %{}, uri]}
+      )
     end
   end
 

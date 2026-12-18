@@ -7,8 +7,8 @@ defmodule Jido.Exec.Runtime do
   alias Jido.Instruction
   alias Runic.TaskScope
   alias Runic.Workflow
-  alias Runic.Workflow.{Fact, Invokable, Runnable, SchedulerPolicy}
   alias Runic.Workflow.Events.{ActivationConsumed, FactProduced}
+  alias Runic.Workflow.{Fact, Invokable, Runnable, SchedulerPolicy}
 
   @typep local_type :: :pid | :port | :reference | :function
   @type deadline :: :infinity | {integer(), non_neg_integer()}
@@ -68,8 +68,12 @@ defmodule Jido.Exec.Runtime do
   @spec execution_options(keyword(), keyword()) ::
           {:ok, SchedulerPolicy.t(), pos_integer()} | {:error, Exception.t()}
   def execution_options(opts, defaults \\ []) do
-    keys = if Keyword.keyword?(opts), do: Keyword.keys(opts), else: []
+    with :ok <- validate_execution_keys(opts) do
+      build_scheduler_policy(opts, defaults)
+    end
+  end
 
+  defp build_scheduler_policy(opts, defaults) do
     timeout = option(opts, defaults, :timeout, :infinity)
     max_attempts = option(opts, defaults, :max_attempts, 1)
     backoff = option(opts, defaults, :backoff, :none)
@@ -78,15 +82,6 @@ defmodule Jido.Exec.Runtime do
     max_concurrency = option(opts, defaults, :max_concurrency, 1)
 
     cond do
-      not Keyword.keyword?(opts) ->
-        option_error("execution options must be a keyword list")
-
-      keys != Enum.uniq(keys) ->
-        option_error("execution option keys must be unique")
-
-      keys -- @execution_option_keys != [] ->
-        option_error("unknown execution options", %{options: keys -- @execution_option_keys})
-
       timeout != :infinity and not receive_timeout?(timeout) ->
         option_error("timeout must be a non-negative receive timeout or :infinity")
 
@@ -119,6 +114,24 @@ defmodule Jido.Exec.Runtime do
            on_failure: :halt,
            retry_if: {Jido.Error, :retryable?, []}
          }, max_concurrency}
+    end
+  end
+
+  defp validate_execution_keys(opts) do
+    keys = if Keyword.keyword?(opts), do: Keyword.keys(opts), else: []
+
+    cond do
+      not Keyword.keyword?(opts) ->
+        option_error("execution options must be a keyword list")
+
+      keys != Enum.uniq(keys) ->
+        option_error("execution option keys must be unique")
+
+      keys -- @execution_option_keys != [] ->
+        option_error("unknown execution options", %{options: keys -- @execution_option_keys})
+
+      true ->
+        :ok
     end
   end
 
@@ -357,15 +370,10 @@ defmodule Jido.Exec.Runtime do
     if remaining(deadline) == 0 do
       deadline_error(deadline)
     else
-      work = fn ->
-        Jido.Trace.Context.with_context(trace_context, fn ->
-          if remaining(deadline) == 0,
-            do: deadline_error(deadline),
-            else: with_tool_recorder(tool_recorder, work)
-        end)
-      end
+      run = fn -> run_before_deadline(deadline, tool_recorder, work) end
+      traced = fn -> Jido.Trace.Context.with_context(trace_context, run) end
 
-      TaskScope.with_scope(&run_scoped(&1, supervisor, deadline, work))
+      TaskScope.with_scope(&run_scoped(&1, supervisor, deadline, traced))
     end
   rescue
     exception ->
@@ -373,6 +381,12 @@ defmodule Jido.Exec.Runtime do
   catch
     kind, reason ->
       {:error, execution_task_error({kind, reason})}
+  end
+
+  defp run_before_deadline(deadline, tool_recorder, work) do
+    if remaining(deadline) == 0,
+      do: deadline_error(deadline),
+      else: with_tool_recorder(tool_recorder, work)
   end
 
   defp run_scoped(scope, supervisor, deadline, work)
@@ -669,12 +683,7 @@ defmodule Jido.Exec.Runtime do
           {:ok, workflow}
 
         request = Enum.find(requests, &(&1.id == wait_id)) ->
-          wait = Wait.from_record!(request)
-
-          case Wait.choose(wait, candidates, now) do
-            nil -> {:ok, workflow}
-            choice -> complete_wait(workflow, request, wait, choice)
-          end
+          choose_wait(workflow, request, candidates, now)
 
         true ->
           wait_error(:stale_target)
@@ -683,6 +692,15 @@ defmodule Jido.Exec.Runtime do
   end
 
   def resolve_wait(_workflow, _wait_id, _candidates, _now), do: wait_error(:invalid_clock)
+
+  defp choose_wait(workflow, request, candidates, now) do
+    wait = Wait.from_record!(request)
+
+    case Wait.choose(wait, candidates, now) do
+      nil -> {:ok, workflow}
+      choice -> complete_wait(workflow, request, wait, choice)
+    end
+  end
 
   defp complete_wait(workflow, record, wait, choice) do
     node = Map.fetch!(workflow.graph.vertices, record.node_hash)

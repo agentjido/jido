@@ -1,8 +1,8 @@
 defmodule Jido.Agent.PreparedEvaluationTest do
   use Jido.Test.Case, async: true
 
-  alias Jido.Agent.Runner
   alias Jido.Agent
+  alias Jido.Agent.Runner
   alias Jido.AgentServer.Command
   alias Jido.Signal
   alias Jido.Test.AgentServer.Fixtures.Add

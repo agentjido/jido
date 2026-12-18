@@ -5,8 +5,8 @@ defmodule Jido.Persistence.MixTaskTest do
 
   alias Jido.Persistence
   alias Jido.Persistence.{Codec, Config, File}
-  alias Jido.Test.Persistence.CLIInstance, as: ConfiguredInstance
   alias Jido.Test.AgentServer.Fixtures.CounterAgent
+  alias Jido.Test.Persistence.CLIInstance, as: ConfiguredInstance
 
   test "stdout export contains only JSONL records" do
     path = Path.join(System.tmp_dir!(), "jido-mix-export-#{System.unique_integer([:positive])}")
@@ -35,7 +35,7 @@ defmodule Jido.Persistence.MixTaskTest do
       end)
 
     lines = String.split(output, "\n", trim: true)
-    assert length(lines) == 1
+    assert [_] = lines
     assert Enum.all?(lines, &match?({:ok, %{"key" => _, "record" => _}}, JSON.decode(&1)))
     refute output =~ "exported 1 records"
   end

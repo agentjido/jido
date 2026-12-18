@@ -37,7 +37,7 @@ defmodule Jido.Signal.Perf.ExtendedBenchTest do
 
   test "every added workload passes timing, result checks, and resource cleanup" do
     for workload <- Suite.extra_workloads(2) do
-      assert length(Measure.timing(workload, 1, 1).wall_ns.samples) == 1
+      assert [_] = Measure.timing(workload, 1, 1).wall_ns.samples
       resources = Measure.resources(workload)
       assert resources.owned_remaining == 0
 
@@ -77,7 +77,7 @@ defmodule Jido.Signal.Perf.ExtendedBenchTest do
 
   test "growth checks record valid fixture heap measurements without thresholds" do
     checks = Suite.check_growth!()
-    assert length(checks) == 2
+    assert [_, _] = checks
     assert Enum.all?(checks, &(&1.small_flat_bytes > 0 and &1.large_flat_bytes > 0 and &1.ratio > 0))
     assert_raise ArgumentError, fn -> Suite.extra_workloads(1) end
   end

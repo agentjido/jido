@@ -1,12 +1,14 @@
 defmodule Jido.Plugin.Timer.ContractTest do
   use Covenant.Case, component: "jido.plugin.timer", async: true
 
+  import Jido.Test.InvalidCall
+
   alias Jido.Agent
   alias Jido.Error.ValidationError, as: Error
+  alias Jido.Plugin.Normalizer
   alias Jido.Plugin.Timer
   alias Jido.Plugin.Timer.CronRules
   alias Jido.Plugin.Timer.{DSL, Occurrence, WallClock}
-  alias Jido.Plugin.Normalizer
   alias Jido.Signal
   alias Jido.Test.Agent.Contract, as: F
   alias Spark.Dsl.{Entity, Extension, Section}
@@ -289,13 +291,17 @@ defmodule Jido.Plugin.Timer.ContractTest do
       Timer.cron(:removed, "* * * * *", signal, delivery: :durable)
     end
 
-    assert_raise ArgumentError, "Timer cron options must be a keyword list", fn ->
-      apply(Timer, :cron, [:invalid_options, "* * * * *", signal, %{}])
-    end
+    assert_rejected(
+      ArgumentError,
+      "Timer cron options must be a keyword list",
+      {Timer, :cron, [:invalid_options, "* * * * *", signal, %{}]}
+    )
 
-    assert_raise ArgumentError, "Timer every options must be a keyword list", fn ->
-      apply(Timer, :every, [:invalid_options, 10, signal, %{}])
-    end
+    assert_rejected(
+      ArgumentError,
+      "Timer every options must be a keyword list",
+      {Timer, :every, [:invalid_options, 10, signal, %{}]}
+    )
 
     assert_raise ArgumentError, "Timer every does not accept options [:unknown]", fn ->
       Timer.every(:invalid_options, 10, signal, unknown: true)

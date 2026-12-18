@@ -1,8 +1,8 @@
 defmodule Jido.Plugin.ConfigTest do
   use ExUnit.Case, async: false
 
-  alias Jido.Plugin.Config
   alias Jido.Error.ValidationError
+  alias Jido.Plugin.Config
 
   setup do
     name = "JIDO_CONFIG_TEST_#{System.unique_integer([:positive])}"

@@ -144,7 +144,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert Enum.to_list(events) == first ++ second
 
     records = Agent.get(c.store, &Map.values/1)
-    assert length(records) == 3
+    assert [_, _, _] = records
 
     decoded = Enum.map(records, fn bytes -> elem(Jido.Persistence.Codec.Term.decode(bytes, trusted: true), 1) end)
     assert Enum.count(decoded, &(&1 == 2)) == 1
@@ -178,8 +178,8 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
   test "stores repeated batch identities once and replays the original events", c do
-    alias Jido.Persistence.{Config, Inspector}
     alias Jido.Persistence.Codec.Term
+    alias Jido.Persistence.{Config, Inspector}
     alias Runic.Workflow.Fact
 
     first = Fact.new(value: :first).hash
@@ -205,8 +205,8 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
   test "stores one copy of a completion fact and restores the full event", c do
-    alias Runic.Workflow.{Fact, RunnableCompleted}
     alias Runic.Workflow.Events.FactProduced
+    alias Runic.Workflow.{Fact, RunnableCompleted}
 
     value = :binary.copy("completion value ", 1_024)
     fact = Fact.new(value: value)
@@ -275,8 +275,8 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
   test "the fact index compacts occurrence keys and preserves legacy and opaque keys after restart", c do
-    alias Jido.Persistence.{Config, Inspector}
     alias Jido.Persistence.Codec.Term
+    alias Jido.Persistence.{Config, Inspector}
     alias Runic.Workflow.Fact
 
     first = Fact.new(value: :first)
@@ -414,7 +414,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
     plain_records = Agent.get(c.store, & &1)
     plain_payloads = execution_payloads(plain_records)
-    assert length(plain_payloads) == 3
+    assert [_, _, _] = plain_payloads
 
     for bytes <- plain_payloads do
       assert {:ok, term} = Term.decode(bytes, trusted: true)
@@ -431,7 +431,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert :ok = Store.prepare(c.jido, compact_id, value)
 
     new_payloads = Agent.get(c.store, &Map.drop(&1, Map.keys(plain_records))) |> execution_payloads()
-    assert length(new_payloads) == 3
+    assert [_, _, _] = new_payloads
     assert {:ok, plain} = Term.encode(value)
 
     for bytes <- new_payloads do
@@ -511,7 +511,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
     assert [{source, receipt}] = Enum.filter(records, fn {_, bytes} -> :binary.match(bytes, payload) != :nomatch end)
     assert String.contains?(source, ":facts:")
     assert {:ok, {:jido_tool_result, 1, _, _, _}} = Jido.Persistence.Codec.Term.decode(receipt, [])
-    assert length(:binary.matches(receipt, payload)) == 1
+    assert [_] = :binary.matches(receipt, payload)
     refute Enum.any?(Map.keys(records), &String.starts_with?(&1, "jido:tool-payload:"))
 
     Agent.update(c.store, &Map.put(&1, source, "wrong content"))
@@ -589,15 +589,15 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
   test "stores repeated bytes once inside a fact and verifies the restored value", c do
-    alias Jido.Persistence.{Config, Inspector}
     alias Jido.Persistence.Codec.Term
+    alias Jido.Persistence.{Config, Inspector}
 
     payload = :binary.copy("exact fact payload / ", 512)
     value = %{input: payload, result: %{answer: payload, evidence: [payload]}}
     assert :ok = Store.save_fact(c.id, :repeated, value, c.jido)
 
     {key, bytes} = Agent.get(c.store, &Enum.find(&1, fn {key, _bytes} -> not String.ends_with?(key, ":index") end))
-    assert length(:binary.matches(bytes, payload)) == 1
+    assert [_] = :binary.matches(bytes, payload)
     assert byte_size(bytes) < byte_size(payload) + 1_024
     assert {:ok, profile} = Config.open(c.config)
     assert {:ok, {:jido_fact_value, 1, 0, _digest, :full, ^value}} = Inspector.read(profile, key, full: true)
@@ -743,8 +743,8 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
   test "rebuilds nested Join lists from ordered saved facts after replacement", c do
-    alias Jido.Persistence.{Config, Inspector}
     alias Jido.Persistence.Codec.Term
+    alias Jido.Persistence.{Config, Inspector}
     alias Runic.Workflow.Events.JoinCompleted
 
     left = :binary.copy("first contribution / ", 256)
@@ -979,7 +979,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
       identity(c.init, "other")
     ]
 
-    assert length(Enum.uniq(ids)) == 4
+    assert [_, _, _, _] = Enum.uniq(ids)
 
     for {id, index} <- Enum.with_index(ids) do
       assert :ok = Store.register(c.jido, id, c.config)

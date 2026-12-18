@@ -3,10 +3,10 @@ defmodule Jido.Signal.Dispatch.ErrorNormalizationTest do
 
   @moduletag obligation: "jido.signal.delivery.I4"
 
-  alias Jido.Signal
-  alias Jido.Signal.Dispatch
   alias Jido.Error
+  alias Jido.Signal
   alias Jido.Signal.Context, as: SignalContext
+  alias Jido.Signal.Dispatch
   alias Jido.Trace
 
   # Named function for telemetry handler to avoid performance warnings

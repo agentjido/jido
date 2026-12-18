@@ -92,12 +92,15 @@ defmodule Jido.Test.Perf.Signal.RouterCases do
 
   def wildcard_specs(count) do
     for index <- 1..count do
-      segments =
-        for bit <- 0..8 do
-          if Bitwise.band(index - 1, Bitwise.bsl(1, bit)) == 0, do: "*", else: "n#{bit + 1}"
-        end
+      segments = wildcard_segments(index)
 
       {Enum.join(["bench" | segments] ++ ["*"], "."), index}
+    end
+  end
+
+  defp wildcard_segments(index) do
+    for bit <- 0..8 do
+      if Bitwise.band(index - 1, Bitwise.bsl(1, bit)) == 0, do: "*", else: "n#{bit + 1}"
     end
   end
 

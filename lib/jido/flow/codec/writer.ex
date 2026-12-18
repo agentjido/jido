@@ -1,13 +1,13 @@
 defmodule Jido.Flow.Codec.Writer do
   @moduledoc false
 
-  alias Jido.Error
-  alias Jido.Flow.{Component, Graph}
-  alias Jido.Flow.Codec
   alias Jido.Catalog
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.Reference
+  alias Jido.Error
+  alias Jido.Flow.Codec
   alias Jido.Flow.Codec.{Limits, Value}
+  alias Jido.Flow.{Component, Graph}
 
   @doc false
   @spec encode(map(), [Graph.named_component()], Catalog.source()) ::
@@ -25,19 +25,7 @@ defmodule Jido.Flow.Codec.Writer do
   defp do_encode(flow, ordered, registry) do
     with {:ok, schema} <- encode_schema(flow.schema, registry),
          {:ok, output_schema} <- encode_schema(flow.output_schema, registry),
-         {:ok, components} <-
-           sequence(ordered, fn {name, node} ->
-             record = Map.put(node, :name, name)
-
-             case record(
-                    record,
-                    Component.common_fields() ++ Component.fields(node.kind),
-                    registry
-                  ) do
-               {:ok, values} -> {:ok, Map.put(values, "kind", Atom.to_string(node.kind))}
-               {:error, error} -> {:error, Error.prefix_path(error, [:components, name])}
-             end
-           end),
+         {:ok, components} <- sequence(ordered, &encode_component(&1, registry)),
          {:ok, output} <- Value.encode_expression(flow.output, registry, 0) do
       document = %{
         "type" => "jido.flow",
@@ -54,6 +42,19 @@ defmodule Jido.Flow.Codec.Writer do
         |> put_schema("output_schema", output_schema)
 
       with :ok <- Limits.check(document), do: {:ok, document}
+    end
+  end
+
+  defp encode_component({name, node}, registry) do
+    record = Map.put(node, :name, name)
+
+    case record(
+           record,
+           Component.common_fields() ++ Component.fields(node.kind),
+           registry
+         ) do
+      {:ok, values} -> {:ok, Map.put(values, "kind", Atom.to_string(node.kind))}
+      {:error, error} -> {:error, Error.prefix_path(error, [:components, name])}
     end
   end
 

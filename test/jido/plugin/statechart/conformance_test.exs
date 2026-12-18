@@ -2,9 +2,9 @@ defmodule Jido.Statechart.ConformanceTest do
   use ExUnit.Case
 
   alias Jido.{AgentServer, Signal, Statechart}
+  alias Jido.Plugin.Statechart, as: Plugin
   alias Jido.Statechart.Conformance
   alias Jido.Statechart.Conformance.HTTPListener
-  alias Jido.Plugin.Statechart, as: Plugin
 
   test "external events report scxml as their origin type" do
     chart =

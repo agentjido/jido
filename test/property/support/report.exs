@@ -27,21 +27,25 @@ defmodule Jido.Test.Property.Report do
       end
 
       if suite == :fuzz do
-        completed =
-          for {_family, result} <- report["families"],
-              measurement <- result["measurements"],
-              measurement["variant"] == "fuzz" and measurement["outcome"] == "passed",
-              do: {measurement["family"], measurement["id"]}
-
-        required =
-          for {family, config} <- configs, id <- config.fuzz_ids, do: {family, id}
-
-        missing = required -- completed
-        if missing != [], do: raise("missing fuzz measurements: #{inspect(missing)}")
+        check_fuzz!(report, configs)
       end
     end
 
     :ok
+  end
+
+  defp check_fuzz!(report, configs) do
+    completed =
+      for {_family, result} <- report["families"],
+          measurement <- result["measurements"],
+          measurement["variant"] == "fuzz" and measurement["outcome"] == "passed",
+          do: {measurement["family"], measurement["id"]}
+
+    required =
+      for {family, config} <- configs, id <- config.fuzz_ids, do: {family, id}
+
+    missing = required -- completed
+    if missing != [], do: raise("missing fuzz measurements: #{inspect(missing)}")
   end
 
   def fuzz_ids do
@@ -185,18 +189,7 @@ defmodule Jido.Test.Property.Report do
     |> Enum.reduce({[], []}, fn path, {records, errors} ->
       with {:ok, data} <- File.read(path),
            {:ok, record} when is_map(record) <- JSON.decode(data) do
-        family = record["family"]
-
-        cond do
-          record["run_id"] != state.metadata.run_id ->
-            {records, errors}
-
-          valid_measurement?(record, state.configs) ->
-            {[record | records], errors}
-
-          true ->
-            {records, [%{path: path, family: family, error: "invalid fuzz measurement"} | errors]}
-        end
+        collect_measurement(record, state, path, records, errors)
       else
         error -> {records, [%{path: path, family: nil, error: inspect(error)} | errors]}
       end
@@ -209,23 +202,50 @@ defmodule Jido.Test.Property.Report do
     end)
   end
 
+  defp collect_measurement(record, state, path, records, errors) do
+    family = record["family"]
+
+    cond do
+      record["run_id"] != state.metadata.run_id ->
+        {records, errors}
+
+      valid_measurement?(record, state.configs) ->
+        {[record | records], errors}
+
+      true ->
+        {records, [%{path: path, family: family, error: "invalid fuzz measurement"} | errors]}
+    end
+  end
+
   defp valid_measurement?(record, configs) do
-    limits = record["limits"]
-    counts = ~w(generated examples replayed shrink_attempts confirmations elapsed_ms)
     family = configs[record["family"]]
 
     is_map(family) and record["id"] in family.fuzz_ids and
       record["variant"] in ["fuzz", "property"] and
       record["outcome"] in ["passed", "failed", "incomplete"] and
-      is_integer(record["seed"]) and is_integer(record["test_timeout"]) and
+      valid_counts?(record) and within_limits?(record, record["limits"]) and
+      valid_observations?(record)
+  end
+
+  defp valid_counts?(record) do
+    counts = ~w(generated examples replayed shrink_attempts confirmations elapsed_ms)
+
+    is_integer(record["seed"]) and is_integer(record["test_timeout"]) and
       record["test_timeout"] > 0 and
-      Enum.all?(counts, &(is_integer(record[&1]) and record[&1] >= 0)) and
-      is_map(limits) and is_integer(limits["max_runs"]) and limits["max_runs"] > 0 and
-      is_integer(limits["max_run_time"]) and limits["max_run_time"] > 0 and
+      Enum.all?(counts, &(is_integer(record[&1]) and record[&1] >= 0))
+  end
+
+  defp within_limits?(record, limits) do
+    is_map(limits) and positive?(limits["max_runs"]) and positive?(limits["max_run_time"]) and
       is_integer(limits["max_shrinking_steps"]) and limits["max_shrinking_steps"] >= 0 and
       record["generated"] <= limits["max_runs"] and
-      record["shrink_attempts"] <= limits["max_shrinking_steps"] and
-      is_map(record["observations"]) and
+      record["shrink_attempts"] <= limits["max_shrinking_steps"]
+  end
+
+  defp positive?(value), do: is_integer(value) and value > 0
+
+  defp valid_observations?(record) do
+    is_map(record["observations"]) and
       Enum.all?(record["observations"], fn {name, count} ->
         is_binary(name) and is_integer(count) and count > 0 and
           count <= record["generated"] + record["examples"] + record["replayed"]
@@ -237,28 +257,16 @@ defmodule Jido.Test.Property.Report do
   defp measurement_errors(family, tests, measurements, configs) do
     owners = Enum.filter(tests, &(&1.result == "passed" and not is_nil(&1.measurement_id)))
 
-    missing_ids =
-      for test <- tests,
-          test.suite == "fuzz" and is_nil(test.measurement_id),
-          do: "fuzz test has no measurement ID: #{test.test}"
+    missing_ids = missing_measurement_ids(tests)
 
-    missing =
-      for test <- owners,
-          not Enum.any?(measurements, fn record ->
-            record["id"] == test.measurement_id and record["variant"] == test.suite and
-              record["outcome"] == "passed"
-          end),
-          do: "missing or failed measurement: #{test.test}"
+    missing = missing_measurements(owners, measurements)
 
     failed =
       for record <- measurements,
           record["outcome"] != "passed",
           do: "measurement did not pass: #{record["id"]}"
 
-    orphaned =
-      for record <- measurements,
-          not Enum.any?(owners, &(&1.measurement_id == record["id"] and &1.suite == record["variant"])),
-          do: "measurement has no passed owner: #{record["id"]}"
+    orphaned = orphaned_measurements(owners, measurements)
 
     duplicates =
       measurements
@@ -266,13 +274,37 @@ defmodule Jido.Test.Property.Report do
       |> Enum.filter(fn {_key, count} -> count > 1 end)
       |> Enum.map(fn {key, _count} -> "duplicate measurements: #{inspect(key)}" end)
 
-    missing_observations =
-      for record <- measurements,
-          observation <- get_in(configs, [family, :required_observations, record["id"]]) || [],
-          not Map.has_key?(record["observations"], observation),
-          do: "measurement #{record["id"]} missed observation #{observation}"
+    missing_observations = missing_observations(configs, family, measurements)
 
     missing_ids ++ missing ++ failed ++ orphaned ++ duplicates ++ missing_observations
+  end
+
+  defp missing_observations(configs, family, measurements) do
+    for record <- measurements,
+        observation <- get_in(configs, [family, :required_observations, record["id"]]) || [],
+        not Map.has_key?(record["observations"], observation),
+        do: "measurement #{record["id"]} missed observation #{observation}"
+  end
+
+  defp orphaned_measurements(owners, measurements) do
+    for record <- measurements,
+        not Enum.any?(owners, &(&1.measurement_id == record["id"] and &1.suite == record["variant"])),
+        do: "measurement has no passed owner: #{record["id"]}"
+  end
+
+  defp missing_measurements(owners, measurements) do
+    for test <- owners,
+        not Enum.any?(measurements, fn record ->
+          record["id"] == test.measurement_id and record["variant"] == test.suite and
+            record["outcome"] == "passed"
+        end),
+        do: "missing or failed measurement: #{test.test}"
+  end
+
+  defp missing_measurement_ids(tests) do
+    for test <- tests,
+        test.suite == "fuzz" and is_nil(test.measurement_id),
+        do: "fuzz test has no measurement ID: #{test.test}"
   end
 
   defp family_for_module(module, configs) do

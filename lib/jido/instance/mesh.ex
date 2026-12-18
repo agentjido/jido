@@ -239,20 +239,7 @@ defmodule Jido.Instance.Mesh do
          :ok <- check_eligible(s, nodes) do
       changes = for {address, {old, _}} <- s.owners, old != primary(address, nodes), into: %{}, do: {address, old}
 
-      if Enum.any?(s.active, fn {_, address} -> Map.has_key?(changes, address) end) do
-        {:reply, {:error, :cluster_busy}, s}
-      else
-        pending = %{
-          ref: ref,
-          monitor: Process.monitor(pid),
-          moves: changes,
-          members: nodes,
-          remaining: Map.reject(changes, fn {_, host} -> is_nil(host) end),
-          caller: pid
-        }
-
-        {:reply, {:ok, s.instance, pending.remaining}, %{s | pending: pending}}
-      end
+      prepare_changes(s, pid, ref, nodes, changes)
     else
       false -> {:reply, {:error, :conflict}, s}
       {:error, _} = error -> {:reply, error, s}
@@ -291,6 +278,23 @@ defmodule Jido.Instance.Mesh do
   end
 
   def handle_call(_, _, s), do: {:reply, {:error, :conflict}, s}
+
+  defp prepare_changes(s, pid, ref, nodes, changes) do
+    if Enum.any?(s.active, fn {_, address} -> Map.has_key?(changes, address) end) do
+      {:reply, {:error, :cluster_busy}, s}
+    else
+      pending = %{
+        ref: ref,
+        monitor: Process.monitor(pid),
+        moves: changes,
+        members: nodes,
+        remaining: Map.reject(changes, fn {_, host} -> is_nil(host) end),
+        caller: pid
+      }
+
+      {:reply, {:ok, s.instance, pending.remaining}, %{s | pending: pending}}
+    end
+  end
 
   defp check_eligible(%{failover: :manual}, _), do: :ok
 

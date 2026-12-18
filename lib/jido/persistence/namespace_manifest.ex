@@ -51,9 +51,8 @@ defmodule Jido.Persistence.NamespaceManifest do
 
   @spec read(Config.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def read(%Config{} = config, namespace) when is_binary(namespace) do
-    with {:ok, bytes, _condition} <- Store.read(config.store, key(namespace)),
-         {:ok, manifest} <- decode(bytes) do
-      {:ok, manifest}
+    with {:ok, bytes, _condition} <- Store.read(config.store, key(namespace)) do
+      decode(bytes)
     end
   end
 

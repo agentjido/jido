@@ -156,14 +156,18 @@ defmodule Jido.AgentServer.Lifecycle do
 
   def turn_context(opts, allowed) do
     if unique_keyword?(opts) and Keyword.keys(opts) -- allowed == [] do
-      with {:ok, context} <- Validation.normalize_context(Keyword.get(opts, :context)),
-           :ok <- Validation.validate_caller_context(context) do
-        if Enum.any?([:turn_id, :trace_context], &Map.has_key?(context, &1)),
-          do: invalid_options(":turn_id and :trace_context are reserved"),
-          else: {:ok, context}
-      end
+      validate_turn_context(opts)
     else
       invalid_options("invalid turn options")
+    end
+  end
+
+  defp validate_turn_context(opts) do
+    with {:ok, context} <- Validation.normalize_context(Keyword.get(opts, :context)),
+         :ok <- Validation.validate_caller_context(context) do
+      if Enum.any?([:turn_id, :trace_context], &Map.has_key?(context, &1)),
+        do: invalid_options(":turn_id and :trace_context are reserved"),
+        else: {:ok, context}
     end
   end
 
@@ -574,11 +578,13 @@ defmodule Jido.AgentServer.Lifecycle do
     ids = Enum.map(turn_ids, &{&1, execution_identity(data, &1)})
 
     Task.Supervisor.start_child(Jido.Instance.Names.task_supervisor(jido), fn ->
-      Enum.each(ids, fn {turn_id, id} ->
-        with :ok <- ContinuationStore.collect_committed(jido, id, config),
-             do: mark_execution_collected(state, turn_id)
-      end)
+      Enum.each(ids, &collect_execution(&1, jido, config, state))
     end)
+  end
+
+  defp collect_execution({turn_id, id}, jido, config, state) do
+    with :ok <- ContinuationStore.collect_committed(jido, id, config),
+         do: mark_execution_collected(state, turn_id)
   end
 
   defp mark_execution_collected(state, turn_id) do

@@ -103,7 +103,7 @@ defmodule Jido.Action.Inline.Compiler do
 
         @doc false
         @spec __jido_inline_action__() :: {module(), Jido.Action.Inline.path()}
-        def __jido_inline_action__(), do: unquote(Macro.escape({owner, path}))
+        def __jido_inline_action__, do: unquote(Macro.escape({owner, path}))
 
         @doc false
         @impl Jido.Action

@@ -187,13 +187,15 @@ end
     module = unique_module("Source")
 
     source =
-      "defmodule #{inspect(module)} do
-" <>
-        "use Jido.Flow, name: \"extension_source\", extensions: [#{inspect(Jido.Flow.DSL.ExtensionTest.AddStep)}]
-" <>
-        "flow do\n" <>
-        "dependent_step \"add\", \"missing\"\n" <>
-        "output result(\"add\")\n" <> "end\n" <> "end\n"
+      """
+      defmodule #{inspect(module)} do
+        use Jido.Flow, name: "extension_source", extensions: [#{inspect(Jido.Flow.DSL.ExtensionTest.AddStep)}]
+        flow do
+          dependent_step "add", "missing"
+          output result("add")
+        end
+      end
+      """
 
     error =
       assert_raise CompileError, fn -> Code.compile_string(source, "extension_source.ex") end

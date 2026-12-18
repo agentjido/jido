@@ -84,7 +84,7 @@ defmodule Jido.Plugin.Timer.CronRules do
   def validate_cron_syntax(cron_expression), do: validate_cron_syntax(cron_expression, :new)
 
   defp validate_cron_syntax(cron_expression, source) do
-    extended? = length(String.split(cron_expression)) > 5
+    extended? = Enum.count_until(String.split(cron_expression), 6) > 5
 
     case Parser.parse(cron_expression, extended?) do
       {:ok, %{reboot: true}} when source == :new -> {:error, {:invalid_cron, :unsupported_reboot}}

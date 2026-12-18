@@ -48,9 +48,8 @@ defmodule Jido.Persistence.Plugin do
              [value, context, spec.options],
              "Persistence Plugin load/3 failed"
            ),
-         {:ok, loaded} <- callback_value(result, spec, :load),
-         {:ok, validated} <- validate_state(loaded, state_schema, spec) do
-      {:ok, validated}
+         {:ok, loaded} <- callback_value(result, spec, :load) do
+      validate_state(loaded, state_schema, spec)
     end
   end
 

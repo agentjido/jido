@@ -70,47 +70,59 @@ defmodule Jido.Test.Perf.Signal.CandidateCases do
     events = Helpers.events(size * 8)
 
     for kind <- [:empty, :miss, :match] do
-      stateful(
-        "candidate/publish/#{kind}",
-        events,
-        fn state ->
-          bus = Helpers.bus(state, length(events) * 8)
-
-          if kind != :empty do
-            path = if kind == :match, do: "bench.**", else: "absent.**"
-            {:ok, _} = Bus.subscribe(bus, path)
-          end
-
-          Map.put(state, :bus, bus)
-        end,
-        fn state -> for _ <- 1..8, do: Bus.publish(state.bus, events) end,
-        fn results, state ->
-          for {{:ok, records}, round} <- Enum.with_index(results) do
-            Helpers.records(records, events, round * length(events) + 1)
-          end
-
-          {:ok, replay} = Bus.replay(state.bus)
-          expect!(length(replay), length(events) * 8)
-
-          if kind == :match do
-            for _ <- 1..8, event <- events do
-              receive do
-                {:signal, ^event} -> :ok
-              after
-                0 -> raise "publication delivery missing"
-              end
-            end
-          end
-
-          Helpers.empty_mailbox!()
-        end,
-        %{
-          records: length(events) * 8,
-          batches: 8,
-          subscribers: if(kind == :empty, do: 0, else: 1)
-        }
-      )
+      publish_case(kind, events)
     end
+  end
+
+  defp expect_publications(events) do
+    for _ <- 1..8, event <- events do
+      receive do
+        {:signal, ^event} -> :ok
+      after
+        0 -> raise "publication delivery missing"
+      end
+    end
+  end
+
+  defp publish_case(kind, events) do
+    stateful(
+      "candidate/publish/#{kind}",
+      events,
+      fn state ->
+        start_publish_bus(state, kind, events)
+      end,
+      fn state -> for _ <- 1..8, do: Bus.publish(state.bus, events) end,
+      fn results, state ->
+        for {{:ok, records}, round} <- Enum.with_index(results) do
+          Helpers.records(records, events, round * length(events) + 1)
+        end
+
+        {:ok, replay} = Bus.replay(state.bus)
+        expect!(length(replay), length(events) * 8)
+
+        if kind == :match do
+          expect_publications(events)
+        end
+
+        Helpers.empty_mailbox!()
+      end,
+      %{
+        records: length(events) * 8,
+        batches: 8,
+        subscribers: if(kind == :empty, do: 0, else: 1)
+      }
+    )
+  end
+
+  defp start_publish_bus(state, kind, events) do
+    bus = Helpers.bus(state, length(events) * 8)
+
+    if kind != :empty do
+      path = if kind == :match, do: "bench.**", else: "absent.**"
+      {:ok, _} = Bus.subscribe(bus, path)
+    end
+
+    Map.put(state, :bus, bus)
   end
 
   defp replay_cases(size) do
@@ -141,40 +153,48 @@ defmodule Jido.Test.Perf.Signal.CandidateCases do
     removed = div(count, 2)
 
     for kind <- [:ephemeral, :durable], shape <- [:exact, :shared, :single, :multi] do
-      stateful(
-        "candidate/remove/#{kind}/#{shape}",
-        {count, shape},
-        fn state ->
-          bus = Helpers.bus(state, 1)
-
-          for n <- 1..count do
-            opts =
-              if kind == :durable, do: [durable: "sub#{n}"], else: [subscription_id: "sub#{n}"]
-
-            {:ok, _} = Bus.subscribe(bus, subscription_path(shape, n), opts)
-          end
-
-          Map.put(state, :bus, bus)
-        end,
-        fn state -> Bus.delete_subscription(state.bus, "sub#{removed}") end,
-        fn result, state ->
-          expect!(result, :ok)
-
-          expect!(
-            Bus.delete_subscription(state.bus, "sub#{removed}"),
-            {:error, :subscription_not_found}
-          )
-
-          actual = :sys.get_state(state.bus)
-          expect!(map_size(actual.subscriptions), count - 1)
-          expected = for n <- 1..count, n != removed, do: "sub#{n}"
-          {:ok, routes} = Jido.Signal.Router.list(actual.router)
-          expect!(Enum.map(routes, & &1.target), expected)
-          expect!(Jido.Signal.Router.count(actual.router), count - 1)
-        end,
-        %{subscriptions: count, removed: removed, kind: kind, shape: shape}
-      )
+      removal_case(kind, shape, count, removed)
     end
+  end
+
+  defp subscribe_all(bus, kind, shape, count) do
+    for n <- 1..count do
+      opts =
+        if kind == :durable, do: [durable: "sub#{n}"], else: [subscription_id: "sub#{n}"]
+
+      {:ok, _} = Bus.subscribe(bus, subscription_path(shape, n), opts)
+    end
+  end
+
+  defp removal_case(kind, shape, count, removed) do
+    stateful(
+      "candidate/remove/#{kind}/#{shape}",
+      {count, shape},
+      fn state ->
+        bus = Helpers.bus(state, 1)
+
+        subscribe_all(bus, kind, shape, count)
+
+        Map.put(state, :bus, bus)
+      end,
+      fn state -> Bus.delete_subscription(state.bus, "sub#{removed}") end,
+      fn result, state ->
+        expect!(result, :ok)
+
+        expect!(
+          Bus.delete_subscription(state.bus, "sub#{removed}"),
+          {:error, :subscription_not_found}
+        )
+
+        actual = :sys.get_state(state.bus)
+        expect!(map_size(actual.subscriptions), count - 1)
+        expected = for n <- 1..count, n != removed, do: "sub#{n}"
+        {:ok, routes} = Jido.Signal.Router.list(actual.router)
+        expect!(Enum.map(routes, & &1.target), expected)
+        expect!(Jido.Signal.Router.count(actual.router), count - 1)
+      end,
+      %{subscriptions: count, removed: removed, kind: kind, shape: shape}
+    )
   end
 
   defp subscription_path(:exact, n), do: "bench.item#{n}.created"
@@ -214,18 +234,22 @@ defmodule Jido.Test.Perf.Signal.CandidateCases do
         {state, incoming},
         fn _ -> Memory.append(incoming, state) end,
         fn result ->
-          if kind == :blocked do
-            expect!(result, {:error, {:store_full, ["sub1"]}})
-            expect!(Memory.read([], state), {:ok, initial})
-          else
-            {:ok, retained} = result
-            {:ok, records} = Memory.read([], retained)
-            expect!(records, expected)
-            expect!(length(records), capacity)
-          end
+          check_retention(kind, result, state, initial, expected, capacity)
         end,
         %{records: capacity, batch: batch, durable_subscriptions: subscriptions}
       )
+    end
+  end
+
+  defp check_retention(kind, result, state, initial, expected, capacity) do
+    if kind == :blocked do
+      expect!(result, {:error, {:store_full, ["sub1"]}})
+      expect!(Memory.read([], state), {:ok, initial})
+    else
+      {:ok, retained} = result
+      {:ok, records} = Memory.read([], retained)
+      expect!(records, expected)
+      expect!(length(records), capacity)
     end
   end
 

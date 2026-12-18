@@ -340,7 +340,7 @@ defmodule Jido.Error.ApiTest do
       assert result.details.stacktrace == "[OMITTED]"
       assert result.details.stackTrace == "[OMITTED]"
       assert result.details.message =~ "(truncated)"
-      assert length(result.details.labels) == 20
+      assert Enum.count(result.details.labels) == 20
       refute "label-21" in result.details.labels
       assert result.details.nested.password == "[REDACTED]"
       assert result.details.headers["authorization"] == "[REDACTED]"

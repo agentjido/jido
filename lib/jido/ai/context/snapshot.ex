@@ -81,12 +81,15 @@ defmodule Jido.AI.Context.Snapshot do
   @doc "Decodes a portable snapshot JSON document."
   @spec decode(String.t()) :: {:ok, map()} | {:error, term()}
   def decode(document) when is_binary(document) do
-    with {:ok, %{"type" => "jido.ai.context.snapshot", "version" => 1} = snapshot} <-
-           JSON.decode(document) do
-      {:ok, snapshot}
-    else
-      {:ok, _document} -> {:error, :invalid_context_snapshot}
-      error -> error
+    case JSON.decode(document) do
+      {:ok, %{"type" => "jido.ai.context.snapshot", "version" => 1} = snapshot} ->
+        {:ok, snapshot}
+
+      {:ok, _document} ->
+        {:error, :invalid_context_snapshot}
+
+      error ->
+        error
     end
   end
 

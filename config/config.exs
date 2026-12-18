@@ -1,6 +1,23 @@
 import Config
 
 if config_env() in [:dev, :test] do
+  config :logger, :default_formatter,
+    metadata: [
+      :agent_id,
+      :attempt,
+      :duration_μs,
+      :error,
+      :instance,
+      :node,
+      :plugin,
+      :reason,
+      :retry_ms,
+      :sequence,
+      :status,
+      :turn_id,
+      :wait_id
+    ]
+
   config :covenant,
     root: ".",
     contracts_dir: "test/contracts",

@@ -303,15 +303,7 @@ defmodule Jido.Instruction do
          {:ok, metadata} <- normalize_map_field(instruction.metadata, :metadata) do
       case instruction.target do
         %__MODULE__{} = inner ->
-          with {:ok, inner} <- flatten(inner, mode) do
-            {:ok,
-             %{
-               inner
-               | params: if(raw?, do: params, else: override_params(inner.params, params)),
-                 context: Map.merge(inner.context, context),
-                 metadata: Map.merge(inner.metadata, metadata)
-             }}
-          end
+          merge_inner(inner, mode, raw?, params, context, metadata)
 
         target ->
           {:ok,
@@ -328,6 +320,18 @@ defmodule Jido.Instruction do
 
   defp flatten(target, _mode) do
     {:ok, %__MODULE__{kind: nil, target: target, params: %{}, context: %{}, metadata: %{}}}
+  end
+
+  defp merge_inner(inner, mode, raw?, params, context, metadata) do
+    with {:ok, inner} <- flatten(inner, mode) do
+      {:ok,
+       %{
+         inner
+         | params: if(raw?, do: params, else: override_params(inner.params, params)),
+           context: Map.merge(inner.context, context),
+           metadata: Map.merge(inner.metadata, metadata)
+       }}
+    end
   end
 
   defp override_params(bound, overrides) when map_size(overrides) == 0, do: bound
@@ -359,13 +363,13 @@ defmodule Jido.Instruction do
       not (is_atom(target) and not is_nil(target)) ->
         invalid_template(template, :invalid_target)
 
-      not (is_map(params) and not is_struct(params) and map_size(params) == 0) ->
+      params != %{} ->
         invalid_template(template, :bound_params)
 
-      not (is_map(context) and not is_struct(context) and map_size(context) == 0) ->
+      context != %{} ->
         invalid_template(template, :bound_context)
 
-      not (is_map(metadata) and not is_struct(metadata) and Term.valid?(metadata)) ->
+      not valid_template_metadata?(metadata) ->
         invalid_template(template, :invalid_metadata)
 
       true ->
@@ -374,6 +378,8 @@ defmodule Jido.Instruction do
   end
 
   def validate_template(template), do: invalid_template(template, :invalid_template)
+
+  defp valid_template_metadata?(metadata), do: is_map(metadata) and not is_struct(metadata) and Term.valid?(metadata)
 
   defp classify(%{__struct__: @flow_module}), do: {:ok, :flow}
 

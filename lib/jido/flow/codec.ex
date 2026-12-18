@@ -8,8 +8,8 @@ defmodule Jido.Flow.Codec do
   alias Jido.Codec.Issue
   alias Jido.Error
   alias Jido.Flow
-  alias Jido.Flow.Definition
   alias Jido.Flow.Codec.{Paths, Reader, Writer}
+  alias Jido.Flow.Definition
 
   @type document :: %{required(String.t()) => term()}
 
@@ -54,23 +54,7 @@ defmodule Jido.Flow.Codec do
   def diagnose(document, catalog) when is_struct(catalog, Catalog) or catalog == :current do
     case Reader.decode(document, catalog) do
       {:ok, attrs, paths} ->
-        case Definition.diagnose_lowered(attrs) do
-          {:ok, attrs} ->
-            {:ok, struct!(Flow, attrs)}
-
-          {:error, issues} ->
-            errors =
-              Enum.map(issues, fn issue ->
-                error = %{
-                  issue.error
-                  | details: Map.put(issue.error.details, :path, issue.location)
-                }
-
-                Paths.error(error, paths)
-              end)
-
-            failure(errors)
-        end
+        diagnose_attrs(attrs, paths)
 
       {:error, errors} ->
         failure(errors)
@@ -84,6 +68,26 @@ defmodule Jido.Flow.Codec do
           value: catalog
         })
       ])
+
+  defp diagnose_attrs(attrs, paths) do
+    case Definition.diagnose_lowered(attrs) do
+      {:ok, attrs} ->
+        {:ok, struct!(Flow, attrs)}
+
+      {:error, issues} ->
+        errors =
+          Enum.map(issues, fn issue ->
+            error = %{
+              issue.error
+              | details: Map.put(issue.error.details, :path, issue.location)
+            }
+
+            Paths.error(error, paths)
+          end)
+
+        failure(errors)
+    end
+  end
 
   defp authoring_issue(%CatalogError{} = error),
     do: authoring_issue(error, :reference)

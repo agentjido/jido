@@ -166,33 +166,7 @@ defmodule Jido.Joi.Schema do
 
   defp validate_stored_value(%_{} = value, path) do
     if schema?(value) do
-      effects = effects(value)
-
-      cond do
-        coerce?(value) ->
-          stored_error("stored schemas cannot coerce values", path)
-
-        forbidden_state_type?(value) ->
-          stored_error("stored schemas cannot use conversion or dynamic types", path)
-
-        not is_list(effects) or List.improper?(effects) ->
-          stored_error("schema effects must be a proper list", path ++ [:meta, :effects])
-
-        Enum.any?(effects, &transform_effect?/1) ->
-          stored_error("stored schemas cannot transform values", path)
-
-        Map.get(value, :unrecognized_keys) == :strip ->
-          stored_error("stored schemas cannot strip undeclared fields", path)
-
-        Map.get(value, :prefix_items, []) != [] ->
-          stored_error("stored schemas do not support array prefix items", path)
-
-        Map.get(value, :pattern_properties, []) != [] ->
-          stored_error("stored schemas do not support map pattern properties", path)
-
-        true ->
-          value |> Map.from_struct() |> validate_stored_value(path)
-      end
+      validate_stored_schema(value, path)
     else
       value |> Map.from_struct() |> validate_stored_value(path)
     end
@@ -214,6 +188,43 @@ defmodule Jido.Joi.Schema do
     do: value |> Tuple.to_list() |> validate_stored_list(path, 0)
 
   defp validate_stored_value(_value, _path), do: :ok
+
+  defp validate_stored_schema(value, path) do
+    effects = effects(value)
+
+    cond do
+      coerce?(value) ->
+        stored_error("stored schemas cannot coerce values", path)
+
+      forbidden_state_type?(value) ->
+        stored_error("stored schemas cannot use conversion or dynamic types", path)
+
+      not is_list(effects) or List.improper?(effects) ->
+        stored_error("schema effects must be a proper list", path ++ [:meta, :effects])
+
+      Enum.any?(effects, &transform_effect?/1) ->
+        stored_error("stored schemas cannot transform values", path)
+
+      true ->
+        validate_stored_fields(value, path)
+    end
+  end
+
+  defp validate_stored_fields(value, path) do
+    cond do
+      Map.get(value, :unrecognized_keys) == :strip ->
+        stored_error("stored schemas cannot strip undeclared fields", path)
+
+      Map.get(value, :prefix_items, []) != [] ->
+        stored_error("stored schemas do not support array prefix items", path)
+
+      Map.get(value, :pattern_properties, []) != [] ->
+        stored_error("stored schemas do not support map pattern properties", path)
+
+      true ->
+        value |> Map.from_struct() |> validate_stored_value(path)
+    end
+  end
 
   defp validate_stored_list([], _path, _index), do: :ok
 

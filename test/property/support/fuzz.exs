@@ -8,28 +8,14 @@ defmodule Jido.Test.Property.Fuzz do
   # StreamData owns generation and shrinking. Inputs and observation names must
   # use JSON-compatible data so a reduced failure can be replayed.
   def check(id, generator, options, assertion) do
-    unless Regex.match?(~r/^[a-z][a-z0-9_]+$/, id), do: raise(ArgumentError, "invalid fuzz ID")
-
-    if options[:property] && options[:fuzz],
-      do: raise(ArgumentError, "property and fuzz tags must not overlap; use ExUnit test/3")
+    validate_options!(id, options)
 
     family = Keyword.get(options, :family) || Config.family_for_measurement(id) || "test"
     key = {__MODULE__, make_ref()}
     seed = Keyword.get(options, :seed, ExUnit.configuration()[:seed])
     variant = if options[:fuzz], do: :fuzz, else: :property
 
-    limits =
-      Keyword.merge(
-        [max_runs: 40, max_run_time: 10_000, max_shrinking_steps: 200],
-        Keyword.take(options, [:max_runs, :max_run_time, :max_shrinking_steps])
-      )
-
-    for {name, value} <- limits do
-      minimum = if name == :max_shrinking_steps, do: 0, else: 1
-
-      unless is_integer(value) and value >= minimum,
-        do: raise(ArgumentError, "invalid fuzz budget #{name}: #{inspect(value)}")
-    end
+    limits = limits!(options)
 
     root = Keyword.get(options, :root, Mix.Project.build_path())
     run_id = report_run_id(root)
@@ -55,64 +41,18 @@ defmodule Jido.Test.Property.Fuzz do
     Process.put(key, {stats, :generate})
 
     try do
-      for input <- Keyword.get(options, :examples, []) do
-        run_fixed!(key, :examples, input, assertion)
-      end
-
-      corpus = Keyword.get(options, :corpus, Config.corpus(family, id))
-
-      set_phase(key, :replay_load)
-      inputs = saved_inputs(root, family, id, corpus)
-
-      for input <- inputs do
-        run_fixed!(key, :replayed, input, assertion)
-      end
+      run_examples!(key, options, root, family, id, assertion)
 
       set_phase(key, :generate)
 
-      result =
-        StreamData.check_all(
-          generator,
-          [initial_seed: {seed, :erlang.phash2(id), 0}] ++ limits,
-          fn input ->
-            {_stats, phase} = Process.get(key)
-            result = attempt(key, phase, input, assertion)
-            if match?({:error, _}, result), do: set_phase(key, :shrink)
-            result
-          end
-        )
+      result = generate(key, generator, seed, id, limits, assertion)
 
       case result do
         {:ok, _} ->
           update(key, &%{&1 | outcome: "passed"})
 
         {:error, failure} ->
-          reduced = failure.shrunk_failure
-          path = save_failure(root, family, id, seed, reduced)
-
-          update(
-            key,
-            &Map.merge(&1, %{
-              outcome: "failed",
-              counterexample: path,
-              shrink_nodes_visited: failure.nodes_visited
-            })
-          )
-
-          stable? =
-            case attempt(key, :confirmations, reduced.input, assertion) do
-              {:error, again} -> signature(again) == signature(reduced)
-              {:ok, _} -> false
-            end
-
-          update(key, &Map.put(&1, :reproduced, stable?))
-
-          IO.puts(
-            :stderr,
-            "Fuzz #{id} failed; reduced input: #{inspect(reduced.input)}; replay: #{path}; stable: #{stable?}"
-          )
-
-          :erlang.raise(reduced.kind, reduced.reason, reduced.stacktrace)
+          fail!(key, failure, root, family, id, seed, assertion)
       end
     catch
       kind, reason ->
@@ -132,6 +72,87 @@ defmodule Jido.Test.Property.Fuzz do
     end
 
     :ok
+  end
+
+  defp fail!(key, failure, root, family, id, seed, assertion) do
+    reduced = failure.shrunk_failure
+    path = save_failure(root, family, id, seed, reduced)
+
+    update(
+      key,
+      &Map.merge(&1, %{
+        outcome: "failed",
+        counterexample: path,
+        shrink_nodes_visited: failure.nodes_visited
+      })
+    )
+
+    stable? =
+      case attempt(key, :confirmations, reduced.input, assertion) do
+        {:error, again} -> signature(again) == signature(reduced)
+        {:ok, _} -> false
+      end
+
+    update(key, &Map.put(&1, :reproduced, stable?))
+
+    IO.puts(
+      :stderr,
+      "Fuzz #{id} failed; reduced input: #{inspect(reduced.input)}; replay: #{path}; stable: #{stable?}"
+    )
+
+    :erlang.raise(reduced.kind, reduced.reason, reduced.stacktrace)
+  end
+
+  defp generate(key, generator, seed, id, limits, assertion) do
+    StreamData.check_all(
+      generator,
+      [initial_seed: {seed, :erlang.phash2(id), 0}] ++ limits,
+      fn input ->
+        {_stats, phase} = Process.get(key)
+        result = attempt(key, phase, input, assertion)
+        if match?({:error, _}, result), do: set_phase(key, :shrink)
+        result
+      end
+    )
+  end
+
+  defp run_examples!(key, options, root, family, id, assertion) do
+    for input <- Keyword.get(options, :examples, []) do
+      run_fixed!(key, :examples, input, assertion)
+    end
+
+    corpus = Keyword.get(options, :corpus, Config.corpus(family, id))
+
+    set_phase(key, :replay_load)
+    inputs = saved_inputs(root, family, id, corpus)
+
+    for input <- inputs do
+      run_fixed!(key, :replayed, input, assertion)
+    end
+  end
+
+  defp limits!(options) do
+    limits =
+      Keyword.merge(
+        [max_runs: 40, max_run_time: 10_000, max_shrinking_steps: 200],
+        Keyword.take(options, [:max_runs, :max_run_time, :max_shrinking_steps])
+      )
+
+    for {name, value} <- limits do
+      minimum = if name == :max_shrinking_steps, do: 0, else: 1
+
+      unless is_integer(value) and value >= minimum,
+        do: raise(ArgumentError, "invalid fuzz budget #{name}: #{inspect(value)}")
+    end
+
+    limits
+  end
+
+  defp validate_options!(id, options) do
+    unless Regex.match?(~r/^[a-z][a-z0-9_]+$/, id), do: raise(ArgumentError, "invalid fuzz ID")
+
+    if options[:property] && options[:fuzz],
+      do: raise(ArgumentError, "property and fuzz tags must not overlap; use ExUnit test/3")
   end
 
   defp run_fixed!(key, phase, input, assertion) do

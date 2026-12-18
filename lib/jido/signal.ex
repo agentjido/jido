@@ -434,11 +434,7 @@ defmodule Jido.Signal do
     Enum.reduce_while(Map.to_list(attributes), {:ok, %{}}, fn {name, value}, {:ok, acc} ->
       with {:ok, name} <- normalize_extension_name(name),
            :ok <- validate_extension_value(value) do
-        if Map.has_key?(acc, name) do
-          {:halt, {:error, "duplicate extension attribute #{inspect(name)}"}}
-        else
-          {:cont, {:ok, Map.put(acc, name, value)}}
-        end
+        put_extension(acc, name, value)
       else
         {:error, reason} -> {:halt, {:error, reason}}
       end
@@ -446,6 +442,14 @@ defmodule Jido.Signal do
   end
 
   def normalize_extensions(_attributes), do: {:error, "extensions must be a map"}
+
+  defp put_extension(acc, name, value) do
+    if Map.has_key?(acc, name) do
+      {:halt, {:error, "duplicate extension attribute #{inspect(name)}"}}
+    else
+      {:cont, {:ok, Map.put(acc, name, value)}}
+    end
+  end
 
   @doc false
   @spec normalize_extension_name(term()) :: {:ok, String.t()} | {:error, String.t()}

@@ -3,8 +3,8 @@ defmodule Jido.Instance.WakeTest do
 
   import ExUnit.CaptureLog
 
-  alias Jido.Persistence.ETS
   alias Jido.Instance.{Names, Wake}
+  alias Jido.Persistence.ETS
   alias Jido.Persistence.WakeStore
   alias Jido.Test.Persistence.FaultAdapter
 

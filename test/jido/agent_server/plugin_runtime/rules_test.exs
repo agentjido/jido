@@ -5,8 +5,8 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
   alias Jido.AgentServer
   alias Jido.AgentServer.{Plugin, TurnResult}
   alias Jido.AgentServer.Plugin.Callbacks
-  alias Jido.Plugin.Context.Commit
   alias Jido.Plugin.{Context, Init}
+  alias Jido.Plugin.Context.Commit
 
   defmodule Effect do
     use Jido.Agent.Directive

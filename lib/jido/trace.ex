@@ -230,15 +230,19 @@ defmodule Jido.Trace do
           {:cont, {:ok, keys}}
 
         [key, value] ->
-          if MapSet.size(keys) < 32 and not MapSet.member?(keys, key) and
-               valid_tracestate_key?(key) and valid_tracestate_value?(value),
-             do: {:cont, {:ok, MapSet.put(keys, key)}},
-             else: {:halt, :error}
+          accept_tracestate_member(keys, key, value)
 
         _invalid ->
           {:halt, :error}
       end
     end)
+  end
+
+  defp accept_tracestate_member(keys, key, value) do
+    if MapSet.size(keys) < 32 and not MapSet.member?(keys, key) and
+         valid_tracestate_key?(key) and valid_tracestate_value?(value),
+       do: {:cont, {:ok, MapSet.put(keys, key)}},
+       else: {:halt, :error}
   end
 
   defp valid_tracestate_key?(key) do

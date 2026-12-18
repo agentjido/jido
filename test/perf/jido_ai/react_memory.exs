@@ -341,6 +341,10 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
     raise "unknown arguments: #{inspect(arguments)}"
   end
 
+  defguardp valid_workload(rounds, tools, max_concurrency, bytes)
+            when rounds in 1..8 and tools in 1..32 and max_concurrency > 0 and rounds * tools <= 16 and
+                   bytes in 0..1_000_000
+
   defp run_case(
          %{
            strategy: strategy,
@@ -354,8 +358,7 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
          } = scenario
        )
        when strategy in [:recursive, :iterative] and mode in [:direct, :managed] and
-              rounds in 1..8 and tools_per_round in 1..32 and max_concurrency > 0 and
-              rounds * tools_per_round <= 16 and payload_bytes in 0..1_000_000 and sample_ms > 0 and
+              valid_workload(rounds, tools_per_round, max_concurrency, payload_bytes) and sample_ms > 0 and
               iteration > 0 do
     :erlang.system_flag(:backtrace_depth, 32)
     Application.put_env(:jido, :ai_inference_client, Client)
@@ -409,6 +412,12 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
         expected_tool_calls: rounds * tools_per_round
       })
 
+    record_outcome(outcome, common, rounds, tools_per_round)
+  end
+
+  defp run_case(scenario), do: raise("invalid benchmark case: #{inspect(scenario)}")
+
+  defp record_outcome(outcome, common, rounds, tools_per_round) do
     case outcome do
       {:ok, next_agent, [%Reply{signal: reply}]} ->
         data = reply.data
@@ -461,8 +470,6 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
         })
     end
   end
-
-  defp run_case(scenario), do: raise("invalid benchmark case: #{inspect(scenario)}")
 
   defp execute(:direct, scenario, request) do
     agent_module = agent_module(scenario.strategy)
@@ -780,15 +787,19 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
       IO.puts("\nExecution errors captured as benchmark results:")
 
       Enum.each(failures, fn result ->
-        IO.puts(
-          "  #{result.strategy}/#{result.mode}/#{result.workload}, run #{result.iteration}, " <>
-            "#{result.rounds} rounds: " <>
-            failure_line(result.failure)
-        )
-
-        if stacktrace = result.failure[:stacktrace], do: IO.puts(stacktrace)
+        print_failure(result)
       end)
     end
+  end
+
+  defp print_failure(result) do
+    IO.puts(
+      "  #{result.strategy}/#{result.mode}/#{result.workload}, run #{result.iteration}, " <>
+        "#{result.rounds} rounds: " <>
+        failure_line(result.failure)
+    )
+
+    if stacktrace = result.failure[:stacktrace], do: IO.puts(stacktrace)
   end
 
   defp print_round_growth(results) do
@@ -803,14 +814,7 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
             []
 
           baseline ->
-            cases
-            |> Enum.reject(&(&1.rounds == 1))
-            |> Enum.sort_by(& &1.rounds)
-            |> Enum.map(fn result ->
-              "  #{strategy}/#{mode}/#{workload}, run #{iteration}, " <>
-                "#{result.rounds} rounds / 1 round: " <>
-                ratio(result.peak_process_delta_bytes, baseline.peak_process_delta_bytes)
-            end)
+            growth_lines(cases, baseline, strategy, mode, workload, iteration)
         end
       end)
 
@@ -818,6 +822,17 @@ defmodule Jido.Test.Perf.AI.ReActMemory do
       IO.puts("\nPeak process growth from the one-round case:")
       Enum.each(lines, &IO.puts/1)
     end
+  end
+
+  defp growth_lines(cases, baseline, strategy, mode, workload, iteration) do
+    cases
+    |> Enum.reject(&(&1.rounds == 1))
+    |> Enum.sort_by(& &1.rounds)
+    |> Enum.map(fn result ->
+      "  #{strategy}/#{mode}/#{workload}, run #{iteration}, " <>
+        "#{result.rounds} rounds / 1 round: " <>
+        ratio(result.peak_process_delta_bytes, baseline.peak_process_delta_bytes)
+    end)
   end
 
   defp print_strategy_ratios(results) do

@@ -1,34 +1,41 @@
 defmodule Jido.Test.Flow.Authoring.Components.MapItem do
+  @moduledoc false
   use Jido.Action, name: "authoring_map_item"
   def run(_, _), do: raise("authoring must not run Actions")
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Fold do
+  @moduledoc false
   use Jido.Action, name: "authoring_fold"
   def run(_, _), do: raise("authoring must not run Actions")
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Advance do
+  @moduledoc false
   use Jido.Action, name: "authoring_advance"
   def run(_, _), do: raise("authoring must not run Actions")
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Echo do
+  @moduledoc false
   use Jido.Action, name: "authoring_component_echo"
   def run(_, _), do: raise("authoring must not run Actions")
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Decide do
+  @moduledoc false
   use Jido.Action, name: "authoring_decide"
   def run(_, _), do: raise("authoring must not run Actions")
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Expand do
+  @moduledoc false
   use Jido.Action, name: "authoring_expand"
   def run(_, _), do: raise("authoring must not run Actions")
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.MapKeyword do
+  @moduledoc false
   use Jido.Flow, name: "authoring_map"
 
   flow do
@@ -42,6 +49,7 @@ defmodule Jido.Test.Flow.Authoring.Components.MapKeyword do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.ReduceFlow do
+  @moduledoc false
   use Jido.Flow, name: "authoring_reduce"
 
   flow do
@@ -57,6 +65,7 @@ defmodule Jido.Test.Flow.Authoring.Components.ReduceFlow do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.IterateRepeat do
+  @moduledoc false
   use Jido.Flow, name: "authoring_iterate_repeat"
 
   flow do
@@ -73,6 +82,7 @@ defmodule Jido.Test.Flow.Authoring.Components.IterateRepeat do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Child do
+  @moduledoc false
   use Jido.Flow,
     name: "authoring_component_child",
     schema: Jido.Joi.object(%{value: Jido.Joi.integer()}),
@@ -88,6 +98,7 @@ defmodule Jido.Test.Flow.Authoring.Components.Child do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.IterateChild do
+  @moduledoc false
   use Jido.Flow, name: "authoring_iterate_child"
 
   flow do
@@ -103,6 +114,7 @@ defmodule Jido.Test.Flow.Authoring.Components.IterateChild do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.Parent do
+  @moduledoc false
   use Jido.Flow, name: "authoring_component_parent"
 
   flow do
@@ -115,6 +127,7 @@ defmodule Jido.Test.Flow.Authoring.Components.Parent do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.ChoiceFlow do
+  @moduledoc false
   use Jido.Flow, name: "authoring_choice"
 
   flow do
@@ -138,6 +151,7 @@ defmodule Jido.Test.Flow.Authoring.Components.ChoiceFlow do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.InvokeFlow do
+  @moduledoc false
   use Jido.Flow, name: "authoring_invoke"
 
   flow do
@@ -151,6 +165,7 @@ defmodule Jido.Test.Flow.Authoring.Components.InvokeFlow do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.ParallelFlow do
+  @moduledoc false
   use Jido.Flow, name: "authoring_parallel"
 
   flow do
@@ -163,6 +178,7 @@ defmodule Jido.Test.Flow.Authoring.Components.ParallelFlow do
 end
 
 defmodule Jido.Test.Flow.Authoring.Components.HandoffFlow do
+  @moduledoc false
   use Jido.Flow, name: "authoring_handoff"
 
   flow do

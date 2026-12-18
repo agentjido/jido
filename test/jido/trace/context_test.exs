@@ -1,6 +1,8 @@
 defmodule Jido.Trace.ContextTest do
   use Covenant.Case, component: "jido.trace.context", async: true
 
+  import Jido.Test.InvalidCall
+
   @moduletag obligation: "jido.trace.context.I1"
 
   alias Jido.Signal
@@ -97,7 +99,7 @@ defmodule Jido.Trace.ContextTest do
     Context.put(invalid_trace)
     assert Context.propagate_to(signal, "source-1") == {:error, :invalid_trace_context}
 
-    assert_raise FunctionClauseError, fn -> apply(Context, :put, [%{trace_id: "bad"}]) end
+    assert_rejected(FunctionClauseError, {Context, :put, [%{trace_id: "bad"}]})
   end
 
   test "captured task context is restored after success and failure" do
@@ -122,18 +124,12 @@ defmodule Jido.Trace.ContextTest do
   end
 
   test "context input functions reject unsupported values" do
-    assert_raise FunctionClauseError, fn -> apply(Context, :put, [:invalid]) end
+    assert_rejected(FunctionClauseError, {Context, :put, [:invalid]})
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Context, :with_context, [:invalid, fn -> :ok end])
-    end
+    assert_rejected(FunctionClauseError, {Context, :with_context, [:invalid, fn -> :ok end]})
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Context, :with_context, [nil, :not_a_function])
-    end
+    assert_rejected(FunctionClauseError, {Context, :with_context, [nil, :not_a_function]})
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Context, :with_context, [Context.capture(), :not_a_function])
-    end
+    assert_rejected(FunctionClauseError, {Context, :with_context, [Context.capture(), :not_a_function]})
   end
 end
