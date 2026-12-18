@@ -3,6 +3,7 @@ defmodule Jido.Durable.Runtime do
 
   @wait_input_limit 1_024
   @max_routing_candidates 64
+  @max_ordered_vertices 64
   alias Jido.Exec.{Runtime, Wait}
   alias Jido.Persistence.ContinuationStore
   alias Runic.Runner
@@ -37,6 +38,7 @@ defmodule Jido.Durable.Runtime do
     with :ok <- validate_now(now),
          :ok <- cancel(runner, id),
          {:ok, workflow} <- Jido.Exec.compile(%{instruction | context: %{}}, []),
+         options = order_joins(options, workflow, notify_join),
          :ok <- ContinuationStore.register(instance, id, persistence, owner),
          {:ok, saved} <-
            ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now)),
@@ -225,6 +227,23 @@ defmodule Jido.Durable.Runtime do
   defp durable_policy_defaults,
     do: [base_delay_ms: 500, max_delay_ms: 30_000, max_concurrency: 1]
 
+  # Without an order, Runic can prepare a binding before its sibling
+  # joins. A ready Action then forces each of those joins to save alone.
+  # Ordering prepares all candidates, so keep prepare_one on large graphs.
+  defp order_joins(options, workflow, notify_join)
+       when is_function(notify_join, 0) and map_size(workflow.graph.vertices) <= @max_ordered_vertices do
+    if Enum.any?(workflow.graph.vertices, fn {_, node} -> is_struct(node, Workflow.Join) end) do
+      Keyword.put(options, :runnable_order, &join_priority/1)
+    else
+      options
+    end
+  end
+
+  defp order_joins(options, _workflow, _notify_join), do: options
+
+  defp join_priority(%Runnable{node: %Workflow.Join{}}), do: 0
+  defp join_priority(_), do: 1
+
   defp notifying_hooks(hooks, notify, notify_join) do
     user_complete = hooks[:on_complete]
     user_failed = hooks[:on_failed]
@@ -250,7 +269,7 @@ defmodule Jido.Durable.Runtime do
   # scheduler may choose any of them, including an independent branch.
   defp defer_join?(
          %Runnable{status: :completed, node: %Workflow.Join{} = join},
-         %{prepare_one: true, admission_causes: [], workflow: workflow}
+         %{dispatch_mode: :manual, admission_causes: [], workflow: workflow}
        ) do
     # Bound the scan on wide Flows. An incomplete view cannot prove safety.
     pending = Enum.take(Workflow.activation_descriptors(workflow), @max_routing_candidates + 1)

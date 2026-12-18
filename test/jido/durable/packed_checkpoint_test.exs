@@ -466,6 +466,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
         assert {:ok, %{value: ^size}} = Durable.result(instance, ref)
         assert queries["SELECT"] == 9
+        if size in [8, 16], do: assert(queries["INSERT"] == 2 * size + 6)
         assert queries["rows"] <= queries["INSERT"] + 6
         assert queries["rows"] > 0
         queries["rows"]
@@ -595,7 +596,8 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
     for lost <- 1..26 do
       before = execution_rows()
-      input = signal(%{value: 0})
+      # Vary the input as well as the execution ID. Runic does not specify activation order.
+      input = signal(%{value: lost})
       {:ok, ref} = Durable.ref(instance, input.id)
       Repo.lose_reply(lost)
       result = Durable.start(instance, flow, input)
@@ -612,7 +614,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
       for visit <- started, do: assert_received(^visit)
       refute_received {:visit, _, _}
       assert {:ok, %{state: :completed, ref: ^ref}} = Durable.resume(instance, ref)
-      assert {:ok, %{value: 55}} = Durable.result(instance, ref)
+      assert Durable.result(instance, ref) == {:ok, %{value: 55 + lost}}
       for visit <- remaining, do: assert_received(^visit)
       refute_received {:visit, _, _}
       assert execution_rows() == before + 26
