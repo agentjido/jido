@@ -1,8 +1,8 @@
 defmodule Jido.Action.ParseContractTest do
   use Covenant.Case, component: "jido.action.validation", async: true
 
-  alias Jido.Error
   alias Jido.Action.Validation
+  alias Jido.Error
 
   defmodule Value do
     defstruct [:count, :tag]
