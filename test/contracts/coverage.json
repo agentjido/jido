@@ -5899,12 +5899,18 @@
         "jido.persistence.agent_backend.I2": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
+            "test SQL revision overflow is rejected before any write",
             "test a Mesh authority stores Agent writes in SQL and fences stale peer tokens",
-            "test a stored upgrade replaces the SQL checkpoint and both revisions together"
+            "test a custom byte table called jido cannot read or delete the default Agent",
+            "test a database error during a Mesh update keeps its uncertain outcome",
+            "test a stored upgrade replaces the SQL checkpoint and both revisions together",
+            "test an authority rejecting a malformed checkpoint leaves the row and token unchanged",
+            "test an old tombstone without a manifest cannot be replaced by an SQL Agent",
+            "test only an explicit Mesh upgrade may recover a retired module from SQL"
           ]
         }
       }

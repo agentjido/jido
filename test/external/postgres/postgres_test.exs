@@ -45,6 +45,23 @@ defmodule Jido.Persistence.External.PostgresTest do
     def down, do: Jido.Persistence.Ecto.Migration.down(version: 2, prefix: "agent_test", table: :tenant_records)
   end
 
+  defmodule LongRecord do
+    use Ecto.Schema
+    @primary_key {:key, :binary, autogenerate: false}
+    schema "long_application_namespace_for_active_persistence_records" do
+      field(:value, :binary)
+      field(:write_token, :binary)
+    end
+  end
+
+  defmodule LongMigration do
+    use Ecto.Migration
+
+    @opts [version: 2, table: :long_application_namespace_for_active_persistence_records]
+    def up, do: EctoStore.Migration.up(@opts)
+    def down, do: EctoStore.Migration.down(@opts)
+  end
+
   defmodule Increment do
     use Jido.Action, name: "postgres_increment"
 
@@ -93,6 +110,15 @@ defmodule Jido.Persistence.External.PostgresTest do
     assert :ok = Persistence.delete_agent(tenant, RuntimeAgent, agent.id, scope)
     assert {:error, :deleted} = Persistence.load_agent(tenant, RuntimeAgent, agent.id, scope)
     assert :ok = Ecto.Migrator.down(Repo, 2_026_090_902, TenantMigration, log: false)
+  end
+
+  test "a long byte table name leaves distinct identifiers for Agent storage and its index" do
+    assert :ok = Ecto.Migrator.up(Repo, 2_026_090_903, LongMigration, log: false)
+    store = {EctoStore, repo: Repo, schema: LongRecord}
+    agent = RuntimeAgent.instantiate!(id: "long-source")
+    assert :ok = Persistence.create_agent(store, agent, namespace: "long")
+    assert {:ok, ^agent} = Persistence.load_agent(store, RuntimeAgent, agent.id, namespace: "long")
+    assert :ok = Ecto.Migrator.down(Repo, 2_026_090_903, LongMigration, log: false)
   end
 
   test "when two writers read revision zero only one can commit", %{store: store} do

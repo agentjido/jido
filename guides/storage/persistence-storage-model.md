@@ -78,7 +78,9 @@ first validated write pins its profile with compare-and-swap before it writes
 the Agent record. If startup or another writer pins the namespace first, the
 direct write uses that result to confirm its profile. For a Store that already
 contains V3 data without a manifest, select the codec used for those records
-before the first write or instance startup.
+before the first write or instance startup. Ecto also checks for a legacy
+binary Agent at the requested Address when the SQL row is absent. Convert
+such records separately or use a new namespace. See [Ecto persistence](ecto-persistence.md).
 
 The examples below use this Agent and the in-memory ETS adapter:
 

@@ -8,7 +8,7 @@ defmodule Jido.Persistence.AgentBackend do
   # and the opaque condition returned by a single authoritative read.
   @callback read(Config.t(), Address.t(), keyword()) ::
               {:ok, map(), Store.condition()} | {:error, term()}
-  @callback prepare(Config.t(), map()) :: {:ok, map() | binary()} | {:error, term()}
+  @callback prepare(Config.t(), Address.t(), Store.condition(), map()) :: {:ok, map() | binary()} | {:error, term()}
   @callback write(Config.t(), Address.t(), Store.condition(), map() | binary()) ::
               :ok | {:error, term()}
 
@@ -16,20 +16,13 @@ defmodule Jido.Persistence.AgentBackend do
   defp backend(%Config{}), do: Binary
 
   def read(config, address, opts \\ []) do
-    case backend(config).read(config, address, opts) do
-      {:error, :not_found} when elem(config.store, 0) == Ecto ->
-        # Never mistake a pre-SQL namespace for an empty set of Agents.
-        with {:ok, _status} <- NamespaceManifest.check(config, address.namespace), do: {:error, :not_found}
-
-      result ->
-        result
-    end
+    backend(config).read(config, address, opts)
   end
 
   def write(config, address, manifest, condition, record) do
     adapter = backend(config)
 
-    with {:ok, value} <- adapter.prepare(config, record),
+    with {:ok, value} <- adapter.prepare(config, address, condition, record),
          :ok <- NamespaceManifest.confirm(config, address.namespace, manifest) do
       adapter.write(config, address, condition, value)
     end

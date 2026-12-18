@@ -88,7 +88,7 @@ if Code.ensure_loaded?(Ecto.Migration) do
         add(:updated_at, :utc_datetime_usec, null: false)
       end
 
-      create(index(agents, [:namespace, :agent_id, :partition], table_options(config)))
+      create(index(agents, [:namespace, :agent_id, :partition], table_options(config, name: agents <> "_address")))
     end
 
     defp migrate_down(2, config) do
@@ -99,7 +99,8 @@ if Code.ensure_loaded?(Ecto.Migration) do
       drop(table(config.table, table_options(config)))
     end
 
-    defp agent_table(config), do: Jido.Persistence.Ecto.Agent.table_name(Atom.to_string(config.table))
+    defp agent_table(config),
+      do: Jido.Persistence.Ecto.Agent.table_name(Atom.to_string(config.table), repo().__adapter__())
 
     defp options!(opts) when is_list(opts) do
       validate_keys!(opts)

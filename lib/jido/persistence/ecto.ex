@@ -103,11 +103,12 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
     defp agent_context(opts) do
       validate_options!(opts)
       schema = Keyword.get(opts, :schema, @default_schema)
-      table = Jido.Persistence.Ecto.Agent.table_name(schema.__schema__(:source))
+      repo = Keyword.fetch!(opts, :repo)
+      table = Jido.Persistence.Ecto.Agent.table_name(schema.__schema__(:source), repo.__adapter__())
       options = repo_options(opts)
       prefix = schema.__schema__(:prefix)
       options = if prefix, do: Keyword.put_new(options, :prefix, prefix), else: options
-      {Keyword.fetch!(opts, :repo), {table, Jido.Persistence.Ecto.Agent}, options}
+      {repo, {table, Jido.Persistence.Ecto.Agent}, options}
     end
 
     def read_range(first, last, opts, mode) do
@@ -484,6 +485,7 @@ defmodule Jido.Persistence.Ecto do
   The Agent backend stores one current row per address in `jido_agents`.
   Its schema is `Jido.Persistence.Ecto.Agent`. A custom byte table named
   `my_records` uses `my_records_agents` in the same repository prefix.
+  Use `Jido.Persistence.Ecto.Agent.table_name/2` to resolve custom names.
 
   Other records use the `Jido.Persistence.Store` byte contract. The required
   `:repo` option selects a running Ecto repository. The optional `:schema` defaults to

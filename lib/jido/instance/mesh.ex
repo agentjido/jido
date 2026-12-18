@@ -11,6 +11,11 @@ defmodule Jido.Instance.Mesh do
   this change. A revoked node name cannot rejoin this authority as an owner.
   Use only the routed Address API for commands. Timers and external effects are
   outside this profile. See the distributed Waterpark example.
+
+  With Ecto, the authority decodes Agent records. Install compatible Agent
+  and plugin code on the authority and its peers. For an explicit stored
+  upgrade, pass retired module names in `:legacy_modules` to
+  `Jido.Persistence.upgrade_agent/5`.
   """
   use GenServer, restart: :temporary
   alias Jido.Agent.Address

@@ -6,10 +6,14 @@ defmodule Jido.Persistence.Ecto.AgentRow do
   alias Jido.Persistence.Ecto.AgentState
 
   @version 1
+  @max_revision 9_223_372_036_854_775_807
   @columns [:namespace, :partition, :agent_id, :rev, :agent_rev]
   @invalid {:error, :invalid_persistence_record}
 
   @spec dump(map(), Config.t()) :: {:ok, map()} | {:error, term()}
+  def dump(%{rev: revision}, _config) when is_integer(revision) and revision > @max_revision,
+    do: {:error, {:rejected, :revision_out_of_range}}
+
   def dump(record, config) do
     with {:ok, _address} <- validate(record),
          {:ok, state, shape, rest} <- extract_state(Map.drop(record, @columns)),

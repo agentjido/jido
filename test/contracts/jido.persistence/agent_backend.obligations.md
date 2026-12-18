@@ -27,7 +27,7 @@ record validity, revisions, namespace checks and logical deletion.
 ### jido.persistence.agent_backend.I2 — One storage authority
 
 - **scope:** `Jido.Persistence.AgentBackend`
-- **must:** Use the SQL row for Ecto and the binary Store for other adapters. Use the authority's backend for Mesh writes. Reject a stale conditional write. Do not write a second Agent record to the byte table.
+- **must:** Use the SQL row for Ecto and the binary Store for other adapters. Isolate Agent rows by store. Reject a legacy byte record at an otherwise empty SQL Address. Use the authority's backend for Mesh writes and preserve explicit upgrade options. Reject a stale conditional write. Distinguish a rejected write from an uncertain outcome. Do not write a second Agent record to the byte table.
 - **why:** All callers must see the same committed record for an Address.
 - **kind:** ordering
 - **status:** active

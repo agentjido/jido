@@ -234,7 +234,7 @@ defmodule Jido.Persistence.EctoTest do
     assert :ok = Persistence.create_agent(store, agent, namespace: address.namespace)
     assert {:error, :conflict} = Persistence.create_agent(store, agent, namespace: address.namespace)
     assert {:ok, record, {:token, token} = condition} = Agents.read(config, address, [])
-    assert {:ok, fields} = Agents.prepare(config, %{record | rev: 1})
+    assert {:ok, fields} = Agents.prepare(config, address, condition, %{record | rev: 1})
     write = fn -> Agents.write(config, address, condition, fields) end
 
     assert {:ok, {:error, {:rejected, :ecto_outer_transaction}}} = EctoRepo.transaction(write)

@@ -53,7 +53,19 @@ only. It does not convert existing Agents. Stop old writers before the
 change. Use a fresh namespace for new data. For data that you must retain,
 back up the old database and plan a separate conversion before switching.
 Jido rejects a namespace pinned to the old binary Agent format. Do not
-delete its manifest to bypass this check.
+delete its manifest to bypass this check. Older records can predate the
+manifest. When the SQL row is absent, Jido checks the exact byte key before
+it reports a missing Agent or creates a new row. An existing binary record,
+including a tombstone, returns `{:error, :legacy_agent_record}`. Convert it
+separately or use a new namespace.
+
+## Use Mesh with Ecto
+
+The Mesh authority decodes Agent records and writes the SQL rows. Install
+compatible Agent and plugin code on the authority and its peers. If a stored
+upgrade must read a retired module, pass its module atom in `:legacy_modules`
+to `Jido.Persistence.upgrade_agent/5`. This option applies only to the upgrade
+read. The new checkpoint must load without the retired module.
 
 ## Inspect an Agent
 
@@ -258,6 +270,14 @@ Then select the schema in the adapter declaration:
 
 A custom byte table named `billing_agent_records` uses
 `billing_agent_records_agents` for Agent rows. Both use the same prefix.
+A byte table named `jido` uses `jido_agent_rows`, so it cannot share
+`jido_agents` with the default store. SQLite treats ASCII letters in table
+names as case insensitive. Jido uses lowercase ASCII for its SQLite table names.
+
+For PostgreSQL byte table names longer than 48 bytes, Jido uses a fixed-length
+name so PostgreSQL can distinguish the table from its index. To find the
+exact table name for a custom schema, call
+`Jido.Persistence.Ecto.Agent.table_name(schema.__schema__(:source), repo.__adapter__())`.
 
 The byte schema must have `:key` as its single binary primary key, binary `:value` and `:write_token` fields, and no other fields. The database must enforce `NOT NULL` on all three columns.
 
@@ -295,6 +315,10 @@ already inside `Repo.transaction/2`. Run the persistence write outside the
 outer transaction.
 
 ## Failures
+
+Both revision columns use signed 64-bit integers. A revision above
+9,223,372,036,854,775,807 returns `{:error, {:rejected, :revision_out_of_range}}`
+before any write.
 
 | Situation | Result |
 | --- | --- |

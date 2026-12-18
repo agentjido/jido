@@ -9,6 +9,9 @@ defmodule Jido.Instance.Mesh.Gateway do
   def validate_options(_), do: {:error, :invalid_authority}
 
   @impl true
+  def get(key, authority: pid, legacy_modules: modules),
+    do: request([authority: pid], key, {:upgrade_read, modules})
+
   def get(key, opts), do: request(opts, key, :read)
 
   @impl true
@@ -33,6 +36,7 @@ defmodule Jido.Instance.Mesh.Gateway do
     end
   end
 
+  defp denied({:upgrade_read, _}), do: denied(:read)
   defp denied(:read), do: {:error, :cluster_not_home}
   defp denied(_), do: {:error, {:rejected, :cluster_not_home}}
 
@@ -41,6 +45,13 @@ defmodule Jido.Instance.Mesh.Gateway do
 
   defp perform(s, key, :read, epoch), do: read(s, key, epoch)
 
+  defp perform(s, key, {:upgrade_read, modules}, epoch) do
+    if match?("jido:agent:v3:" <> _, key) and is_list(modules) and not List.improper?(modules) and
+         Enum.all?(modules, &(is_atom(&1) and String.starts_with?(Atom.to_string(&1), "Elixir."))),
+       do: read(s, key, epoch, legacy_modules: modules),
+       else: {:error, {:invalid_persistence_option, :legacy_modules}}
+  end
+
   defp perform(%{config: %{store: {Ecto, _}}}, "jido:agent:v3:" <> _, :delete, _),
     do: {:error, {:rejected, :agent_tombstone_required}}
 
@@ -48,40 +59,50 @@ defmodule Jido.Instance.Mesh.Gateway do
   defp perform(s, key, {:swap, :not_found, value}, _), do: swap(s, key, :not_found, value)
 
   defp perform(s, key, {:swap, expected, value}, epoch) do
-    with {:ok, _, condition} <- fetch(s, key),
+    with {:ok, condition} <- condition(s, key),
          true <- expected == {:token, token(key, epoch, condition)} do
       swap(s, key, condition, value)
     else
       false -> {:error, :conflict}
       {:error, :not_found} -> {:error, :conflict}
-      error -> error
+      {:error, reason} -> {:error, {:rejected, reason}}
     end
   end
 
-  defp read(s, key, epoch) do
-    with {:ok, value, condition} <- fetch(s, key) do
+  defp condition(%{config: %{store: {Ecto, _}} = config}, "jido:agent:v3:" <> _ = key),
+    do: Ecto.Agents.condition(config, key)
+
+  defp condition(s, key) do
+    with {:ok, _bytes, condition} <- Store.read(s.config.store, key), do: {:ok, condition}
+  end
+
+  defp read(s, key, epoch, opts \\ []) do
+    with {:ok, value, condition} <- fetch(s, key, opts) do
       {:ok, value, token(key, epoch, condition)}
     end
   end
 
   # Mesh peers exchange bytes. Only the authority knows the SQL repo and
   # converts the wire record while keeping the row's CAS condition.
-  defp fetch(%{config: %{store: {Ecto, _}} = config} = s, "jido:agent:v3:" <> _ = key) do
-    with {:ok, record, condition} <- AgentBackend.read(config, Map.fetch!(s.keys, key)),
+  defp fetch(%{config: %{store: {Ecto, _}} = config} = s, "jido:agent:v3:" <> _ = key, opts) do
+    with {:ok, record, condition} <- AgentBackend.read(config, Map.fetch!(s.keys, key), opts),
          {:ok, bytes} <- Record.encode(record, config) do
       {:ok, bytes, condition}
     end
   end
 
-  defp fetch(s, key), do: Store.read(s.config.store, key)
+  defp fetch(s, key, _opts), do: Store.read(s.config.store, key)
 
   defp swap(%{config: %{store: {Ecto, _}} = config} = s, "jido:agent:v3:" <> _ = key, condition, value) do
     address = Map.fetch!(s.keys, key)
 
     with {:ok, %{agent_module: module} = record} <- Record.decode(value, config),
-         :ok <- Record.validate(record, address, module) do
-      AgentBackend.write(config, address, :pinned, condition, record)
+         :ok <- Record.validate(record, address, module),
+         {:ok, fields} <- Ecto.Agents.prepare(config, address, condition, record) do
+      Ecto.Agents.write(config, address, condition, fields)
     else
+      {:error, {:rejected, _}} = error -> error
+      {:error, reason} -> {:error, {:rejected, reason}}
       _ -> {:error, {:rejected, :invalid_persistence_record}}
     end
   end
