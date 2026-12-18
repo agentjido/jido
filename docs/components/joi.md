@@ -73,11 +73,13 @@ all definition, Agent, Plugin, persistence, and AI namespaces consume Joi.
 
 ## Covenant and evidence
 
-The active Covenant component is `jido.joi`. Its five active obligations
-(`jido.joi.I1` through `jido.joi.I5`) cover the curated schema facade and
+The four obligations of `jido.joi` cover the curated schema facade and
 parse/initialize/validate lifecycle, stored-schema safety and unchanged-value
 validation, static schema purity and path diagnostics, and JSON Schema
-required-field projection. I5 covers static adapter imports and parity with native schemas.
+required-field projection.
+
+The `jido.joi.adapter.I1` obligation covers static adapter imports and parity
+with native schemas.
 
 Primary evidence:
 
@@ -91,9 +93,9 @@ Primary evidence:
 
 ## Boundary review
 
-Joi is one utility component. `Jido.Joi.Schema` and `Jido.Joi.Runtime` are
-internal parts, not sub-components. The source, Reach layer (`primitives`), and
-Covenant owner (`jido.joi`) agree.
+The `jido.joi` contract owns the facade, schema inspection and runtime.
+The `jido.joi.adapter` contract owns the adapter behaviour and GuardedStruct
+implementation. Both stay in the `primitives` layer.
 
 ## Sources
 
@@ -102,5 +104,5 @@ Covenant owner (`jido.joi`) agree.
 - [`Jido.Joi.Runtime`](../../lib/jido/joi/runtime.ex)
 - [Joi tests](../../test/jido/joi_test.exs)
 - [Joi Covenant obligations](../../test/contracts/jido/joi.obligations.md)
+- [Adapter obligations](../../test/contracts/jido.joi/adapter.obligations.md)
 - [Reach layers](../../.reach.exs)
-

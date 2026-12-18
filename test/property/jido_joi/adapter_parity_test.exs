@@ -2,12 +2,12 @@ Code.require_file("../support/fuzz.exs", __DIR__)
 
 if Version.match?(System.version(), "~> 1.20") do
   defmodule Jido.Joi.Property.AdapterParityTest do
-    use Covenant.Case, component: "jido.joi", async: true
+    use Covenant.Case, component: "jido.joi.adapter", async: true
     use ExUnitProperties
     alias Jido.Joi
     alias Jido.Test.Property.Fuzz
     @moduletag :offline_proof
-    @moduletag obligation: "jido.joi.I5"
+    @moduletag obligation: "jido.joi.adapter.I1"
 
     defmodule Form do
       use GuardedStruct

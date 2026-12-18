@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 156,
+      "active": 155,
       "coverage": 1.0,
-      "covered": 156
+      "covered": 155
     },
     "jido.action": {
       "active": 8,
@@ -39,6 +39,11 @@
       "active": 3,
       "coverage": 1.0,
       "covered": 3
+    },
+    "jido.joi": {
+      "active": 1,
+      "coverage": 1.0,
+      "covered": 1
     },
     "jido.plugin": {
       "active": 54,
@@ -5442,10 +5447,10 @@
       }
     },
     "jido.joi": {
-      "active": 5,
+      "active": 4,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 5,
+      "covered": 4,
       "form": "light",
       "obligations": {
         "jido.joi.I1": {
@@ -5500,8 +5505,17 @@
             "test to_json_schema/1 required fields keeps a field whose default sits inside a nullable branch, as validation requires it",
             "test to_json_schema/1 required fields leaves out fields that validation fills from a default"
           ]
-        },
-        "jido.joi.I5": {
+        }
+      }
+    },
+    "jido.joi.adapter": {
+      "active": 1,
+      "app": "jido.joi",
+      "coverage": 1.0,
+      "covered": 1,
+      "form": "light",
+      "obligations": {
+        "jido.joi.adapter.I1": {
           "failing": 0,
           "kind": "functional",
           "passing": 9,

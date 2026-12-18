@@ -1,5 +1,5 @@
 defmodule Jido.Joi.AdapterTest do
-  use Covenant.Case, component: "jido.joi", async: true
+  use Covenant.Case, component: "jido.joi.adapter", async: true
   alias Jido.Joi
 
   defmodule RangeAdapter do
@@ -11,7 +11,7 @@ defmodule Jido.Joi.AdapterTest do
     def schema(_, _), do: {:error, :unsupported}
   end
 
-  @moduletag obligation: "jido.joi.I5"
+  @moduletag obligation: "jido.joi.adapter.I1"
 
   test "imports a native schema with static options" do
     expected = Zoi.min(Zoi.integer(), 3)
