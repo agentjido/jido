@@ -45,6 +45,11 @@
       "coverage": 1.0,
       "covered": 1
     },
+    "jido.persistence": {
+      "active": 2,
+      "coverage": 1.0,
+      "covered": 2
+    },
     "jido.plugin": {
       "active": 54,
       "coverage": 1.0,
@@ -5867,6 +5872,43 @@
         }
       }
     },
+    "jido.persistence.agent_backend": {
+      "active": 2,
+      "app": "jido.persistence",
+      "coverage": 1.0,
+      "covered": 2,
+      "form": "light",
+      "obligations": {
+        "jido.persistence.agent_backend.I1": {
+          "failing": 0,
+          "kind": "persisted_format",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test JSON holds ordinary state once and restores the original keys and types",
+            "test a JSON number with no decimal point can still carry a float",
+            "test a tombstone keeps only its identity and revision with reversible binary IDs",
+            "test custom checkpoints expose only the callback payload",
+            "test reject mismatched identity, revision, type, shape and recovery bytes",
+            "test rich values preserve their types without hiding ordinary siblings",
+            "test the SQL state column supplies restored state and inspection still redacts it",
+            "test the visible turn fields must agree with the stored continuation"
+          ]
+        },
+        "jido.persistence.agent_backend.I2": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a Mesh authority stores Agent writes in SQL and fences stale peer tokens",
+            "test a stored upgrade replaces the SQL checkpoint and both revisions together"
+          ]
+        }
+      }
+    },
     "jido.plugin": {
       "active": 8,
       "app": "jido",
@@ -7671,8 +7713,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 315,
+    "active": 317,
     "coverage": 1.0,
-    "covered": 315
+    "covered": 317
   }
 }

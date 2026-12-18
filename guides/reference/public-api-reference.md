@@ -681,7 +681,9 @@ Read-only inspection redacts Agent state and execution fact values by default.
 
 ### `Jido.Persistence.Ecto.Migration`
 
-Creates and removes the default Ecto persistence table.
+Creates and removes the Ecto persistence tables. Version 2 adds a native
+Agent table. Use `from: 1, version: 2` to add it to a version 1 database.
+See [Ecto Storage](../storage/ecto-persistence.md) for the data migration limits.
 
 | Function | Summary |
 | --- | --- |

@@ -225,7 +225,7 @@ Jido ships these adapters. All of them implement `Jido.Persistence.Store`.
 | `Jido.Persistence.ETS` | Memory | No | No | None | [Local Stores](local-persistence-adapters.md) |
 | `Jido.Persistence.File` | One file per key | Yes | No. One BEAM must own the directory | None | [Local Stores](local-persistence-adapters.md) |
 | `Jido.Persistence.Mnesia` | An application-owned Mnesia table | Depends on your table copies | Depends on your table copies | `:mnesia` in `extra_applications` | [Local Stores](local-persistence-adapters.md) |
-| `Jido.Persistence.Ecto` | One SQL table on PostgreSQL or SQLite | Yes | Yes on PostgreSQL | `:ecto_sql` and a driver | [Ecto Storage](ecto-persistence.md) |
+| `Jido.Persistence.Ecto` | Agent rows and a separate byte table on PostgreSQL or SQLite | Yes | Yes on PostgreSQL | `:ecto_sql` and a driver | [Ecto Storage](ecto-persistence.md) |
 | `Jido.Persistence.Redis` | Redis keys, through your client function | Depends on your Redis setup | Yes | A Redis client | [Redis and S3 Stores](redis-and-s3-persistence.md) |
 | `Jido.Persistence.S3` | One object per key, through your request function | Yes | Yes | An S3 client | [Redis and S3 Stores](redis-and-s3-persistence.md) |
 
