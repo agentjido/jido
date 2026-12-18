@@ -4,19 +4,21 @@ This guide explains what Jido writes to storage, which layer owns each part, and
 
 Jido persistence stores versioned checkpoints of one Agent. It is not an event journal. Each save replaces the previous record for that Agent.
 
-## Four layers
+## Storage layers
 
 | Layer | Owns | Does not own |
 | --- | --- | --- |
 | `Jido.Persistence` | Durable identity, record contents, revisions, tombstones, restore checks | Storage operations |
+| Agent backend | Map a logical Agent record to one SQL row or one binary value | Lifecycle and revision decisions |
 | `Jido.Persistence.Codec` | Mapping supported logical values to bytes | Keys, revisions, or atomic writes |
 | `Jido.Persistence.Store` | The byte contract: read a value, write it only if a condition still holds, classify the result | Keys, record formats, revisions |
 | An adapter such as `Jido.Persistence.ETS` | Storing binary keys and values atomically | What the bytes mean |
 
-Adapters see opaque binaries. Record owners and developer tools use the codec
-above the Store. This keeps adapters simple, while the opt-in JSON codec makes
-stored values readable. The compact Term codec is the default. One adapter
-works for Agent, Flow, wake, and namespace records.
+[Ecto](ecto-persistence.md) reads and writes each Agent as a SQL row.
+Other adapters store the complete encoded Agent record. The compact Term
+codec is the default. It encodes the recovery data in each SQL row and the
+complete record for binary adapters. All adapters still use the byte Store
+for Flow, wake, and namespace records.
 
 ## Configure one instance profile
 
@@ -76,7 +78,9 @@ first validated write pins its profile with compare-and-swap before it writes
 the Agent record. If startup or another writer pins the namespace first, the
 direct write uses that result to confirm its profile. For a Store that already
 contains V3 data without a manifest, select the codec used for those records
-before the first write or instance startup.
+before the first write or instance startup. Ecto also checks for a legacy
+binary Agent at the requested Address when the SQL row is absent. Convert
+such records separately or use a new namespace. See [Ecto persistence](ecto-persistence.md).
 
 The examples below use this Agent and the in-memory ETS adapter:
 

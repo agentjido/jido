@@ -154,7 +154,8 @@ defmodule Jido.Persistence.Store do
     end
   end
 
-  defp observed_read(event, operation, adapter, read) do
+  @doc false
+  def observed_read(event, operation, adapter, read) do
     observe(event, adapter, fn -> protect(operation, read) end)
   end
 

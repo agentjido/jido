@@ -5,7 +5,8 @@ defmodule Jido.Persistence do
   This module owns durable Agent operations and Address resolution.
   `Jido.Persistence.Record` owns record keys, encoding, and validation.
   `Jido.Persistence.Store` contains byte-adapter faults and write outcomes.
-  Adapters only store binary keys and values.
+  The Ecto backend stores each Agent in a SQL row. Other backends encode
+  each Agent as a binary value in the Store.
 
   Durable values are versioned active records or compact tombstones. An active
   record does not prove that an Agent process is live. Normal deletion writes a
@@ -57,7 +58,7 @@ defmodule Jido.Persistence do
   alias Jido.Agent.Address
   alias Jido.Codec.Term
   alias Jido.Error
-  alias Jido.Persistence.{Checkpoint, Config, NamespaceManifest, Record, Store}
+  alias Jido.Persistence.{AgentBackend, Checkpoint, Config, NamespaceManifest, Record, Store}
   alias Jido.Telemetry.Persistence, as: PersistenceTelemetry
 
   @identity_options [:instance, :namespace, :partition]
@@ -271,11 +272,10 @@ defmodule Jido.Persistence do
          {:ok, record} <- build_record(agent, instance, opts, address),
          {:ok, expected_revision} <- expected_revision(opts),
          {:ok, manifest} <- check_write_manifest(config, address, scope),
-         {:ok, expected_value, record} <-
-           current_value(config, record, address, expected_revision, previous_module, runtime),
-         :ok <- Record.validate(record, address, agent.module),
-         {:ok, value} <- Record.encode(record, config) do
-      write_agent_record(config, address, manifest, expected_value, value)
+         {:ok, condition, record} <-
+           current_record(config, record, address, expected_revision, previous_module, runtime),
+         :ok <- Record.validate(record, address, agent.module) do
+      AgentBackend.write(config, address, manifest, condition, record)
     end
   end
 
@@ -302,9 +302,8 @@ defmodule Jido.Persistence do
            build_record(agent, instance, Keyword.put(opts, :revision, 0), address),
          record = Record.put_topology_owner(record, owner),
          :ok <- Record.validate(record, address, agent.module),
-         {:ok, value} <- Record.encode(record, config),
          {:ok, manifest} <- check_write_manifest(config, address, scope) do
-      write_agent_record(config, address, manifest, :not_found, value)
+      AgentBackend.write(config, address, manifest, :not_found, record)
     end
   end
 
@@ -377,8 +376,7 @@ defmodule Jido.Persistence do
     Store.protect(:get, fn ->
       with {:ok, %Config{} = config, ^instance} <- resolve_source(instance, []),
            :ok <- validate_address_instance(address, instance),
-           {:ok, value, _condition} <- Store.read(config.store, Record.agent_key(address)),
-           {:ok, record} <- Record.decode(value, config),
+           {:ok, record, _condition} <- AgentBackend.read(config, address),
            :ok <- Record.require_active(record) do
         saved_topology_owner(config, address, record)
       end
@@ -390,9 +388,7 @@ defmodule Jido.Persistence do
       with :ok <- validate_operation_options(opts, [:instance]),
            {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
            :ok <- validate_address_instance(address, instance),
-           {:ok, value, _condition} <-
-             Store.read(config.store, Record.agent_key(address)),
-           {:ok, record} <- Record.decode(value, config),
+           {:ok, record, _condition} <- AgentBackend.read(config, address),
            {:ok, agent_module} <- record_agent_module(record),
            :ok <- Record.validate(record, address, agent_module),
            :ok <- Record.require_active(record),
@@ -438,8 +434,7 @@ defmodule Jido.Persistence do
     with {index, ""} when index > 0 <- Integer.parse(slot),
          true <- Integer.to_string(index) == slot,
          true <- identity == "initial" or Jido.Id.uuid7?(identity),
-         {:ok, bytes, _condition} <- Store.read(config.store, Record.agent_key(owner)),
-         {:ok, record} <- Record.decode(bytes, config),
+         {:ok, record, _condition} <- AgentBackend.read(config, owner),
          :ok <- legacy_owner_record(record, owner, name) do
       {:ok, %{address: owner, slot: "$topology/#{name}/#{slot}"}}
     else
@@ -516,9 +511,7 @@ defmodule Jido.Persistence do
          {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
          {:ok, address} <- resolve_address(instance, agent_id, opts),
          {:ok, manifest} <- check_write_manifest(config, address, :direct),
-         key = Record.agent_key(address),
-         {:ok, value, condition} <- Store.read(config.store, key),
-         {:ok, record} <- decode_record(value, agent_module, config, legacy_modules: legacy_modules),
+         {:ok, record, condition} <- read_record(config, address, agent_module, legacy_modules: legacy_modules),
          :ok <- Record.validate(record, address, agent_module),
          :ok <- Record.require_active(record),
          :ok <- require_inactive_turn(record),
@@ -543,8 +536,7 @@ defmodule Jido.Persistence do
              address
            ),
          next_record = with_runtime_record(next_record, [], record),
-         {:ok, next_value} <- Record.encode(next_record, config),
-         :ok <- write_agent_record(config, address, manifest, condition, next_value) do
+         :ok <- AgentBackend.write(config, address, manifest, condition, next_record) do
       {:ok, upgraded, next_revision}
     end
   end
@@ -606,8 +598,7 @@ defmodule Jido.Persistence do
            {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
            :ok <- validate_address_instance(address, instance),
            {:ok, manifest} <- check_write_manifest(config, address, :direct),
-           {:ok, value, condition} <- Store.read(config.store, Record.agent_key(address)),
-           {:ok, record} <- Record.decode(value, config),
+           {:ok, record, condition} <- AgentBackend.read(config, address),
            {:ok, agent_module} <- record_agent_module(record) do
         delete_stored(config, address, agent_module, manifest, record, condition)
       end
@@ -687,9 +678,7 @@ defmodule Jido.Persistence do
     with :ok <- validate_operation_options(opts, @identity_options),
          {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
          {:ok, address} <- resolve_address(instance, agent_id, opts),
-         {:ok, value, _condition} <-
-           Store.read(config.store, Record.agent_key(address)),
-         {:ok, record} <- decode_record(value, agent_module, config),
+         {:ok, record, _condition} <- read_record(config, address, agent_module),
          :ok <- Record.validate(record, address, agent_module),
          :ok <- Record.require_active(record),
          :ok <- check_runtime_owner(runtime?, config, address, record, telemetry_opts),
@@ -774,17 +763,16 @@ defmodule Jido.Persistence do
     end
   end
 
-  defp current_value(%Config{} = config, record, address, expected_revision, current_module, runtime) do
-    case Store.read(config.store, Record.agent_key(address)) do
+  defp current_record(%Config{} = config, record, address, expected_revision, current_module, runtime) do
+    case read_record(config, address, current_module) do
       {:error, :not_found} when expected_revision in [:any, 0] ->
         {:ok, :not_found, with_runtime_record(record, runtime, %{})}
 
       {:error, :not_found} ->
         {:error, :conflict}
 
-      {:ok, value, condition} ->
-        with {:ok, current} <- decode_record(value, current_module, config),
-             :ok <- Record.validate(current, address, current_module),
+      {:ok, current, condition} ->
+        with :ok <- Record.validate(current, address, current_module),
              :ok <- Record.require_active_for_write(current),
              record = with_runtime_record(record, runtime, current),
              :ok <- check_revision(current, record, expected_revision) do
@@ -919,23 +907,15 @@ defmodule Jido.Persistence do
     NamespaceManifest.check(config, address.namespace)
   end
 
-  defp write_agent_record(config, address, manifest, condition, value) do
-    with :ok <- NamespaceManifest.confirm(config, address.namespace, manifest) do
-      Store.compare_and_swap(config.store, Record.agent_key(address), condition, value)
-    end
-  end
-
   defp delete_current(%Config{} = config, address, agent_module, manifest) do
-    case Store.read(config.store, Record.agent_key(address)) do
+    case read_record(config, address, agent_module) do
       {:error, :not_found} ->
         with {:ok, tombstone} <- Record.build_tombstone(address, agent_module, 0, 0) do
-          write_tombstone(config, address, manifest, :not_found, tombstone)
+          AgentBackend.write(config, address, manifest, :not_found, tombstone)
         end
 
-      {:ok, expected_value, condition} ->
-        with {:ok, current} <- decode_record(expected_value, agent_module, config) do
-          delete_stored(config, address, agent_module, manifest, current, condition)
-        end
+      {:ok, current, condition} ->
+        delete_stored(config, address, agent_module, manifest, current, condition)
 
       {:error, _reason} = error ->
         error
@@ -962,20 +942,14 @@ defmodule Jido.Persistence do
              Record.revision(record) + 1,
              Record.agent_revision(record)
            ) do
-      write_tombstone(config, address, manifest, condition, tombstone)
+      AgentBackend.write(config, address, manifest, condition, tombstone)
     end
   end
 
-  defp write_tombstone(config, address, manifest, condition, tombstone) do
-    with {:ok, value} <- Record.encode(tombstone, config) do
-      write_agent_record(config, address, manifest, condition, value)
-    end
-  end
-
-  defp decode_record(value, agent_module, %Config{} = config, opts \\ []) do
+  defp read_record(%Config{} = config, address, agent_module, opts \\ []) do
     # The caller module supplies domain atoms; Record loads trusted envelope fields.
     _ = Code.ensure_loaded?(agent_module)
-    Record.decode(value, config, opts)
+    AgentBackend.read(config, address, opts)
   end
 
   defp delete_result({:error, %Error.ExecutionError{details: %{code: :persistence_callback_failed} = details} = error}),
