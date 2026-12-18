@@ -54,27 +54,25 @@ defmodule Jido.Flow.Preparation do
   end
 
   def from_instruction(%Instruction{target: module}) when is_atom(module) do
-    try do
-      case module.flow() do
-        flow when is_map(flow) ->
-          if flow?(flow),
-            do: {:ok, flow},
-            else: {:error, Error.config_error("Flow module returned invalid data", %{value: flow})}
+    case module.flow() do
+      flow when is_map(flow) ->
+        if flow?(flow),
+          do: {:ok, flow},
+          else: {:error, Error.config_error("Flow module returned invalid data", %{value: flow})}
 
-        value ->
-          {:error, Error.config_error("Flow module returned invalid data", %{value: value})}
-      end
-    rescue
-      error -> {:error, error}
-    catch
-      kind, reason ->
-        {:error,
-         Error.config_error("Flow module failed while returning its definition", %{
-           module: module,
-           kind: kind,
-           reason: reason
-         })}
+      value ->
+        {:error, Error.config_error("Flow module returned invalid data", %{value: value})}
     end
+  rescue
+    error -> {:error, error}
+  catch
+    kind, reason ->
+      {:error,
+       Error.config_error("Flow module failed while returning its definition", %{
+         module: module,
+         kind: kind,
+         reason: reason
+       })}
   end
 
   defp prepare_child(target, module_stack, children) do

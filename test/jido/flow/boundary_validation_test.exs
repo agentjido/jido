@@ -25,10 +25,10 @@ defmodule Jido.Flow.BoundaryValidationTest do
     def run(_params, _context), do: {:ok, %{}}
   end
 
+  alias Jido.Error.ValidationError
   alias Jido.Flow
   alias Jido.Flow.Definition
   alias Jido.Flow.Graph
-  alias Jido.Error.ValidationError
   alias Jido.Flow.Ref
   alias Jido.Flow.Value
   alias Jido.Test.Action.Fixtures.Actions.{Add, MissingRun}

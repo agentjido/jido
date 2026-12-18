@@ -3,13 +3,13 @@ defmodule Jido.Flow.GeneratedRegistryTest do
   @moduletag obligation: "jido.flow.I14"
 
   alias Jido.Catalog
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Error.ValidationError
   alias Jido.Flow.Ref
+  alias Jido.Test.Action.Fixtures.Actions.{Add, Multiply}
+  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Flow.Fixtures.FlowAuthoring
   alias Jido.Test.Flow.Fixtures.InlineParityFlow
   alias Jido.Test.Flow.Fixtures.NestedFlow
-  alias Jido.Test.Action.Fixtures.Actions.{Add, Multiply}
 
   test "encode builds one deterministic temporary Catalog" do
     flow = FlowAuthoring.mixed_flow!()

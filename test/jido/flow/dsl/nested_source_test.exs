@@ -213,9 +213,7 @@ defmodule Jido.Flow.DSL.NestedSourceTest do
   end
 
   defp declarations(kind, form) do
-    option = if form == :extension, do: "branch", else: "option"
-    fallback = if form == :extension, do: "fallback", else: "otherwise"
-    state = if form == :extension, do: "local_state", else: "state"
+    {option, fallback, state} = declaration_names(form)
 
     case kind do
       :option_scope ->
@@ -277,6 +275,9 @@ defmodule Jido.Flow.DSL.NestedSourceTest do
          """, "#{state} :invalid_schema"}
     end
   end
+
+  defp declaration_names(:extension), do: {"branch", "fallback", "local_state"}
+  defp declaration_names(_form), do: {"option", "otherwise", "state"}
 
   defp compile_error(declarations, debug_info \\ true) do
     previous = Code.compiler_options()

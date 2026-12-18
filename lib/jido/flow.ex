@@ -157,9 +157,9 @@ defmodule Jido.Flow do
   """
 
   alias Jido.Error
-  alias Jido.Flow.DSL.ModuleCompiler
   alias Jido.Flow.Defaults
   alias Jido.Flow.Definition
+  alias Jido.Flow.DSL.ModuleCompiler
   alias Jido.Flow.Identity
   alias Jido.Flow.Inspection
   alias Jido.Flow.Ref
@@ -352,18 +352,12 @@ defmodule Jido.Flow do
   end
 
   defp action_name(action) do
-    if function_exported?(action, :name, 0) do
-      case action.name() do
-        name when is_binary(name) ->
-          if String.valid?(name) and String.trim(name) != "",
-            do: name,
-            else: Atom.to_string(action)
-
-        _other ->
-          Atom.to_string(action)
-      end
+    with true <- function_exported?(action, :name, 0),
+         name when is_binary(name) <- action.name(),
+         true <- String.valid?(name) and String.trim(name) != "" do
+      name
     else
-      Atom.to_string(action)
+      _ -> Atom.to_string(action)
     end
   end
 

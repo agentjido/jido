@@ -1,4 +1,5 @@
 defmodule InlineConsumer.Roles do
+  @moduledoc false
   use Jido.Flow, name: "inline_flow_steps"
   require InlineConsumer.BodyMacro
 

@@ -2,8 +2,8 @@ defmodule Jido.Flow.DSL.Macros do
   @moduledoc false
 
   alias Jido.Action.Inline
-  alias Jido.Instruction.Config
   alias Jido.Flow.DSL.{Authoring, InlineStep}
+  alias Jido.Instruction.Config
 
   @parallel_forbidden_imports [
     step: 2,

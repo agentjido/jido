@@ -2,8 +2,8 @@ defmodule Jido.Flow.Ref do
   alias Jido.Joi
   @moduledoc "A portable reference in a canonical Flow expression."
 
-  alias Jido.Instruction.Config
   alias Jido.Error
+  alias Jido.Instruction.Config
 
   @type source ::
           :input
@@ -195,15 +195,17 @@ defmodule Jido.Flow.Ref do
     if List.improper?(path) do
       {:error, :path, %{segment: path}}
     else
-      Enum.reduce_while(path, :ok, fn segment, :ok ->
-        if valid_path_segment?(segment),
-          do: {:cont, :ok},
-          else: {:halt, {:error, :path, %{segment: segment}}}
-      end)
+      Enum.reduce_while(path, :ok, &validate_segment/2)
     end
   end
 
   defp validate_path(path), do: {:error, :path, %{segment: path}}
+
+  defp validate_segment(segment, :ok) do
+    if valid_path_segment?(segment),
+      do: {:cont, :ok},
+      else: {:halt, {:error, :path, %{segment: segment}}}
+  end
 
   defp valid_path_segment?(segment) do
     (is_atom(segment) and not is_nil(segment)) or

@@ -102,14 +102,14 @@ defmodule Jido.Flow.CanonicalAuthoringTest do
   use Covenant.Case, component: "jido.flow", async: true
   @moduletag obligation: "jido.flow.I7"
   alias Jido.Flow
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Flow.Ref
+  alias Jido.Test.Action.Fixtures.Actions.Add
   alias Jido.Test.Codec.Fixtures.CodecRegistry
+  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Flow.Fixtures.FlowAuthoring
   alias Jido.Test.Flow.Fixtures.InlineAuthoring
   alias Jido.Test.Flow.Fixtures.InlineParityFlow
   alias Jido.Test.Flow.Fixtures.NestedFlow
-  alias Jido.Test.Action.Fixtures.Actions.Add
 
   test "all inline binding forms have equal DSL, direct, and JSON graphs and results" do
     direct = InlineAuthoring.direct_flow!()
@@ -396,7 +396,7 @@ defmodule Jido.Flow.CanonicalAuthoringTest do
              kind: :invoke,
              decision: %{target: Add, params: %{value: %Ref{source: :input}, amount: 1}},
              expander: %{target: Add}
-           } = apply(invoke_module, :flow, []).components["next"]
+           } = invoke_module.flow().components["next"]
 
     handoff_module =
       Module.concat(__MODULE__, "RuntimeHandoff#{System.unique_integer([:positive])}")
@@ -415,7 +415,7 @@ defmodule Jido.Flow.CanonicalAuthoringTest do
     assert %{
              kind: :handoff,
              selector: %{target: Add, params: %{value: %Ref{source: :input}}}
-           } = apply(handoff_module, :flow, []).components["next"]
+           } = handoff_module.flow().components["next"]
   end
 
   test "direct, Spark, and JSON authoring produce one mixed canonical Flow" do
@@ -444,7 +444,7 @@ defmodule Jido.Flow.CanonicalAuthoringTest do
         Runic.Workflow.build_log(compiled)
       end
 
-    assert length(Enum.uniq(compiled_forms)) == 1
+    assert [_] = Enum.uniq(compiled_forms)
   end
 
   test "Spark source data stays outside the canonical Flow" do

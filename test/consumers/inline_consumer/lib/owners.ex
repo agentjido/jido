@@ -1,4 +1,5 @@
 defmodule InlineConsumer.Bound do
+  @moduledoc false
   use InlineConsumer.Host
   alias Integer, as: Number
 
@@ -16,6 +17,7 @@ defmodule InlineConsumer.Bound do
 end
 
 defmodule InlineConsumer.DeclarationHooks do
+  @moduledoc false
   defmacro __before_compile__(_env) do
     quote do
       action "late_first", :callback, %{value: value}, context: ctx do
@@ -30,6 +32,7 @@ defmodule InlineConsumer.DeclarationHooks do
 end
 
 defmodule InlineConsumer.Callback do
+  @moduledoc false
   use InlineConsumer.Host
   @before_compile InlineConsumer.DeclarationHooks
 

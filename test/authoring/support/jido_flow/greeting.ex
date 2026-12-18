@@ -1,4 +1,5 @@
 defmodule Jido.Test.Flow.Authoring.Greeting.Normalize do
+  @moduledoc false
   use Jido.Action,
     name: "authoring_normalize_name",
     schema: Jido.Joi.object(%{name: Jido.Joi.string()}),
@@ -9,6 +10,7 @@ defmodule Jido.Test.Flow.Authoring.Greeting.Normalize do
 end
 
 defmodule Jido.Test.Flow.Authoring.Greeting.Greet do
+  @moduledoc false
   use Jido.Action,
     name: "authoring_greet",
     schema: Jido.Joi.object(%{name: Jido.Joi.string()}),
@@ -19,6 +21,7 @@ defmodule Jido.Test.Flow.Authoring.Greeting.Greet do
 end
 
 defmodule Jido.Test.Flow.Authoring.Greeting.Flow do
+  @moduledoc false
   use Jido.Flow,
     name: "authoring_greeting",
     schema: Jido.Joi.object(%{name: Jido.Joi.string()}),

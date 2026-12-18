@@ -59,9 +59,7 @@ defmodule Jido.Flow.Inspection do
   defp missing_field?(schema, [key | rest]) do
     with :error <- Schema.unknown_keys(schema),
          {:ok, fields} when is_list(fields) <- Schema.fields(schema) do
-      case Enum.find(fields, fn {field, _child} ->
-             field == key or (is_atom(key) and field == Atom.to_string(key))
-           end) do
+      case Enum.find(fields, &field_name?(&1, key)) do
         nil -> true
         {_field, child} -> missing_field?(child, rest)
       end
@@ -71,4 +69,6 @@ defmodule Jido.Flow.Inspection do
   end
 
   defp missing_field?(_schema, []), do: false
+
+  defp field_name?({field, _child}, key), do: field == key or (is_atom(key) and field == Atom.to_string(key))
 end

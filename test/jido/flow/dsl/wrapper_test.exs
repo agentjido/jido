@@ -10,20 +10,23 @@ defmodule Jido.Flow.DSL.WrapperTest do
     end)
 
     for delay <- [1, 2] do
-      Code.with_diagnostics(fn ->
-        Code.compile_string("""
-        defmodule #{inspect(owner)} do
-          use Jido.Flow, name: "reload_probe"
+      {modules, _diagnostics} =
+        Code.with_diagnostics(fn ->
+          Code.compile_string("""
+          defmodule #{inspect(owner)} do
+            use Jido.Flow, name: "reload_probe"
 
-          flow do
-            timer "tick", after_ms: #{delay}
-            output %{delay: #{delay}}
+            flow do
+              timer "tick", after_ms: #{delay}
+              output %{delay: #{delay}}
+            end
           end
-        end
-        """)
-      end)
+          """)
+        end)
 
-      flow = apply(owner, :flow, [])
+      {compiled, _beam} = List.keyfind(modules, owner, 0)
+      assert compiled == owner
+      flow = compiled.flow()
       assert %{delay: ^delay} = flow.output
       assert [%{after_ms: ^delay}] = flow.components["tick"].options
     end

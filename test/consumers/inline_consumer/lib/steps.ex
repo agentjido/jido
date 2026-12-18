@@ -1,4 +1,5 @@
 defmodule InlineConsumer.Steps do
+  @moduledoc false
   use Jido.Flow, name: "inline_steps"
   require InlineConsumer.BodyMacro
   @step_name "first"

@@ -22,7 +22,7 @@ defmodule Jido.Flow.DSL.ModuleCompiler do
 
       @doc "Returns the canonical Flow data for this module."
       @spec flow() :: Jido.Flow.t()
-      def flow()
+      def flow
 
       @doc """
       Returns the Action target of a named Step.
@@ -48,7 +48,7 @@ defmodule Jido.Flow.DSL.ModuleCompiler do
 
       @doc false
       @spec __jido_flow_source_map__() :: Jido.Flow.source_map()
-      def __jido_flow_source_map__()
+      def __jido_flow_source_map__
 
       @doc """
       Returns this Flow module's execution plan with its validation callbacks.
@@ -57,7 +57,7 @@ defmodule Jido.Flow.DSL.ModuleCompiler do
       `Jido.Exec.compile(flow(), [])`.
       """
       @spec compiled() :: Runic.Workflow.t()
-      def compiled()
+      def compiled
 
       @doc "Runs this Flow through Jido.Exec with default execution options."
       @impl Jido.Action

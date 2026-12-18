@@ -9,10 +9,10 @@ defmodule Jido.Flow.Value do
   Each expression also uses the smaller standard limits from `Jido.Expr`.
   """
 
-  alias Jido.Instruction.Config
-  alias Jido.Expr
   alias Jido.Error
+  alias Jido.Expr
   alias Jido.Flow.Ref
+  alias Jido.Instruction.Config
 
   @tree_options [
     max_depth: 256,

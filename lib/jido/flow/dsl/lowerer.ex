@@ -1,9 +1,9 @@
 defmodule Jido.Flow.DSL.Lowerer do
   @moduledoc false
 
-  alias Jido.Flow.{Component, Definition, Validation}
-  alias Jido.Expr
   alias Jido.Error
+  alias Jido.Expr
+  alias Jido.Flow.{Component, Definition, Validation}
   alias Jido.Flow.Ref
 
   @maximum_iterations Jido.Flow.Component.maximum_iterations()
@@ -13,7 +13,6 @@ defmodule Jido.Flow.DSL.Lowerer do
     ChoiceOption,
     Handoff,
     Invoke,
-    ValueParser,
     Iterate,
     MapNode,
     Otherwise,
@@ -23,7 +22,8 @@ defmodule Jido.Flow.DSL.Lowerer do
     Reduce,
     Scope,
     SourceMap,
-    Step
+    Step,
+    ValueParser
   }
 
   @doc "Lowers Spark entities into canonical Flow attributes and source locations."
@@ -77,15 +77,7 @@ defmodule Jido.Flow.DSL.Lowerer do
   end
 
   defp lower_entity(%Jido.Flow.DSL.Selection{} = selection, _module) do
-    with {:ok, options} <-
-           Component.sequence(selection.options, fn
-             %Jido.Flow.DSL.TimerOption{} = timer ->
-               {:ok, %{kind: :timer, name: timer.name, after_ms: timer.after_ms}}
-
-             %Jido.Flow.DSL.AwaitOption{} = wait ->
-               with {:ok, %{match: match}} <- ValueParser.parse_fields(wait, match: :value),
-                    do: {:ok, %{kind: :await, name: wait.name, event: wait.event, match: match}}
-           end),
+    with {:ok, options} <- Component.sequence(selection.options, &selection_option/1),
          do: component(selection, :selection, options: options)
   end
 
@@ -193,6 +185,15 @@ defmodule Jido.Flow.DSL.Lowerer do
     end
   end
 
+  defp selection_option(%Jido.Flow.DSL.TimerOption{} = timer) do
+    {:ok, %{kind: :timer, name: timer.name, after_ms: timer.after_ms}}
+  end
+
+  defp selection_option(%Jido.Flow.DSL.AwaitOption{} = wait) do
+    with {:ok, %{match: match}} <- ValueParser.parse_fields(wait, match: :value),
+         do: {:ok, %{kind: :await, name: wait.name, event: wait.event, match: match}}
+  end
+
   defp lower_output(nil), do: {:error, Validation.output_required_error()}
 
   defp lower_output(%Output{} = output) do
@@ -238,18 +239,19 @@ defmodule Jido.Flow.DSL.Lowerer do
   defp lower_choice_options(options, module) do
     options
     |> Enum.reduce_while({:ok, []}, fn %ChoiceOption{} = option, {:ok, lowered} ->
-      with {:ok, %{condition: condition, params: params}} <-
-             ValueParser.parse_fields(option, condition: :condition, params: :value) do
-        value = %{
-          name: option.name,
-          condition: condition,
-          action: await_target(option.action, module),
-          params: params
-        }
+      case ValueParser.parse_fields(option, condition: :condition, params: :value) do
+        {:ok, %{condition: condition, params: params}} ->
+          value = %{
+            name: option.name,
+            condition: condition,
+            action: await_target(option.action, module),
+            params: params
+          }
 
-        {:cont, {:ok, [value | lowered]}}
-      else
-        {:error, error} -> {:halt, {:error, error}}
+          {:cont, {:ok, [value | lowered]}}
+
+        {:error, error} ->
+          {:halt, {:error, error}}
       end
     end)
     |> reverse_ok()
@@ -293,26 +295,31 @@ defmodule Jido.Flow.DSL.Lowerer do
   end
 
   defp normalize_termination(iterate, while_condition) do
-    case {while_condition, iterate.repeat, iterate.max_iterations} do
-      {condition, nil, maximum}
-      when not is_nil(condition) and is_integer(maximum) and maximum in 1..@maximum_iterations ->
-        {:ok, Expr.new!(:not, [condition]), maximum}
+    termination(while_condition, iterate.repeat, iterate.max_iterations)
+  end
 
-      {nil, count, nil} when is_integer(count) and count in 1..@maximum_iterations ->
-        {:ok, Expr.new!(:>=, [Ref.iteration_index(), count]), count}
+  defp termination(condition, nil, maximum) when not is_nil(condition) and maximum in 1..@maximum_iterations do
+    {:ok, Expr.new!(:not, [condition]), maximum}
+  end
 
-      {condition, nil, _maximum} when not is_nil(condition) ->
-        {:error, Error.validation_error("iterate max_iterations must be an integer from 1 to #{@maximum_iterations}")}
+  defp termination(nil, count, nil) when count in 1..@maximum_iterations do
+    {:ok, Expr.new!(:>=, [Ref.iteration_index(), count]), count}
+  end
 
-      {nil, count, nil} when not is_nil(count) ->
-        {:error, Error.validation_error("iterate repeat must be an integer from 1 to #{@maximum_iterations}")}
+  defp termination(condition, nil, _maximum) when not is_nil(condition) do
+    {:error, Error.validation_error("iterate max_iterations must be an integer from 1 to #{@maximum_iterations}")}
+  end
 
-      {nil, _count, maximum} when not is_nil(maximum) ->
-        {:error, Error.validation_error("iterate repeat must not set max_iterations")}
+  defp termination(nil, count, nil) when not is_nil(count) do
+    {:error, Error.validation_error("iterate repeat must be an integer from 1 to #{@maximum_iterations}")}
+  end
 
-      _other ->
-        {:error, Error.validation_error("iterate requires exactly one of while or repeat")}
-    end
+  defp termination(nil, _count, maximum) when not is_nil(maximum) do
+    {:error, Error.validation_error("iterate repeat must not set max_iterations")}
+  end
+
+  defp termination(_condition, _count, _maximum) do
+    {:error, Error.validation_error("iterate requires exactly one of while or repeat")}
   end
 
   defp split_output(entities) do

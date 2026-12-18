@@ -1,8 +1,8 @@
 defmodule Jido.Flow.ComponentValidationTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Flow.{Component, Definition, Graph}
   alias Jido.Error.ValidationError
+  alias Jido.Flow.{Component, Definition, Graph}
   alias Jido.Flow.Ref
   alias Jido.Flow.Value
   alias Jido.Test.Action.Fixtures.Actions.Add
