@@ -3899,10 +3899,11 @@
         "jido.durable.I1": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a caller retains ownership until it exits after the first insert",
             "test another caller can resume after the operation owner dies",
             "test competing start, resume, and Signal calls leave the live operation alone"
           ]
@@ -3956,21 +3957,25 @@
         "jido.durable.I6": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 23,
+          "passing": 28,
           "status": "active",
           "testable": true,
           "tests": [
             "test a Session beyond the Runic item limit survives a packed wait and restart",
+            "test a duplicate start checks the stored input and definition until deletion",
             "test a large Action result can use a separate packed save without repeating any Action",
             "test a lost reply cannot confirm another writer's identical bytes",
             "test a lost reply during a split save stops before the next Action and resumes from either row",
             "test a lost reply to the final idle save does not append the same events twice",
+            "test a missing metadata row does not make a range with checkpoints available for reuse",
             "test a new owner recovers a committed Action after the insert reply is lost",
             "test a new owner replays an unsaved join without repeating the confirmed Action",
             "test a new owner resumes the packed checkpoint after the caller exits",
+            "test a new packed execution reads once for status and once for the result",
+            "test a ready sibling preserves the Action boundaries on both sides of the join ordering limit",
             "test a receipt that wins the worker's next row survives checkpoint retry and replay",
             "test a rejected checkpoint leaves the last committed record readable",
-            "test a resumed graph admits the initial input once after a lost build or input reply",
+            "test a retry admits the input once after a lost metadata, build or input reply",
             "test a worker cannot append after replacement of the preceding checkpoint",
             "test a worker cannot create a graph without its execution metadata",
             "test a worker cannot merge a competing workflow batch",
@@ -3978,10 +3983,11 @@
             "test an oversized packed record is refused before writing it",
             "test competing packed tool receipts keep both results without invoking either tool again",
             "test each execution keeps its stored layout across configuration changes",
-            "test one insert per checkpoint groups the writes and serves the result with two reads",
-            "test packed checkpoint reads grow with the number of Actions",
+            "test one query reads all committed checkpoints as the chain grows",
             "test packed mode requires Ecto and detects a missing checkpoint",
+            "test start reads back the full range before it reports completion",
             "test ten Actions use 26 packed inserts and recover at every lost reply",
+            "test the first worker insert checks the token of the metadata it created",
             "test the size fallback rejects a replaced producer checkpoint"
           ]
         }
