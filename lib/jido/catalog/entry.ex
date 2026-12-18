@@ -47,24 +47,28 @@ defmodule Jido.Catalog.Entry do
     {name, attrs} = Map.pop(attrs, :name)
 
     Map.put_new_lazy(attrs, :id, fn ->
-      target = Map.get(attrs, :target)
-      provider = Map.get(attrs, :provider)
-
-      cond do
-        not valid_atom?(provider) ->
-          nil
-
-        is_binary(name) or (is_atom(name) and not is_nil(name)) ->
-          "#{provider}/#{name}"
-
-        is_atom(target) and not is_nil(target) ->
-          value = Atom.to_string(target)
-          if String.starts_with?(value, "Elixir."), do: value, else: "#{provider}/#{value}"
-
-        true ->
-          nil
-      end
+      derive_id(attrs, name)
     end)
+  end
+
+  defp derive_id(attrs, name) do
+    target = Map.get(attrs, :target)
+    provider = Map.get(attrs, :provider)
+
+    cond do
+      not valid_atom?(provider) ->
+        nil
+
+      is_binary(name) or (is_atom(name) and not is_nil(name)) ->
+        "#{provider}/#{name}"
+
+      is_atom(target) and not is_nil(target) ->
+        value = Atom.to_string(target)
+        if String.starts_with?(value, "Elixir."), do: value, else: "#{provider}/#{value}"
+
+      true ->
+        nil
+    end
   end
 
   defp validate(entry) do

@@ -3,8 +3,8 @@ defmodule Jido.Instruction.ConfigOptionsTest do
 
   alias Jido.Action.Inline
   alias Jido.Action.Inline.Parser
-  alias Jido.Instruction.Config
   alias Jido.Flow.DSL.InlineStep
+  alias Jido.Instruction.Config
 
   @tag obligation: ["jido.action.inline.I1", "jido.action.inline.I2"]
   test "each caller keeps its error label and source location" do

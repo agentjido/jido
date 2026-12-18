@@ -157,18 +157,22 @@ defmodule Jido.Joi.Runtime do
           {:cont, {:ok, Map.put(acc, key, value)}}
 
         {:ok, previous} ->
-          case merge(previous, value) do
-            {:ok, merged} ->
-              {:cont, {:ok, Map.put(acc, key, merged)}}
-
-            {:error, errors} ->
-              {:halt, {:error, Enum.map(errors, &Zoi.Error.prepend_path(&1, [key]))}}
-          end
+          merge_existing(acc, key, previous, value)
       end
     end)
   end
 
   defp merge(_left, _right), do: invalid("Intersection branches produced conflicting values")
+
+  defp merge_existing(acc, key, previous, value) do
+    case merge(previous, value) do
+      {:ok, merged} ->
+        {:cont, {:ok, Map.put(acc, key, merged)}}
+
+      {:error, errors} ->
+        {:halt, {:error, Enum.map(errors, &Zoi.Error.prepend_path(&1, [key]))}}
+    end
+  end
 
   defp preserves?(input, output) when is_map(input) and is_map(output) do
     Enum.all?(Map.to_list(input), fn {key, value} ->

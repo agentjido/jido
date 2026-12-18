@@ -3,17 +3,17 @@ defmodule Jido.Flow.CodecTest do
   @moduletag obligation: "jido.flow.I15"
 
   alias Jido.Catalog
+  alias Jido.Error
   alias Jido.Error.ValidationError
   alias Jido.Flow
-  alias Jido.Test.Flow.Codec, as: Codec
-  alias Jido.Error
   alias Jido.Flow.Ref
+  alias Jido.Test.Action.Fixtures.Actions.{Add, Multiply}
   alias Jido.Test.Codec.Fixtures.CodecRegistry
+  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Flow.Fixtures.FlowAuthoring
   alias Jido.Test.Flow.Fixtures.InlineAuthoring
   alias Jido.Test.Flow.Fixtures.InlineParityFlow
   alias Jido.Test.Flow.Fixtures.NestedFlow
-  alias Jido.Test.Action.Fixtures.Actions.{Add, Multiply}
 
   defmodule InlineProbeFlow do
     @moduledoc false
@@ -478,7 +478,7 @@ defmodule Jido.Flow.CodecTest do
            ]
 
     assert %{details: %{errors: mapped_errors}} = Error.to_map(aggregate)
-    assert length(mapped_errors) == 7
+    assert Enum.count(mapped_errors) == 7
   end
 
   test "diagnose reports all unknown graph references without cycle cascades" do
@@ -702,7 +702,7 @@ defmodule Jido.Flow.CodecTest do
       })
 
     assert {:error, %Error.Invalid{errors: invalid}} = Codec.diagnose(invalid_fields, registry)
-    assert length(invalid) == 6
+    assert Enum.count(invalid) == 6
 
     assert {:ok, nil_description} = Codec.diagnose(%{document | "description" => nil}, registry)
     assert nil_description.description == nil
@@ -766,7 +766,7 @@ defmodule Jido.Flow.CodecTest do
       |> replace_named_component("loop", iterate)
 
     assert {:error, %Error.Invalid{errors: errors}} = Codec.diagnose(invalid, registry)
-    assert length(errors) == 17
+    assert Enum.count(errors) == 17
 
     assert errors
            |> Enum.map(& &1.details.path)
@@ -808,7 +808,7 @@ defmodule Jido.Flow.CodecTest do
     invalid = replace_component(document, choice_index, choice) |> Map.put("output", output)
 
     assert {:error, %Error.Invalid{errors: errors}} = Codec.diagnose(invalid, registry)
-    assert length(errors) == 8
+    assert Enum.count(errors) == 8
 
     duplicate_map = %{
       "$type" => "map",
@@ -836,7 +836,7 @@ defmodule Jido.Flow.CodecTest do
     assert {:error, %Error.Invalid{errors: entry_errors}} =
              Codec.diagnose(%{document | "output" => invalid_entries}, registry)
 
-    assert length(entry_errors) == 4
+    assert [_, _, _, _] = entry_errors
   end
 
   test "an atom record with an extra field reports only the extra field" do

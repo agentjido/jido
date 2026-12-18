@@ -91,8 +91,7 @@ defmodule Jido.Expr.Limits do
       Enum.all?(options, fn {key, value} ->
         cond do
           Keyword.has_key?(@defaults, key) ->
-            is_integer(value) and value > 0 and value <= 1_048_576_000 and
-              (key != :max_integer_bits or value <= 1_048_576)
+            valid_limit?(key, value)
 
           key in callbacks ->
             is_function(value, 1) or (key != :leaf_parser and is_function(value, 2))
@@ -101,5 +100,10 @@ defmodule Jido.Expr.Limits do
             false
         end
       end)
+  end
+
+  defp valid_limit?(key, value) do
+    is_integer(value) and value > 0 and value <= 1_048_576_000 and
+      (key != :max_integer_bits or value <= 1_048_576)
   end
 end

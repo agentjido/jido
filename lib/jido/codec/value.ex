@@ -13,9 +13,9 @@ defmodule Jido.Codec.Value do
   """
 
   alias Jido.Catalog
-  alias Jido.Codec.Reference
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.Document
+  alias Jido.Codec.Reference
 
   @maximum_depth Document.maximum_depth()
   @maximum_collection_size Document.maximum_collection_size()
@@ -128,52 +128,60 @@ defmodule Jido.Codec.Value do
         collection_error(path, length(entries))
 
       true ->
-        entries
-        |> Enum.with_index()
-        |> Enum.reduce_while({:ok, []}, fn
-          {%{"key" => key, "value" => item} = entry, index}, {:ok, pairs}
-          when map_size(entry) == 2 ->
-            entry_path = [index, "entries" | path]
-
-            with {:ok, key} <- decode(key, registry, depth + 1, ["key" | entry_path]),
-                 :ok <- validate_key(key, ["key" | entry_path]),
-                 {:ok, item} <- decode(item, registry, depth + 1, ["value" | entry_path]) do
-              {:cont, {:ok, [{key, item} | pairs]}}
-            else
-              {:error, exception} -> {:halt, {:error, exception}}
-            end
-
-          {_entry, index}, _acc ->
-            {:halt,
-             error(
-               :map_entry,
-               "codec map entry must contain a key and value",
-               [index, "entries" | path]
-             )}
-        end)
-        |> case do
-          {:ok, pairs} ->
-            decoded = Map.new(pairs)
-
-            cond do
-              length(pairs) != map_size(decoded) ->
-                error(:duplicate_key, "codec map contains a duplicate key", path)
-
-              is_struct(decoded) ->
-                error(:value, "codec data contains an unsupported value", path)
-
-              true ->
-                {:ok, decoded}
-            end
-
-          error ->
-            error
-        end
+        decode_map_entries(entries, registry, depth, path)
     end
   end
 
   defp decode(_value, _registry, _depth, path),
     do: error(:tag, "codec data contains an invalid tagged value", path)
+
+  defp validate_decoded_map(pairs, path) do
+    decoded = Map.new(pairs)
+
+    cond do
+      length(pairs) != map_size(decoded) ->
+        error(:duplicate_key, "codec map contains a duplicate key", path)
+
+      is_struct(decoded) ->
+        error(:value, "codec data contains an unsupported value", path)
+
+      true ->
+        {:ok, decoded}
+    end
+  end
+
+  defp decode_map_entries(entries, registry, depth, path) do
+    entries
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn
+      {%{"key" => key, "value" => item} = entry, index}, {:ok, pairs}
+      when map_size(entry) == 2 ->
+        entry_path = [index, "entries" | path]
+
+        with {:ok, key} <- decode(key, registry, depth + 1, ["key" | entry_path]),
+             :ok <- validate_key(key, ["key" | entry_path]),
+             {:ok, item} <- decode(item, registry, depth + 1, ["value" | entry_path]) do
+          {:cont, {:ok, [{key, item} | pairs]}}
+        else
+          {:error, exception} -> {:halt, {:error, exception}}
+        end
+
+      {_entry, index}, _acc ->
+        {:halt,
+         error(
+           :map_entry,
+           "codec map entry must contain a key and value",
+           [index, "entries" | path]
+         )}
+    end)
+    |> case do
+      {:ok, pairs} ->
+        validate_decoded_map(pairs, path)
+
+      error ->
+        error
+    end
+  end
 
   @doc false
   @spec encoded_key_sort_key(term()) :: {non_neg_integer(), term()}
@@ -221,16 +229,20 @@ defmodule Jido.Codec.Value do
         collection_error(path, length(values))
 
       true ->
-        values
-        |> Enum.with_index()
-        |> Enum.reduce_while({:ok, []}, fn {item, index}, {:ok, mapped} ->
-          case mapper.(item, registry, depth + 1, [index | path]) do
-            {:ok, item} -> {:cont, {:ok, [item | mapped]}}
-            {:error, exception} -> {:halt, {:error, exception}}
-          end
-        end)
-        |> reverse_ok()
+        map_items(values, registry, depth, path, mapper)
     end
+  end
+
+  defp map_items(values, registry, depth, path, mapper) do
+    values
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {item, index}, {:ok, mapped} ->
+      case mapper.(item, registry, depth + 1, [index | path]) do
+        {:ok, item} -> {:cont, {:ok, [item | mapped]}}
+        {:error, exception} -> {:halt, {:error, exception}}
+      end
+    end)
+    |> reverse_ok()
   end
 
   defp collection_size(size, _path) when size <= @maximum_collection_size, do: :ok

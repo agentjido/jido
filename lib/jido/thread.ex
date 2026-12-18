@@ -154,17 +154,18 @@ defmodule Jido.Thread do
     with :ok <- document_version(map),
          {:ok, fields} <- Document.normalize_fields(map, @field_aliases),
          {:ok, entries, count} <- scan_entries(Document.default(fields[:entries], []), &decode_entry/3),
-         {:ok, stats} <- decode_stats(fields[:stats], count),
-         thread = %__MODULE__{
-           version: @version,
-           id: fields[:id],
-           rev: Document.default(fields[:rev], count),
-           entries: entries,
-           created_at: fields[:created_at],
-           updated_at: fields[:updated_at],
-           metadata: Document.default(fields[:metadata], %{}),
-           stats: stats
-         } do
+         {:ok, stats} <- decode_stats(fields[:stats], count) do
+      thread = %__MODULE__{
+        version: @version,
+        id: fields[:id],
+        rev: Document.default(fields[:rev], count),
+        entries: entries,
+        created_at: fields[:created_at],
+        updated_at: fields[:updated_at],
+        metadata: Document.default(fields[:metadata], %{}),
+        stats: stats
+      }
+
       validate_header(thread, count)
     else
       {:error, :unsupported_version} = error -> error

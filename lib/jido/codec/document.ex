@@ -134,12 +134,7 @@ defmodule Jido.Codec.Document do
         })
 
       true ->
-        Enum.reduce_while(value, {:ok, remaining - 1}, fn item, {:ok, left} ->
-          case count(item, depth + 1, left) do
-            {:ok, next} -> {:cont, {:ok, next}}
-            {:error, exception} -> {:halt, {:error, exception}}
-          end
-        end)
+        count_list(value, depth, remaining)
     end
   end
 
@@ -149,18 +144,31 @@ defmodule Jido.Codec.Document do
         maximum_size: @maximum_collection_size
       })
     else
-      Enum.reduce_while(value, {:ok, remaining - 1}, fn {key, item}, {:ok, left} ->
-        with {:ok, left} <- count(key, depth + 1, left),
-             {:ok, left} <- count(item, depth + 1, left) do
-          {:cont, {:ok, left}}
-        else
-          {:error, exception} -> {:halt, {:error, exception}}
-        end
-      end)
+      count_map(value, depth, remaining)
     end
   end
 
   defp count(_value, _depth, remaining), do: {:ok, remaining - 1}
+
+  defp count_map(value, depth, remaining) do
+    Enum.reduce_while(value, {:ok, remaining - 1}, fn {key, item}, {:ok, left} ->
+      with {:ok, left} <- count(key, depth + 1, left),
+           {:ok, left} <- count(item, depth + 1, left) do
+        {:cont, {:ok, left}}
+      else
+        {:error, exception} -> {:halt, {:error, exception}}
+      end
+    end)
+  end
+
+  defp count_list(value, depth, remaining) do
+    Enum.reduce_while(value, {:ok, remaining - 1}, fn item, {:ok, left} ->
+      case count(item, depth + 1, left) do
+        {:ok, next} -> {:cont, {:ok, next}}
+        {:error, exception} -> {:halt, {:error, exception}}
+      end
+    end)
+  end
 
   defp plain_json(_value, _path, _depth, remaining) when remaining <= 0,
     do:
@@ -188,14 +196,7 @@ defmodule Jido.Codec.Document do
         )
 
       true ->
-        Enum.reduce_while(pairs, {:ok, %{}, remaining - 1}, fn {key, value}, {:ok, result, left} ->
-          with {:ok, _key, left} <- plain_json(key, path, depth + 1, left),
-               {:ok, value, left} <- plain_json(value, [key | path], depth + 1, left) do
-            {:cont, {:ok, Map.put(result, key, value), left}}
-          else
-            {:error, %Error{}} = error -> {:halt, error}
-          end
-        end)
+        json_object(pairs, path, depth, remaining)
     end
   end
 
@@ -203,22 +204,37 @@ defmodule Jido.Codec.Document do
     if length(values) > @maximum_collection_size do
       collection_error()
     else
-      values
-      |> Enum.with_index()
-      |> Enum.reduce_while({:ok, [], remaining - 1}, fn {value, index}, {:ok, result, left} ->
-        case plain_json(value, [index | path], depth + 1, left) do
-          {:ok, value, left} -> {:cont, {:ok, [value | result], left}}
-          {:error, %Error{}} = error -> {:halt, error}
-        end
-      end)
-      |> case do
-        {:ok, result, left} -> {:ok, Enum.reverse(result), left}
-        {:error, %Error{}} = error -> error
-      end
+      json_array(values, path, depth, remaining)
     end
   end
 
   defp plain_json(value, _path, _depth, remaining), do: {:ok, value, remaining - 1}
+
+  defp json_array(values, path, depth, remaining) do
+    values
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, [], remaining - 1}, fn {value, index}, {:ok, result, left} ->
+      case plain_json(value, [index | path], depth + 1, left) do
+        {:ok, value, left} -> {:cont, {:ok, [value | result], left}}
+        {:error, %Error{}} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, result, left} -> {:ok, Enum.reverse(result), left}
+      {:error, %Error{}} = error -> error
+    end
+  end
+
+  defp json_object(pairs, path, depth, remaining) do
+    Enum.reduce_while(pairs, {:ok, %{}, remaining - 1}, fn {key, value}, {:ok, result, left} ->
+      with {:ok, _key, left} <- plain_json(key, path, depth + 1, left),
+           {:ok, value, left} <- plain_json(value, [key | path], depth + 1, left) do
+        {:cont, {:ok, Map.put(result, key, value), left}}
+      else
+        {:error, %Error{}} = error -> {:halt, error}
+      end
+    end)
+  end
 
   defp collection_error do
     error(:collection, "codec document collection exceeds its size limit", %{

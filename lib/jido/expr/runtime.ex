@@ -51,16 +51,20 @@ defmodule Jido.Expr.Runtime do
   def reduce(value, accumulator, reducer, options) do
     if is_function(reducer, 2) or is_function(reducer, 3) do
       with {:ok, state} <- Limits.new(options, []) do
-        state = Map.merge(state, %{accumulator: accumulator, reducer: reducer})
-
-        case visit(value, state, [], 0, :reduce) do
-          {:ok, _value, state} -> {:ok, state.accumulator}
-          {:halt, state} -> {:ok, state.accumulator}
-          {:error, _error} = error -> error
-        end
+        reduce_with_state(value, state, accumulator, reducer)
       end
     else
       Limits.fail(:invalid_reducer, [])
+    end
+  end
+
+  defp reduce_with_state(value, state, accumulator, reducer) do
+    state = Map.merge(state, %{accumulator: accumulator, reducer: reducer})
+
+    case visit(value, state, [], 0, :reduce) do
+      {:ok, _value, state} -> {:ok, state.accumulator}
+      {:halt, state} -> {:ok, state.accumulator}
+      {:error, _error} = error -> error
     end
   end
 
