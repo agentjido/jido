@@ -63,10 +63,7 @@ defmodule Jido.OpenWorkflow do
           {:halt, {:error, error}}
 
         true ->
-          case unique_keys(value, path) do
-            :ok -> {:cont, MapSet.put(seen, key)}
-            error -> {:halt, error}
-          end
+          check_nested_keys(value, path, seen, key)
       end
     end)
     |> case do
@@ -87,6 +84,13 @@ defmodule Jido.OpenWorkflow do
   end
 
   defp unique_keys(_value, _path), do: :ok
+
+  defp check_nested_keys(value, path, seen, key) do
+    case unique_keys(value, path) do
+      :ok -> {:cont, MapSet.put(seen, key)}
+      error -> {:halt, error}
+    end
+  end
 
   defp invalid_source(message) do
     {:error, Error.validation_error(message, %{path: [], ows_reason: :invalid_document})}

@@ -307,6 +307,13 @@ defmodule Jido.StatechartTest do
   test "the compiler rejects XML outside the supported subset" do
     unsupported = Jido.Statechart.SCXML.Unsupported
 
+    error = unsupported.exception("unsupported feature")
+    assert error.__struct__ == unsupported
+    assert error.__exception__
+    assert Exception.message(error) == "unsupported feature"
+    assert error == unsupported.exception(message: "unsupported feature")
+    assert_raise KeyError, fn -> unsupported.exception(unknown: :option) end
+
     assert_raise unsupported, ~r/document types/, fn ->
       Statechart.compile!("<!DOCTYPE scxml>" <> document(~s(<state id="s"/>)))
     end

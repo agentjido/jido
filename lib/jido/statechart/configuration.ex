@@ -33,18 +33,7 @@ defmodule Jido.Statechart.Configuration do
       configuration
       |> Enum.filter(&atomic?(chart, &1))
       |> Enum.map_reduce(work, fn id, work ->
-        transitions =
-          for source <- [id | ancestors(chart, id)],
-              transition <- chart.states[source].transitions do
-            Map.put(transition, :source, source)
-          end
-
-        Enum.reduce_while(transitions, {nil, work}, fn transition, {nil, work} ->
-          case enabled.(transition, work) do
-            {true, work} -> {:halt, {transition, work}}
-            {false, work} -> {:cont, {nil, work}}
-          end
-        end)
+        first_enabled(chart, id, work, enabled)
       end)
 
     selected =
@@ -64,6 +53,21 @@ defmodule Jido.Statechart.Configuration do
       end)
 
     {selected, work}
+  end
+
+  defp first_enabled(chart, id, work, enabled) do
+    transitions =
+      for source <- [id | ancestors(chart, id)],
+          transition <- chart.states[source].transitions do
+        Map.put(transition, :source, source)
+      end
+
+    Enum.reduce_while(transitions, {nil, work}, fn transition, {nil, work} ->
+      case enabled.(transition, work) do
+        {true, work} -> {:halt, {transition, work}}
+        {false, work} -> {:cont, {nil, work}}
+      end
+    end)
   end
 
   defp exit_set(_chart, _configuration, %{targets: []}), do: []
@@ -86,19 +90,23 @@ defmodule Jido.Statechart.Configuration do
   def remember(chart, %{configuration: active, history: history}, exits) do
     Enum.reduce(chart.histories, history, fn {id, state}, history ->
       if MapSet.member?(exits, state.parent) do
-        saved =
-          Enum.filter(active, fn active_id ->
-            case state.type do
-              "shallow" -> chart.states[active_id].parent == state.parent
-              "deep" -> atomic?(chart, active_id) and descendant?(chart, active_id, state.parent)
-            end
-          end)
-
-        Map.put(history, id, saved)
+        remember_history(chart, active, history, id, state)
       else
         history
       end
     end)
+  end
+
+  defp remember_history(chart, active, history, id, state) do
+    saved =
+      Enum.filter(active, fn active_id ->
+        case state.type do
+          "shallow" -> chart.states[active_id].parent == state.parent
+          "deep" -> atomic?(chart, active_id) and descendant?(chart, active_id, state.parent)
+        end
+      end)
+
+    Map.put(history, id, saved)
   end
 
   def plan(chart, %{configuration: retained, history: history}, targets) do
@@ -106,20 +114,18 @@ defmodule Jido.Statechart.Configuration do
     plan = plan_children(chart, chart.roots, retained ++ targets, history, blocks)
     ids = MapSet.new(plan, &elem(&1, 0))
 
-    if Enum.all?(ids, fn id ->
-         case chart.states[id] do
-           %{kind: :compound, children: children} ->
-             Enum.count(children, &MapSet.member?(ids, &1)) == 1
-
-           _ ->
-             true
-         end
-       end) and Enum.count(chart.roots, &MapSet.member?(ids, &1)) == 1 do
+    if Enum.all?(ids, &valid_children?(chart.states[&1], ids)) and
+         Enum.count(chart.roots, &MapSet.member?(ids, &1)) == 1 do
       {:ok, plan}
     else
       {:error, :illegal_state_configuration}
     end
   end
+
+  defp valid_children?(%{kind: :compound, children: children}, ids),
+    do: Enum.count(children, &MapSet.member?(ids, &1)) == 1
+
+  defp valid_children?(_state, _ids), do: true
 
   defp resolve_targets(chart, history, targets) do
     Enum.reduce(targets, {[], %{}}, fn id, {targets, blocks} ->
@@ -128,17 +134,21 @@ defmodule Jido.Statechart.Configuration do
           {targets ++ [id], blocks}
 
         state ->
-          case Map.fetch(history, id) do
-            {:ok, remembered} ->
-              {targets ++ remembered, blocks}
-
-            :error ->
-              %{targets: defaults, actions: actions} = state.initial
-
-              {targets ++ defaults, Map.update(blocks, state.parent, [actions], &(&1 ++ [actions]))}
-          end
+          history_targets(history, id, state, targets, blocks)
       end
     end)
+  end
+
+  defp history_targets(history, id, state, targets, blocks) do
+    case Map.fetch(history, id) do
+      {:ok, remembered} ->
+        {targets ++ remembered, blocks}
+
+      :error ->
+        %{targets: defaults, actions: actions} = state.initial
+
+        {targets ++ defaults, Map.update(blocks, state.parent, [actions], &(&1 ++ [actions]))}
+    end
   end
 
   defp plan_state(chart, id, requested, history, blocks) do
@@ -146,18 +156,7 @@ defmodule Jido.Statechart.Configuration do
 
     case state.kind do
       :compound ->
-        case Enum.filter(requested, &descendant?(chart, &1, id)) do
-          [] ->
-            %{targets: targets, actions: actions} = state.initial
-            {targets, defaults} = resolve_targets(chart, history, targets)
-            blocks = Map.merge(blocks, defaults, fn _id, left, right -> left ++ right end)
-            entry = {id, [actions | Map.get(blocks, id, [])]}
-            [entry | plan_children(chart, state.children, targets, history, blocks)]
-
-          targets ->
-            entry = {id, Map.get(blocks, id, [])}
-            [entry | plan_children(chart, state.children, targets, history, blocks)]
-        end
+        plan_compound(chart, state, id, requested, history, blocks)
 
       :parallel ->
         entry = {id, Map.get(blocks, id, [])}
@@ -169,6 +168,21 @@ defmodule Jido.Statechart.Configuration do
 
       _leaf ->
         [{id, []}]
+    end
+  end
+
+  defp plan_compound(chart, state, id, requested, history, blocks) do
+    case Enum.filter(requested, &descendant?(chart, &1, id)) do
+      [] ->
+        %{targets: targets, actions: actions} = state.initial
+        {targets, defaults} = resolve_targets(chart, history, targets)
+        blocks = Map.merge(blocks, defaults, fn _id, left, right -> left ++ right end)
+        entry = {id, [actions | Map.get(blocks, id, [])]}
+        [entry | plan_children(chart, state.children, targets, history, blocks)]
+
+      targets ->
+        entry = {id, Map.get(blocks, id, [])}
+        [entry | plan_children(chart, state.children, targets, history, blocks)]
     end
   end
 

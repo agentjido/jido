@@ -225,7 +225,10 @@ defmodule Jido.OpenWorkflow.Compiler do
       end)
 
     {defaults, cases} = Enum.split_with(cases, &is_nil(&1.guard))
-    if length(defaults) > 1, do: fail(context.path ++ ["switch"], :invalid_document, "switch has multiple defaults")
+
+    if match?([_, _ | _], defaults),
+      do: fail(context.path ++ ["switch"], :invalid_document, "switch has multiple defaults")
+
     body = cases ++ if(defaults == [], do: [%{guard: nil, next: spec.next}], else: defaults)
     [node(spec.path, Map.merge(spec, %{kind: :switch, body: body}), [spec.skip | Enum.map(body, & &1.next)])]
   end
@@ -393,7 +396,10 @@ defmodule Jido.OpenWorkflow.Compiler do
 
   defp node(id, spec, targets), do: %{id: id, spec: spec, targets: Enum.reject(targets, &(&1 in [nil, @end_marker]))}
 
-  defp order(nodes) when length(nodes) <= @task_limit do
+  defp order(nodes) do
+    if Enum.count_until(nodes, @task_limit + 1) > @task_limit,
+      do: fail(["do"], :unsupported_feature, "workflow exceeds 256 task components")
+
     index = Map.new(nodes, &{&1.id, &1})
 
     {_, ordered} =
@@ -403,8 +409,6 @@ defmodule Jido.OpenWorkflow.Compiler do
 
     ordered
   end
-
-  defp order(_nodes), do: fail(["do"], :unsupported_feature, "workflow exceeds 256 task components")
 
   defp visit(id, nodes, {seen, ordered} = acc) do
     node = Map.fetch!(nodes, id)
@@ -604,17 +608,7 @@ defmodule Jido.OpenWorkflow.Compiler do
       |> Enum.map_reduce(MapSet.new(), fn {item, index}, seen ->
         case item do
           %{} when map_size(item) == 1 ->
-            [{name, value}] = Map.to_list(item)
-            string(name, path ++ [index])
-            location = path ++ [index, name]
-
-            if MapSet.member?(seen, name),
-              do: fail(location, :duplicate_task, "duplicate name in the current scope")
-
-            if byte_size(pointer(location)) > 220,
-              do: fail(location, :unsupported_feature, "workflow task path exceeds 220 bytes")
-
-            {{name, value, location}, MapSet.put(seen, name)}
+            named_item(item, index, path, seen)
 
           _ ->
             fail(path ++ [index], :invalid_document, "expected one named item")
@@ -625,6 +619,20 @@ defmodule Jido.OpenWorkflow.Compiler do
   end
 
   defp named_list(_, path), do: fail(path, :invalid_document, "expected a non-empty list of named items")
+
+  defp named_item(item, index, path, seen) do
+    [{name, value}] = Map.to_list(item)
+    string(name, path ++ [index])
+    location = path ++ [index, name]
+
+    if MapSet.member?(seen, name),
+      do: fail(location, :duplicate_task, "duplicate name in the current scope")
+
+    if byte_size(pointer(location)) > 220,
+      do: fail(location, :unsupported_feature, "workflow task path exceeds 220 bytes")
+
+    {{name, value, location}, MapSet.put(seen, name)}
+  end
 
   defp fields(value, allowed, path) when is_map(value) and not is_struct(value) do
     case allowed do

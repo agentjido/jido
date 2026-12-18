@@ -17,14 +17,16 @@ defmodule Jido.Plugin.Blackboard.Server do
 
   @impl true
   def validate_options(opts) do
-    with name when is_binary(name) and byte_size(name) > 0 <- opts[:name] do
-      if Keyword.get(opts, :persistence, false) in [false, :inherit] do
-        Blackboard.validate_changes(Keyword.get(opts, :initial, %{}), [])
-      else
-        {:error, :invalid_board_persistence}
-      end
-    else
-      _invalid -> {:error, :invalid_board_name}
+    case opts[:name] do
+      name when is_binary(name) and byte_size(name) > 0 ->
+        if Keyword.get(opts, :persistence, false) in [false, :inherit] do
+          Blackboard.validate_changes(Keyword.get(opts, :initial, %{}), [])
+        else
+          {:error, :invalid_board_persistence}
+        end
+
+      _invalid ->
+        {:error, :invalid_board_name}
     end
   end
 

@@ -101,12 +101,7 @@ defmodule Jido.Plugin.Manifest do
 
     invalid_owner = Enum.find(owner_keys, &(&1 not in @owners))
 
-    invalid_keys =
-      Enum.find_value(option_keys, fn {owner, keys} ->
-        if is_list(keys) and Enum.all?(keys, &is_atom/1) and Enum.uniq(keys) == keys,
-          do: nil,
-          else: {owner, keys}
-      end)
+    invalid_keys = Enum.find(option_keys, fn {_owner, keys} -> not valid_keys?(keys) end)
 
     unselected_owner =
       Enum.find(owner_keys, &(&1 in @owners and is_nil(Map.fetch!(manifest, &1))))
@@ -144,6 +139,8 @@ defmodule Jido.Plugin.Manifest do
 
   defp validate_option_keys(%__MODULE__{option_keys: option_keys}, _options),
     do: invalid("Plugin option mapping must be a map", %{option_keys: option_keys})
+
+  defp valid_keys?(keys), do: is_list(keys) and Enum.all?(keys, &is_atom/1) and Enum.uniq(keys) == keys
 
   defp validate_static_options(options) do
     case Joi.validate_static(options) do

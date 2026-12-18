@@ -22,7 +22,16 @@ defmodule Jido.Statechart.SCXML do
 
   defmodule Unsupported do
     @moduledoc false
-    defexception [:message]
+    # The Statechart contract names this exception and callers rescue it directly.
+    @behaviour Exception
+    defstruct __exception__: true, message: nil
+
+    @impl true
+    def exception(message) when is_binary(message), do: %__MODULE__{message: message}
+    def exception(options) when is_list(options), do: struct!(__MODULE__, options)
+
+    @impl true
+    def message(exception), do: exception.message
   end
 
   defmodule Reference do
@@ -57,12 +66,7 @@ defmodule Jido.Statechart.SCXML do
 
   def chart!({{@scxml, "scxml"} = name, attributes, content}) do
     attrs = attrs!(name, attributes, ["version", "initial", "name", "datamodel", "binding"])
-    unless attrs["version"] == "1.0", do: unsupported!("SCXML version #{attrs["version"]}")
-    model = Map.get(attrs, "datamodel", "null")
-    unless model in ["null", "jido"], do: unsupported!("data model #{model}")
-
-    unless attrs["binding"] in [nil, "early", "late"],
-      do: unsupported!("binding #{attrs["binding"]}")
+    model = chart_model!(attrs)
 
     {data_models, states} =
       Enum.split_with(elements!(content), &match?({{@scxml, "datamodel"}, _, _}, &1))
@@ -83,23 +87,13 @@ defmodule Jido.Statechart.SCXML do
 
     {histories, entries} = Enum.split_with(entries, fn {_, state} -> state.kind == :history end)
 
-    for {_id, state} <- entries ++ histories,
-        transition <- state.transitions ++ List.wrap(state.initial),
-        target <- transition.targets do
-      unless target in ids do
-        raise ArgumentError, "unknown SCXML transition target #{inspect(target)}"
-      end
-    end
+    validate_references!(entries, histories, ids)
 
     root_data = data!(model, data_models)
 
     data = root_data ++ Enum.flat_map(entries, fn {_id, state} -> Map.get(state, :data, []) end)
 
-    _data_ids =
-      Enum.reduce(data, MapSet.new(), fn {id, _expr}, seen ->
-        if MapSet.member?(seen, id), do: raise(ArgumentError, "duplicate SCXML data id #{id}")
-        MapSet.put(seen, id)
-      end)
+    validate_data_ids!(data)
 
     chart = %{
       initial: initial,
@@ -108,10 +102,33 @@ defmodule Jido.Statechart.SCXML do
       histories: Map.new(histories),
       data: data,
       root_data_keys: Enum.map(root_data, &elem(&1, 0)),
-      binding: if(attrs["binding"] == "late", do: :late, else: :early),
+      binding: binding_mode(attrs["binding"]),
       name: attrs["name"]
     }
 
+    validate_initial_targets!(chart, initial, entries, histories)
+
+    validate_history_targets!(chart, histories)
+
+    chart
+  end
+
+  def chart!(_root), do: raise(ArgumentError, "expected an SCXML root")
+
+  defp validate_history_targets!(chart, histories) do
+    for {_id, history} <- histories, target <- history.initial.targets do
+      valid =
+        chart.states[target] &&
+          case history.type do
+            "shallow" -> chart.states[target].parent == history.parent
+            "deep" -> Configuration.descendant?(chart, target, history.parent)
+          end
+
+      unless valid, do: raise(ArgumentError, "invalid SCXML history target #{inspect(target)}")
+    end
+  end
+
+  defp validate_initial_targets!(chart, initial, entries, histories) do
     validate_target_set!(chart, initial)
 
     for {_id, state} <- entries ++ histories,
@@ -125,22 +142,38 @@ defmodule Jido.Statechart.SCXML do
       unless targets != [] and Enum.all?(targets, &Configuration.descendant?(chart, &1, id)),
         do: raise(ArgumentError, "invalid SCXML initial target in #{inspect(id)}")
     end
-
-    for {_id, history} <- histories, target <- history.initial.targets do
-      valid =
-        chart.states[target] &&
-          case history.type do
-            "shallow" -> chart.states[target].parent == history.parent
-            "deep" -> Configuration.descendant?(chart, target, history.parent)
-          end
-
-      unless valid, do: raise(ArgumentError, "invalid SCXML history target #{inspect(target)}")
-    end
-
-    chart
   end
 
-  def chart!(_root), do: raise(ArgumentError, "expected an SCXML root")
+  defp binding_mode("late"), do: :late
+  defp binding_mode(_), do: :early
+
+  defp validate_data_ids!(data) do
+    Enum.reduce(data, MapSet.new(), fn {id, _expr}, seen ->
+      if MapSet.member?(seen, id), do: raise(ArgumentError, "duplicate SCXML data id #{id}")
+      MapSet.put(seen, id)
+    end)
+  end
+
+  defp validate_references!(entries, histories, ids) do
+    for {_id, state} <- entries ++ histories,
+        transition <- state.transitions ++ List.wrap(state.initial),
+        target <- transition.targets do
+      unless target in ids do
+        raise ArgumentError, "unknown SCXML transition target #{inspect(target)}"
+      end
+    end
+  end
+
+  defp chart_model!(attrs) do
+    unless attrs["version"] == "1.0", do: unsupported!("SCXML version #{attrs["version"]}")
+    model = Map.get(attrs, "datamodel", "null")
+    unless model in ["null", "jido"], do: unsupported!("data model #{model}")
+
+    unless attrs["binding"] in [nil, "early", "late"],
+      do: unsupported!("binding #{attrs["binding"]}")
+
+    model
+  end
 
   defp validate_target_set!(chart, targets) do
     validate_targets!(chart, targets)
@@ -378,20 +411,7 @@ defmodule Jido.Statechart.SCXML do
     if attrs["namelist"] && params != [],
       do: raise(ArgumentError, "SCXML invoke requires either namelist or param elements")
 
-    source =
-      case {value_attribute!(attrs, "src"), body} do
-        {src, []} when not is_nil(src) ->
-          {:registered, src}
-
-        {nil, [{{@scxml, "content"}, [], children}]} ->
-          inline_chart!(children)
-
-        {nil, [{{@scxml, "content"}, [_ | _], _} = content]} ->
-          content!(content)
-
-        _ ->
-          unsupported!("invoke source")
-      end
+    source = invoke_source!(attrs, body)
 
     %{
       id: attrs["id"],
@@ -402,6 +422,22 @@ defmodule Jido.Statechart.SCXML do
       params: namelist(attrs["namelist"]) ++ Enum.map(params, &param!/1),
       finalize: finalize!(handlers!(finalize), attrs["namelist"], params)
     }
+  end
+
+  defp invoke_source!(attrs, body) do
+    case {value_attribute!(attrs, "src"), body} do
+      {src, []} when not is_nil(src) ->
+        {:registered, src}
+
+      {nil, [{{@scxml, "content"}, [], children}]} ->
+        inline_chart!(children)
+
+      {nil, [{{@scxml, "content"}, [_ | _], _} = content]} ->
+        content!(content)
+
+      _ ->
+        unsupported!("invoke source")
+    end
   end
 
   defp inline_chart!(children) do

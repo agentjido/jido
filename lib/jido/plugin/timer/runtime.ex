@@ -142,10 +142,7 @@ defmodule Jido.Plugin.Timer.Runtime do
 
         case Map.fetch(runtime.desired_every, job_id) do
           {:ok, ^spec} ->
-            case start_interval(runtime, job_id, spec) do
-              {:ok, runtime} -> {:noreply, runtime}
-              {:error, reason, runtime} -> handle_interval_restart_failure(runtime, job_id, reason)
-            end
+            restart_interval(runtime, job_id, spec)
 
           _other ->
             {:noreply, runtime}
@@ -188,6 +185,13 @@ defmodule Jido.Plugin.Timer.Runtime do
 
   def handle_info({:retry_reconcile, _token, _state_version}, runtime),
     do: {:noreply, runtime}
+
+  defp restart_interval(runtime, job_id, spec) do
+    case start_interval(runtime, job_id, spec) do
+      {:ok, runtime} -> {:noreply, runtime}
+      {:error, reason, runtime} -> handle_interval_restart_failure(runtime, job_id, reason)
+    end
+  end
 
   @impl true
   def terminate(_reason, runtime) do
@@ -350,14 +354,16 @@ defmodule Jido.Plugin.Timer.Runtime do
   defp start_interval(runtime, job_id, spec) do
     scope = {runtime.jido, runtime.agent_id, runtime.partition}
 
-    with :ok <- validate_scope(spec.generation, scope) do
-      token = make_ref()
-      scheduled_at = DateTime.add(DateTime.utc_now(), spec.interval_ms, :millisecond)
-      timer = Process.send_after(self(), {:interval_tick, job_id, token, scheduled_at}, spec.interval_ms)
-      tracked = {spec, timer, token, scheduled_at}
-      {:ok, %{runtime | interval_jobs: Map.put(runtime.interval_jobs, job_id, tracked)}}
-    else
-      {:error, reason} -> {:error, reason, runtime}
+    case validate_scope(spec.generation, scope) do
+      :ok ->
+        token = make_ref()
+        scheduled_at = DateTime.add(DateTime.utc_now(), spec.interval_ms, :millisecond)
+        timer = Process.send_after(self(), {:interval_tick, job_id, token, scheduled_at}, spec.interval_ms)
+        tracked = {spec, timer, token, scheduled_at}
+        {:ok, %{runtime | interval_jobs: Map.put(runtime.interval_jobs, job_id, tracked)}}
+
+      {:error, reason} ->
+        {:error, reason, runtime}
     end
   end
 

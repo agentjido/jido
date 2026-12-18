@@ -127,13 +127,7 @@ defmodule Jido.Blackboard do
     if owner_node == node() do
       request(instance, name, message, timeout)
     else
-      case message do
-        :read ->
-          remote_call(owner_node, :read, [instance, name, timeout], timeout, :unavailable)
-
-        {:patch, revision, put, delete} ->
-          remote_call(owner_node, :patch, [instance, name, revision, put, delete, timeout], timeout, :indeterminate)
-      end
+      remote_request(owner_node, instance, name, message, timeout)
     end
   end
 
@@ -149,6 +143,16 @@ defmodule Jido.Blackboard do
   end
 
   defp request(_instance, _name, _message, _timeout), do: {:error, :invalid_request}
+
+  defp remote_request(owner_node, instance, name, message, timeout) do
+    case message do
+      :read ->
+        remote_call(owner_node, :read, [instance, name, timeout], timeout, :unavailable)
+
+      {:patch, revision, put, delete} ->
+        remote_call(owner_node, :patch, [instance, name, revision, put, delete, timeout], timeout, :indeterminate)
+    end
+  end
 
   defp remote_call(owner_node, function, args, timeout, failure) do
     case :erpc.call(owner_node, __MODULE__, function, args, timeout) do

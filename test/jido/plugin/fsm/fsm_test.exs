@@ -3,8 +3,8 @@ defmodule Jido.Plugin.FSMTest do
 
   alias Jido.Agent
   alias Jido.Catalog
-  alias Jido.Plugin.FSM
   alias Jido.Persistence
+  alias Jido.Plugin.FSM
   alias Jido.Test.AgentServer.Registry
 
   defmodule Mark do

@@ -16,8 +16,8 @@ defmodule Jido.Plugin.Audit do
 
   use Jido.Plugin, option_keys: [agent: [:max_entries]]
 
-  alias Jido.Plugin.Audit.Record
   alias Jido.Id
+  alias Jido.Plugin.Audit.Record
 
   @typedoc "One Audit Plugin option."
   @type plugin_option :: {:max_entries, pos_integer()}

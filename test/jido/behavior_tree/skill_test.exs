@@ -1,10 +1,10 @@
 defmodule Jido.BehaviorTree.SkillTest do
   use ExUnit.Case, async: true
 
-  alias Jido.BehaviorTree.{Skill, Tree}
-  alias Jido.Joi
   alias Jido.BehaviorTree.Nodes.{Action, Wait}
-  alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, FailureNode}
+  alias Jido.BehaviorTree.{Skill, Tree}
+  alias Jido.BehaviorTree.Test.Nodes.{FailureNode, SimpleNode}
+  alias Jido.Joi
 
   defmodule AlwaysErrorAction do
     use Jido.Action,

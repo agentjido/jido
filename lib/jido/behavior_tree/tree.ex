@@ -174,14 +174,7 @@ defmodule Jido.BehaviorTree.Tree do
     if List.improper?(children) do
       Error.validation_result(:invalid_behavior_tree, path ++ [:children], "Expected a proper list of child nodes")
     else
-      children
-      |> Enum.with_index()
-      |> Enum.reduce_while(:ok, fn {child, index}, :ok ->
-        case validate_node(child, path ++ [:children, index]) do
-          :ok -> {:cont, :ok}
-          {:error, _} = error -> {:halt, error}
-        end
-      end)
+      validate_child_nodes(children, path)
     end
   end
 
@@ -190,6 +183,17 @@ defmodule Jido.BehaviorTree.Tree do
 
   defp validate_children(%{child: child}, path), do: validate_node(child, path ++ [:child])
   defp validate_children(_node, _path), do: :ok
+
+  defp validate_child_nodes(children, path) do
+    children
+    |> Enum.with_index()
+    |> Enum.reduce_while(:ok, fn {child, index}, :ok ->
+      case validate_node(child, path ++ [:children, index]) do
+        :ok -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
 
   @doc """
   Gets the depth of the tree (maximum number of levels).

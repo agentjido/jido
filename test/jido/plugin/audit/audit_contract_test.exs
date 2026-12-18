@@ -147,7 +147,7 @@ defmodule Jido.Plugin.Audit.ContractTest do
 
     oversized = %{records: for(i <- 1..1_001, do: Audit.record(i, :accepted, at: i))}
     assert {:ok, %{records: retained}} = Audit.apply_records(oversized, [], [])
-    assert length(retained) == 1_000
+    assert Enum.count(retained) == 1_000
     assert hd(retained).event == 2
     assert List.last(retained).event == 1_001
   end

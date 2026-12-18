@@ -69,9 +69,7 @@ defmodule Jido.BehaviorTree.DSL do
   end
 
   defp compile_tree(name, body, caller, registration) do
-    unless caller.module && is_nil(caller.function) && valid_name?(name) do
-      Config.compile_error!(caller, "declare a tree with a literal atom name at module scope")
-    end
+    validate_tree_declaration!(name, caller)
 
     {root, declarations} =
       case children(body, [name], caller) do
@@ -96,6 +94,12 @@ defmodule Jido.BehaviorTree.DSL do
       @spec unquote(name)() :: Tree.t()
       def unquote(name)(), do: @__jido_behavior_tree__
       Module.delete_attribute(__MODULE__, :__jido_behavior_tree__)
+    end
+  end
+
+  defp validate_tree_declaration!(name, caller) do
+    unless caller.module && is_nil(caller.function) && valid_name?(name) do
+      Config.compile_error!(caller, "declare a tree with a literal atom name at module scope")
     end
   end
 

@@ -4,8 +4,8 @@ defmodule Jido.Plugin.Statechart do
   use Jido.Plugin
 
   alias Jido.{Joi, Signal}
-  alias Jido.Statechart.{SCXML, Sends, Turn}
   alias Jido.Plugin.Statechart.Effects
+  alias Jido.Statechart.{SCXML, Sends, Turn}
 
   defmodule Commit do
     @moduledoc false
@@ -206,26 +206,7 @@ defmodule Jido.Plugin.Statechart do
 
       replies = Enum.map(messages, &Effects.event_signal(&1, child))
 
-      Enum.reduce_while(replies ++ [done], {:ok, %Commit{session: session}}, fn
-        signal, {:ok, %Commit{session: session, effects: effects}} ->
-          result =
-            case signal do
-              ^done -> receive_done(chart, registry, session, signal, true)
-              _ -> receive_event(chart, registry, session, signal, true)
-            end
-
-          commit =
-            case result do
-              {:ok, %Commit{} = commit} -> commit
-              {:error, _reason} -> child_event_error(chart, registry, session, [])
-            end
-
-          commit = %{commit | effects: deliverable(effects ++ commit.effects, commit.session)}
-
-          if commit.session.status == :active,
-            do: {:cont, {:ok, commit}},
-            else: {:halt, {:ok, commit}}
-      end)
+      process_child_messages(replies, done, chart, registry, session)
     else
       {:ok, nil}
     end
@@ -244,6 +225,29 @@ defmodule Jido.Plugin.Statechart do
     receive_event(chart, registry, session, signal, false)
   end
 
+  defp process_child_messages(replies, done, chart, registry, session) do
+    Enum.reduce_while(replies ++ [done], {:ok, %Commit{session: session}}, fn
+      signal, {:ok, %Commit{session: session, effects: effects}} ->
+        result =
+          case signal do
+            ^done -> receive_done(chart, registry, session, signal, true)
+            _ -> receive_event(chart, registry, session, signal, true)
+          end
+
+        commit =
+          case result do
+            {:ok, %Commit{} = commit} -> commit
+            {:error, _reason} -> child_event_error(chart, registry, session, [])
+          end
+
+        commit = %{commit | effects: deliverable(effects ++ commit.effects, commit.session)}
+
+        if commit.session.status == :active,
+          do: {:cont, {:ok, commit}},
+          else: {:halt, {:ok, commit}}
+    end)
+  end
+
   defp receive_done(chart, registry, session, signal, admitted?) do
     %Signal{type: "done.invoke." <> id, data: %{child: child, value: value}} = signal
     event = %{name: signal.type, type: "external", data: value, invokeid: id}
@@ -255,20 +259,7 @@ defmodule Jido.Plugin.Statechart do
         {:ok, invocation, session} ->
           effects = forward_effects(session, signal) ++ [{:stop, child}]
 
-          case stabilize(
-                 chart,
-                 registry,
-                 session,
-                 event,
-                 effects,
-                 Map.get(invocation, :finalize, [])
-               ) do
-            {:error, _reason} when admitted? ->
-              {:ok, child_event_error(chart, registry, session, effects)}
-
-            result ->
-              result
-          end
+          finalize_child(chart, registry, session, event, effects, invocation, admitted?)
 
         nil when admitted? ->
           stabilize(chart, registry, session, event, forward_effects(session, signal))
@@ -276,6 +267,23 @@ defmodule Jido.Plugin.Statechart do
         nil ->
           {:ok, nil}
       end
+    end
+  end
+
+  defp finalize_child(chart, registry, session, event, effects, invocation, admitted?) do
+    case stabilize(
+           chart,
+           registry,
+           session,
+           event,
+           effects,
+           Map.get(invocation, :finalize, [])
+         ) do
+      {:error, _reason} when admitted? ->
+        {:ok, child_event_error(chart, registry, session, effects)}
+
+      result ->
+        result
     end
   end
 
@@ -289,6 +297,26 @@ defmodule Jido.Plugin.Statechart do
   end
 
   defp receive_event(chart, registry, session, signal, admitted?) do
+    {event, invokeid, origin} = external_event(signal)
+
+    if invokeid && !Signal.get_context(signal, "scxmlforwarded") do
+      case find_invocation(session, &(&1.id == invokeid and SCXML.location(&1.child) == origin)) do
+        nil when admitted? ->
+          stabilize(chart, registry, session, event, forward_effects(session, signal))
+
+        nil ->
+          {:ok, nil}
+
+        invocation ->
+          effects = forward_effects(session, signal)
+          stabilize(chart, registry, session, event, effects, Map.get(invocation, :finalize, []))
+      end
+    else
+      stabilize(chart, registry, session, event, forward_effects(session, signal))
+    end
+  end
+
+  defp external_event(signal) do
     data =
       if Signal.get_context(signal, "scxmlcontent") == true,
         do: signal.data[:content],
@@ -312,21 +340,7 @@ defmodule Jido.Plugin.Statechart do
           }),
         else: event
 
-    if invokeid && !Signal.get_context(signal, "scxmlforwarded") do
-      case find_invocation(session, &(&1.id == invokeid and SCXML.location(&1.child) == origin)) do
-        nil when admitted? ->
-          stabilize(chart, registry, session, event, forward_effects(session, signal))
-
-        nil ->
-          {:ok, nil}
-
-        invocation ->
-          effects = forward_effects(session, signal)
-          stabilize(chart, registry, session, event, effects, Map.get(invocation, :finalize, []))
-      end
-    else
-      stabilize(chart, registry, session, event, forward_effects(session, signal))
-    end
+    {event, invokeid, origin}
   end
 
   defp forward_effects(session, signal) do
