@@ -1,6 +1,8 @@
 defmodule Jido.Signal.PublicBoundaryErrorsTest do
   use Covenant.Case, component: "jido.signal", async: true
 
+  import Jido.Test.InvalidCall
+
   @moduletag obligation: "jido.signal.I4"
 
   alias Jido.Signal
@@ -125,9 +127,7 @@ defmodule Jido.Signal.PublicBoundaryErrorsTest do
       assert {:error, %Jido.Error.ValidationError{details: %{field: "opts", value: :invalid}}} =
                Router.new({"valid.path", :target}, :invalid)
 
-      assert_raise Jido.Error.ValidationError, fn ->
-        apply(Router, :new!, [{"valid.path", :target}, [unknown: true]])
-      end
+      assert_rejected(Jido.Error.ValidationError, {Router, :new!, [{"valid.path", :target}, [unknown: true]]})
 
       assert {:error, %Jido.Error.ValidationError{details: %{value: :invalid}}} =
                Router.merge(router, :invalid)

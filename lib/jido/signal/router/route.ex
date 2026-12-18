@@ -89,12 +89,13 @@ defmodule Jido.Signal.Router.Route do
   def validate_match(nil, _opts), do: :ok
   def validate_match(match, _opts) when is_function(match, 1), do: :ok
 
-  def validate_match({module, function, args}, _opts)
-      when is_atom(module) and is_atom(function) and is_list(args) and is_integer(length(args)),
-      do: :ok
+  def validate_match({module, function, args}, _opts) when is_atom(module) and is_atom(function) and is_list(args) do
+    if List.improper?(args), do: invalid_match(), else: :ok
+  end
 
-  def validate_match(_match, _opts),
-    do: {:error, "Match must be a unary function or a {module, function, args} MFA"}
+  def validate_match(_match, _opts), do: invalid_match()
+
+  defp invalid_match, do: {:error, "Match must be a unary function or a {module, function, args} MFA"}
 
   @doc false
   @spec matched?(nil | match(), Signal.t()) :: boolean()

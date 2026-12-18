@@ -106,20 +106,20 @@ defmodule Jido.Signal.Dispatch.PubSub do
           :ok | {:error, delivery_error()}
   def deliver(signal, opts) do
     case ensure_phoenix_pubsub_loaded() do
-      :ok ->
-        do_deliver(signal, opts)
+      {:ok, pubsub} ->
+        do_deliver(pubsub, signal, opts)
 
       {:error, reason} ->
         {:error, reason}
     end
   end
 
-  defp do_deliver(signal, opts) do
+  defp do_deliver(pubsub, signal, opts) do
     target = Keyword.fetch!(opts, :target)
     topic = Keyword.fetch!(opts, :topic)
 
     try do
-      apply(Phoenix.PubSub, :broadcast, [target, topic, signal])
+      pubsub.broadcast(target, topic, signal)
     rescue
       ArgumentError -> {:error, :pubsub_not_found}
       MatchError -> {:error, :pubsub_not_found}
@@ -130,15 +130,17 @@ defmodule Jido.Signal.Dispatch.PubSub do
   end
 
   defp ensure_phoenix_pubsub_loaded do
-    if Code.ensure_loaded?(Phoenix.PubSub) do
-      :ok
-    else
-      Logger.warning(
-        "Phoenix.PubSub is required for Jido.Signal.Dispatch.PubSub; " <>
-          "add {:phoenix_pubsub, \"~> 2.1\"} to your dependencies to use :pubsub dispatch"
-      )
+    case Code.ensure_loaded(Phoenix.PubSub) do
+      {:module, pubsub} ->
+        {:ok, pubsub}
 
-      {:error, {:missing_dependency, :phoenix_pubsub}}
+      {:error, _reason} ->
+        Logger.warning(
+          "Phoenix.PubSub is required for Jido.Signal.Dispatch.PubSub; " <>
+            "add {:phoenix_pubsub, \"~> 2.1\"} to your dependencies to use :pubsub dispatch"
+        )
+
+        {:error, {:missing_dependency, :phoenix_pubsub}}
     end
   end
 end

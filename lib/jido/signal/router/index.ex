@@ -354,11 +354,9 @@ defmodule Jido.Signal.Router.Index do
     _kind, _reason -> false
   end
 
-  defp targets(%{route: %Route{target: targets}})
-       when is_list(targets) and is_integer(length(targets)),
-       do: targets
-
-  defp targets(%{route: %Route{target: target}}), do: [target]
+  defp targets(%{route: %Route{target: target}}) do
+    if is_list(target) and not List.improper?(target), do: target, else: [target]
+  end
 
   defp match_segments?(type_segments, pattern_segments) do
     match_tuples?(List.to_tuple(type_segments), List.to_tuple(pattern_segments))
@@ -382,8 +380,7 @@ defmodule Jido.Signal.Router.Index do
       j < pattern_size and elem(pattern, j) == "**" ->
         do_match_segments(type, pattern, type_size, pattern_size, i, j + 1, i, j + 1)
 
-      i < type_size and j < pattern_size and
-          segment_matches?(elem(type, i), elem(pattern, j)) ->
+      current_segment_matches?(type, pattern, i, j) ->
         do_match_segments(type, pattern, type_size, pattern_size, i + 1, j + 1, star_i, star_j)
 
       i == type_size ->
@@ -397,6 +394,9 @@ defmodule Jido.Signal.Router.Index do
         false
     end
   end
+
+  defp current_segment_matches?(type, pattern, i, j),
+    do: i < tuple_size(type) and j < tuple_size(pattern) and segment_matches?(elem(type, i), elem(pattern, j))
 
   defp segment_matches?(type_segment, pattern_segment),
     do: pattern_segment == "*" or pattern_segment == type_segment

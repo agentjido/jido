@@ -1,10 +1,10 @@
 defmodule Jido.Signal.Bus.Subscriptions do
   @moduledoc false
 
+  alias Jido.Id
   alias Jido.Signal.Bus.DurableSubscription
   alias Jido.Signal.Bus.Selector
   alias Jido.Signal.Bus.Subscriptions.{Runtime, Subscriber}
-  alias Jido.Id
   alias Jido.Signal.Router
   alias Jido.Signal.Router.Index
 
@@ -108,22 +108,26 @@ defmodule Jido.Signal.Bus.Subscriptions do
   defp validate_options(opts) do
     case Enum.find(Keyword.keys(opts), &(&1 not in @subscription_options)) do
       nil ->
-        cond do
-          Keyword.has_key?(opts, :durable) and Keyword.has_key?(opts, :subscription_id) ->
-            {:error, {:conflicting_options, [:durable, :subscription_id]}}
-
-          Keyword.has_key?(opts, :start_from) and not Keyword.has_key?(opts, :durable) ->
-            {:error, {:requires_option, :start_from, :durable}}
-
-          Keyword.has_key?(opts, :selector) and Keyword.has_key?(opts, :durable) ->
-            {:error, {:conflicting_options, [:selector, :durable]}}
-
-          true ->
-            :ok
-        end
+        validate_option_pairs(opts)
 
       option ->
         {:error, {:unsupported_option, option}}
+    end
+  end
+
+  defp validate_option_pairs(opts) do
+    cond do
+      Keyword.has_key?(opts, :durable) and Keyword.has_key?(opts, :subscription_id) ->
+        {:error, {:conflicting_options, [:durable, :subscription_id]}}
+
+      Keyword.has_key?(opts, :start_from) and not Keyword.has_key?(opts, :durable) ->
+        {:error, {:requires_option, :start_from, :durable}}
+
+      Keyword.has_key?(opts, :selector) and Keyword.has_key?(opts, :durable) ->
+        {:error, {:conflicting_options, [:selector, :durable]}}
+
+      true ->
+        :ok
     end
   end
 

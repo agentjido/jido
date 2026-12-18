@@ -126,10 +126,7 @@ defmodule Jido.Signal.Bus.DurableSubscriptionTest do
       Agent.get_and_update(agent, fn state ->
         case Map.pop(state.failures, callback) do
           {nil, failures} ->
-            case function.(state.memory) do
-              {:ok, memory} -> {{:ok, agent}, %{state | memory: memory, failures: failures}}
-              {:error, reason} -> {{:error, reason}, %{state | failures: failures}}
-            end
+            write_memory(state, failures, agent, function)
 
           {{:committed, reason}, failures} ->
             {:ok, memory} = function.(state.memory)
@@ -142,6 +139,13 @@ defmodule Jido.Signal.Bus.DurableSubscriptionTest do
             {{:error, reason}, %{state | failures: failures}}
         end
       end)
+    end
+
+    defp write_memory(state, failures, agent, function) do
+      case function.(state.memory) do
+        {:ok, memory} -> {{:ok, agent}, %{state | memory: memory, failures: failures}}
+        {:error, reason} -> {{:error, reason}, %{state | failures: failures}}
+      end
     end
   end
 

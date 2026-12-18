@@ -84,7 +84,15 @@ defmodule Jido.Signal.Bus.DurableSubscription do
 
   @doc false
   @spec load(term()) :: {:ok, map(), Router.t()} | {:error, term()}
-  def load(definitions) when is_list(definitions) and is_integer(length(definitions)) do
+  def load(definitions) do
+    if is_list(definitions) and not List.improper?(definitions) do
+      load_definitions(definitions)
+    else
+      {:error, :invalid_store_subscriptions}
+    end
+  end
+
+  defp load_definitions(definitions) do
     Enum.reduce_while(definitions, {:ok, %{}, Router.new!()}, fn definition, {:ok, subscriptions, router} ->
       with {:ok, subscriber} <- subscriber_from_definition(definition),
            false <- Map.has_key?(subscriptions, subscriber.id),
@@ -95,8 +103,6 @@ defmodule Jido.Signal.Bus.DurableSubscription do
       end
     end)
   end
-
-  def load(_definitions), do: {:error, :invalid_store_subscriptions}
 
   @doc false
   @spec validate_loaded_cursors(map(), non_neg_integer()) :: :ok | {:error, atom()}
@@ -111,15 +117,7 @@ defmodule Jido.Signal.Bus.DurableSubscription do
     state =
       Enum.reduce(state.subscriptions, state, fn
         {id, %Subscriber{durable?: true} = current}, state ->
-          case Map.get(saved, id) do
-            %Subscriber{path: path, created_at: created_at, cursor: cursor}
-            when path == current.path and created_at == current.created_at ->
-              in_flight = if is_integer(current.in_flight) and current.in_flight > cursor, do: current.in_flight
-              Subscriber.put_subscriber(state, %{current | cursor: cursor, in_flight: in_flight})
-
-            _changed ->
-              Runtime.remove_subscriber(state, current)
-          end
+          recover_subscriber(state, current, saved, id)
 
         _ephemeral, state ->
           state
@@ -135,6 +133,18 @@ defmodule Jido.Signal.Bus.DurableSubscription do
           Subscriber.insert_subscriber(state, saved)
       end
     end)
+  end
+
+  defp recover_subscriber(state, current, saved, id) do
+    case Map.get(saved, id) do
+      %Subscriber{path: path, created_at: created_at, cursor: cursor}
+      when path == current.path and created_at == current.created_at ->
+        in_flight = if is_integer(current.in_flight) and current.in_flight > cursor, do: current.in_flight
+        Subscriber.put_subscriber(state, %{current | cursor: cursor, in_flight: in_flight})
+
+      _changed ->
+        Runtime.remove_subscriber(state, current)
+    end
   end
 
   defp create(state, id, path, target, opts) do
@@ -251,10 +261,11 @@ defmodule Jido.Signal.Bus.DurableSubscription do
     end
   end
 
-  defp first_record(records) when is_list(records) and is_integer(length(records)),
-    do: {:ok, List.first(records)}
-
-  defp first_record(_records), do: {:error, :invalid_store_records}
+  defp first_record(records) do
+    if is_list(records) and not List.improper?(records),
+      do: {:ok, List.first(records)},
+      else: {:error, :invalid_store_records}
+  end
 
   defp advance_cursor(state, subscriber, cursor) do
     case Store.write(state, :put_subscription, [definition(subscriber, cursor)]) do
