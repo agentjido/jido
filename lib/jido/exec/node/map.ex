@@ -4,8 +4,8 @@ defmodule Jido.Exec.Node.Map do
   use Runic.Workflow.SingleOutput, batch_parent: false
 
   alias Jido.Exec.{ActionBoundary, ValueResolver}
-  alias Jido.Exec.Result, as: ExecResult
   alias Jido.Exec.Node.{Collection, CollectionSupport, Lifecycle, Targets}
+  alias Jido.Exec.Result, as: ExecResult
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
@@ -59,25 +59,29 @@ defmodule Jido.Exec.Node.Map do
            {:ok, collection} <- ValueResolver.resolve(node.definition.collection, state),
            {:ok, items} <-
              CollectionSupport.enumerable(collection, node, "Map collection is not enumerable", :map_collection) do
-        # Resolve in the caller as the stream admits each item. Capturing
-        # state in the task would copy the entire collection for every item.
-        worker = %{node | definition: Map.delete(node.definition, :collection)}
-
-        items
-        |> Stream.with_index()
-        |> Stream.map(fn {item, index} -> prepare_item(item, index, state, node) end)
-        |> Collection.run(node.definition.on_error, &run_item(&1, worker, context))
-        |> Enum.map(fn
-          {:task_exit, {_params, index, item_id}, reason} ->
-            error = ExecResult.normalize({:task_crashed, reason})
-            {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
-
-          outcome ->
-            outcome
-        end)
-        |> map_result(node.definition.on_error, node.definition.call.target, node)
+        map_items(items, node, state, context)
       end
     end)
+  end
+
+  defp map_items(items, node, state, context) do
+    # Resolve in the caller as the stream admits each item. Capturing
+    # state in the task would copy the entire collection for every item.
+    worker = %{node | definition: Map.delete(node.definition, :collection)}
+
+    items
+    |> Stream.with_index()
+    |> Stream.map(fn {item, index} -> prepare_item(item, index, state, node) end)
+    |> Collection.run(node.definition.on_error, &run_item(&1, worker, context))
+    |> Enum.map(fn
+      {:task_exit, {_params, index, item_id}, reason} ->
+        error = ExecResult.normalize({:task_crashed, reason})
+        {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
+
+      outcome ->
+        outcome
+    end)
+    |> map_result(node.definition.on_error, node.definition.call.target, node)
   end
 
   defp prepare_item(item, index, state, node) do

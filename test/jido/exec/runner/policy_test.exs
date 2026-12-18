@@ -91,7 +91,7 @@ defmodule Jido.Exec.Runner.PolicyTest do
           function_exported?(module, :__struct__, 0),
           do: module
 
-    assert length(nodes) >= 13
+    assert Enum.count(nodes) >= 13
 
     for module <- nodes do
       assert %{timeout_ms: 1_000, max_retries: 2} = resolve.(struct(module)), "#{inspect(module)} has no attempt policy"

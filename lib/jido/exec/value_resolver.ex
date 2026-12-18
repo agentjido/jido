@@ -2,8 +2,8 @@ defmodule Jido.Exec.ValueResolver do
   @moduledoc false
 
   alias Jido.Action.Output
-  alias Jido.Expr
   alias Jido.Error
+  alias Jido.Expr
   alias Jido.Flow.Ref
 
   @doc false

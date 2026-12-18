@@ -1,9 +1,9 @@
 defmodule Jido.Test.Exec.WaitHost do
   @moduledoc false
 
+  alias Jido.Exec.Node.Wait
   alias Jido.Exec.Runtime
   alias Jido.Exec.Wait, as: WaitValue
-  alias Jido.Exec.Node.Wait
   alias Runic.Workflow
   alias Runic.Workflow.{CausalContext, Fact, Runnable}
   alias Runic.Workflow.Events.FactProduced
@@ -319,28 +319,29 @@ defmodule Jido.Test.Exec.WaitHost do
   defp validate_input(%{id: id, event: event, payload: payload} = input)
        when is_binary(id) and byte_size(id) > 0 and is_binary(event) and byte_size(event) > 0 and
               is_map(payload) and not is_struct(payload) do
-    addressed =
-      case Map.take(input, [:wait_id, :path]) do
-        %{wait_id: id} = address when map_size(address) == 1 ->
-          is_binary(id) and byte_size(id) > 0
-
-        %{path: path} = address when map_size(address) == 1 ->
-          is_list(path) and path != [] and not List.improper?(path) and
-            Enum.all?(path, &is_binary/1)
-
-        _ ->
-          false
-      end
-
-    expiry = Map.get(input, :expires_at, 0)
-
-    if addressed and is_integer(expiry) and expiry >= 0 and
+    if addressed?(input) and valid_expiry?(Map.get(input, :expires_at, 0)) and
          Map.keys(input) -- [:id, :event, :payload, :wait_id, :path, :expires_at] == [],
        do: :ok,
        else: error(:invalid_input)
   end
 
   defp validate_input(_input), do: error(:invalid_input)
+
+  defp valid_expiry?(expiry), do: is_integer(expiry) and expiry >= 0
+
+  defp addressed?(input) do
+    case Map.take(input, [:wait_id, :path]) do
+      %{wait_id: id} = address when map_size(address) == 1 ->
+        is_binary(id) and byte_size(id) > 0
+
+      %{path: path} = address when map_size(address) == 1 ->
+        is_list(path) and path != [] and not List.improper?(path) and
+          Enum.all?(path, &is_binary/1)
+
+      _ ->
+        false
+    end
+  end
 
   defp clock(opts) when is_list(opts) do
     if Keyword.keyword?(opts) do

@@ -61,17 +61,21 @@ defmodule Jido.Exec.Node.Reduce do
              CollectionSupport.enumerable(collection, node, "Reduce collection is not enumerable", :reduce_collection),
            {:ok, initial} <- ValueResolver.resolve(node.definition.initial, state),
            :ok <- validate_initial(initial, node) do
-        items
-        |> Enum.with_index()
-        |> Enum.reduce_while({:ok, initial, []}, fn {item, index}, {:ok, accumulator, effect_groups} ->
-          case run_item(item, index, accumulator, state, node, context) do
-            {:ok, value, effects} -> {:cont, {:ok, value, [effects | effect_groups]}}
-            {:error, error} -> {:halt, {:error, error}}
-          end
-        end)
-        |> reduce_result()
+        reduce_items(items, initial, state, node, context)
       end
     end)
+  end
+
+  defp reduce_items(items, initial, state, node, context) do
+    items
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, initial, []}, fn {item, index}, {:ok, accumulator, effect_groups} ->
+      case run_item(item, index, accumulator, state, node, context) do
+        {:ok, value, effects} -> {:cont, {:ok, value, [effects | effect_groups]}}
+        {:error, error} -> {:halt, {:error, error}}
+      end
+    end)
+    |> reduce_result()
   end
 
   defp run_item(item, index, accumulator, state, node, context) do
@@ -86,10 +90,8 @@ defmodule Jido.Exec.Node.Reduce do
       })
 
     result =
-      with {:ok, params} <- ValueResolver.resolve(node.definition.call.params, resolver),
-           {:ok, value, effects} <-
-             ActionBoundary.call(node.definition.call, params, node, context, {:reduce, index}) do
-        {:ok, value, effects}
+      with {:ok, params} <- ValueResolver.resolve(node.definition.call.params, resolver) do
+        ActionBoundary.call(node.definition.call, params, node, context, {:reduce, index})
       end
 
     case result do

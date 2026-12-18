@@ -3,8 +3,8 @@ defmodule Jido.Exec.Node.Scope do
 
   use Runic.Workflow.SingleOutput, batch_parent: false
 
-  alias Jido.Exec.{Runtime, ValueResolver}
   alias Jido.Exec.Node.{FlowTarget, Lifecycle}
+  alias Jido.Exec.{Runtime, ValueResolver}
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.Context
 
@@ -28,9 +28,7 @@ defmodule Jido.Exec.Node.Scope do
 
       case ValueResolver.condition(node.definition.condition, state, node.name, :scope) do
         {:ok, true} ->
-          with {:ok, params} <- ValueResolver.resolve(node.definition.params, state) do
-            run_branches(node, params, context.runtime)
-          end
+          run_selected(node, state, context)
 
         {:ok, false} ->
           {:ok, %{}, []}
@@ -41,9 +39,15 @@ defmodule Jido.Exec.Node.Scope do
     end)
   end
 
+  defp run_selected(node, state, context) do
+    with {:ok, params} <- ValueResolver.resolve(node.definition.params, state) do
+      run_branches(node, params, context.runtime)
+    end
+  end
+
   defp run_branches(node, params, runtime) do
     run = &FlowTarget.run_prepared(&1, params, runtime, node)
-    result = if length(node.branches) == 1, do: run.(hd(node.branches)), else: Runtime.first_success(node.branches, run)
+    result = if match?([_], node.branches), do: run.(hd(node.branches)), else: Runtime.first_success(node.branches, run)
 
     case result do
       {:error, error} when not is_nil(node.handler) ->
