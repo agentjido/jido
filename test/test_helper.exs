@@ -28,6 +28,12 @@ special_suite_tags = [
 
 ExUnit.configure(seed: 0, exclude: [:integration, :skip, :flaky] ++ special_suite_tags)
 
+# Include only the offline property and fuzz proofs in Plumbline's test stream.
+# Preserve the normal suite selection and keep live and service tests opt-in.
+if Plumbline.TestEvents.All in ExUnit.configuration()[:formatters] do
+  ExUnit.configure(include: [:offline_proof | ExUnit.configuration()[:include]])
+end
+
 suite_selection = ExUnit.configuration()[:include]
 
 if Enum.any?(suite_selection, fn

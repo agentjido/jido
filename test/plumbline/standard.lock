@@ -1,0 +1,385 @@
+plumbline 2
+through build
+check compile 317F9ADB9ADA2EC36D0C519532FEC9267456AACCA070E7EEDFDC36E1896F3AB9
+check deps.unlock 1E48DF1BF21593FF9EA36682E8F760A846800C0ABB38941CEA9E92C5A319F655
+check ex_dna B3181A6EC203879070314AC776C2516C0D2015DE60B8BB6F87E0AE15B0566B80
+check format 8E04CE323AC0E3A1CC348D8FC1AB217000BD4BB27A452871764BC9B7C4698D8E
+check obligations FD4F97B5E46FF4533053C52FE7AF7093BC5B7AFBD83CB237195461A956B6D88E
+check reach.check C558720AB4C88B1DE6B53B94350762F8D164691AFCE4829447D956BE10B4BAD6
+check xref 927F9B006D278370E983067FA208B5ECD87134D9E7AC14BE66366A6C1C7BF100
+contract test/contracts/jido.action/inline.obligations.md 4A964FEFDF1544983D8273A8FC6CCE7BAC97E94ECD167F670C8517F5DD088295
+contract test/contracts/jido.action/output.obligations.md 1663DB0C97D525D4B06172E10DF3248C3F103378B102B79EE23382BB9DF46FF6
+contract test/contracts/jido.action/validation.obligations.md 6D114E0DDAFF35AAF05E6CBF80FC86B8032F2C9E8B02ED747A8BEE8AF597A8B8
+contract test/contracts/jido.agent_server/activation.obligations.md 961423C07CA70429070E0AB79815081F6ADDDF6552D3722CE4DE2C9D8636FFD3
+contract test/contracts/jido.agent_server/composition.obligations.md CF629275ADFBD65EE2850AC263961CF753FD1264ACDA1BC31A23914BA5B6673E
+contract test/contracts/jido.agent_server/durable.obligations.md BEDE790E3402DE6970A2BA8A7C0AA34B8B029C25030FAB00ACA3918CB16E49F1
+contract test/contracts/jido.agent_server/durable_turn.obligations.md FE625B088CBA565CB8E67C94069D85AB919D1FA35CA05B893A318BEE65E6DB96
+contract test/contracts/jido.agent_server/effects.obligations.md 35BF2779358854AD3F9EA0378E4C9D1048927EA3EE6B5F74AB33A597923DBAE4
+contract test/contracts/jido.agent_server/handoff.obligations.md 31BF6050C74EA136D8555C719E420CADCBBE4E522B444838FB5023ABA90DDD2E
+contract test/contracts/jido.agent_server/plugin_runtime.obligations.md 393B2AE187E9DA656F1FDE61EDFCB6D4FF50F5E8E55332BE0A08CA4190FFFD09
+contract test/contracts/jido.ai/agent_authoring.obligations.md 9CE78D4E5CEC6FB4BFECD047224C1C770D437A4C59F7495B491D7662F9164DBA
+contract test/contracts/jido.ai/conversation.obligations.md 6D4FBC9758247A87175902787DC7F7CDD5DED1D7609864278077AFCF1DE7D595
+contract test/contracts/jido.ai/model_execution.obligations.md 34C9F68985644DD508A4C985E646337C7A75D7282F8B070B87DFC0B8981C4CB7
+contract test/contracts/jido.ai/observability.obligations.md 690856CF1BFDDADE7341B21CAC990918F79A62A5F172DCFE6036D3A57E81CEA1
+contract test/contracts/jido.ai/react.obligations.md 7EBC6A60523B4918D8C098068D95207758B1A3171973F76DFA3DFE7A002F3718
+contract test/contracts/jido.ai/strategies.obligations.md 2F0C5272C532BF9DBC3BE9FD52735CB768F3C03DE7254C6C913313B4A19ACAFA
+contract test/contracts/jido.ai/tools.obligations.md FCAB2B94D1171A8F2165C27A5C5E392EC645AB374BEFC1BE924A4148BC323B41
+contract test/contracts/jido.ai/turn.obligations.md 2CDC2CD0B2B904712D5EAE5740ABFC5C4739E08356254DE9EE2664E115AC6096
+contract test/contracts/jido.catalog/discovery.obligations.md E748E326AA7AECDC84F8F4C6943D818DE788938C31F5EE73DD41ACF4C7DFD61D
+contract test/contracts/jido.codec/compiler.obligations.md A1FFE304A2401F84DAC91C5F6D0836EEB594AB607CBBFAB33BFF0B345331524E
+contract test/contracts/jido.codec/term.obligations.md 10AA4DE7F34A0D1BF2B9C2885CD2B6F60A708C281B50570D03019974DCB8A675
+contract test/contracts/jido.execution/action_boundary.obligations.md 94075662DB98312DB789F85847DECBAC37E2DB02413E0F79163748CD826D7FAA
+contract test/contracts/jido.flow/inline.obligations.md 073F2B10C13C1AE4A803A618EB430F3B2318DE6CCB1F78763E933781E7904852
+contract test/contracts/jido.plugin/audit.obligations.md BED6AC15AF6E9F965B556396143B9BC78A70EE9F6F473358273731DBFB2B95D0
+contract test/contracts/jido.plugin/behavior_tree.obligations.md 6C794AA4027F06205FDA34DCE6FEDB28EB1CC21DB75660C14F2644D3E4201AA4
+contract test/contracts/jido.plugin/blackboard.obligations.md F89E3132FFDCDDFA6E8AEC52015555D8CD1DCFEEF1AC9F56839C9AC2EFF8D035
+contract test/contracts/jido.plugin/bus.obligations.md BDD3500C9855F5A35363D157178E7B9EFA172DD6039DF500650657D4BB86F59C
+contract test/contracts/jido.plugin/definition.obligations.md 6BA76A66BFD5156F7962676E2FC0B474D864B02EA16E1C012CC9BA8187258394
+contract test/contracts/jido.plugin/ecto_state.obligations.md 5F137BBA55EAF3E621A18D20C8B75B5838E340994E2655859662BA798CDB40C5
+contract test/contracts/jido.plugin/fsm.obligations.md 008CDF2C95A9E252655BBC1A0536D9CDB815EE4EB071729918256FCBAEA78A16
+contract test/contracts/jido.plugin/open_workflow.obligations.md 8D1D709EA165DE768DD73A50E45ACA95D787B6C8EE262ADBDB43FB857397274A
+contract test/contracts/jido.plugin/sensor_manager.obligations.md 3D6524FD15B1BD34C7E37D985199EE9E8AC2CE0D5F0B3B7B447B58DE8B5C2A25
+contract test/contracts/jido.plugin/statechart.obligations.md 0447D42B10382B9DCB58632708E5DAA362D5FCFC3B61B579078D7A6474BA4FC6
+contract test/contracts/jido.plugin/timer.obligations.md 8129FA869687BBA400A7662AD1718B0FBE0C3EA5B1FEBA52AE9997AFE5128DB4
+contract test/contracts/jido.signal/delivery.obligations.md D7BC2B905FA747ED02AD5E19AAC139481DD7DF06714D39FF9F0F7054A5F8D69F
+contract test/contracts/jido.signal/routing.obligations.md B538AD280BC857C57A4728E4405A16A8F0143EB4707E5B214FA2D8D9918E40F0
+contract test/contracts/jido.telemetry/open_telemetry.obligations.md 2FC27DAC4D812AE266113C6E7F6B6886A046BC2907EF256915708ECB14C213E2
+contract test/contracts/jido.trace/context.obligations.md 80F86CC991F7B9FEF61A8C5923E62D833ABCC5FFEDE144B943AF761BD82E0E54
+contract test/contracts/jido/action.obligations.md B486C4D68CE85C1C8C05EB09B0605FDD03A0A86FF7CC0D85E7A7E325D4D73C08
+contract test/contracts/jido/agent.obligations.md 98117F4EF432E2BF79DBAD2A9CB7EFFB1F80AE8F8FD40040A952B50F3CD0B509
+contract test/contracts/jido/agent_evaluation.obligations.md 2CECD98111F626462C5A030033F072FED9369E287F7DA1DB539513EE6A03D524
+contract test/contracts/jido/agent_reference.obligations.md 40E82406ABFCAD9DDCF592AF5AD3BC10A6E0BAE7466CE3D9F2985FC880717130
+contract test/contracts/jido/agent_server.obligations.md ECBDA020A59E76E01C22D9CBC12AE390FE5D983569B9CE934123FECB1CB8001B
+contract test/contracts/jido/application.obligations.md 1A9A29BD70E6166CBDA5A9BB174ED7E0355A4EC0A1A77B301C9F3AC5EEFD0500
+contract test/contracts/jido/catalog.obligations.md 03966E86998B3F069DD0C680F4346F10DD112BC603E9DB1409A40BEF112E0A77
+contract test/contracts/jido/codec.obligations.md 08618E584AEBD72ABEB2AE18BCFE96B96017E19F9973D9D843C0937BCB93B944
+contract test/contracts/jido/conversation.obligations.md AAFAC956BDF3EA596CEEE8FC618B8D5EB7E9DF8F5CD12543AE38352049E9E00F
+contract test/contracts/jido/durable.obligations.md 913E0D955A7AB083242A4472A74F2589D5D091A7E292AB8E84D46034948B75D1
+contract test/contracts/jido/error.obligations.md 26AF78700BFD574DD3A6CCA84B99CCAD448086492FD1B3B19A6F9813685F5455
+contract test/contracts/jido/execution.obligations.md 79D59549F649EADFD3D5E9757FB6026959B9784871D8579109B1335AC07F7C44
+contract test/contracts/jido/expr.obligations.md 2B90810145197117DFFF624FD9C02B06D653E8FE8A1F7A743637BFEF1E58A62B
+contract test/contracts/jido/flow.obligations.md 10E6727DA42042EF9F07A47B0CDE5C7396DC997A2D5B63E90DACFF01C170992D
+contract test/contracts/jido/id.obligations.md 4932DB23494FEE53AB2AF3CD050370D063783B42A5B71863BB0AB8AF985A8B79
+contract test/contracts/jido/instance.obligations.md 03690B33F592CE1EDFCBD03A2F94647C75267419BC700FD7265CAD7946D0C9BB
+contract test/contracts/jido/instruction.obligations.md 2D28522470661BA73BC984179CFCBE0D2129C5ED1FBBB8F0D2FFBDF066E61491
+contract test/contracts/jido/joi.obligations.md B3050A27EB17444377094F5801A122050846A9BB29F6789F28FECBAAB7CB9F1C
+contract test/contracts/jido/persistence.obligations.md 9A45D1779074B7762783108B621A4DB47313CF49B1D45578A588F69B06F1A6A0
+contract test/contracts/jido/plugin.obligations.md 29684D19F14F4812DD128DFF247B74DA2C6B2779E28A163981F425684346AC28
+contract test/contracts/jido/signal.obligations.md 81D58647F8FC6589940B2633032922DA7229E3554DFA3C8FD8EE670433A7A3A1
+contract test/contracts/jido/telemetry.obligations.md A79C0229308DBB5C0101F88103BE7DFC59672E07050586F0E1EA6C4E67A44932
+contract test/contracts/jido/thread.obligations.md C6B32AC437E93951AB875C53563084BFA159F8B57A492CFF9ABD43A09FC27968
+contract test/contracts/jido/trace.obligations.md B5B151AC6C09304BD5264796413EAD49875BE50846E0461CD4E30C46F6B545F3
+obligation jido.action.I1
+obligation jido.action.I2
+obligation jido.action.inline.I1
+obligation jido.action.inline.I2
+obligation jido.action.inline.I3
+obligation jido.action.output.I1
+obligation jido.action.output.I2
+obligation jido.action.validation.I1
+obligation jido.action.validation.I2
+obligation jido.action.validation.I3
+obligation jido.agent.I1
+obligation jido.agent.I10
+obligation jido.agent.I11
+obligation jido.agent.I2
+obligation jido.agent.I20
+obligation jido.agent.I21
+obligation jido.agent.I22
+obligation jido.agent.I23
+obligation jido.agent.I24
+obligation jido.agent.I25
+obligation jido.agent.I27
+obligation jido.agent.I28
+obligation jido.agent.I3
+obligation jido.agent.I30
+obligation jido.agent.I31
+obligation jido.agent.I32
+obligation jido.agent.I4
+obligation jido.agent.I5
+obligation jido.agent.I6
+obligation jido.agent.I7
+obligation jido.agent.I8
+obligation jido.agent.I9
+obligation jido.agent_evaluation.I1
+obligation jido.agent_evaluation.I10
+obligation jido.agent_evaluation.I2
+obligation jido.agent_evaluation.I3
+obligation jido.agent_evaluation.I4
+obligation jido.agent_evaluation.I5
+obligation jido.agent_evaluation.I6
+obligation jido.agent_evaluation.I7
+obligation jido.agent_evaluation.I8
+obligation jido.agent_evaluation.I9
+obligation jido.agent_reference.I1
+obligation jido.agent_reference.I2
+obligation jido.agent_server.I100
+obligation jido.agent_server.I101
+obligation jido.agent_server.I102
+obligation jido.agent_server.I103
+obligation jido.agent_server.I104
+obligation jido.agent_server.I105
+obligation jido.agent_server.I106
+obligation jido.agent_server.I107
+obligation jido.agent_server.I108
+obligation jido.agent_server.I14
+obligation jido.agent_server.I9
+obligation jido.agent_server.I95
+obligation jido.agent_server.I96
+obligation jido.agent_server.I97
+obligation jido.agent_server.I98
+obligation jido.agent_server.I99
+obligation jido.agent_server.composition.I11
+obligation jido.agent_server.composition.I12
+obligation jido.agent_server.durable_turn.I1
+obligation jido.agent_server.durable_turn.I11
+obligation jido.agent_server.durable_turn.I2
+obligation jido.agent_server.durable_turn.I3
+obligation jido.agent_server.durable_turn.I7
+obligation jido.agent_server.durable_turn.I8
+obligation jido.agent_server.durable_turn.I9
+obligation jido.agent_server.plugin_runtime.I1
+obligation jido.agent_server.plugin_runtime.I13
+obligation jido.agent_server.plugin_runtime.I14
+obligation jido.agent_server.plugin_runtime.I15
+obligation jido.agent_server.plugin_runtime.I4
+obligation jido.agent_server.plugin_runtime.I6
+obligation jido.agent_server.plugin_runtime.I8
+obligation jido.agent_server.plugin_runtime.I9
+obligation jido.ai.agent_authoring.I1
+obligation jido.ai.agent_authoring.I2
+obligation jido.ai.agent_authoring.I3
+obligation jido.ai.agent_authoring.I4
+obligation jido.ai.conversation.I1
+obligation jido.ai.conversation.I2
+obligation jido.ai.conversation.I3
+obligation jido.ai.conversation.I4
+obligation jido.ai.conversation.I5
+obligation jido.ai.model_execution.I1
+obligation jido.ai.model_execution.I2
+obligation jido.ai.model_execution.I3
+obligation jido.ai.model_execution.I4
+obligation jido.ai.model_execution.I5
+obligation jido.ai.model_execution.I6
+obligation jido.ai.model_execution.I7
+obligation jido.ai.observability.I1
+obligation jido.ai.observability.I2
+obligation jido.ai.observability.I3
+obligation jido.ai.observability.I4
+obligation jido.ai.observability.I5
+obligation jido.ai.react.I1
+obligation jido.ai.react.I10
+obligation jido.ai.react.I11
+obligation jido.ai.react.I2
+obligation jido.ai.react.I3
+obligation jido.ai.react.I4
+obligation jido.ai.react.I5
+obligation jido.ai.react.I6
+obligation jido.ai.react.I7
+obligation jido.ai.react.I8
+obligation jido.ai.react.I9
+obligation jido.ai.strategies.I1
+obligation jido.ai.strategies.I2
+obligation jido.ai.strategies.I3
+obligation jido.ai.strategies.I4
+obligation jido.ai.tools.I1
+obligation jido.ai.tools.I2
+obligation jido.ai.tools.I3
+obligation jido.ai.tools.I4
+obligation jido.ai.tools.I5
+obligation jido.ai.tools.I6
+obligation jido.ai.tools.I7
+obligation jido.ai.turn.I1
+obligation jido.ai.turn.I2
+obligation jido.ai.turn.I3
+obligation jido.ai.turn.I4
+obligation jido.ai.turn.I5
+obligation jido.ai.turn.I6
+obligation jido.ai.turn.I7
+obligation jido.application.I1
+obligation jido.application.I2
+obligation jido.application.I3
+obligation jido.catalog.I1
+obligation jido.catalog.discovery.I1
+obligation jido.codec.I1
+obligation jido.codec.I2
+obligation jido.codec.compiler.I1
+obligation jido.codec.compiler.I2
+obligation jido.codec.compiler.I3
+obligation jido.codec.term.I1
+obligation jido.codec.term.I2
+obligation jido.conversation.I1
+obligation jido.conversation.I2
+obligation jido.durable.I1
+obligation jido.durable.I2
+obligation jido.durable.I3
+obligation jido.durable.I4
+obligation jido.durable.I5
+obligation jido.durable.I6
+obligation jido.error.I1
+obligation jido.error.I2
+obligation jido.error.I3
+obligation jido.error.I4
+obligation jido.error.I5
+obligation jido.error.I6
+obligation jido.execution.I17
+obligation jido.execution.I18
+obligation jido.execution.I19
+obligation jido.execution.I20
+obligation jido.execution.I21
+obligation jido.execution.I22
+obligation jido.execution.I23
+obligation jido.execution.I25
+obligation jido.execution.I26
+obligation jido.execution.action_boundary.I1
+obligation jido.execution.action_boundary.I10
+obligation jido.execution.action_boundary.I2
+obligation jido.execution.action_boundary.I3
+obligation jido.execution.action_boundary.I4
+obligation jido.execution.action_boundary.I5
+obligation jido.execution.action_boundary.I6
+obligation jido.execution.action_boundary.I7
+obligation jido.execution.action_boundary.I8
+obligation jido.execution.action_boundary.I9
+obligation jido.expr.I1
+obligation jido.expr.I2
+obligation jido.expr.I3
+obligation jido.expr.I4
+obligation jido.flow.I10
+obligation jido.flow.I11
+obligation jido.flow.I12
+obligation jido.flow.I13
+obligation jido.flow.I14
+obligation jido.flow.I15
+obligation jido.flow.I7
+obligation jido.flow.I8
+obligation jido.flow.I9
+obligation jido.flow.inline.I1
+obligation jido.flow.inline.I2
+obligation jido.flow.inline.I3
+obligation jido.id.I1
+obligation jido.id.I2
+obligation jido.instance.I1
+obligation jido.instance.I10
+obligation jido.instance.I11
+obligation jido.instance.I12
+obligation jido.instance.I13
+obligation jido.instance.I2
+obligation jido.instance.I3
+obligation jido.instance.I4
+obligation jido.instance.I5
+obligation jido.instance.I6
+obligation jido.instance.I7
+obligation jido.instance.I8
+obligation jido.instance.I9
+obligation jido.instruction.I2
+obligation jido.instruction.I3
+obligation jido.instruction.I4
+obligation jido.instruction.I5
+obligation jido.instruction.I6
+obligation jido.joi.I1
+obligation jido.joi.I2
+obligation jido.joi.I3
+obligation jido.joi.I4
+obligation jido.persistence.I1
+obligation jido.persistence.I10
+obligation jido.persistence.I11
+obligation jido.persistence.I12
+obligation jido.persistence.I13
+obligation jido.persistence.I14
+obligation jido.persistence.I15
+obligation jido.persistence.I16
+obligation jido.persistence.I17
+obligation jido.persistence.I2
+obligation jido.persistence.I3
+obligation jido.persistence.I4
+obligation jido.persistence.I5
+obligation jido.persistence.I6
+obligation jido.persistence.I7
+obligation jido.persistence.I8
+obligation jido.persistence.I9
+obligation jido.plugin.I1
+obligation jido.plugin.I2
+obligation jido.plugin.I4
+obligation jido.plugin.I5
+obligation jido.plugin.I6
+obligation jido.plugin.I7
+obligation jido.plugin.I8
+obligation jido.plugin.I9
+obligation jido.plugin.audit.I1
+obligation jido.plugin.audit.I2
+obligation jido.plugin.audit.I3
+obligation jido.plugin.audit.I4
+obligation jido.plugin.behavior_tree.I1
+obligation jido.plugin.behavior_tree.I2
+obligation jido.plugin.behavior_tree.I3
+obligation jido.plugin.behavior_tree.I4
+obligation jido.plugin.behavior_tree.I5
+obligation jido.plugin.blackboard.I1
+obligation jido.plugin.blackboard.I2
+obligation jido.plugin.blackboard.I3
+obligation jido.plugin.blackboard.I4
+obligation jido.plugin.blackboard.I5
+obligation jido.plugin.blackboard.I6
+obligation jido.plugin.bus.I1
+obligation jido.plugin.bus.I2
+obligation jido.plugin.bus.I3
+obligation jido.plugin.bus.I4
+obligation jido.plugin.bus.I5
+obligation jido.plugin.bus.I6
+obligation jido.plugin.bus.I7
+obligation jido.plugin.bus.I8
+obligation jido.plugin.definition.I1
+obligation jido.plugin.definition.I2
+obligation jido.plugin.definition.I3
+obligation jido.plugin.ecto_state.I1
+obligation jido.plugin.fsm.I1
+obligation jido.plugin.fsm.I2
+obligation jido.plugin.fsm.I3
+obligation jido.plugin.open_workflow.I1
+obligation jido.plugin.open_workflow.I2
+obligation jido.plugin.open_workflow.I3
+obligation jido.plugin.sensor_manager.I1
+obligation jido.plugin.sensor_manager.I2
+obligation jido.plugin.sensor_manager.I3
+obligation jido.plugin.sensor_manager.I4
+obligation jido.plugin.sensor_manager.I5
+obligation jido.plugin.sensor_manager.I6
+obligation jido.plugin.sensor_manager.I7
+obligation jido.plugin.sensor_manager.I8
+obligation jido.plugin.statechart.I1
+obligation jido.plugin.statechart.I2
+obligation jido.plugin.statechart.I3
+obligation jido.plugin.timer.I1
+obligation jido.plugin.timer.I10
+obligation jido.plugin.timer.I2
+obligation jido.plugin.timer.I3
+obligation jido.plugin.timer.I4
+obligation jido.plugin.timer.I5
+obligation jido.plugin.timer.I6
+obligation jido.plugin.timer.I7
+obligation jido.plugin.timer.I8
+obligation jido.plugin.timer.I9
+obligation jido.signal.I1
+obligation jido.signal.I2
+obligation jido.signal.I3
+obligation jido.signal.I4
+obligation jido.signal.delivery.I1
+obligation jido.signal.delivery.I2
+obligation jido.signal.delivery.I3
+obligation jido.signal.delivery.I4
+obligation jido.signal.routing.I1
+obligation jido.signal.routing.I2
+obligation jido.signal.routing.I3
+obligation jido.signal.routing.I4
+obligation jido.telemetry.I1
+obligation jido.telemetry.I2
+obligation jido.telemetry.I3
+obligation jido.telemetry.I4
+obligation jido.telemetry.I8
+obligation jido.telemetry.open_telemetry.I1
+obligation jido.telemetry.open_telemetry.I2
+obligation jido.thread.I1
+obligation jido.thread.I2
+obligation jido.trace.I1
+obligation jido.trace.context.I1

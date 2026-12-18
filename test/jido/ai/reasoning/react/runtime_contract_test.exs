@@ -2184,6 +2184,40 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
   @tag obligation: "jido.ai.react.I7"
   @tag :tmp_dir
+  test "a resumed loop can request a second approval and finish", context do
+    {_instance, server, _persistence, _address} =
+      start_persisted_agent(context.tmp_dir, "repeat-review")
+
+    expect(ReqLLM, :generate_text, 3, fn model, llm_context, _options ->
+      completed = Enum.count(ReqLLM.Context.to_list(llm_context), &(&1.role == :tool))
+
+      if completed == 2 do
+        {:ok, response(model, llm_context, "Approved both.", "review-final")}
+      else
+        arguments = Jason.encode!(%{left: completed, right: 3})
+        call = ReqLLM.ToolCall.new("add-#{completed}", "add", arguments)
+        {:ok, tool_response(model, llm_context, [call], "review-#{completed}")}
+      end
+    end)
+
+    request =
+      SimpleAgent.request_signal!(%{
+        input: "Review two additions.",
+        tool_policy: %{review: ["add"], reason: "addition requires approval"}
+      })
+
+    assert {:ok, %{status: :waiting}} = Server.call(server, request)
+    first = review_match(waiting(server), "approved")
+    approve = fn match -> Jido.Signal.new!("jido.ai.review.approved", match, source: "/tests") end
+    assert {:ok, %{status: :waiting}} = Server.call(server, approve.(first))
+    second = review_match(waiting(server), "approved")
+    refute second.review_id == first.review_id
+    assert {:ok, %{status: :committed, reply: reply}} = Server.call(server, approve.(second))
+    assert reply.data.output == "Approved both."
+  end
+
+  @tag obligation: "jido.ai.react.I7"
+  @tag :tmp_dir
   test "a long turn can finish after tool approval", context do
     {_instance, server, _persistence, _address} =
       start_persisted_agent(context.tmp_dir, "long-review")

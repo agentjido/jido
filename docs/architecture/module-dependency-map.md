@@ -141,6 +141,11 @@ for the current audit and the ordered realignment.
 ### Current dependency cycles
 
 `mix xref graph --format cycles --label compile-connected` reports no cycles.
+Inline route compilation stays in `Jido.Agent.DSL.RouteMacros`. The public
+`Advance` Action and the `AfterReview` Flow both use `AdvanceLoop` for a model
+transition. Each caller supplies the fixed review continuation. This keeps
+the transition independent of the Flow that resumes it.
+
 The full runtime graph reports one smaller process-internal relationship:
 
 1. A seven-file AgentServer relationship across its root process, Effects,

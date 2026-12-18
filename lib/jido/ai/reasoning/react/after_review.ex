@@ -1,5 +1,6 @@
 defmodule Jido.AI.Reasoning.ReAct.AfterReview do
-  alias Jido.AI.Reasoning.ReAct.Actions.{Advance, ExpandNext, FinishLoop, Resume}
+  alias Jido.AI.Reasoning.ReAct
+  alias Jido.AI.Reasoning.ReAct.Actions.{AdvanceLoop, ExpandNext, FinishLoop, Resume}
   alias Jido.Joi
 
   @moduledoc false
@@ -19,8 +20,13 @@ defmodule Jido.AI.Reasoning.ReAct.AfterReview do
 
     iterate "loop" do
       state(Joi.map(), initial: result("initialize"))
-      action(Advance)
-      params(%{state: state()})
+      action(AdvanceLoop)
+
+      params(%{
+        state: state(),
+        routes: value(%{model: ReAct.AfterReview, review: ReAct.ToolReview, tools: ReAct.AfterReview})
+      })
+
       update(body_result())
       while(state(:done) == false)
       # The resumed loop can use the remaining model calls before the final stop.
