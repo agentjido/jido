@@ -156,28 +156,30 @@ defmodule Jido.AgentTest do
   defp build(attrs) when is_map(attrs) do
     routes = Map.get(attrs, :routes, [])
 
-    with {:ok, routes} <-
-           Agent.Schema.list(routes, fn {path, target} ->
-             {target, defaults} =
-               case target do
-                 {target, defaults} when is_map(defaults) -> {target, defaults}
-                 target -> {target, %{}}
-               end
-
-             with {:ok, handler} <- Agent.Route.executable(target) do
-               {:ok,
-                %{
-                  path: path,
-                  handler: handler,
-                  defaults: defaults,
-                  state: %{source: :output, path: []}
-                }}
-             end
-           end),
+    with {:ok, routes} <- Agent.Schema.list(routes, &build_route/1),
          do: Agent.define(attrs |> Map.put(:routes, routes) |> Map.put_new(:module, Agent))
   end
 
   defp build(value), do: Agent.define(value)
+
+  defp build_route({path, target}) do
+    {target, defaults} =
+      case target do
+        {target, defaults} when is_map(defaults) -> {target, defaults}
+        target -> {target, %{}}
+      end
+
+    with {:ok, handler} <- Agent.Route.executable(target) do
+      {:ok,
+       %{
+         path: path,
+         handler: handler,
+         defaults: defaults,
+         state: %{source: :output, path: []}
+       }}
+    end
+  end
+
   defp build!(attrs), do: attrs |> build() |> Jido.Error.unwrap!()
 
   defp instance!(source, opts \\ []),

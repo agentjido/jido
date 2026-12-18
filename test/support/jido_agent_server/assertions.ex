@@ -32,16 +32,20 @@ defmodule Jido.Test.AgentServer.Assertions do
   def replacement(activation, previous, opts \\ []) do
     Jido.Test.Eventually.eventually(
       fn ->
-        case Jido.AgentServer.Supervisor.worker(activation) do
-          pid when is_pid(pid) and pid != previous ->
-            if AgentServer.await_ready(pid) == :ok, do: pid
-
-          _ ->
-            nil
-        end
+        ready_replacement(activation, previous)
       end,
       opts
     )
+  end
+
+  defp ready_replacement(activation, previous) do
+    case Jido.AgentServer.Supervisor.worker(activation) do
+      pid when is_pid(pid) and pid != previous ->
+        if AgentServer.await_ready(pid) == :ok, do: pid
+
+      _ ->
+        nil
+    end
   end
 
   def start_agent(instance, agent, opts \\ []) do

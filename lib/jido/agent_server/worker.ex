@@ -36,16 +36,7 @@ defmodule Jido.AgentServer.Worker do
   def start(opts) when is_list(opts) do
     if Keyword.keyword?(opts) and not is_nil(opts[:jido]) do
       with {:ok, opts} <- Options.activation_options(opts) do
-        case ServerSupervisor.start_activation(
-               Jido.Instance.Names.agent_supervisor(opts[:jido]),
-               child_spec(opts)
-             ) do
-          {:error, {:shutdown, {:failed_to_start_child, __MODULE__, {:already_started, pid}}}} ->
-            {:error, {:already_started, pid}}
-
-          result ->
-            result
-        end
+        start_activation(opts)
       end
     else
       Lifecycle.invalid_options("start requires a Jido instance")
@@ -55,6 +46,19 @@ defmodule Jido.AgentServer.Worker do
   end
 
   def start(_), do: Lifecycle.invalid_options("options must be a keyword list")
+
+  defp start_activation(opts) do
+    case ServerSupervisor.start_activation(
+           Jido.Instance.Names.agent_supervisor(opts[:jido]),
+           child_spec(opts)
+         ) do
+      {:error, {:shutdown, {:failed_to_start_child, __MODULE__, {:already_started, pid}}}} ->
+        {:error, {:already_started, pid}}
+
+      result ->
+        result
+    end
+  end
 
   @doc "Looks up an AgentServer in one instance and partition. Returns nil when absent."
   @spec whereis(atom(), String.t(), keyword()) :: pid() | nil

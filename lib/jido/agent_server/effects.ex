@@ -12,13 +12,17 @@ defmodule Jido.AgentServer.Effects do
     if limit != :infinity and length(directives) > limit do
       {:error, :too_many_directives}
     else
-      Enum.reduce_while(directives, :ok, fn directive, :ok ->
-        case validate(directive, config) do
-          :ok -> {:cont, :ok}
-          error -> {:halt, error}
-        end
-      end)
+      validate_directives(directives, config)
     end
+  end
+
+  defp validate_directives(directives, config) do
+    Enum.reduce_while(directives, :ok, fn directive, :ok ->
+      case validate(directive, config) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   def prepare_topology_handoffs(directives, context) do
@@ -63,11 +67,9 @@ defmodule Jido.AgentServer.Effects do
 
   def next(%{effect_deadline: deadline}, now) when now >= deadline, do: :timed_out
 
-  def next(%{effects: effects, effect_index: index}, _now) when index == length(effects),
-    do: :done
-
-  def next(%{effects: effects, effect_index: index}, _now),
-    do: {:effect, Enum.at(effects, index)}
+  def next(%{effects: effects, effect_index: index}, _now) do
+    if index == Enum.count(effects), do: :done, else: {:effect, Enum.at(effects, index)}
+  end
 
   def settle(%{effect_deadline: deadline}, _result, now) when now >= deadline,
     do: :timed_out

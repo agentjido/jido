@@ -3,8 +3,8 @@ defmodule Jido.Agent.SelectionTest do
 
   alias Jido.Agent
   alias Jido.Agent.Runner
-  alias Jido.AgentServer.Command
   alias Jido.AgentServer, as: Server
+  alias Jido.AgentServer.Command
   alias Jido.Signal.Context, as: SignalContext
   alias Jido.Trace
 

@@ -1,9 +1,9 @@
 defmodule Jido.Test.AgentServer.Fixtures do
   @moduledoc false
 
+  alias __MODULE__.Add
   alias Jido.Flow
   alias Jido.Flow.Ref
-  alias __MODULE__.Add
 
   def two_step_flow do
     Flow.new!(%{

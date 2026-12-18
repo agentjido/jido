@@ -2,6 +2,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   @moduledoc false
 
   defmodule Probe do
+    @moduledoc false
     use GenServer
     def start_link(observer), do: GenServer.start_link(__MODULE__, observer, name: __MODULE__)
     def configure(mode), do: GenServer.call(__MODULE__, {:configure, mode})
@@ -61,6 +62,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Step do
+    @moduledoc false
     use Jido.Action,
       name: "durable_probe_step",
       schema: Jido.Joi.object(%{step: Jido.Joi.integer(), value: Jido.Joi.integer()})
@@ -72,6 +74,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Flow do
+    @moduledoc false
     use Jido.Flow,
       name: "durable_probe_flow",
       schema:
@@ -97,11 +100,13 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Hook do
+    @moduledoc false
     use Jido.Plugin
     def after_commit(_, _, _), do: Probe.hook()
   end
 
   defmodule BadOutput do
+    @moduledoc false
     use Jido.Flow,
       name: "durable_bad_output",
       schema: Jido.Joi.object(%{})
@@ -116,6 +121,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule EffectsFlow do
+    @moduledoc false
     use Jido.Flow,
       name: "durable_effects_flow",
       schema: Jido.Joi.object(%{})
@@ -130,6 +136,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Corrupt do
+    @moduledoc false
     @behaviour Jido.Persistence.Store
 
     def validate_options(opts), do: Jido.Persistence.File.validate_options(opts)
@@ -155,6 +162,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Storage do
+    @moduledoc false
     @behaviour Jido.Persistence.Store
     def validate_options(opts), do: Jido.Persistence.File.validate_options(opts)
     def get(key, opts), do: Jido.Persistence.File.get(key, opts)
@@ -195,6 +203,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Reject do
+    @moduledoc false
     @behaviour Jido.Persistence.Store
     def validate_options(opts), do: Jido.Persistence.File.validate_options(opts)
     def get(key, opts), do: Jido.Persistence.File.get(key, opts)
@@ -210,6 +219,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Worker do
+    @moduledoc false
     use Jido.Agent, name: "durable_probe_agent"
 
     state do
@@ -238,6 +248,7 @@ defmodule Jido.Test.AgentServer.DurableFixtures do
   end
 
   defmodule Team do
+    @moduledoc false
     use Jido.Agent, name: "durable_probe_team"
 
     routes do

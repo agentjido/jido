@@ -50,32 +50,34 @@ defmodule Jido.AgentServer.Supervisor do
 
     opts = opts |> Keyword.put(:activation_state, state) |> Keyword.put(:activation_id, activation_id)
 
-    with :ok <- register_activation(opts, activation_id) do
-      children = [
-        %{
-          id: Jido.AgentServer.PluginSupervisor,
-          start: {Jido.AgentServer.PluginSupervisor, :start_link, [[]]},
-          restart: :permanent,
-          type: :supervisor,
-          shutdown: :infinity
-        },
-        %{
-          id: Server,
-          start: {__MODULE__, :start_worker, [opts, self()]},
-          restart: :transient,
-          significant: true,
-          shutdown: 10_000
-        }
-      ]
+    case register_activation(opts, activation_id) do
+      :ok ->
+        children = [
+          %{
+            id: Jido.AgentServer.PluginSupervisor,
+            start: {Jido.AgentServer.PluginSupervisor, :start_link, [[]]},
+            restart: :permanent,
+            type: :supervisor,
+            shutdown: :infinity
+          },
+          %{
+            id: Server,
+            start: {__MODULE__, :start_worker, [opts, self()]},
+            restart: :transient,
+            significant: true,
+            shutdown: 10_000
+          }
+        ]
 
-      Supervisor.init(children,
-        strategy: :rest_for_one,
-        auto_shutdown: :any_significant,
-        max_restarts: 3,
-        max_seconds: 5
-      )
-    else
-      {:error, reason} -> exit({:shutdown, {:activation_registration_failed, reason}})
+        Supervisor.init(children,
+          strategy: :rest_for_one,
+          auto_shutdown: :any_significant,
+          max_restarts: 3,
+          max_seconds: 5
+        )
+
+      {:error, reason} ->
+        exit({:shutdown, {:activation_registration_failed, reason}})
     end
   end
 
@@ -189,13 +191,17 @@ defmodule Jido.AgentServer.Supervisor do
       if is_pid(worker) and Process.alive?(worker) do
         {:ok, worker}
       else
-        DynamicSupervisor.terminate_child(supervisor, root)
-
-        case Jido.AgentServer.Lifecycle.start_failure(root) do
-          {:ok, reason} -> {:error, reason}
-          :error -> {:error, :worker_unavailable}
-        end
+        discard_failed_activation(supervisor, root)
       end
+    end
+  end
+
+  defp discard_failed_activation(supervisor, root) do
+    DynamicSupervisor.terminate_child(supervisor, root)
+
+    case Jido.AgentServer.Lifecycle.start_failure(root) do
+      {:ok, reason} -> {:error, reason}
+      :error -> {:error, :worker_unavailable}
     end
   end
 

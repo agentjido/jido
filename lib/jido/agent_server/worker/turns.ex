@@ -91,19 +91,18 @@ defmodule Jido.AgentServer.Worker.Turns do
          :ok <- result_handoff_status(result_handoff, data),
          :error <- Continuation.terminal_result(data.server_turn) do
       case Continuation.retry(data.server_turn, signal) do
+        :new when signal.type == "jido.durable.wake" ->
+          reject_turn(type, :stale_wait, data, reply_gate)
+
         :new ->
-          if signal.type == "jido.durable.wake" do
-            reject_turn(type, :stale_wait, data, reply_gate)
-          else
-            start_turn(
-              type,
-              signal,
-              context,
-              data,
-              {:turn, turn_id, result_handoff},
-              reply_gate
-            )
-          end
+          start_turn(
+            type,
+            signal,
+            context,
+            data,
+            {:turn, turn_id, result_handoff},
+            reply_gate
+          )
 
         {:ok, result} ->
           reply_retry_result(type, data, reply_gate, result)
@@ -180,8 +179,8 @@ defmodule Jido.AgentServer.Worker.Turns do
         phase,
         data
       )
-      when is_binary(id) and byte_size(id) > 0 and is_atom(origin) and is_integer(expires) do
-    if sender == true or is_struct(sender, Agent.Address) do
+      when is_binary(id) and byte_size(id) > 0 do
+    if valid_handoff?(origin, expires, sender) do
       cond do
         address != data.agent_address ->
           {:keep_state_and_data, Projection.reply(from, {:error, :topology_address_mismatch})}
@@ -192,19 +191,11 @@ defmodule Jido.AgentServer.Worker.Turns do
         data.persistence in [nil, false] ->
           {:keep_state_and_data, Projection.reply(from, {:error, :persistence_required})}
 
-        phase != :idle or data.admission_mode != :open or
-            match?({:ok, _}, Continuation.terminal_result(data.server_turn)) ->
+        topology_busy?(data, phase) ->
           {:keep_state_and_data, Projection.reply(from, {:error, :topology_receiver_busy})}
 
         true ->
-          with :ok <- Options.cluster_admission_status(data),
-               :ok <- Lifecycle.admission_status(deadline),
-               {:ok, signal} <- Validation.normalize_signal(signal),
-               {:ok, accepted} <- Execution.topology_acceptance(data.topology_handoffs.accepted, id, sender) do
-            start_turn(:cast, signal, %{}, data, {:topology, id, {from, accepted}})
-          else
-            {:error, reason} -> {:keep_state_and_data, Projection.reply(from, {:error, reason})}
-          end
+          start_topology_turn(from, id, signal, deadline, sender, data)
       end
     else
       {:keep_state_and_data, Projection.reply(from, {:error, :invalid_topology_handoff})}
@@ -213,6 +204,10 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   def accept_topology_handoff(from, _id, _address, _signal, _deadline, _sender, _phase, _data),
     do: {:keep_state_and_data, Projection.reply(from, {:error, :invalid_topology_handoff})}
+
+  defp valid_handoff?(origin, expires, sender) do
+    is_atom(origin) and is_integer(expires) and (sender == true or is_struct(sender, Agent.Address))
+  end
 
   def handle_operation_reply(phase, result, %{active: %{operation: operation}} = data) do
     completion = Execution.complete_operation(operation)
@@ -230,6 +225,22 @@ defmodule Jido.AgentServer.Worker.Turns do
 
       true ->
         operation_result(operation.kind, result, data)
+    end
+  end
+
+  defp topology_busy?(data, phase) do
+    phase != :idle or data.admission_mode != :open or
+      match?({:ok, _}, Continuation.terminal_result(data.server_turn))
+  end
+
+  defp start_topology_turn(from, id, signal, deadline, sender, data) do
+    with :ok <- Options.cluster_admission_status(data),
+         :ok <- Lifecycle.admission_status(deadline),
+         {:ok, signal} <- Validation.normalize_signal(signal),
+         {:ok, accepted} <- Execution.topology_acceptance(data.topology_handoffs.accepted, id, sender) do
+      start_turn(:cast, signal, %{}, data, {:topology, id, {from, accepted}})
+    else
+      {:error, reason} -> {:keep_state_and_data, Projection.reply(from, {:error, reason})}
     end
   end
 
@@ -258,22 +269,9 @@ defmodule Jido.AgentServer.Worker.Turns do
         :cast -> nil
       end
 
-    turn_id =
-      case mode do
-        {:restore, receipt} -> receipt.id
-        {:handoff, receipt} -> receipt.id
-        {:turn, turn_id, _result_handoff} -> turn_id
-        {:topology, id, _from} -> id
-      end
-
-    timeout =
-      case mode do
-        {:restore, %{expires_at: :infinity}} -> :infinity
-        {:restore, receipt} -> max(0, receipt.expires_at - System.system_time(:millisecond))
-        {:handoff, %{expires_at: :infinity}} -> :infinity
-        {:handoff, receipt} -> max(0, receipt.expires_at - System.system_time(:millisecond))
-        _ -> data.turn_timeout
-      end
+    {turn_id, timeout} = turn_limits(mode, data.turn_timeout)
+    {chain_id, chain_order, predecessor_id} = turn_chain(mode, turn_id)
+    {resume_input, resume_kind} = pending_input(mode)
 
     agent = data.agent
     trace = TraceContext.begin_turn(signal)
@@ -308,30 +306,14 @@ defmodule Jido.AgentServer.Worker.Turns do
       reply: nil,
       failure_stage: nil,
       turn_id: turn_id,
-      chain_id:
-        case mode do
-          {:handoff, receipt} -> receipt.chain_id
-          _ -> turn_id
-        end,
-      chain_order:
-        case mode do
-          {:handoff, receipt} -> receipt.chain_order
-          _ -> 0
-        end,
-      handoff_predecessor_id:
-        case mode do
-          {:handoff, receipt} -> receipt.predecessor_id
-          _ -> nil
-        end,
+      chain_id: chain_id,
+      chain_order: chain_order,
+      handoff_predecessor_id: predecessor_id,
       signal_id: signal.id,
       source_signal: signal,
       turn_context: Map.drop(context, [:turn_id, :trace_context]),
       commit_hooks: [],
-      topology_acceptance:
-        case mode do
-          {:topology, _id, acceptance} -> acceptance
-          _ -> nil
-        end,
+      topology_acceptance: topology_acceptance(mode),
       topology_sends: [],
       start_version: data.state_version,
       prepared: nil,
@@ -343,30 +325,15 @@ defmodule Jido.AgentServer.Worker.Turns do
       # replaces this key with the stable execution identity for recovery.
       worker_id: {:jido_turn, self(), turn_id},
       durable: match?({:restore, _}, mode),
-      result_handoff:
-        case mode do
-          {:restore, receipt} -> Map.get(receipt, :result_handoff, false)
-          {:handoff, receipt} -> Map.get(receipt, :result_handoff, false)
-          {:turn, _turn_id, value} -> value
-          {:topology, _id, _from} -> false
-        end,
+      result_handoff: result_handoff(mode),
       persisted:
         match?({:restore, _}, mode) or
           (match?({:handoff, _}, mode) and data.persistence not in [nil, false]),
       durable_finalized: false,
       durable_next: nil,
       advance_pending: false,
-      resume_input:
-        case mode do
-          {:restore, %{resume: %{input: input, result: nil}}} -> input
-          _other -> nil
-        end,
-      resume_kind:
-        case mode do
-          {:restore, %{resume: %{input: %{event: "jido.durable.wake"}, result: nil}}} -> :timer
-          {:restore, %{resume: %{input: _input, result: nil}}} -> :event
-          _other -> nil
-        end,
+      resume_input: resume_input,
+      resume_kind: resume_kind,
       waits: [],
       wait_deadline: nil,
       wait_from: nil,
@@ -377,6 +344,40 @@ defmodule Jido.AgentServer.Worker.Turns do
       timer: timer
     }
 
+    begin_turn_execution(mode, data, active, signal, context, agent)
+  end
+
+  defp turn_limits({kind, receipt}, _timeout) when kind in [:restore, :handoff] do
+    timeout =
+      case receipt.expires_at do
+        :infinity -> :infinity
+        expires -> max(0, expires - System.system_time(:millisecond))
+      end
+
+    {receipt.id, timeout}
+  end
+
+  defp turn_limits({:turn, id, _handoff}, timeout), do: {id, timeout}
+  defp turn_limits({:topology, id, _acceptance}, timeout), do: {id, timeout}
+
+  defp turn_chain({:handoff, receipt}, _id), do: {receipt.chain_id, receipt.chain_order, receipt.predecessor_id}
+  defp turn_chain(_mode, id), do: {id, 0, nil}
+
+  defp topology_acceptance({:topology, _id, acceptance}), do: acceptance
+  defp topology_acceptance(_mode), do: nil
+
+  defp result_handoff({kind, receipt}) when kind in [:restore, :handoff], do: Map.get(receipt, :result_handoff, false)
+  defp result_handoff({:turn, _id, value}), do: value
+  defp result_handoff({:topology, _id, _from}), do: false
+
+  defp pending_input({:restore, %{resume: %{input: input, result: nil}}}) do
+    kind = if match?(%{event: "jido.durable.wake"}, input), do: :timer, else: :event
+    {input, kind}
+  end
+
+  defp pending_input(_mode), do: {nil, nil}
+
+  defp begin_turn_execution(mode, data, active, signal, context, agent) do
     case mode do
       {:restore, receipt} ->
         Execution.operation(:restore_turn, %{data | active: active}, fn ->
@@ -517,11 +518,15 @@ defmodule Jido.AgentServer.Worker.Turns do
         context = Projection.effect_context(data)
 
         Execution.operation(:effect, data, fn ->
-          case Plugin.dispatch(data, active, directive) do
-            :unowned -> Effects.run(directive, nil, context)
-            result -> result
-          end
+          dispatch_effect(data, active, directive, context)
         end)
+    end
+  end
+
+  defp dispatch_effect(data, active, directive, context) do
+    case Plugin.dispatch(data, active, directive) do
+      :unowned -> Effects.run(directive, nil, context)
+      result -> result
     end
   end
 
@@ -601,23 +606,7 @@ defmodule Jido.AgentServer.Worker.Turns do
         if kind in [:restore_turn, :restore_handoff] do
           Execution.start_durable_worker(put_in(data.active.durable, true))
         else
-          case Lifecycle.accept_continuation(data, prepared) do
-            {:ok, receipt} ->
-              data = %{
-                data
-                | server_turn: receipt,
-                  active: %{data.active | durable: true, persisted: true}
-              }
-
-              owner = self()
-
-              Execution.durable_operation(:durable_prepare, data, fn ->
-                Lifecycle.prepare_execution(data, receipt, owner)
-              end)
-
-            {:error, reason} ->
-              Execution.cleanup(data, {:error, reason})
-          end
+          prepare_durable_turn(data, prepared)
         end
 
       _instruction when not is_nil(data.active.topology_acceptance) ->
@@ -809,6 +798,26 @@ defmodule Jido.AgentServer.Worker.Turns do
       put_in(data.active.failure_stage, if(kind == :prepare, do: :preparing, else: :starting)),
       {:error, reason}
     )
+  end
+
+  defp prepare_durable_turn(data, prepared) do
+    case Lifecycle.accept_continuation(data, prepared) do
+      {:ok, receipt} ->
+        data = %{
+          data
+          | server_turn: receipt,
+            active: %{data.active | durable: true, persisted: true}
+        }
+
+        owner = self()
+
+        Execution.durable_operation(:durable_prepare, data, fn ->
+          Lifecycle.prepare_execution(data, receipt, owner)
+        end)
+
+      {:error, reason} ->
+        Execution.cleanup(data, {:error, reason})
+    end
   end
 
   defp durable_operation_result(:durable_accept, :ok, data) do
@@ -1245,35 +1254,7 @@ defmodule Jido.AgentServer.Worker.Turns do
        do: Lifecycle.collect_execution(data)
 
     {next, status, stage, count} =
-      case result do
-        result when elem(result, 0) in [:ok, :handoff] ->
-          {candidate, directives} = Projection.success_candidate_and_directives(result)
-
-          {%{
-             data
-             | agent: candidate,
-               state_version: data.state_version + 1,
-               agent_revision: data.agent_revision + 1,
-               persistence_revision:
-                 if(data.persistence in [nil, false],
-                   do: nil,
-                   else: data.state_version + 1
-                 )
-           }, :succeeded, :commit, length(directives) + length(data.active.topology_sends)}
-
-        {:error, reason} ->
-          if is_nil(data.active.from),
-            do:
-              Logger.warning(
-                "AgentServer cast turn failed: signal type #{data.active.signal_type}, " <>
-                  "reason #{inspect(Projection.log_reason(reason))}",
-                agent_id: data.agent.id,
-                turn_id: data.active.turn_id
-              )
-
-          status = Lifecycle.outcome_status(reason)
-          {data, status, data.active.failure_stage || :cleaning, 0}
-      end
+      apply_result(data, result)
 
     Execution.cancel_timer(data.active)
 
@@ -1282,6 +1263,10 @@ defmodule Jido.AgentServer.Worker.Turns do
       |> put_in([:active, :result], result)
       |> record_outcome(status, stage, status == :succeeded, count)
 
+    finish_or_dispatch(next, result)
+  end
+
+  defp finish_or_dispatch(next, result) do
     case result do
       result when elem(result, 0) in [:ok, :handoff] ->
         {_candidate, directives} = Projection.success_candidate_and_directives(result)
@@ -1292,6 +1277,38 @@ defmodule Jido.AgentServer.Worker.Turns do
 
       _ ->
         complete_terminal(next)
+    end
+  end
+
+  defp apply_result(data, result) do
+    case result do
+      result when elem(result, 0) in [:ok, :handoff] ->
+        {candidate, directives} = Projection.success_candidate_and_directives(result)
+
+        {%{
+           data
+           | agent: candidate,
+             state_version: data.state_version + 1,
+             agent_revision: data.agent_revision + 1,
+             persistence_revision:
+               if(data.persistence in [nil, false],
+                 do: nil,
+                 else: data.state_version + 1
+               )
+         }, :succeeded, :commit, length(directives) + length(data.active.topology_sends)}
+
+      {:error, reason} ->
+        if is_nil(data.active.from),
+          do:
+            Logger.warning(
+              "AgentServer cast turn failed: signal type #{data.active.signal_type}, " <>
+                "reason #{inspect(Projection.log_reason(reason))}",
+              agent_id: data.agent.id,
+              turn_id: data.active.turn_id
+            )
+
+        status = Lifecycle.outcome_status(reason)
+        {data, status, data.active.failure_stage || :cleaning, 0}
     end
   end
 

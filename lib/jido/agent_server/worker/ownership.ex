@@ -200,6 +200,13 @@ defmodule Jido.AgentServer.Worker.Ownership do
       public_ownership(data.agent_address, parent) != expected ->
         {:error, :stale_ownership}
 
+      true ->
+        validate_new_owner(data, parent, owner, request)
+    end
+  end
+
+  defp validate_new_owner(data, parent, owner, request) do
+    cond do
       not Process.alive?(owner.activation) ->
         {:error, :owner_unavailable}
 

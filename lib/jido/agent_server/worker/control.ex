@@ -156,68 +156,76 @@ defmodule Jido.AgentServer.Worker.Control do
 
       data.admission_mode == :quiescing and
           (Activation.settled?(data) or suspended_hibernation?(data)) ->
-        case data.control do
-          nil ->
-            {:keep_state, Activation.set_admission(data, :quiesced)}
-
-          %{kind: :quiesce} = control ->
-            Process.cancel_timer(control.timer)
-            data = data |> Activation.set_admission(:quiesced) |> Map.put(:control, nil)
-
-            {:keep_state, data, Projection.reply(control.from, {:ok, Projection.public_status(:quiesced, data)})}
-
-          %{kind: {:stop, reason}} = control ->
-            Process.cancel_timer(control.timer)
-            replies = Projection.reply(control.from, {:ok, Snapshot.new(data)})
-            {:stop_and_reply, reason, replies, %{data | control: nil}}
-
-          %{task: nil} ->
-            # Recovery must not reopen an interrupted writer. Keep this marker
-            # before starting storage, including the write-before-reply window.
-            Activation.persist_admission(data.activation_state, :blocked)
-
-            deadline =
-              min(
-                data.control.deadline,
-                System.monotonic_time(:millisecond) + data.persistence_timeout
-              )
-
-            Process.cancel_timer(data.control.timer)
-
-            timer =
-              Process.send_after(
-                self(),
-                {:control_timeout, data.control.token},
-                Execution.remaining_wait(deadline)
-              )
-
-            task =
-              Task.async(fn ->
-                Lifecycle.save(
-                  data,
-                  data.agent,
-                  data.state_version,
-                  data.state_version,
-                  data.server_turn
-                )
-              end)
-
-            next = %{
-              data
-              | control: %{data.control | task: task, timer: timer, deadline: deadline}
-            }
-
-            if suspended_hibernation?(data),
-              do: {:next_state, :hibernating, next},
-              else: {:keep_state, next}
-
-          _ ->
-            :keep_state_and_data
-        end
+        finish_quiescing(data)
 
       true ->
         :keep_state_and_data
     end
+  end
+
+  defp finish_quiescing(data) do
+    case data.control do
+      nil ->
+        {:keep_state, Activation.set_admission(data, :quiesced)}
+
+      %{kind: :quiesce} = control ->
+        Process.cancel_timer(control.timer)
+        data = data |> Activation.set_admission(:quiesced) |> Map.put(:control, nil)
+
+        {:keep_state, data, Projection.reply(control.from, {:ok, Projection.public_status(:quiesced, data)})}
+
+      %{kind: {:stop, reason}} = control ->
+        Process.cancel_timer(control.timer)
+        replies = Projection.reply(control.from, {:ok, Snapshot.new(data)})
+        {:stop_and_reply, reason, replies, %{data | control: nil}}
+
+      %{task: nil} ->
+        persist_quiesced(data)
+
+      _ ->
+        :keep_state_and_data
+    end
+  end
+
+  defp persist_quiesced(data) do
+    # Recovery must not reopen an interrupted writer. Keep this marker
+    # before starting storage, including the write-before-reply window.
+    Activation.persist_admission(data.activation_state, :blocked)
+
+    deadline =
+      min(
+        data.control.deadline,
+        System.monotonic_time(:millisecond) + data.persistence_timeout
+      )
+
+    Process.cancel_timer(data.control.timer)
+
+    timer =
+      Process.send_after(
+        self(),
+        {:control_timeout, data.control.token},
+        Execution.remaining_wait(deadline)
+      )
+
+    task =
+      Task.async(fn ->
+        Lifecycle.save(
+          data,
+          data.agent,
+          data.state_version,
+          data.state_version,
+          data.server_turn
+        )
+      end)
+
+    next = %{
+      data
+      | control: %{data.control | task: task, timer: timer, deadline: deadline}
+    }
+
+    if suspended_hibernation?(data),
+      do: {:next_state, :hibernating, next},
+      else: {:keep_state, next}
   end
 
   def control_timeout(data) do
@@ -243,9 +251,7 @@ defmodule Jido.AgentServer.Worker.Control do
   def control_failed(data, reason, safe?) do
     control = data.control
     Process.cancel_timer(control.timer)
-    mode = if safe?, do: if(control.prior == :open, do: :open, else: :quiesced), else: :blocked
-    # A failed idle save closes admission. Do not start an automatic retry loop.
-    mode = if control.from == nil and mode == :open, do: :quiesced, else: mode
+    mode = failure_mode(control, safe?)
     data = data |> Activation.set_admission(mode) |> Map.put(:control, nil)
     replies = Projection.reply(control.from, Lifecycle.error(reason, safe?))
 
@@ -262,6 +268,10 @@ defmodule Jido.AgentServer.Worker.Control do
         {:keep_state, Activation.arm_idle(data), replies}
     end
   end
+
+  defp failure_mode(_control, false), do: :blocked
+  defp failure_mode(%{prior: :open, from: from}, true) when not is_nil(from), do: :open
+  defp failure_mode(_control, true), do: :quiesced
 
   def handle_control_task_result(result, data) do
     Execution.complete_task(data.control.task)
@@ -396,6 +406,36 @@ defmodule Jido.AgentServer.Worker.Control do
   def terminate(phase, data) do
     Activation.cancel_idle(data)
 
+    cancel_background_work(data)
+
+    if data.active do
+      terminate_turn(phase, data)
+    end
+
+    TraceContext.clear()
+    AgentServerTelemetry.lifecycle(:stop, data.agent.id)
+    :ok
+  end
+
+  defp terminate_turn(phase, data) do
+    Execution.shutdown_operation(data.active.operation)
+
+    if phase == :effects and is_nil(data.active.effect_outcome),
+      do: Turns.record_effects(data, :indeterminate)
+
+    unless data.active.outcome do
+      Turns.record_outcome(data, :indeterminate, phase, false, 0)
+    end
+
+    # Runic also stops owned execution after abrupt owner death.
+    try do
+      Runner.cancel(data.runner, data.active.worker_id)
+    catch
+      :exit, _ -> :ok
+    end
+  end
+
+  defp cancel_background_work(data) do
     if data.control do
       Process.cancel_timer(data.control.timer)
       if data.control.task, do: Task.shutdown(data.control.task, :brutal_kill)
@@ -416,28 +456,6 @@ defmodule Jido.AgentServer.Worker.Control do
       Process.cancel_timer(data.bootstrap.timer)
       Task.shutdown(data.bootstrap.task, :brutal_kill)
     end
-
-    if data.active do
-      Execution.shutdown_operation(data.active.operation)
-
-      if phase == :effects and is_nil(data.active.effect_outcome),
-        do: Turns.record_effects(data, :indeterminate)
-
-      unless data.active.outcome do
-        Turns.record_outcome(data, :indeterminate, phase, false, 0)
-      end
-
-      # Runic also stops owned execution after abrupt owner death.
-      try do
-        Runner.cancel(data.runner, data.active.worker_id)
-      catch
-        :exit, _ -> :ok
-      end
-    end
-
-    TraceContext.clear()
-    AgentServerTelemetry.lifecycle(:stop, data.agent.id)
-    :ok
   end
 
   defp settle_topology_delivery(phase, data) do
@@ -452,28 +470,32 @@ defmodule Jido.AgentServer.Worker.Control do
         {:ok, %{}, nil}
 
       jido ->
-        registry = Jido.Instance.Names.registry(jido)
-        key = RegistrationGuard.registry_key(id, opts[:partition])
-
-        dependencies =
-          for name <- [jido, registry, Jido.Instance.Names.registration_guard(jido)],
-              do: {name, Process.whereis(name)}
-
-        with :ok <- Jido.Instance.Cluster.require_managed_activation(jido),
-             {:ok, owner} <- Options.cluster_owner(jido),
-             true <- Enum.all?(dependencies, fn {_name, pid} -> is_pid(pid) end),
-             [{root, {:activation, activation_id}}] <- Registry.lookup(registry, key),
-             true <- root == opts[:activation],
-             true <- activation_id == opts[:activation_id] do
-          monitors = Map.new(dependencies, fn {name, pid} -> {Process.monitor(pid), {name, pid}} end)
-          {:ok, monitors, owner}
-        else
-          {:error, _reason} = error -> error
-          _ -> {:error, :instance_unavailable}
-        end
+        register_dependencies(jido, id, opts)
     end
   catch
     :exit, _ -> {:error, :instance_unavailable}
+  end
+
+  defp register_dependencies(jido, id, opts) do
+    registry = Jido.Instance.Names.registry(jido)
+    key = RegistrationGuard.registry_key(id, opts[:partition])
+
+    dependencies =
+      for name <- [jido, registry, Jido.Instance.Names.registration_guard(jido)],
+          do: {name, Process.whereis(name)}
+
+    with :ok <- Jido.Instance.Cluster.require_managed_activation(jido),
+         {:ok, owner} <- Options.cluster_owner(jido),
+         true <- Enum.all?(dependencies, fn {_name, pid} -> is_pid(pid) end),
+         [{root, {:activation, activation_id}}] <- Registry.lookup(registry, key),
+         true <- root == opts[:activation],
+         true <- activation_id == opts[:activation_id] do
+      monitors = Map.new(dependencies, fn {name, pid} -> {Process.monitor(pid), {name, pid}} end)
+      {:ok, monitors, owner}
+    else
+      {:error, _reason} = error -> error
+      _ -> {:error, :instance_unavailable}
+    end
   end
 
   defp init_registered(agent, runner, opts, monitors, cluster_owner) do
@@ -528,11 +550,11 @@ defmodule Jido.AgentServer.Worker.Control do
         last_outcome: nil
       })
 
-    if data.persistence not in [nil, false] do
+    if data.persistence in [nil, false] do
+      initialize_plugins(data)
+    else
       mode = Lifecycle.persistence_mode(data.activation_state, data.persistence_mode)
       bootstrap(data, :persistence, data.persistence_timeout, fn -> Lifecycle.start(data, mode) end)
-    else
-      initialize_plugins(data)
     end
   end
 
@@ -584,13 +606,7 @@ defmodule Jido.AgentServer.Worker.Control do
       owner = self()
 
       bootstrap(data, :plugins, data.readiness_timeout, fn ->
-        runtime = Map.put(data, :owner, owner)
-
-        with :ok <- ServerSupervisor.close_execution(data.activation_state),
-             :ok <- Topology.validate(runtime.agent),
-             {:ok, refs} <- Plugin.bootstrap(data, owner),
-             {:ok, _} <- Topology.reconcile(runtime),
-             do: {:ok, refs}
+        bootstrap_plugins(data, owner)
       end)
     else
       replies = Enum.flat_map(data.ready_waiters, &Projection.reply(&1, :ok))
@@ -600,6 +616,16 @@ defmodule Jido.AgentServer.Worker.Control do
 
       {:ok, :idle, next, actions}
     end
+  end
+
+  defp bootstrap_plugins(data, owner) do
+    runtime = Map.put(data, :owner, owner)
+
+    with :ok <- ServerSupervisor.close_execution(data.activation_state),
+         :ok <- Topology.validate(runtime.agent),
+         {:ok, refs} <- Plugin.bootstrap(data, owner),
+         {:ok, _} <- Topology.reconcile(runtime),
+         do: {:ok, refs}
   end
 
   defp bootstrap(data, kind, timeout, fun) do

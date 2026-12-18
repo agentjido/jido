@@ -131,9 +131,6 @@ defmodule Jido.Agent.DSL.RouteMacros do
   defp referenced_route_body(_target, _handlers, _mappings, caller),
     do: error!(caller, "A positional target route body can contain only state and reply")
 
-  defp inline_route_body(_path, handlers, _mappings, caller) when length(handlers) != 1,
-    do: error!(caller, "A route without a positional target requires exactly one handler")
-
   defp inline_route_body(path, [{kind, meta, args}], mappings, caller) do
     caller = %{caller | line: Keyword.get(meta, :line, caller.line)}
     terminal? = kind in [:forward, :transform]
@@ -152,6 +149,9 @@ defmodule Jido.Agent.DSL.RouteMacros do
 
     {declaration, handler, state, reply}
   end
+
+  defp inline_route_body(_path, _handlers, _mappings, caller),
+    do: error!(caller, "A route without a positional target requires exactly one handler")
 
   defp executable_mappings(mappings, caller) do
     states = for {:state, _, _} = state <- mappings, do: state
@@ -276,23 +276,7 @@ defmodule Jido.Agent.DSL.RouteMacros do
     private = {:unquote, [], [private_var]}
     bound_path = {:unquote, [], [path_var]}
 
-    clauses =
-      case {pattern, body} do
-        {nil, [{:->, _, _} | _] = clauses} ->
-          Enum.map(clauses, fn
-            {:->, meta, [[head], body]} ->
-              transform_clause(private, head, body, Keyword.get(meta, :line, caller.line))
-
-            _ ->
-              error!(caller, "Transform clauses must each have one argument")
-          end)
-
-        {nil, _} ->
-          error!(caller, "A transform without an argument requires clauses")
-
-        {pattern, body} ->
-          [transform_clause(private, pattern, body, caller.line)]
-      end
+    clauses = transform_clauses(pattern, body, private, caller)
 
     declaration =
       quote line: caller.line do
@@ -304,24 +288,41 @@ defmodule Jido.Agent.DSL.RouteMacros do
         unquote_splicing(clauses)
         @doc false
         def unquote(fun)(%Jido.Signal{} = signal) do
-          try do
-            unquote(private)(signal)
-          rescue
-            error in FunctionClauseError ->
-              if error.module == __MODULE__ and error.function == unquote(private) do
-                Jido.Error.validation_result(
-                  :transform_input,
-                  [:routes, unquote(bound_path)],
-                  "Signal does not match a transform clause"
-                )
-              else
-                reraise error, __STACKTRACE__
-              end
-          end
+          unquote(private)(signal)
+        rescue
+          error in FunctionClauseError ->
+            if error.module == __MODULE__ and error.function == unquote(private) do
+              Jido.Error.validation_result(
+                :transform_input,
+                [:routes, unquote(bound_path)],
+                "Signal does not match a transform clause"
+              )
+            else
+              reraise error, __STACKTRACE__
+            end
         end
       end
 
     {declaration, quote(do: %{kind: :transform, target: {__MODULE__, unquote(fun_var), 1}})}
+  end
+
+  defp transform_clauses(pattern, body, private, caller) do
+    case {pattern, body} do
+      {nil, [{:->, _, _} | _] = clauses} ->
+        Enum.map(clauses, fn
+          {:->, meta, [[head], body]} ->
+            transform_clause(private, head, body, Keyword.get(meta, :line, caller.line))
+
+          _ ->
+            error!(caller, "Transform clauses must each have one argument")
+        end)
+
+      {nil, _} ->
+        error!(caller, "A transform without an argument requires clauses")
+
+      {pattern, body} ->
+        [transform_clause(private, pattern, body, caller.line)]
+    end
   end
 
   @doc false

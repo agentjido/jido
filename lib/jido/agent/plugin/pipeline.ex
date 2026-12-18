@@ -1,8 +1,8 @@
 defmodule Jido.Agent.Plugin.Pipeline do
   @moduledoc false
 
-  alias Jido.Agent.Directive.Reply
   alias Jido.Agent.Directive.Kind, as: DirectiveKind
+  alias Jido.Agent.Directive.Reply
   alias Jido.Agent.Plugin
   alias Jido.Agent.Plugin.Reduction
   alias Jido.Error

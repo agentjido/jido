@@ -30,39 +30,43 @@ defmodule Jido.Agent.Topology do
          {:ok, previous} <- previous_members(before, resolver) do
       members =
         Enum.map(candidate.topology.agents, fn declaration ->
-          member = Enum.find(desired, &(&1.name == declaration.name))
-          old = Enum.find(previous, &(&1.name == member.name))
-          same? = old && old.definition == member.definition && old.state == member.state
-
-          retained =
-            cond do
-              same? ->
-                before.topology.agents
-                |> Enum.find(&(&1.name == member.name))
-                |> Map.get(:identities, %{})
-
-              is_nil(before) ->
-                Map.get(declaration, :identities, %{})
-
-              true ->
-                %{}
-            end
-
-          identities =
-            Map.new(1..member.count, fn slot ->
-              identity =
-                if is_nil(before) or (same? && slot <= old.count),
-                  do: Map.get(retained, slot, "initial"),
-                  else: Jido.Id.uuid7()
-
-              {slot, identity}
-            end)
-
-          Map.put(declaration, :identities, identities)
+          identify_member(declaration, desired, previous, before)
         end)
 
       {:ok, put_in(candidate.topology.agents, members)}
     end
+  end
+
+  defp identify_member(declaration, desired, previous, before) do
+    member = Enum.find(desired, &(&1.name == declaration.name))
+    old = Enum.find(previous, &(&1.name == member.name))
+    same? = old && old.definition == member.definition && old.state == member.state
+
+    retained =
+      cond do
+        same? ->
+          before.topology.agents
+          |> Enum.find(&(&1.name == member.name))
+          |> Map.get(:identities, %{})
+
+        is_nil(before) ->
+          Map.get(declaration, :identities, %{})
+
+        true ->
+          %{}
+      end
+
+    identities =
+      Map.new(1..member.count, fn slot ->
+        identity =
+          if is_nil(before) or (same? && slot <= old.count),
+            do: Map.get(retained, slot, "initial"),
+            else: Jido.Id.uuid7()
+
+        {slot, identity}
+      end)
+
+    Map.put(declaration, :identities, identities)
   end
 
   # These checks have no enclosing Agent. Full reference and contract checks
@@ -199,9 +203,9 @@ defmodule Jido.Agent.Topology do
   defp initial(member, opts, resolver) do
     if Keyword.get(opts, :related?, true) do
       with {:ok, child} <- related(member.definition, opts, resolver),
-           {:ok, schema} <- state_schema(child),
-           :ok <- partial_initial(schema, member.initial_state),
-           do: :ok
+           {:ok, schema} <- state_schema(child) do
+        partial_initial(schema, member.initial_state)
+      end
     else
       :ok
     end
@@ -234,12 +238,13 @@ defmodule Jido.Agent.Topology do
     known = Map.new(fields)
 
     with {:ok, _} <- Schema.fields(state, Map.keys(known)),
-         {:ok, _} <-
-           Schema.list(Map.to_list(state), fn {key, value} ->
-             with :ok <- Error.prefix_result_path(partial_value(Map.fetch!(known, key), value), key),
-                  do: {:ok, {key, value}}
-           end),
+         {:ok, _} <- Schema.list(Map.to_list(state), &partial_field(&1, known)),
          do: :ok
+  end
+
+  defp partial_field({key, value}, known) do
+    with :ok <- Error.prefix_result_path(partial_value(Map.fetch!(known, key), value), key),
+         do: {:ok, {key, value}}
   end
 
   defp partial_array(schema, value) do
@@ -247,9 +252,12 @@ defmodule Jido.Agent.Topology do
     open_schema = Joi.Schema.put_inner(schema, Joi.any())
 
     with {:ok, _} <- Schema.parse_value(open_schema, value),
-         {:ok, _} <-
-           Schema.list(value, fn item -> with :ok <- partial_value(inner, item), do: {:ok, item} end),
+         {:ok, _} <- Schema.list(value, &partial_item(&1, inner)),
          do: :ok
+  end
+
+  defp partial_item(item, inner) do
+    with :ok <- partial_value(inner, item), do: {:ok, item}
   end
 
   defp connection(value, agents, plugins) do
@@ -325,18 +333,22 @@ defmodule Jido.Agent.Topology do
   defp check(connection, definition, opts, resolver) do
     with {:ok, source} <- endpoint_definition(connection.from, definition, opts, resolver),
          {:ok, destination} <- endpoint_definition(connection.to, definition, opts, resolver) do
-      if Schema.wildcard?(connection.path) do
-        {:ok, %{connection: connection, status: :unchecked, reason: :wildcard_coverage}}
-      else
-        with :ok <- accepted(destination, connection.path),
-             :ok <- produced(source, connection.path) do
-          {:ok,
-           %{
-             connection: connection,
-             status: :unchecked,
-             reason: :unknown_outputs
-           }}
-        end
+      check_coverage(connection, source, destination)
+    end
+  end
+
+  defp check_coverage(connection, source, destination) do
+    if Schema.wildcard?(connection.path) do
+      {:ok, %{connection: connection, status: :unchecked, reason: :wildcard_coverage}}
+    else
+      with :ok <- accepted(destination, connection.path),
+           :ok <- produced(source, connection.path) do
+        {:ok,
+         %{
+           connection: connection,
+           status: :unchecked,
+           reason: :unknown_outputs
+         }}
       end
     end
   end

@@ -23,13 +23,7 @@ defmodule Jido.Test.AgentServer.CommitProjection.ServerFacet do
   def after_commit(runtime, commit, opts) do
     sink = Keyword.fetch!(opts, :sink)
     Agent.update(sink, &(&1 ++ [{:commit, commit.plugin, runtime, commit}]))
-    if observer = opts[:observer], do: send(observer, {:commit_started, commit, self()})
-
-    if gate = opts[:gate] do
-      receive do
-        {:release, ^gate} -> :ok
-      end
-    end
+    await_observer(opts, commit)
 
     case opts[:result] do
       nil ->
@@ -61,6 +55,16 @@ defmodule Jido.Test.AgentServer.CommitProjection.ServerFacet do
 
         send(opts[:observer], {:reentrant_result, result})
         :ok
+    end
+  end
+
+  defp await_observer(opts, commit) do
+    if observer = opts[:observer], do: send(observer, {:commit_started, commit, self()})
+
+    if gate = opts[:gate] do
+      receive do
+        {:release, ^gate} -> :ok
+      end
     end
   end
 
