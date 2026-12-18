@@ -1,9 +1,9 @@
 defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest do
   use ExUnit.Case, async: true
 
+  alias Jido.BehaviorTree.{Blackboard, Tick}
   alias Jido.BehaviorTree.Nodes.{Failer, Inverter, Repeat, SetBlackboard, Succeeder, Wait}
-  alias Jido.BehaviorTree.{Tick, Blackboard}
-  alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, FailureNode, RunningNode, ErrorNode}
+  alias Jido.BehaviorTree.Test.Nodes.{ErrorNode, FailureNode, RunningNode, SimpleNode}
 
   describe "Wait" do
     test "returns running initially" do
@@ -26,7 +26,7 @@ defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest do
     end
 
     test "halt resets start time" do
-      wait = %Wait{duration_ms: 100, start_time: 12345}
+      wait = %Wait{duration_ms: 100, start_time: 12_345}
       halted = Wait.halt(wait)
       assert halted.start_time == nil
     end

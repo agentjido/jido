@@ -16,9 +16,9 @@ defmodule Jido.Agent.View do
   """
 
   alias Jido.Agent
+  alias Jido.Agent.Codec, as: AgentCodec
   alias Jido.Agent.Schema
   alias Jido.Catalog
-  alias Jido.Agent.Codec, as: AgentCodec
   alias Jido.Codec.{Document, Reference}
 
   @default_operation_limit 100

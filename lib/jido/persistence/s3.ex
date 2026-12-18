@@ -60,6 +60,13 @@ defmodule Jido.Persistence.S3 do
       length(Keyword.keys(opts)) != length(Enum.uniq(Keyword.keys(opts))) ->
         {:error, :duplicate_option}
 
+      true ->
+        validate_client_options(opts)
+    end
+  end
+
+  defp validate_client_options(opts) do
+    cond do
       not (is_binary(opts[:bucket]) and byte_size(opts[:bucket]) > 0) ->
         {:error, :invalid_bucket}
 
@@ -82,30 +89,38 @@ defmodule Jido.Persistence.S3 do
     with :ok <- validate_options(opts),
          :ok <- validate_key(key, opts),
          {:ok, response} <- request(:get, key, %{"x-amz-checksum-mode" => "ENABLED"}, nil, opts) do
-      case response do
-        %{status: 200} ->
-          read_object(response, key, opts)
+      read_response(response, key, opts)
+    end
+  end
 
-        %{status: 404, code: "NoSuchKey"} ->
-          {:error, :not_found}
+  defp read_missing(headers) do
+    if header(headers, "x-amz-delete-marker") == "true",
+      do: {:error, :not_found},
+      else: {:error, {:s3_status, 404}}
+  end
 
-        %{status: 404, code: "NoSuchBucket"} ->
-          {:error, :missing_bucket}
+  defp read_response(response, key, opts) do
+    case response do
+      %{status: 200} ->
+        read_object(response, key, opts)
 
-        %{status: 404, headers: headers} = response ->
-          if header(headers, "x-amz-delete-marker") == "true",
-            do: {:error, :not_found},
-            else: {:error, {:s3_status, response.status}}
+      %{status: 404, code: "NoSuchKey"} ->
+        {:error, :not_found}
 
-        %{status: 403} ->
-          {:error, :access_denied}
+      %{status: 404, code: "NoSuchBucket"} ->
+        {:error, :missing_bucket}
 
-        %{status: status} when is_integer(status) ->
-          {:error, {:s3_status, status}}
+      %{status: 404, headers: headers} ->
+        read_missing(headers)
 
-        _ ->
-          {:error, :invalid_s3_response}
-      end
+      %{status: 403} ->
+        {:error, :access_denied}
+
+      %{status: status} when is_integer(status) ->
+        {:error, {:s3_status, status}}
+
+      _ ->
+        {:error, :invalid_s3_response}
     end
   end
 
@@ -174,32 +189,8 @@ defmodule Jido.Persistence.S3 do
     headers = Map.put(headers, "x-amz-checksum-sha256", checksum)
 
     case request(:put, key, headers, value, opts) do
-      {:ok, %{status: 200}} ->
-        :ok
-
-      {:ok, %{status: 412, code: "PreconditionFailed"}} ->
-        if conditional?(headers),
-          do: {:error, :conflict},
-          else: {:error, {:indeterminate, :unexpected_precondition}}
-
-      {:ok, %{status: 409, code: "ConditionalRequestConflict"}} ->
-        if conditional?(headers),
-          do: {:error, :conflict},
-          else: {:error, {:indeterminate, :unexpected_precondition}}
-
-      {:ok, %{status: 404, code: "NoSuchKey"}} ->
-        if Map.has_key?(headers, "if-match"),
-          do: {:error, :conflict},
-          else: {:error, {:indeterminate, :missing_object}}
-
-      {:ok, %{status: 403}} ->
-        {:error, {:indeterminate, :access_denied}}
-
-      {:ok, %{status: status}} when is_integer(status) ->
-        {:error, {:indeterminate, {:s3_status, status}}}
-
-      {:ok, _response} ->
-        {:error, {:indeterminate, :invalid_s3_response}}
+      {:ok, response} ->
+        write_response(response, headers)
 
       {:error, {:rejected, _reason}} = error ->
         error
@@ -210,6 +201,29 @@ defmodule Jido.Persistence.S3 do
       {:error, reason} ->
         {:error, {:indeterminate, reason}}
     end
+  end
+
+  defp write_response(%{status: 200}, _headers), do: :ok
+  defp write_response(%{status: 412, code: "PreconditionFailed"}, headers), do: precondition_result(headers)
+  defp write_response(%{status: 409, code: "ConditionalRequestConflict"}, headers), do: precondition_result(headers)
+
+  defp write_response(%{status: 404, code: "NoSuchKey"}, headers) do
+    if Map.has_key?(headers, "if-match"),
+      do: {:error, :conflict},
+      else: {:error, {:indeterminate, :missing_object}}
+  end
+
+  defp write_response(%{status: 403}, _headers), do: {:error, {:indeterminate, :access_denied}}
+
+  defp write_response(%{status: status}, _headers) when is_integer(status),
+    do: {:error, {:indeterminate, {:s3_status, status}}}
+
+  defp write_response(_response, _headers), do: {:error, {:indeterminate, :invalid_s3_response}}
+
+  defp precondition_result(headers) do
+    if conditional?(headers),
+      do: {:error, :conflict},
+      else: {:error, {:indeterminate, :unexpected_precondition}}
   end
 
   defp preflight(key, value, opts) do

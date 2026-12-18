@@ -103,17 +103,7 @@ defmodule Jido.Plugin.Timer do
   alias Jido.Joi
   alias Jido.Plugin.{Context, Init}
 
-  alias Jido.Plugin.Timer.{
-    Cancel,
-    CronRules,
-    Cron,
-    Every,
-    Occurrence,
-    Pause,
-    Resume,
-    Runtime,
-    Schedule
-  }
+  alias Jido.Plugin.Timer.{Cancel, Cron, CronRules, Every, Occurrence, Pause, Resume, Runtime, Schedule}
 
   alias Jido.Plugin.Timer.Signal.Tick
 
@@ -312,7 +302,7 @@ defmodule Jido.Plugin.Timer do
           {:ok, DateTime.t()} | {:error, term()}
   def next_occurrence(expression, timezone, %DateTime{} = after_time)
       when is_binary(expression) and is_binary(timezone) do
-    extended? = length(String.split(expression)) > 5
+    extended? = Enum.count_until(String.split(expression), 6) > 5
 
     with {:ok, cron} <- Parser.parse(expression, extended?),
          {:ok, local_after} <- DateTime.shift_zone(after_time, timezone) do
@@ -432,9 +422,9 @@ defmodule Jido.Plugin.Timer do
           :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_runtime_options(opts) do
     with :ok <- validate_retry_delay(Keyword.fetch(opts, :retry_delay_ms)),
-         :ok <- validate_time_scale(Keyword.fetch(opts, :time_scale)),
-         :ok <- validate_delivery_adapter(Keyword.fetch(opts, :delivery_adapter)),
-         do: :ok
+         :ok <- validate_time_scale(Keyword.fetch(opts, :time_scale)) do
+      validate_delivery_adapter(Keyword.fetch(opts, :delivery_adapter))
+    end
   end
 
   defp validate_cron_options!(opts) do
@@ -565,17 +555,19 @@ defmodule Jido.Plugin.Timer do
   end
 
   defp apply_directive(%Every{} = directive, {:ok, state}) do
-    with {:ok, generation} <- interval_generation(state, directive) do
-      spec = Every.build_spec(directive.interval_ms, directive.signal, generation)
+    case interval_generation(state, directive) do
+      {:ok, generation} ->
+        spec = Every.build_spec(directive.interval_ms, directive.signal, generation)
 
-      state =
-        state
-        |> put_in([:every, directive.job_id], spec)
-        |> update_in([:cron], &Map.delete(&1, directive.job_id))
+        state =
+          state
+          |> put_in([:every, directive.job_id], spec)
+          |> update_in([:cron], &Map.delete(&1, directive.job_id))
 
-      {:cont, {:ok, state}}
-    else
-      {:error, reason} -> {:halt, {:error, reason}}
+        {:cont, {:ok, state}}
+
+      {:error, reason} ->
+        {:halt, {:error, reason}}
     end
   end
 

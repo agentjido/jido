@@ -131,42 +131,40 @@ defmodule Jido.Agent.Directive do
   end
 
   defp validate_custom(module, directive) do
-    try do
-      case module.validate(directive) do
-        {:ok, %{__struct__: ^module} = validated} ->
-          {:ok, validated}
+    case module.validate(directive) do
+      {:ok, %{__struct__: ^module} = validated} ->
+        {:ok, validated}
 
-        {:ok, %{__struct__: actual}} ->
-          {:error,
-           Jido.Error.validation_error("Agent Directive validation changed its type",
-             details: %{expected: module, actual: actual}
-           )}
-
-        {:error, [%{code: _, path: _, message: _} | _] = issues} ->
-          invalid_schema(issues)
-
-        {:error, _reason} = error ->
-          error
-
-        result ->
-          {:error,
-           Jido.Error.validation_error("Agent Directive validate/1 returned an invalid result",
-             details: %{directive: module, result: result}
-           )}
-      end
-    rescue
-      error ->
+      {:ok, %{__struct__: actual}} ->
         {:error,
-         Jido.Error.execution_error("Agent Directive validation failed",
-           details: %{directive: module, error: error}
+         Jido.Error.validation_error("Agent Directive validation changed its type",
+           details: %{expected: module, actual: actual}
          )}
-    catch
-      kind, reason ->
+
+      {:error, [%{code: _, path: _, message: _} | _] = issues} ->
+        invalid_schema(issues)
+
+      {:error, _reason} = error ->
+        error
+
+      result ->
         {:error,
-         Jido.Error.execution_error("Agent Directive validation failed",
-           details: %{directive: module, kind: kind, reason: reason}
+         Jido.Error.validation_error("Agent Directive validate/1 returned an invalid result",
+           details: %{directive: module, result: result}
          )}
     end
+  rescue
+    error ->
+      {:error,
+       Jido.Error.execution_error("Agent Directive validation failed",
+         details: %{directive: module, error: error}
+       )}
+  catch
+    kind, reason ->
+      {:error,
+       Jido.Error.execution_error("Agent Directive validation failed",
+         details: %{directive: module, kind: kind, reason: reason}
+       )}
   end
 
   @doc """

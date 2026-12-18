@@ -1,6 +1,8 @@
 defmodule Jido.Telemetry.PersistenceTest do
   use Covenant.Case, component: "jido.telemetry", async: false
 
+  import Jido.Test.InvalidCall
+
   import ExUnit.CaptureLog
 
   alias Jido.Telemetry
@@ -232,20 +234,20 @@ defmodule Jido.Telemetry.PersistenceTest do
   test "persistence observation rejects unsupported calls before work runs" do
     refute_received :ran
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Persistence, :observe, [
-        :invalid,
-        nil,
-        String,
-        "agent-1",
-        [],
-        fn -> send(self(), :ran) end
-      ])
-    end
+    assert_rejected(
+      FunctionClauseError,
+      {Persistence, :observe,
+       [
+         :invalid,
+         nil,
+         String,
+         "agent-1",
+         [],
+         fn -> send(self(), :ran) end
+       ]}
+    )
 
-    assert_raise FunctionClauseError, fn ->
-      apply(Persistence, :observe, [:load, nil, String, "agent-1", [], :not_a_function])
-    end
+    assert_rejected(FunctionClauseError, {Persistence, :observe, [:load, nil, String, "agent-1", [], :not_a_function]})
 
     refute_received :ran
   end

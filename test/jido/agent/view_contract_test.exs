@@ -5,8 +5,8 @@ defmodule Jido.Agent.ViewContractTest do
   alias Jido.Agent.View
   alias Jido.Catalog
   alias Jido.Codec.Document
-  alias Jido.Test.AgentServer.Fixtures.{Add, CounterAgent}
   alias Jido.Test.Agent.Contract, as: F
+  alias Jido.Test.AgentServer.Fixtures.{Add, CounterAgent}
 
   defp registry do
     Catalog.from_targets!(__MODULE__, :jido, %{
@@ -139,13 +139,13 @@ defmodule Jido.Agent.ViewContractTest do
     definition = Agent.define!(%{name: "view_limits", routes: routes})
 
     assert {:ok, default_view} = View.project(definition, registry())
-    assert length(default_view["operations"]["items"]) == 100
+    assert Enum.count(default_view["operations"]["items"]) == 100
 
     assert {:ok, zero_view} = View.project(definition, registry(), operation_limit: 0)
     assert zero_view["operations"]["items"] == []
 
     assert {:ok, maximum_view} = View.project(definition, registry(), operation_limit: 500)
-    assert length(maximum_view["operations"]["items"]) == 500
+    assert Enum.count(maximum_view["operations"]["items"]) == 500
 
     for invalid <- [-1, 501] do
       assert {:error, %{message: message}} =

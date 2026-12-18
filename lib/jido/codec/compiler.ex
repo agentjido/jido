@@ -66,24 +66,7 @@ defmodule Jido.Codec.Compiler do
 
   defp functions_ast(schema, plan, json_schema) do
     quote do
-      @doc "Decodes a bounded JSON object with this module's Joi schema."
-      @spec decode(binary()) :: {:ok, term()} | {:error, term()}
-      def decode(json) when is_binary(json), do: try_load_codec_document(:json, json)
-      def decode(_value), do: {:error, [Joi.invalid_type_issue(:string)]}
-
-      @doc "Decodes a bounded JSON object or raises on invalid input."
-      @spec decode!(binary()) :: term()
-      def decode!(json) when is_binary(json) do
-        Jido.Codec.Compiler.unwrap!(load_codec_document(:json, json))
-      end
-
-      @doc "Converts a decoded JSON object with this module's Joi schema."
-      @spec from_map(map()) :: {:ok, term()} | {:error, term()}
-      def from_map(value), do: try_load_codec_document(:map, value)
-
-      @doc "Converts a decoded JSON object or raises on invalid input."
-      @spec from_map!(map()) :: term()
-      def from_map!(value), do: Jido.Codec.Compiler.unwrap!(load_codec_document(:map, value))
+      unquote(decoder_functions())
 
       defp try_load_codec_document(format, input) do
         load_codec_document(format, input)
@@ -116,6 +99,29 @@ defmodule Jido.Codec.Compiler do
     end
   end
 
+  defp decoder_functions do
+    quote do
+      @doc "Decodes a bounded JSON object with this module's Joi schema."
+      @spec decode(binary()) :: {:ok, term()} | {:error, term()}
+      def decode(json) when is_binary(json), do: try_load_codec_document(:json, json)
+      def decode(_value), do: {:error, [Joi.invalid_type_issue(:string)]}
+
+      @doc "Decodes a bounded JSON object or raises on invalid input."
+      @spec decode!(binary()) :: term()
+      def decode!(json) when is_binary(json) do
+        Jido.Codec.Compiler.unwrap!(load_codec_document(:json, json))
+      end
+
+      @doc "Converts a decoded JSON object with this module's Joi schema."
+      @spec from_map(map()) :: {:ok, term()} | {:error, term()}
+      def from_map(value), do: try_load_codec_document(:map, value)
+
+      @doc "Converts a decoded JSON object or raises on invalid input."
+      @spec from_map!(map()) :: term()
+      def from_map!(value), do: Jido.Codec.Compiler.unwrap!(load_codec_document(:map, value))
+    end
+  end
+
   defp wire_json_schema(json, {:struct, module, fields, _unknown}, owner) do
     if module != owner and compiled_codec?(module),
       do: Map.delete(module.json_schema(), :"$schema"),
@@ -129,13 +135,17 @@ defmodule Jido.Codec.Compiler do
     do: %{json | items: wire_json_schema(items, inner, owner)}
 
   defp wire_json_schema(%{anyOf: variants} = json, {:union, branches}, owner)
-       when length(variants) == length(branches) do
-    variants =
-      variants
-      |> Enum.zip(branches)
-      |> Enum.map(fn {variant, {_schema, plan}} -> wire_json_schema(variant, plan, owner) end)
+       when is_list(variants) and is_list(branches) do
+    if not List.improper?(variants) and not List.improper?(branches) and Enum.count(variants) == Enum.count(branches) do
+      variants =
+        variants
+        |> Enum.zip(branches)
+        |> Enum.map(fn {variant, {_schema, plan}} -> wire_json_schema(variant, plan, owner) end)
 
-    %{json | anyOf: variants}
+      %{json | anyOf: variants}
+    else
+      json
+    end
   end
 
   defp wire_json_schema(json, _plan, _owner), do: json
@@ -270,14 +280,7 @@ defmodule Jido.Codec.Compiler do
         {:struct, module, compile_fields(fields || [], env), Schema.unknown_keys(schema)}
 
       :map ->
-        {:ok, fields} = Schema.fields(schema)
-
-        if is_list(fields) do
-          {:object, compile_fields(fields, env), Schema.unknown_keys(schema)}
-        else
-          {:ok, key_schema, value_schema} = Schema.map_types(schema)
-          {:map, compile_optional_plan(key_schema, env), compile_optional_plan(value_schema, env)}
-        end
+        compile_map_plan(schema, env)
 
       :array ->
         {:ok, inner} = Schema.inner(schema)
@@ -295,14 +298,23 @@ defmodule Jido.Codec.Compiler do
         {:ok, value} = Schema.literal(schema)
         {:literal, value}
 
-      :atom ->
-        :atom
+      kind ->
+        scalar_plan(kind, env)
+    end
+  end
 
-      :lazy ->
-        compile_error!(env, "lazy Joi schemas cannot be compiled into JSON codecs")
+  defp scalar_plan(:atom, _env), do: :atom
+  defp scalar_plan(:lazy, env), do: compile_error!(env, "lazy Joi schemas cannot be compiled into JSON codecs")
+  defp scalar_plan(_kind, _env), do: :value
 
-      _kind ->
-        :value
+  defp compile_map_plan(schema, env) do
+    {:ok, fields} = Schema.fields(schema)
+
+    if is_list(fields) do
+      {:object, compile_fields(fields, env), Schema.unknown_keys(schema)}
+    else
+      {:ok, key_schema, value_schema} = Schema.map_types(schema)
+      {:map, compile_optional_plan(key_schema, env), compile_optional_plan(value_schema, env)}
     end
   end
 
@@ -420,10 +432,8 @@ defmodule Jido.Codec.Compiler do
   end
 
   defp decode_value(value, {:enum, :atom, values}, _owner, _path) when is_binary(value) do
-    case Enum.find_value(values, fn {wire_value, parsed_value} ->
-           if Atom.to_string(wire_value) == value, do: {:found, parsed_value}
-         end) do
-      {:found, atom} -> {:ok, atom}
+    case Enum.find(values, fn {wire, _parsed} -> Atom.to_string(wire) == value end) do
+      {_wire, atom} -> {:ok, atom}
       nil -> {:ok, value}
     end
   end
@@ -462,22 +472,24 @@ defmodule Jido.Codec.Compiler do
     with :ok <- check_unknown_keys(value, json_keys, unknown, path) do
       initial = if unknown == :preserve, do: Map.drop(value, MapSet.to_list(json_keys)), else: %{}
 
-      Enum.reduce_while(fields, {:ok, initial}, fn {field, json_key, plan, opts}, {:ok, acc} ->
-        case Map.fetch(value, json_key) do
-          {:ok, raw} ->
-            case decode_value(raw, plan, owner, [json_key | path]) do
-              {:ok, decoded} ->
-                decoded = run_callback(decoded, Keyword.get(opts, :decode), owner)
-                {:cont, {:ok, Map.put(acc, field, decoded)}}
+      Enum.reduce_while(fields, {:ok, initial}, &decode_field(&1, &2, value, owner, path))
+    end
+  end
 
-              {:error, _reason} = error ->
-                {:halt, error}
-            end
+  defp decode_field({field, json_key, plan, opts}, {:ok, acc}, value, owner, path) do
+    case Map.fetch(value, json_key) do
+      {:ok, raw} ->
+        case decode_value(raw, plan, owner, [json_key | path]) do
+          {:ok, decoded} ->
+            decoded = run_callback(decoded, Keyword.get(opts, :decode), owner)
+            {:cont, {:ok, Map.put(acc, field, decoded)}}
 
-          :error ->
-            {:cont, {:ok, acc}}
+          {:error, _reason} = error ->
+            {:halt, error}
         end
-      end)
+
+      :error ->
+        {:cont, {:ok, acc}}
     end
   end
 
@@ -501,18 +513,7 @@ defmodule Jido.Codec.Compiler do
     encoded = encode_fields(value, fields, owner)
 
     if unknown == :preserve do
-      known = MapSet.new(fields, &elem(&1, 0))
-      wire_keys = MapSet.new(fields, &elem(&1, 1))
-
-      Enum.reduce(value, encoded, fn {key, child}, acc ->
-        if MapSet.member?(known, key) do
-          acc
-        else
-          wire_key = encode_map_key(key)
-          if MapSet.member?(wire_keys, wire_key), do: duplicate_wire_key!(wire_key)
-          put_wire_key!(acc, wire_key, encode_value(child, :value, owner))
-        end
-      end)
+      encode_unknown_fields(value, fields, encoded, owner)
     else
       encoded
     end
@@ -554,22 +555,43 @@ defmodule Jido.Codec.Compiler do
 
   defp encode_value(value, _plan, _owner), do: value
 
-  defp encode_fields(value, fields, owner) do
-    Enum.reduce(fields, %{}, fn {field, json_key, plan, opts}, acc ->
-      case fetch_field(value, field) do
-        {:ok, nil} ->
-          if Keyword.get(opts, :omit, false) == nil,
-            do: acc,
-            else: Map.put(acc, json_key, nil)
+  defp encode_unknown_field(key, child, acc, wire_keys, owner) do
+    wire_key = encode_map_key(key)
+    if MapSet.member?(wire_keys, wire_key), do: duplicate_wire_key!(wire_key)
+    put_wire_key!(acc, wire_key, encode_value(child, :value, owner))
+  end
 
-        {:ok, child} ->
-          child = run_callback(child, Keyword.get(opts, :encode), owner)
-          Map.put(acc, json_key, encode_value(child, plan, owner))
+  defp encode_unknown_fields(value, fields, encoded, owner) do
+    known = MapSet.new(fields, &elem(&1, 0))
+    wire_keys = MapSet.new(fields, &elem(&1, 1))
 
-        :error ->
-          acc
+    Enum.reduce(value, encoded, fn {key, child}, acc ->
+      if MapSet.member?(known, key) do
+        acc
+      else
+        encode_unknown_field(key, child, acc, wire_keys, owner)
       end
     end)
+  end
+
+  defp encode_fields(value, fields, owner) do
+    Enum.reduce(fields, %{}, &encode_field(&1, &2, value, owner))
+  end
+
+  defp encode_field({field, json_key, plan, opts}, acc, value, owner) do
+    case fetch_field(value, field) do
+      {:ok, nil} ->
+        if Keyword.get(opts, :omit, false) == nil,
+          do: acc,
+          else: Map.put(acc, json_key, nil)
+
+      {:ok, child} ->
+        child = run_callback(child, Keyword.get(opts, :encode), owner)
+        Map.put(acc, json_key, encode_value(child, plan, owner))
+
+      :error ->
+        acc
+    end
   end
 
   defp fetch_field(value, field) when is_map(value), do: Map.fetch(value, field)

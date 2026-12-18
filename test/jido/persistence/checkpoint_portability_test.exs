@@ -97,7 +97,7 @@ defmodule Jido.Persistence.CheckpointPortabilityTest do
                :runtime
              ]
 
-      assert length(path) <= 20
+      assert Enum.count(path) <= 20
     end
   end
 

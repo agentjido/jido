@@ -4,8 +4,8 @@ defmodule Jido.Exec.StoredFlowTest do
   alias Jido.Exec
   alias Jido.Flow
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Action.Fixtures.Actions.Add
+  alias Jido.Test.Flow.Codec, as: Codec
 
   test "a JSON Flow keeps stable executable component identities" do
     flow = ten_step_flow()

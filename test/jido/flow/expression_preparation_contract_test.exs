@@ -1,8 +1,8 @@
 defmodule Jido.Flow.ValuePreparationContractTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Flow.Definition
   alias Jido.Error.ValidationError
+  alias Jido.Flow.Definition
   alias Jido.Flow.Ref
   alias Jido.Test.Action.Fixtures.Actions.Add
   alias Jido.Test.Flow.Fixtures.NestedFlow

@@ -19,11 +19,11 @@ end
 
 defmodule Jido.Flow.RefPathAuthoringTest do
   use ExUnit.Case, async: true
+  alias Jido.Error.ValidationError
   alias Jido.Flow
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
-  alias Jido.Error.ValidationError
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   defmodule CountedAction do
     use Jido.Action, name: "counted_reference_action"

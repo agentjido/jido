@@ -40,7 +40,7 @@ defmodule Jido.AI.Conversation.ContractTest do
     assert {:ok, %{entries: expected}} = Projection.explain(full, @window)
     identity = &Map.drop(&1, [:seq])
     assert Enum.map(actual, identity) == Enum.map(expected, identity)
-    assert length(session.thread.entries) == 6
+    assert Enum.count(session.thread.entries) == 6
     assert Enum.count(session.thread.entries, &(&1.kind == :ai_request_outcome)) == 2
     assert {:ok, empty} = Projection.window([], @window)
     assert empty.thread.entries == []

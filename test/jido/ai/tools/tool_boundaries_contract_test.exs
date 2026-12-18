@@ -1,7 +1,7 @@
 defmodule Jido.AI.Tools.BoundariesContractTest do
   use Covenant.Case, component: "jido.ai.tools", async: true
 
-  alias Jido.AI.{ToolResult, ToolSource, Toolset}
+  alias Jido.AI.{ToolResult, Toolset, ToolSource}
   alias Jido.Test.AI.Tools
 
   defmodule VariableSource do

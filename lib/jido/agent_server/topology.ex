@@ -3,9 +3,9 @@ defmodule Jido.AgentServer.Topology do
   use GenServer
   alias Jido.Agent
   alias Jido.Agent.Topology, as: AgentTopology
-  alias Jido.AgentServer.Worker, as: Server
-  alias Jido.AgentServer.{Lifecycle, Effects}
+  alias Jido.AgentServer.{Effects, Lifecycle}
   alias Jido.AgentServer.Supervisor, as: ServerSupervisor
+  alias Jido.AgentServer.Worker, as: Server
   alias Jido.Signal
   alias Jido.Signal.Bus
 
@@ -54,18 +54,10 @@ defmodule Jido.AgentServer.Topology do
   end
 
   def validate(%Agent{} = agent) do
-    with :ok <-
-           reduce(agent.topology.agents, fn member ->
-             with {:ok, child} <- Agent.Validation.resolve(member.definition),
-                  do: validate(child)
-           end) do
+    with :ok <- reduce(agent.topology.agents, &validate_member/1) do
       supported? =
         Enum.all?(agent.topology.connections, fn edge ->
-          Enum.all?([edge.from, edge.to], fn
-            %{kind: :agent} -> true
-            %{kind: :bus, name: name} -> name in buses(agent)
-            _ -> false
-          end)
+          Enum.all?([edge.from, edge.to], &supported_endpoint?(&1, agent))
         end)
 
       if supported?,
@@ -79,6 +71,15 @@ defmodule Jido.AgentServer.Topology do
     end
   end
 
+  defp validate_member(member) do
+    with {:ok, child} <- Agent.Validation.resolve(member.definition),
+         do: validate(child)
+  end
+
+  defp supported_endpoint?(%{kind: :agent}, _agent), do: true
+  defp supported_endpoint?(%{kind: :bus, name: name}, agent), do: name in buses(agent)
+  defp supported_endpoint?(_endpoint, _agent), do: false
+
   def requires_activation?(agent) do
     not AgentTopology.empty?(agent.topology) or buses(agent) != []
   end
@@ -89,29 +90,33 @@ defmodule Jido.AgentServer.Topology do
          {:ok, active, timeout} <- Lifecycle.control_options(opts),
          deadline = System.monotonic_time(:millisecond) + timeout,
          {:ok, context} <- child_context(server, deadline) do
-      tag = tag(name, slot)
-
-      case Map.fetch(plans(context.state), tag) do
-        {:ok, %{name: ^name, slot: ^slot}} ->
-          mark_removed(context.state, tag)
-
-          case remove_planned_child(context, tag, active, deadline) do
-            :ok ->
-              put_plans(context.state, Map.delete(plans(context.state), tag))
-              :ok
-
-            {:error, reason} ->
-              {:error, {:topology_removal_incomplete, reason}}
-          end
-
-        :error ->
-          if MapSet.member?(removed(context.state), tag),
-            do: :ok,
-            else: {:error, :topology_member_not_found}
-      end
+      remove_member_slot(context, name, slot, active, deadline)
     end
   rescue
     ArgumentError -> {:error, {:topology_removal_incomplete, :topology_unavailable}}
+  end
+
+  defp remove_member_slot(context, name, slot, active, deadline) do
+    tag = tag(name, slot)
+
+    case Map.fetch(plans(context.state), tag) do
+      {:ok, %{name: ^name, slot: ^slot}} ->
+        mark_removed(context.state, tag)
+
+        case remove_planned_child(context, tag, active, deadline) do
+          :ok ->
+            put_plans(context.state, Map.delete(plans(context.state), tag))
+            :ok
+
+          {:error, reason} ->
+            {:error, {:topology_removal_incomplete, reason}}
+        end
+
+      :error ->
+        if MapSet.member?(removed(context.state), tag),
+          do: :ok,
+          else: {:error, :topology_member_not_found}
+    end
   end
 
   defp remove_planned_child(context, tag, active, deadline) do
@@ -121,9 +126,8 @@ defmodule Jido.AgentServer.Topology do
 
       [{_, %{root: _root} = record}] ->
         with {:ok, entries} <- activation_tree(context, tag, record, deadline),
-             :ok <- quiesce_tree(entries, active, deadline),
-             :ok <- stop_tree(entries, deadline) do
-          :ok
+             :ok <- quiesce_tree(entries, active, deadline) do
+          stop_tree(entries, deadline)
         end
 
       [{_, %{caller: _caller}}] ->
@@ -137,22 +141,26 @@ defmodule Jido.AgentServer.Topology do
     root = record.root
 
     if Process.alive?(root) do
-      case ServerSupervisor.live_worker(root) do
-        worker when is_pid(worker) ->
-          with {:ok, supervisor} <- existing_child_supervisor(context, record.placement),
-               {:ok, child_context} <- child_context(worker, deadline),
-               {:ok, descendants} <- child_entries(child_context, deadline) do
-            entry = tree_entry(context.state, tag, record, supervisor, worker)
-            {:ok, [entry | descendants]}
-          end
-
-        nil ->
-          {:error, :topology_member_unavailable}
-      end
+      live_activation_tree(context, tag, record, deadline)
     else
       with {:ok, supervisor} <- existing_child_supervisor(context, record.placement) do
         {:ok, [tree_entry(context.state, tag, record, supervisor, nil)]}
       end
+    end
+  end
+
+  defp live_activation_tree(context, tag, record, deadline) do
+    case ServerSupervisor.live_worker(record.root) do
+      worker when is_pid(worker) ->
+        with {:ok, supervisor} <- existing_child_supervisor(context, record.placement),
+             {:ok, child_context} <- child_context(worker, deadline),
+             {:ok, descendants} <- child_entries(child_context, deadline) do
+          entry = tree_entry(context.state, tag, record, supervisor, worker)
+          {:ok, [entry | descendants]}
+        end
+
+      nil ->
+        {:error, :topology_member_unavailable}
     end
   end
 
@@ -217,10 +225,12 @@ defmodule Jido.AgentServer.Topology do
           {:halt, {:error, :quiesce_timeout}}
       end
     end)
-    |> tap(fn _result ->
-      Enum.each(tasks, fn task ->
-        if Process.alive?(task.pid), do: Task.shutdown(task, :brutal_kill)
-      end)
+    |> tap(fn _result -> shutdown_tasks(tasks) end)
+  end
+
+  defp shutdown_tasks(tasks) do
+    Enum.each(tasks, fn task ->
+      if Process.alive?(task.pid), do: Task.shutdown(task, :brutal_kill)
     end)
   end
 
@@ -405,23 +415,9 @@ defmodule Jido.AgentServer.Topology do
     with {:ok, members} <-
            AgentTopology.bind(agent, agent.state, &Agent.Validation.resolve/2) do
       desired =
-        Map.new(
-          for member <- members, index <- 1..member.count do
-            tag = tag(member.name, index)
-            declaration = Enum.find(agent.topology.agents, &(&1.name == member.name))
-            default = if data.persistence, do: "initial"
-            identity = Map.get(declaration, :identities, %{}) |> Map.get(index, default)
-
-            {tag,
-             %{
-               name: member.name,
-               slot: index,
-               definition: member.definition,
-               state: member.state,
-               identity: identity
-             }}
-          end
-        )
+        for member <- members, index <- 1..member.count, into: %{} do
+          member_plan(agent, member, index, data.persistence)
+        end
         |> Map.drop(MapSet.to_list(removed(data.activation_state)))
 
       previous = plans(data.activation_state)
@@ -434,6 +430,22 @@ defmodule Jido.AgentServer.Topology do
         {:ok, desired}
       end
     end
+  end
+
+  defp member_plan(agent, member, index, persistence) do
+    tag = tag(member.name, index)
+    declaration = Enum.find(agent.topology.agents, &(&1.name == member.name))
+    default = if persistence, do: "initial"
+    identity = Map.get(declaration, :identities, %{}) |> Map.get(index, default)
+
+    {tag,
+     %{
+       name: member.name,
+       slot: index,
+       definition: member.definition,
+       state: member.state,
+       identity: identity
+     }}
   end
 
   defp stop_changed(owner, previous, desired, live) do
@@ -449,17 +461,21 @@ defmodule Jido.AgentServer.Topology do
       if Map.get(previous, tag) == member and Map.has_key?(live, tag) do
         Server.await_ready(Map.fetch!(live, tag), data.readiness_timeout)
       else
-        id = member_id(data.agent.id, tag, member)
-
-        with {:ok, agent, persistence} <- member_agent(data, member, id),
-             {:ok, worker} <-
-               spawn_child(data.owner, agent, tag,
-                 restart: :permanent,
-                 server_options: persistence
-               ),
-             do: Server.await_ready(worker, data.readiness_timeout)
+        start_member(data, member, tag)
       end
     end)
+  end
+
+  defp start_member(data, member, tag) do
+    id = member_id(data.agent.id, tag, member)
+
+    with {:ok, agent, persistence} <- member_agent(data, member, id),
+         {:ok, worker} <-
+           spawn_child(data.owner, agent, tag,
+             restart: :permanent,
+             server_options: persistence
+           ),
+         do: Server.await_ready(worker, data.readiness_timeout)
   end
 
   defp member_agent(%{persistence: persistence} = data, member, id)
@@ -642,17 +658,21 @@ defmodule Jido.AgentServer.Topology do
           :ok
 
         true ->
-          case context.default_dispatch do
-            nil ->
-              emit_to_self(context, signal)
-
-            dispatch ->
-              Jido.Signal.Dispatch.dispatch(
-                signal,
-                Jido.Signal.Dispatch.inherit_bus_scope(dispatch, context.jido)
-              )
-          end
+          emit_default(context, signal)
       end
+    end
+  end
+
+  defp emit_default(context, signal) do
+    case context.default_dispatch do
+      nil ->
+        emit_to_self(context, signal)
+
+      dispatch ->
+        Jido.Signal.Dispatch.dispatch(
+          signal,
+          Jido.Signal.Dispatch.inherit_bus_scope(dispatch, context.jido)
+        )
     end
   end
 
@@ -727,21 +747,25 @@ defmodule Jido.AgentServer.Topology do
       if List.keymember?(existing, id, 0) do
         {:cont, :ok}
       else
-        context = %{
-          state: data.activation_state,
-          jido: data.jido,
-          partition: data.partition,
-          agent_id: data.agent.id
-        }
-
-        spec = %{id: id, start: {__MODULE__, :start_link, [{context, name}]}}
-
-        case Supervisor.start_child(data.activation, spec) do
-          {:ok, _} -> {:cont, :ok}
-          error -> {:halt, error}
-        end
+        start_bus(data, id, name)
       end
     end)
+  end
+
+  defp start_bus(data, id, name) do
+    context = %{
+      state: data.activation_state,
+      jido: data.jido,
+      partition: data.partition,
+      agent_id: data.agent.id
+    }
+
+    spec = %{id: id, start: {__MODULE__, :start_link, [{context, name}]}}
+
+    case Supervisor.start_child(data.activation, spec) do
+      {:ok, _} -> {:cont, :ok}
+      error -> {:halt, error}
+    end
   end
 
   defp topology_parent?(%{state: state, tag: tag}), do: Map.has_key?(plans(state), tag)
@@ -758,43 +782,35 @@ defmodule Jido.AgentServer.Topology do
 
   defp child_options(server, tag, opts, token, allowed) do
     if unique_options?(opts) and Keyword.keys(opts) -- allowed == [] do
-      context = :gen_statem.call(server, :child_context)
-      placement = Keyword.get(opts, :placement, :owned)
-      policy = Keyword.get(opts, :on_parent_exit, :stop)
-      dispatch = opts[:orphan_dispatch]
-      server_options = Keyword.get(opts, :server_options, [])
-      meta = Keyword.get(opts, :meta, %{})
+      build_child_options(server, tag, opts, token)
+    else
+      {:error, :invalid_child_options}
+    end
+  end
 
-      cond do
-        is_nil(context.activation) ->
-          {:error, :activation_required}
+  defp build_child_options(server, tag, opts, token) do
+    context = :gen_statem.call(server, :child_context)
+    placement = Keyword.get(opts, :placement, :owned)
+    policy = Keyword.get(opts, :on_parent_exit, :stop)
+    dispatch = opts[:orphan_dispatch]
+    server_options = Keyword.get(opts, :server_options, [])
+    meta = Keyword.get(opts, :meta, %{})
 
-        Keyword.get(opts, :restart, :transient) not in [:permanent, :transient, :temporary] ->
-          {:error, :invalid_restart_policy}
+    cond do
+      is_nil(context.activation) ->
+        {:error, :activation_required}
 
-        not valid_server_options?(server_options) ->
-          {:error, :invalid_child_options}
+      Keyword.get(opts, :restart, :transient) not in [:permanent, :transient, :temporary] ->
+        {:error, :invalid_restart_policy}
 
-        not is_map(meta) or is_struct(meta) ->
-          {:error, :invalid_child_options}
+      not valid_server_options?(server_options) ->
+        {:error, :invalid_child_options}
 
-        placement not in [:owned, :independent] ->
-          {:error, :invalid_placement}
+      not is_map(meta) or is_struct(meta) ->
+        {:error, :invalid_child_options}
 
-        policy not in [:stop, :continue, :emit_orphan] ->
-          {:error, :invalid_parent_policy}
-
-        placement == :owned and policy != :stop ->
-          {:error, :owned_child_cannot_survive_parent}
-
-        placement == :independent and is_nil(context.jido) ->
-          {:error, :jido_instance_required}
-
-        policy == :emit_orphan and
-            (is_nil(dispatch) or Effects.validate_dispatch(dispatch) != :ok) ->
-          {:error, :invalid_orphan_dispatch}
-
-        true ->
+      true ->
+        with :ok <- validate_child_placement(placement, policy, dispatch, context.jido) do
           {:ok, context,
            %{
              restart: Keyword.get(opts, :restart, :transient),
@@ -810,10 +826,34 @@ defmodule Jido.AgentServer.Topology do
              jido: context.jido,
              partition: context.partition
            }}
-      end
-    else
-      {:error, :invalid_child_options}
+        end
     end
+  end
+
+  defp validate_child_placement(placement, policy, dispatch, jido) do
+    cond do
+      placement not in [:owned, :independent] ->
+        {:error, :invalid_placement}
+
+      policy not in [:stop, :continue, :emit_orphan] ->
+        {:error, :invalid_parent_policy}
+
+      placement == :owned and policy != :stop ->
+        {:error, :owned_child_cannot_survive_parent}
+
+      placement == :independent and is_nil(jido) ->
+        {:error, :jido_instance_required}
+
+      policy == :emit_orphan ->
+        validate_orphan_dispatch(dispatch)
+
+      true ->
+        :ok
+    end
+  end
+
+  defp validate_orphan_dispatch(dispatch) do
+    if is_nil(dispatch) or Effects.validate_dispatch(dispatch) != :ok, do: {:error, :invalid_orphan_dispatch}, else: :ok
   end
 
   defp unique_options?(opts) do

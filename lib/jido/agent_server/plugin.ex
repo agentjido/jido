@@ -3,8 +3,8 @@ defmodule Jido.AgentServer.Plugin do
 
   alias Jido.AgentServer.Command
   alias Jido.AgentServer.Plugin.Callbacks
-  alias Jido.Plugin.Init
   alias Jido.Plugin.Context.Commit
+  alias Jido.Plugin.Init
 
   @doc "Reads the current state owned by one live Plugin runtime."
   @spec state(Init.t(), timeout()) :: {:ok, term()} | {:error, term()}
@@ -30,10 +30,7 @@ defmodule Jido.AgentServer.Plugin do
           {:cont, {:ok, Map.put(refs, spec.module, nil)}}
 
         {:ok, child_spec} ->
-          case start(data.activation, spec, child_spec, data.activation_state) do
-            {:ok, pid} -> {:cont, {:ok, Map.put(refs, spec.module, pid)}}
-            _ -> {:halt, {:error, :plugin_start_failed}}
-          end
+          start_plugin(data, spec, child_spec, refs)
 
         _ ->
           {:halt, {:error, :invalid_plugin_child_spec}}
@@ -45,6 +42,13 @@ defmodule Jido.AgentServer.Plugin do
     end
   catch
     _, _ -> {:error, :plugin_start_failed}
+  end
+
+  defp start_plugin(data, spec, child_spec, refs) do
+    case start(data.activation, spec, child_spec, data.activation_state) do
+      {:ok, pid} -> {:cont, {:ok, Map.put(refs, spec.module, pid)}}
+      _ -> {:halt, {:error, :plugin_start_failed}}
+    end
   end
 
   @doc false

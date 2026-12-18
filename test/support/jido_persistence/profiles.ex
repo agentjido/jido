@@ -71,8 +71,7 @@ defmodule Jido.Test.Persistence.Profiles do
   def discovered_adapter_modules do
     :jido
     |> Application.spec(:modules)
-    |> Enum.filter(&public_persistence_module?/1)
-    |> Enum.filter(&persistence_adapter?/1)
+    |> Enum.filter(&(public_persistence_module?(&1) and persistence_adapter?(&1)))
     |> MapSet.new()
   end
 

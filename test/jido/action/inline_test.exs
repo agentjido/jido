@@ -71,7 +71,7 @@ defmodule Jido.Action.InlineTest do
 
     defmacro __before_compile__(env) do
       send(self(), {:host_before_compile, env.module})
-      quote do: def(host_hook_value(), do: :host_hook)
+      quote do: def(host_hook_value, do: :host_hook)
     end
   end
 
@@ -794,7 +794,7 @@ defmodule Jido.Action.InlineTest do
       end
 
     assert Enum.any?(stacktrace, fn
-             {^owner, _function, arguments, location} when length(arguments) == 2 ->
+             {^owner, _function, [_, _], location} ->
                location[:line] == 6
 
              _ ->
@@ -809,7 +809,7 @@ defmodule Jido.Action.InlineTest do
     parsed = Inline.parse_callback!(nil, [do: clauses], env())
     assert parsed.mode == :callback
     assert parsed.pattern_ast == nil
-    assert length(parsed.clauses) == 2
+    assert [_, _] = parsed.clauses
 
     bound = Inline.parse_bound!(quoted("operand <- 1"), [do: clauses], env())
     assert bound.mode == :bound

@@ -243,18 +243,12 @@ defmodule Jido.Durable.Continuation do
   @spec retry(t() | nil, Jido.Signal.t()) ::
           :new | {:completed, id()} | {:ok, Jido.AgentServer.TurnResult.t()} | {:error, atom()}
   def retry(%{resume: %{input: stored, result: result}}, %Jido.Signal{} = signal) do
-    cond do
-      stored.id != signal.id ->
-        :new
-
-      true ->
-        with {:ok, input} <- Jido.Exec.Wait.input(stored.wait_id, signal) do
-          cond do
-            input != stored -> {:error, :conflicting_input_id}
-            is_nil(result) -> {:error, :resume_in_progress}
-            true -> {:ok, result}
-          end
-        end
+    if stored.id == signal.id do
+      with {:ok, input} <- Jido.Exec.Wait.input(stored.wait_id, signal) do
+        replay_result(input, stored, result)
+      end
+    else
+      :new
     end
   end
 
@@ -270,11 +264,25 @@ defmodule Jido.Durable.Continuation do
 
   def retry(_continuation, %Jido.Signal{}), do: :new
 
+  defp replay_result(input, stored, result) do
+    cond do
+      input != stored -> {:error, :conflicting_input_id}
+      is_nil(result) -> {:error, :resume_in_progress}
+      true -> {:ok, result}
+    end
+  end
+
+  defguardp valid_expiry(expiry) when expiry == :infinity or (is_integer(expiry) and expiry >= 0)
+  defguardp valid_order(order) when is_integer(order) and order > 0
+
+  defguardp valid_execution(context, inputs, fingerprint, expiry)
+            when is_map(context) and is_map(inputs) and is_binary(fingerprint) and valid_expiry(expiry)
+
   @doc false
   @spec validate(term()) :: :ok | {:error, term()}
   def validate(%{id: id, status: status, expires_at: expires_at} = continuation)
       when status in [:completed, :failed, :cancelled] and map_size(continuation) in 3..6 and
-             (expires_at == :infinity or (is_integer(expires_at) and expires_at >= 0)) do
+             valid_expiry(expires_at) do
     if valid_id?(id) and valid_keys?(continuation, [:id, :status, :expires_at]) and
          not Map.has_key?(continuation, :result_handoff) and valid_resume?(continuation) and
          valid_terminal_result?(continuation),
@@ -310,7 +318,7 @@ defmodule Jido.Durable.Continuation do
         } = continuation
       )
       when status in [:accepted, :failed, :cancelled] and is_map(context) and
-             is_binary(fingerprint) and is_integer(chain_order) and chain_order > 0 and
+             is_binary(fingerprint) and valid_order(chain_order) and
              map_size(continuation) in 9..13 and
              not is_map_key(continuation, :admitted_signal) do
     if valid_keys?(continuation, [
@@ -323,7 +331,7 @@ defmodule Jido.Durable.Continuation do
          :chain_id,
          :chain_order,
          :predecessor_id
-       ]) and valid_id?(id) and valid_id?(chain_id) and valid_id?(predecessor_id) and
+       ]) and valid_chain?(id, chain_id, predecessor_id) and
          valid_optional_fields?(continuation),
        do: :ok,
        else: invalid()
@@ -341,9 +349,8 @@ defmodule Jido.Durable.Continuation do
           expires_at: expires_at
         } = continuation
       )
-      when status in [:running, :completed, :failed, :cancelled] and is_map(context) and
-             is_map(plugin_inputs) and is_binary(fingerprint) and
-             (expires_at == :infinity or (is_integer(expires_at) and expires_at >= 0)) and
+      when status in [:running, :completed, :failed, :cancelled] and
+             valid_execution(context, plugin_inputs, fingerprint, expires_at) and
              map_size(continuation) in 8..12 and
              not is_map_key(continuation, :instruction) do
     if valid_keys?(continuation, [
@@ -376,10 +383,9 @@ defmodule Jido.Durable.Continuation do
           predecessor_id: predecessor_id
         } = continuation
       )
-      when status in [:released, :completed, :failed, :cancelled] and is_map(context) and
-             is_map(plugin_inputs) and is_binary(fingerprint) and
-             (expires_at == :infinity or (is_integer(expires_at) and expires_at >= 0)) and
-             is_integer(chain_order) and chain_order > 0 and map_size(continuation) in 12..16 do
+      when status in [:released, :completed, :failed, :cancelled] and
+             valid_execution(context, plugin_inputs, fingerprint, expires_at) and
+             valid_order(chain_order) and map_size(continuation) in 12..16 do
     if valid_keys?(continuation, [
          :id,
          :status,
@@ -393,13 +399,16 @@ defmodule Jido.Durable.Continuation do
          :chain_id,
          :chain_order,
          :predecessor_id
-       ]) and valid_id?(id) and valid_id?(chain_id) and valid_id?(predecessor_id) and
+       ]) and valid_chain?(id, chain_id, predecessor_id) and
          valid_optional_fields?(continuation),
        do: :ok,
        else: invalid()
   end
 
   def validate(_continuation), do: invalid()
+
+  defp valid_chain?(id, chain_id, predecessor_id),
+    do: valid_id?(id) and valid_id?(chain_id) and valid_id?(predecessor_id)
 
   @doc false
   @spec portable(t()) :: :ok | {:error, Jido.Error.ValidationError.t()}

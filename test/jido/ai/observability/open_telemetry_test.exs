@@ -187,7 +187,7 @@ defmodule Jido.AI.Observability.OpenTelemetryTest do
 
     model_starts = find_starts_with(events, "chat ")
 
-    assert length(model_starts) == 2,
+    assert [_, _] = model_starts,
            "expected two model spans, got #{inspect(start_names(events))}"
 
     assert Enum.all?(model_starts, fn {_span, parent, opts} ->

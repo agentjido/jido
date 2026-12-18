@@ -18,7 +18,7 @@ defmodule Jido.Action.InlineHostBuildTest do
     {output, status} = Build.mix(fixture, ["release"])
     assert status == 0, "inline release exited with status #{status}:\n#{output}"
     beams = Build.beams(fixture)
-    assert length(beams) == 10
+    assert Enum.count(beams) == 10
     assert Enum.count(beams, &String.starts_with?(&1, "Elixir.Jido.Flow.Generated.Inline.")) == 1
 
     # The package remains in the isolated build directory. Remove the full

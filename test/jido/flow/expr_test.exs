@@ -3,9 +3,9 @@ defmodule Jido.Flow.ExprTest do
   alias Jido.Expr
   alias Jido.Flow
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Flow.DSL.ValueParser
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   @tag obligation: "jido.expr.I2"
   test "Flow parses transparent calculations and optional wrappers" do

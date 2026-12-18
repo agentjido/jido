@@ -18,7 +18,7 @@ defmodule Jido.IdTest do
 
     test "generates unique identifiers" do
       ids = Enum.map(1..1_000, fn _number -> Id.uuid7() end)
-      assert length(Enum.uniq(ids)) == 1_000
+      assert Enum.count(Enum.uniq(ids)) == 1_000
     end
   end
 

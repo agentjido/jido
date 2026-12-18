@@ -132,17 +132,19 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   def init(opts) do
     Process.flag(:trap_exit, true)
 
-    with {:ok, owner} <- start_handler_owner() do
-      state = %{
-        handler_owner: owner,
-        ttl_ms: positive_option(opts, :ttl_ms, configured_ttl_ms()),
-        sweep_interval_ms: positive_option(opts, :sweep_interval_ms, configured_sweep_interval_ms())
-      }
+    case start_handler_owner() do
+      {:ok, owner} ->
+        state = %{
+          handler_owner: owner,
+          ttl_ms: positive_option(opts, :ttl_ms, configured_ttl_ms()),
+          sweep_interval_ms: positive_option(opts, :sweep_interval_ms, configured_sweep_interval_ms())
+        }
 
-      schedule_sweep(state.sweep_interval_ms)
-      {:ok, state}
-    else
-      {:error, reason} -> {:stop, reason}
+        schedule_sweep(state.sweep_interval_ms)
+        {:ok, state}
+
+      {:error, reason} ->
+        {:stop, reason}
     end
   end
 

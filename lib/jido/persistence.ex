@@ -55,10 +55,10 @@ defmodule Jido.Persistence do
 
   alias Jido.Agent
   alias Jido.Agent.Address
+  alias Jido.Codec.Term
   alias Jido.Error
   alias Jido.Persistence.{Checkpoint, Config, NamespaceManifest, Record, Store}
   alias Jido.Telemetry.Persistence, as: PersistenceTelemetry
-  alias Jido.Codec.Term
 
   @identity_options [:instance, :namespace, :partition]
   @create_options @identity_options ++ [:agent_revision, :reason, :revision, :server_turn]
@@ -156,14 +156,18 @@ defmodule Jido.Persistence do
           {:ok, instance_config}
 
         value ->
-          with {:ok, requested_config} <- Config.open(value),
-               true <- requested_config == instance_config do
-            {:ok, instance_config}
-          else
-            false -> {:error, :instance_persistence_profile_mismatch}
-            {:error, _reason} = error -> error
-          end
+          match_config(value, instance_config)
       end
+    end
+  end
+
+  defp match_config(value, instance_config) do
+    with {:ok, requested_config} <- Config.open(value),
+         true <- requested_config == instance_config do
+      {:ok, instance_config}
+    else
+      false -> {:error, :instance_persistence_profile_mismatch}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -256,21 +260,23 @@ defmodule Jido.Persistence do
   defp save_record(source, agent, previous_module, opts, runtime, scope) do
     PersistenceTelemetry.observe(:compare_and_swap, source, agent.module, agent.id, opts, fn ->
       Store.protect(:compare_and_swap, fn ->
-        with {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
-             {:ok, address} <- resolve_address(instance, agent.id, opts),
-             {:ok, record} <- build_record(agent, instance, opts, address),
-             {:ok, expected_revision} <- expected_revision(opts),
-             {:ok, manifest} <- check_write_manifest(config, address, scope),
-             {:ok, expected_value, record} <-
-               current_value(config, record, address, expected_revision, previous_module, runtime),
-             :ok <- Record.validate(record, address, agent.module),
-             {:ok, value} <- Record.encode(record, config),
-             :ok <-
-               write_agent_record(config, address, manifest, expected_value, value) do
-          :ok
-        end
+        save_existing(source, agent, previous_module, opts, runtime, scope)
       end)
     end)
+  end
+
+  defp save_existing(source, agent, previous_module, opts, runtime, scope) do
+    with {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
+         {:ok, address} <- resolve_address(instance, agent.id, opts),
+         {:ok, record} <- build_record(agent, instance, opts, address),
+         {:ok, expected_revision} <- expected_revision(opts),
+         {:ok, manifest} <- check_write_manifest(config, address, scope),
+         {:ok, expected_value, record} <-
+           current_value(config, record, address, expected_revision, previous_module, runtime),
+         :ok <- Record.validate(record, address, agent.module),
+         {:ok, value} <- Record.encode(record, config) do
+      write_agent_record(config, address, manifest, expected_value, value)
+    end
   end
 
   @doc false
@@ -282,21 +288,24 @@ defmodule Jido.Persistence do
   defp create_agent_record(source, agent, opts, owner, scope) do
     PersistenceTelemetry.observe(:compare_and_swap, source, agent.module, agent.id, opts, fn ->
       Store.protect(:compare_and_swap, fn ->
-        with :ok <- validate_operation_options(opts, @create_options),
-             {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
-             :ok <- validate_initial_revision(opts),
-             {:ok, address} <- resolve_address(instance, agent.id, opts),
-             {:ok, record} <-
-               build_record(agent, instance, Keyword.put(opts, :revision, 0), address),
-             record = Record.put_topology_owner(record, owner),
-             :ok <- Record.validate(record, address, agent.module),
-             {:ok, value} <- Record.encode(record, config),
-             {:ok, manifest} <- check_write_manifest(config, address, scope),
-             :ok <- write_agent_record(config, address, manifest, :not_found, value) do
-          :ok
-        end
+        create_initial(source, agent, opts, owner, scope)
       end)
     end)
+  end
+
+  defp create_initial(source, agent, opts, owner, scope) do
+    with :ok <- validate_operation_options(opts, @create_options),
+         {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
+         :ok <- validate_initial_revision(opts),
+         {:ok, address} <- resolve_address(instance, agent.id, opts),
+         {:ok, record} <-
+           build_record(agent, instance, Keyword.put(opts, :revision, 0), address),
+         record = Record.put_topology_owner(record, owner),
+         :ok <- Record.validate(record, address, agent.module),
+         {:ok, value} <- Record.encode(record, config),
+         {:ok, manifest} <- check_write_manifest(config, address, scope) do
+      write_agent_record(config, address, manifest, :not_found, value)
+    end
   end
 
   @doc """
@@ -486,44 +495,7 @@ defmodule Jido.Persistence do
       telemetry_opts,
       fn ->
         Store.protect(:compare_and_swap, fn ->
-          with :ok <- validate_operation_options(opts, @upgrade_options),
-               {:ok, legacy_modules} <- legacy_modules(opts),
-               context = Keyword.get(opts, :context, %{}),
-               :ok <- Jido.Agent.Schema.plain_map(context),
-               {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
-               {:ok, address} <- resolve_address(instance, agent_id, opts),
-               {:ok, manifest} <- check_write_manifest(config, address, :direct),
-               key = Record.agent_key(address),
-               {:ok, value, condition} <- Store.read(config.store, key),
-               {:ok, record} <- decode_record(value, agent_module, config, legacy_modules: legacy_modules),
-               :ok <- Record.validate(record, address, agent_module),
-               :ok <- Record.require_active(record),
-               :ok <- require_inactive_turn(record),
-               revision = Record.revision(record),
-               action_context = stored_upgrade_context(context, instance, address, revision),
-               {:ok, upgraded} <-
-                 upgrade(Record.checkpoint(record), action, context: action_context),
-               :ok <- validate_definition_upgrade(record, upgraded),
-               next_revision = revision + 1,
-               next_agent_revision = Record.agent_revision(record) + 1,
-               {:ok, next_record} <-
-                 build_record(
-                   upgraded,
-                   instance,
-                   [
-                     partition: address.partition,
-                     revision: next_revision,
-                     agent_revision: next_agent_revision,
-                     reason: :stored_upgrade,
-                     server_turn: Map.get(record, :server_turn)
-                   ],
-                   address
-                 ),
-               next_record = with_runtime_record(next_record, [], record),
-               {:ok, next_value} <- Record.encode(next_record, config),
-               :ok <- write_agent_record(config, address, manifest, condition, next_value) do
-            {:ok, upgraded, next_revision}
-          end
+          upgrade_stored(source, agent_module, agent_id, action, opts)
         end)
       end
     )
@@ -535,6 +507,47 @@ defmodule Jido.Persistence do
         agent_module: agent_module,
         agent_id: agent_id
       })
+
+  defp upgrade_stored(source, agent_module, agent_id, action, opts) do
+    with :ok <- validate_operation_options(opts, @upgrade_options),
+         {:ok, legacy_modules} <- legacy_modules(opts),
+         context = Keyword.get(opts, :context, %{}),
+         :ok <- Jido.Agent.Schema.plain_map(context),
+         {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
+         {:ok, address} <- resolve_address(instance, agent_id, opts),
+         {:ok, manifest} <- check_write_manifest(config, address, :direct),
+         key = Record.agent_key(address),
+         {:ok, value, condition} <- Store.read(config.store, key),
+         {:ok, record} <- decode_record(value, agent_module, config, legacy_modules: legacy_modules),
+         :ok <- Record.validate(record, address, agent_module),
+         :ok <- Record.require_active(record),
+         :ok <- require_inactive_turn(record),
+         revision = Record.revision(record),
+         action_context = stored_upgrade_context(context, instance, address, revision),
+         {:ok, upgraded} <-
+           upgrade(Record.checkpoint(record), action, context: action_context),
+         :ok <- validate_definition_upgrade(record, upgraded),
+         next_revision = revision + 1,
+         next_agent_revision = Record.agent_revision(record) + 1,
+         {:ok, next_record} <-
+           build_record(
+             upgraded,
+             instance,
+             [
+               partition: address.partition,
+               revision: next_revision,
+               agent_revision: next_agent_revision,
+               reason: :stored_upgrade,
+               server_turn: Map.get(record, :server_turn)
+             ],
+             address
+           ),
+         next_record = with_runtime_record(next_record, [], record),
+         {:ok, next_value} <- Record.encode(next_record, config),
+         :ok <- write_agent_record(config, address, manifest, condition, next_value) do
+      {:ok, upgraded, next_revision}
+    end
+  end
 
   defp legacy_modules(opts) do
     modules = Keyword.get(opts, :legacy_modules, [])
@@ -565,12 +578,7 @@ defmodule Jido.Persistence do
       when is_atom(agent_module) and is_binary(agent_id) do
     PersistenceTelemetry.observe(:delete, source, agent_module, agent_id, opts, fn ->
       Store.protect(:delete, fn ->
-        with :ok <- validate_operation_options(opts, @identity_options),
-             {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
-             {:ok, address} <- resolve_address(instance, agent_id, opts),
-             {:ok, manifest} <- check_write_manifest(config, address, :direct) do
-          delete_current(config, address, agent_module, manifest)
-        end
+        delete_existing(source, agent_module, agent_id, opts)
       end)
       |> delete_result()
     end)
@@ -578,6 +586,15 @@ defmodule Jido.Persistence do
 
   def delete_agent(_source, agent_module, agent_id, _opts),
     do: invalid_public_input(:delete_agent, %{agent_module: agent_module, agent_id: agent_id})
+
+  defp delete_existing(source, agent_module, agent_id, opts) do
+    with :ok <- validate_operation_options(opts, @identity_options),
+         {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
+         {:ok, address} <- resolve_address(instance, agent_id, opts),
+         {:ok, manifest} <- check_write_manifest(config, address, :direct) do
+      delete_current(config, address, agent_module, manifest)
+    end
+  end
 
   @doc false
   @spec delete_agent_address(adapter_config() | atom(), Address.t(), keyword()) :: :ok | {:error, term()}
@@ -661,28 +678,32 @@ defmodule Jido.Persistence do
   defp observed_load(source, agent_module, agent_id, opts, telemetry_opts, runtime? \\ false) do
     PersistenceTelemetry.observe(:load, source, agent_module, agent_id, telemetry_opts, fn ->
       Store.protect(:get, fn ->
-        with :ok <- validate_operation_options(opts, @identity_options),
-             {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
-             {:ok, address} <- resolve_address(instance, agent_id, opts),
-             {:ok, value, _condition} <-
-               Store.read(config.store, Record.agent_key(address)),
-             {:ok, record} <- decode_record(value, agent_module, config),
-             :ok <- Record.validate(record, address, agent_module),
-             :ok <- Record.require_active(record),
-             :ok <- check_runtime_owner(runtime?, config, address, record, telemetry_opts),
-             {:ok, agent} <- Checkpoint.restore_agent(record, agent_module, agent_id, instance) do
-          revision = Record.revision(record)
-          agent_revision = Record.agent_revision(record)
-          turn = Map.get(record, :server_turn)
-
-          if runtime?,
-            do:
-              {:ok, agent, revision, agent_revision, turn, Record.topology_handoffs(record),
-               Record.execution_cleanup_ids(record)},
-            else: {:ok, agent, revision, agent_revision, turn}
-        end
+        read_active(source, agent_module, agent_id, opts, telemetry_opts, runtime?)
       end)
     end)
+  end
+
+  defp read_active(source, agent_module, agent_id, opts, telemetry_opts, runtime?) do
+    with :ok <- validate_operation_options(opts, @identity_options),
+         {:ok, %Config{} = config, instance} <- resolve_source(source, opts),
+         {:ok, address} <- resolve_address(instance, agent_id, opts),
+         {:ok, value, _condition} <-
+           Store.read(config.store, Record.agent_key(address)),
+         {:ok, record} <- decode_record(value, agent_module, config),
+         :ok <- Record.validate(record, address, agent_module),
+         :ok <- Record.require_active(record),
+         :ok <- check_runtime_owner(runtime?, config, address, record, telemetry_opts),
+         {:ok, agent} <- Checkpoint.restore_agent(record, agent_module, agent_id, instance) do
+      revision = Record.revision(record)
+      agent_revision = Record.agent_revision(record)
+      turn = Map.get(record, :server_turn)
+
+      if runtime?,
+        do:
+          {:ok, agent, revision, agent_revision, turn, Record.topology_handoffs(record),
+           Record.execution_cleanup_ids(record)},
+        else: {:ok, agent, revision, agent_revision, turn}
+    end
   end
 
   defp check_runtime_owner(false, _config, _address, _record, _opts), do: :ok
@@ -928,16 +949,20 @@ defmodule Jido.Persistence do
           :ok
 
         :active ->
-          with {:ok, tombstone} <-
-                 Record.build_tombstone(
-                   address,
-                   agent_module,
-                   Record.revision(record) + 1,
-                   Record.agent_revision(record)
-                 ) do
-            write_tombstone(config, address, manifest, condition, tombstone)
-          end
+          delete_active(config, address, agent_module, manifest, record, condition)
       end
+    end
+  end
+
+  defp delete_active(config, address, agent_module, manifest, record, condition) do
+    with {:ok, tombstone} <-
+           Record.build_tombstone(
+             address,
+             agent_module,
+             Record.revision(record) + 1,
+             Record.agent_revision(record)
+           ) do
+      write_tombstone(config, address, manifest, condition, tombstone)
     end
   end
 

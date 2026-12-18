@@ -4,9 +4,9 @@ defmodule Jido.Signal.CatalogTest do
 
   @moduletag obligation: "jido.signal.routing.I1"
 
+  alias Jido.Error.ValidationError
   alias Jido.Signal
   alias Jido.Signal.Catalog
-  alias Jido.Error.ValidationError
 
   defmodule MessageReceived do
     use Jido.Signal,

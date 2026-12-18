@@ -22,16 +22,20 @@ defmodule Jido.Persistence.TokenTest do
     def get(key, opts) do
       case Keyword.get(opts, :read_override) do
         nil ->
-          Elixir.Agent.get(Keyword.fetch!(opts, :store), fn values ->
-            case Map.get(values, key) do
-              nil -> {:error, :not_found}
-              {bytes, token} -> {:ok, bytes, token}
-            end
-          end)
+          read_token(key, opts)
 
         reply ->
           reply
       end
+    end
+
+    defp read_token(key, opts) do
+      Elixir.Agent.get(Keyword.fetch!(opts, :store), fn values ->
+        case Map.get(values, key) do
+          nil -> {:error, :not_found}
+          {bytes, token} -> {:ok, bytes, token}
+        end
+      end)
     end
 
     @impl true

@@ -228,11 +228,11 @@ defmodule Jido.Signal.Bus do
           {:ok, [RecordedSignal.t()]} | {:error, term()}
   def publish(_bus, []), do: {:ok, []}
 
-  def publish(bus, signals) when is_list(signals) and is_integer(length(signals)) do
-    bus_call(bus, {:publish, signals})
+  def publish(bus, signals) do
+    if is_list(signals) and not List.improper?(signals),
+      do: bus_call(bus, {:publish, signals}),
+      else: {:error, :invalid_signals}
   end
-
-  def publish(_bus, _signals), do: {:error, :invalid_signals}
 
   @doc """
   Reads retained records that match a signal-type path.

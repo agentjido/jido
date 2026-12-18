@@ -90,7 +90,15 @@ defmodule Jido.Signal.Dispatch do
     end
   end
 
-  def validate_opts(configs) when is_list(configs) and is_integer(length(configs)) do
+  def validate_opts(configs) do
+    if is_list(configs) and not List.improper?(configs) do
+      validate_targets(configs)
+    else
+      invalid_dispatch_config(configs)
+    end
+  end
+
+  defp validate_targets(configs) do
     configs
     |> Enum.reduce_while({:ok, []}, fn config, {:ok, targets} ->
       case normalize_target(config) do
@@ -103,8 +111,6 @@ defmodule Jido.Signal.Dispatch do
       error -> error
     end
   end
-
-  def validate_opts(invalid_config), do: invalid_dispatch_config(invalid_config)
 
   @doc """
   Delivers a Signal to one target or a list of targets.
@@ -119,7 +125,15 @@ defmodule Jido.Signal.Dispatch do
     end
   end
 
-  def dispatch(signal, configs) when is_list(configs) and is_integer(length(configs)) do
+  def dispatch(signal, configs) do
+    if is_list(configs) and not List.improper?(configs) do
+      dispatch_targets(signal, configs)
+    else
+      invalid_dispatch_config(configs)
+    end
+  end
+
+  defp dispatch_targets(signal, configs) do
     errors =
       Enum.reduce(configs, [], fn config, errors ->
         result =
@@ -138,8 +152,6 @@ defmodule Jido.Signal.Dispatch do
       errors -> {:error, errors}
     end
   end
-
-  def dispatch(_signal, invalid_config), do: invalid_dispatch_config(invalid_config)
 
   defp normalize_target({nil, opts}) when is_list(opts) do
     if Keyword.keyword?(opts),
@@ -376,10 +388,9 @@ defmodule Jido.Signal.Dispatch do
   defp dispatch_config_shape(value) when is_map(value),
     do: %{type: :map, size: map_size(value)}
 
-  defp dispatch_config_shape(value) when is_list(value) and is_integer(length(value)),
-    do: %{type: :list, count: length(value)}
-
-  defp dispatch_config_shape(value) when is_list(value), do: %{type: :improper_list}
+  defp dispatch_config_shape(value) when is_list(value) do
+    if List.improper?(value), do: %{type: :improper_list}, else: %{type: :list, count: length(value)}
+  end
 
   defp dispatch_config_shape(value) when is_tuple(value),
     do: %{type: :tuple, size: tuple_size(value)}

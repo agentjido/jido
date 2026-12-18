@@ -1,7 +1,7 @@
 defmodule Jido.Test.Flow.Fixtures.FlowAuthoring do
   @moduledoc false
-  alias Jido.Test.Flow.Fixtures.NestedFlow
   alias Jido.Test.Action.Fixtures.Actions.{Add, Multiply}
+  alias Jido.Test.Flow.Fixtures.NestedFlow
 
   def math_data do
     %{

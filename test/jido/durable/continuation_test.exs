@@ -3,9 +3,9 @@ defmodule Jido.Durable.ContinuationTest do
 
   @moduletag :durable
 
+  alias Jido.AgentServer.TurnResult
   alias Jido.Durable.Continuation
   alias Jido.Flow.Identity
-  alias Jido.AgentServer.TurnResult
   alias Jido.Test.AgentServer.DurableFixtures, as: F
 
   defp signal, do: Jido.Signal.new!("continuation.test", %{value: 1}, source: "/test")

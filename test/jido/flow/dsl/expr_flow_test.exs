@@ -2,8 +2,8 @@ defmodule Jido.Flow.DSL.ExprFlowTest do
   use ExUnit.Case, async: true
   alias Jido.Expr
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   defmodule Parity do
     use Jido.Flow, name: "calculated"
@@ -167,14 +167,16 @@ defmodule Jido.Flow.DSL.ExprFlowTest do
             {StepBlockQuotedFields,
              "step \"echo\" do\n  action Jido.Test.Action.Fixtures.Actions.EchoParamsAction\n  params %{value: input(:value) + 1, nested: [nil, %{}]}\nend\n"}
           ] do
-        Code.compile_string("defmodule #{inspect(module)} do
-  use Jido.Flow, name: \"step_quoted_fields\"
-  flow do
-    #{declaration}
-    output result(\"echo\")
-  end
-end
-")
+        Code.compile_string("""
+        defmodule #{inspect(module)} do
+          use Jido.Flow, name: "step_quoted_fields"
+          flow do
+            #{declaration}
+            output result("echo")
+          end
+        end
+        """)
+
         module.flow()
       end
 
@@ -192,14 +194,16 @@ end
 
     flows =
       for {module, declaration} <- declarations do
-        Code.compile_string("defmodule #{inspect(module)} do
-  use Jido.Flow, name: \"map_fields\"
-  flow do
-    #{declaration}
-    output %{items: result(\"mapped\")}
-  end
-end
-")
+        Code.compile_string("""
+        defmodule #{inspect(module)} do
+          use Jido.Flow, name: "map_fields"
+          flow do
+            #{declaration}
+            output %{items: result("mapped")}
+          end
+        end
+        """)
+
         module.flow()
       end
 
@@ -229,14 +233,15 @@ end
            "map \"mapped\" do\n  action Jido.Test.Action.Fixtures.Actions.EchoParamsAction\n  collection []\n  params %{value: {:input, [], []}}\nend\n"}
         ] do
       assert_raise CompileError, ~r/unsupported Flow expression/, fn ->
-        Code.compile_string("defmodule #{inspect(module)} do
-  use Jido.Flow, name: \"map_tuple\"
-  flow do
-    #{declaration}
-    output %{items: result(\"mapped\")}
-  end
-end
-")
+        Code.compile_string("""
+        defmodule #{inspect(module)} do
+          use Jido.Flow, name: "map_tuple"
+          flow do
+            #{declaration}
+            output %{items: result("mapped")}
+          end
+        end
+        """)
       end
     end
   end

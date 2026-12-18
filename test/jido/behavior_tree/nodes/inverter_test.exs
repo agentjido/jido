@@ -1,9 +1,9 @@
 defmodule Jido.BehaviorTree.Nodes.InverterTest do
   use ExUnit.Case, async: true
 
+  alias Jido.BehaviorTree.{Blackboard, Tick}
   alias Jido.BehaviorTree.Nodes.Inverter
-  alias Jido.BehaviorTree.{Tick, Blackboard}
-  alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, FailureNode, RunningNode, ErrorNode}
+  alias Jido.BehaviorTree.Test.Nodes.{ErrorNode, FailureNode, RunningNode, SimpleNode}
 
   describe "new/1" do
     test "creates an inverter with child" do

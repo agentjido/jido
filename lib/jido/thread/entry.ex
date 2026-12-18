@@ -70,18 +70,20 @@ defmodule Jido.Thread.Entry do
     do: {:error, :invalid_entry}
 
   def decode(attrs) when is_map(attrs) do
-    with {:ok, fields} <- Document.normalize_fields(attrs, @field_aliases) do
-      %__MODULE__{
-        id: fields[:id],
-        seq: fields[:seq],
-        at: fields[:at],
-        kind: decode_kind(fields[:kind]),
-        payload: Document.default(fields[:payload], %{}),
-        refs: Document.default(fields[:refs], %{})
-      }
-      |> validate()
-    else
-      :error -> {:error, :invalid_entry}
+    case Document.normalize_fields(attrs, @field_aliases) do
+      {:ok, fields} ->
+        %__MODULE__{
+          id: fields[:id],
+          seq: fields[:seq],
+          at: fields[:at],
+          kind: decode_kind(fields[:kind]),
+          payload: Document.default(fields[:payload], %{}),
+          refs: Document.default(fields[:refs], %{})
+        }
+        |> validate()
+
+      :error ->
+        {:error, :invalid_entry}
     end
   end
 

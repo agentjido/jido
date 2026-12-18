@@ -74,8 +74,8 @@ defimpl Runic.Identity.Projectable, for: Jido.Exec.Node.Action do
 end
 
 defimpl Runic.Component, for: Jido.Exec.Node.Action do
-  alias Jido.Exec.Node.Lifecycle
   alias Jido.Exec.Node.Action
+  alias Jido.Exec.Node.Lifecycle
 
   def connectable?(_node, _other), do: true
 

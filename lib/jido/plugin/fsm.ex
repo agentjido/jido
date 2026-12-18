@@ -29,10 +29,10 @@ defmodule Jido.Plugin.FSM do
   definitions. The runtime has no second state-machine representation.
   """
 
+  alias Jido.Agent.Plugin.{Preparation, Reduction, RouteSelection}
   alias Jido.Agent.Schema
   alias Jido.Error
   alias Jido.Plugin.FSM.Transition
-  alias Jido.Agent.Plugin.{Preparation, Reduction, RouteSelection}
   alias Spark.Dsl.Extension, as: SparkExtension
 
   @default_definition_vsn 1

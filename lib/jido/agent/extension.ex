@@ -1,9 +1,9 @@
 defmodule Jido.Agent.Extension do
   @moduledoc false
   alias Jido.Agent.{Callback, Route, Schema}
-  alias Jido.Error
   alias Jido.Catalog
   alias Jido.Codec.Value
+  alias Jido.Error
 
   @doc "Returns the stable authoring ID for this provider."
   @callback id() :: String.t()
@@ -207,46 +207,34 @@ defmodule Jido.Agent.Extension do
   @doc false
   def lower(declarations, dsl) do
     with :ok <- Schema.plain_map(dsl),
-         {:ok, declarations} <-
-           Schema.list(declarations, fn declaration ->
-             with {:ok, declaration} <- Schema.fields(declaration, [:provider, :config]),
-                  {:ok, provider} <- provider(declaration[:provider]),
-                  :ok <- Schema.plain_map(declaration[:config]) do
-               {:ok, %{provider: provider, config: declaration.config}}
-             end
-           end) do
-      Schema.list(declarations, fn %{provider: provider, config: config} ->
-        with {:ok, data} <- invoke(provider, :lower, [dsl, config], :data),
-             {:ok, identity} <- identity(provider) do
-          {:ok, Map.put(identity, :data, data)}
-        end
-      end)
+         {:ok, declarations} <- Schema.list(declarations, &validate_declaration/1) do
+      Schema.list(declarations, &lower_declaration(&1, dsl))
+    end
+  end
+
+  defp validate_declaration(declaration) do
+    with {:ok, declaration} <- Schema.fields(declaration, [:provider, :config]),
+         {:ok, provider} <- provider(declaration[:provider]),
+         :ok <- Schema.plain_map(declaration[:config]) do
+      {:ok, %{provider: provider, config: declaration.config}}
+    end
+  end
+
+  defp lower_declaration(%{provider: provider, config: config}, dsl) do
+    with {:ok, data} <- invoke(provider, :lower, [dsl, config], :data),
+         {:ok, identity} <- identity(provider) do
+      {:ok, Map.put(identity, :data, data)}
     end
   end
 
   @doc false
   def verify(entries, definition) do
-    with {:ok, _} <-
-           Schema.list(entries, fn entry ->
-             with :ok <- invoke(entry.provider, :verify, [entry.data, definition], :check),
-                  do: {:ok, entry}
-           end),
-         do: :ok
+    verify_entries(entries, :verify, definition)
   end
 
   @doc false
   def route_contributions(entries) do
-    with {:ok, groups} <-
-           Schema.list(entries, fn entry ->
-             with {:ok, routes} <- Error.prefix_result_path(derived_routes(entry), :routes) do
-               {:ok,
-                routes
-                |> Enum.with_index()
-                |> Enum.map(fn {route, index} ->
-                  %{provider: entry.provider, route: route, index: index}
-                end)}
-             end
-           end) do
+    with {:ok, groups} <- Schema.list(entries, &entry_routes/1) do
       {:ok,
        groups
        |> Enum.with_index()
@@ -256,18 +244,31 @@ defmodule Jido.Agent.Extension do
     end
   end
 
+  defp entry_routes(entry) do
+    with {:ok, routes} <- Error.prefix_result_path(derived_routes(entry), :routes) do
+      {:ok,
+       routes
+       |> Enum.with_index()
+       |> Enum.map(fn {route, index} ->
+         %{provider: entry.provider, route: route, index: index}
+       end)}
+    end
+  end
+
   defp derived_routes(%{provider: provider, data: data}) do
     if function_exported?(provider, :derive_routes, 1) do
       with {:ok, routes} <- invoke(provider, :derive_routes, [data], :list) do
-        Schema.list(routes, fn route ->
-          with :ok <- Schema.plain_map(route),
-               :ok <- Error.prefix_result_path(Schema.exact(Map.get(route, :path)), :path),
-               do: {:ok, route}
-        end)
+        Schema.list(routes, &validate_derived_route/1)
       end
     else
       {:ok, []}
     end
+  end
+
+  defp validate_derived_route(route) do
+    with :ok <- Schema.plain_map(route),
+         :ok <- Error.prefix_result_path(Schema.exact(Map.get(route, :path)), :path),
+         do: {:ok, route}
   end
 
   @doc false
@@ -316,12 +317,15 @@ defmodule Jido.Agent.Extension do
 
   @doc false
   def verify_connection(entries, connection) do
-    with {:ok, _} <-
-           Schema.list(entries, fn entry ->
-             with :ok <- invoke(entry.provider, :verify_connection, [entry.data, connection], :check),
-                  do: {:ok, entry}
-           end),
-         do: :ok
+    verify_entries(entries, :verify_connection, connection)
+  end
+
+  defp verify_entries(entries, callback, value) do
+    with {:ok, _} <- Schema.list(entries, &verify_entry(&1, callback, value)), do: :ok
+  end
+
+  defp verify_entry(entry, callback, value) do
+    with :ok <- invoke(entry.provider, callback, [entry.data, value], :check), do: {:ok, entry}
   end
 
   defp namespaces(providers) do

@@ -3,11 +3,11 @@ defmodule Jido.Signal.Bus.Server do
 
   use GenServer
 
+  alias Jido.Error
   alias Jido.Signal.Bus.RecordedSignal
   alias Jido.Signal.Bus.Store
   alias Jido.Signal.Bus.Store.Memory
   alias Jido.Signal.Bus.Subscriptions
-  alias Jido.Error
   alias Jido.Telemetry.Signal, as: Telemetry
 
   @impl GenServer
@@ -174,11 +174,8 @@ defmodule Jido.Signal.Bus.Server do
     with {:ok, path} <- Subscriptions.normalize_path(path),
          :ok <- validate_replay_options(opts, after_cursor, limit),
          {:ok, records} <-
-           Store.read(state, :read, [[after_cursor: after_cursor, path: path, limit: limit]]),
-         {:ok, public} <- RecordedSignal.decode(records) do
-      {:ok, public}
-    else
-      error -> error
+           Store.read(state, :read, [[after_cursor: after_cursor, path: path, limit: limit]]) do
+      RecordedSignal.decode(records)
     end
   end
 

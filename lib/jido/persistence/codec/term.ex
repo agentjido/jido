@@ -72,17 +72,25 @@ defmodule Jido.Persistence.Codec.Term do
 
     if length(names) <= @max_modules and length(names) == length(Enum.uniq(names)) and
          Enum.all?(names, &is_binary/1) do
-      Enum.reduce_while(names, :ok, fn name, :ok ->
-        case Jido.Persistence.Codec.load_module(name) do
-          {:ok, _module} ->
-            {:cont, :ok}
-
-          {:error, _reason} = error ->
-            if MapSet.member?(legacy_names, name), do: {:cont, :ok}, else: {:halt, error}
-        end
-      end)
+      load_known_modules(names, legacy_names)
     else
       {:error, {:invalid_persistence_term, :modules}}
+    end
+  end
+
+  defp load_known_modules(names, legacy_names) do
+    Enum.reduce_while(names, :ok, fn name, :ok ->
+      load_known_module(name, legacy_names)
+    end)
+  end
+
+  defp load_known_module(name, legacy_names) do
+    case Jido.Persistence.Codec.load_module(name) do
+      {:ok, _module} ->
+        {:cont, :ok}
+
+      {:error, _reason} = error ->
+        if MapSet.member?(legacy_names, name), do: {:cont, :ok}, else: {:halt, error}
     end
   end
 

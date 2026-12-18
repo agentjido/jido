@@ -3,8 +3,8 @@ defmodule Jido.Exec.Node.Subflow do
 
   use Runic.Workflow.SingleOutput, batch_parent: false
 
-  alias Jido.Exec.ValueResolver
   alias Jido.Exec.Node.{FlowTarget, Lifecycle, Targets}
+  alias Jido.Exec.ValueResolver
   alias Jido.Instruction
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.Context

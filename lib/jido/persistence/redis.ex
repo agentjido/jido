@@ -81,7 +81,11 @@ defmodule Jido.Persistence.Redis do
     {mode, previous} = if expected == :not_found, do: {"missing", ""}, else: {"value", expected}
     command = ["EVAL", @compare_and_swap, "1", redis_key(key, opts), mode, previous, value]
 
-    case command_fn.(command) do
+    command_fn.(command) |> swap_result()
+  end
+
+  defp swap_result(response) do
+    case response do
       {:ok, 1} -> :ok
       {:ok, 0} -> {:error, :conflict}
       {:error, reason} -> {:error, {:indeterminate, reason}}

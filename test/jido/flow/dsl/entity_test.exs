@@ -7,10 +7,10 @@ defmodule Jido.Flow.DSL.EntityTest do
     [section] = Jido.Flow.DSL.Schema.sections()
 
     for entity <- section.entities do
-      assert apply(entity.target, :entity, []) == entity
+      assert entity.target.entity() == entity
 
       for {_key, children} <- entity.entities, child <- children do
-        assert apply(child.target, :entity, []) == child
+        assert child.target.entity() == child
       end
     end
 
@@ -69,7 +69,7 @@ defmodule Jido.Flow.DSL.EntityTest do
              __spark_metadata__: nil
            } = struct(module)
 
-    assert Keyword.fetch!(apply(module, :entity, []).schema, :value) == [
+    assert Keyword.fetch!(module.entity().schema, :value) == [
              type: :quoted,
              required: true
            ]

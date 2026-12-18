@@ -2,6 +2,7 @@ defmodule Jido.Test.Agent.Contract do
   @moduledoc false
 
   defmodule Return do
+    @moduledoc false
     use Jido.Action, name: "contract_return"
 
     def run(input, context) do
@@ -16,6 +17,7 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule Add do
+    @moduledoc false
     use Jido.Action,
       name: "contract_add",
       schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
@@ -25,6 +27,7 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule Project do
+    @moduledoc false
     use Jido.Action,
       name: "contract_project",
       output_schema:
@@ -38,6 +41,7 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule Flow do
+    @moduledoc false
     use Jido.Flow,
       name: "contract_flow",
       schema: Jido.Joi.object(%{amount: Jido.Joi.integer()})
@@ -49,6 +53,7 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule First do
+    @moduledoc false
     use Jido.Plugin
     def state_spec(opts), do: Jido.Test.Agent.Contract.state_spec(opts, :first)
     def prepare(preparation, opts), do: Jido.Test.Agent.Contract.prepare(preparation, opts)
@@ -56,6 +61,7 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule Second do
+    @moduledoc false
     use Jido.Plugin
     def state_spec(opts), do: Jido.Test.Agent.Contract.state_spec(opts, :second)
     def prepare(preparation, opts), do: Jido.Test.Agent.Contract.prepare(preparation, opts)
@@ -63,11 +69,13 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule Stateless do
+    @moduledoc false
     use Jido.Plugin
     def state_spec(_opts), do: :none
   end
 
   defmodule PreparedOnly do
+    @moduledoc false
     use Jido.Plugin
     def prepare(_preparation, _opts), do: {:ok, nil}
   end
@@ -164,6 +172,7 @@ defmodule Jido.Test.Agent.Contract do
   def match?(%{data: data}), do: is_map(data)
 
   defmodule Effect do
+    @moduledoc false
     defstruct [:value]
 
     def validate(%__MODULE__{value: value} = directive) when is_integer(value) and value >= 0,
@@ -173,6 +182,7 @@ defmodule Jido.Test.Agent.Contract do
   end
 
   defmodule Effects do
+    @moduledoc false
     use Jido.Plugin
     def state_spec(_), do: {:effects, Jido.Joi.integer() |> Jido.Joi.default(0)}
     def directives(_), do: [Jido.Test.Agent.Contract.Effect]
@@ -193,6 +203,7 @@ defmodule Jido.Test.Agent.Contract do
   def changed_refinement(value, opts), do: %{opts[:ctx] | valid?: true, parsed: value + 1}
 
   defmodule PassiveContributor do
+    @moduledoc false
     use Jido.Plugin
     def admit(_, _, _), do: raise("Agent commands must not call this facet")
   end

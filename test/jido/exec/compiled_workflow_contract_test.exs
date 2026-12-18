@@ -142,7 +142,7 @@ defmodule Jido.Exec.CompiledWorkflowContractTest do
       add_sources = component_sources(workflow, "add")
       multiply_sources = component_sources(workflow, "multiply")
 
-      assert length(add_sources) == 1
+      assert [_] = add_sources
       assert add_sources == multiply_sources
       assert result == {:ok, %{add: %{value: 4}, multiply: %{value: 6}}}
     end

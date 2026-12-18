@@ -1,10 +1,10 @@
 defmodule Jido.Flow.DiagnosticPathsTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Flow
   alias Jido.Catalog
-  alias Jido.Test.Flow.Codec, as: Codec
+  alias Jido.Flow
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   @empty %{"$type" => "map", "entries" => []}
 

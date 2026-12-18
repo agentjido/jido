@@ -27,8 +27,10 @@ defmodule Jido.Codec.Term do
   """
   @spec validate(term(), atom() | path()) :: :ok | {:error, path()}
   def validate(term, root) when is_atom(root), do: validate_root(term, [root])
-  def validate(term, root) when is_list(root) and is_integer(length(root)), do: validate_root(term, root)
-  def validate(_term, _root), do: {:error, []}
+
+  def validate(term, root) do
+    if is_list(root) and not List.improper?(root), do: validate_root(term, root), else: {:error, []}
+  end
 
   @doc "Returns `true` when `validate/2` accepts the term."
   @spec valid?(term()) :: boolean()
@@ -106,8 +108,9 @@ defmodule Jido.Codec.Term do
 
   defp walk_list(_improper_tail, path, index), do: {:error, append(path, index)}
 
-  defp append(path, _segment) when length(path) >= @max_path_segments, do: path
-  defp append(path, segment), do: path ++ [segment]
+  defp append(path, segment) do
+    if Enum.count_until(path, @max_path_segments) >= @max_path_segments, do: path, else: path ++ [segment]
+  end
 
   defp path_segment(key, _index) when is_atom(key) do
     key

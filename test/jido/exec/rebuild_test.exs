@@ -1,9 +1,9 @@
 defmodule Jido.Exec.RebuildTest do
   use Covenant.Case, component: "jido.execution.action_boundary", async: true
 
+  alias Jido.Error.ValidationError
   alias Jido.Exec
   alias Jido.Flow.Ref
-  alias Jido.Error.ValidationError
   alias Jido.Test.Action.Fixtures.Actions.{Add, EchoParamsAction}
   alias Runic.Workflow
 

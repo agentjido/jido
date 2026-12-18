@@ -4,8 +4,8 @@ defmodule Jido.Agent.DirectiveErrorsTest do
   alias Jido.Agent.Directive
   alias Jido.Error.ValidationError
   alias Jido.Plugin.Audit
-  alias Jido.Plugin.Timer
   alias Jido.Plugin.SensorManager
+  alias Jido.Plugin.Timer
 
   defmodule SchemaEffect do
     @moduledoc false

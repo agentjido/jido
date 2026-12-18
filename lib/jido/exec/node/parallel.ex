@@ -57,22 +57,26 @@ defmodule Jido.Exec.Node.Parallel do
       state = ValueResolver.resolver_state(bindings, context.runtime)
 
       with :ok <- Targets.compatible(node.target_versions) do
-        node.definition.actions
-        |> Enum.with_index()
-        |> Collection.run(node.definition.on_error, fn {action, index} ->
-          run_action(action, index, state, node, context)
-        end)
-        |> Enum.map(fn
-          {:task_exit, {action, index}, reason} ->
-            error = ExecResult.normalize({:task_crashed, reason})
-            {:error, action.name, parallel_error(error, node, action, index)}
-
-          outcome ->
-            outcome
-        end)
-        |> parallel_result(node.definition.on_error)
+        run_actions(node, state, context)
       end
     end)
+  end
+
+  defp run_actions(node, state, context) do
+    node.definition.actions
+    |> Enum.with_index()
+    |> Collection.run(node.definition.on_error, fn {action, index} ->
+      run_action(action, index, state, node, context)
+    end)
+    |> Enum.map(fn
+      {:task_exit, {action, index}, reason} ->
+        error = ExecResult.normalize({:task_crashed, reason})
+        {:error, action.name, parallel_error(error, node, action, index)}
+
+      outcome ->
+        outcome
+    end)
+    |> parallel_result(node.definition.on_error)
   end
 
   defp run_action(action, index, state, node, context) do

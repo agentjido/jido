@@ -11,9 +11,9 @@ defmodule Jido.Plugin.Timer.RuntimeContractTest do
   alias Jido.Plugin.Timer.Runtime
   alias Jido.Signal
   alias Jido.Signal.Context, as: SignalContext
+  alias Jido.Test.AgentServer.ScheduledOccurrenceFixtures.{Clock, FastRuntimeAgent, TimedAgent}
   alias Jido.Trace
   alias Jido.Trace.Context
-  alias Jido.Test.AgentServer.ScheduledOccurrenceFixtures.{Clock, FastRuntimeAgent, TimedAgent}
 
   @instant ~U[2030-01-01 00:00:01Z]
 

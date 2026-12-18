@@ -7,8 +7,8 @@ defmodule Jido.OpenWorkflow.Task do
     output_schema: Jido.Joi.map()
 
   alias Jido.Action.Output
-  alias Jido.{Error, Signal}
   alias Jido.Agent.Directive
+  alias Jido.{Error, Signal}
   alias Jido.OpenWorkflow.Expression
 
   @for_limit 64
@@ -50,11 +50,7 @@ defmodule Jido.OpenWorkflow.Task do
 
     with {:ok, enabled} <- condition(spec["guard"], raw, bindings, spec["path"]) do
       if enabled do
-        notify(spec, state["document"])
-
-        with {:ok, input} <- evaluate(spec["input"], raw, bindings, spec["path"]) do
-          execute(spec, state, input)
-        end
+        run_enabled_task(spec, state, raw, bindings)
       else
         {:ok, %{state | "next" => spec["skip"]}}
       end
@@ -115,6 +111,14 @@ defmodule Jido.OpenWorkflow.Task do
     end
   end
 
+  defp run_enabled_task(spec, state, raw, bindings) do
+    notify(spec, state["document"])
+
+    with {:ok, input} <- evaluate(spec["input"], raw, bindings, spec["path"]) do
+      execute(spec, state, input)
+    end
+  end
+
   defp execute(%{"kind" => "set"} = spec, state, input) do
     with {:ok, output} <- evaluate(spec["body"], input, bindings(spec, state, input), spec["path"]) do
       finish(spec, state, input, output, spec["next"])
@@ -156,11 +160,12 @@ defmodule Jido.OpenWorkflow.Task do
 
   defp execute(%{"kind" => "for"} = spec, state, input) do
     case evaluate(spec["body"], input, bindings(spec, state, input), spec["path"]) do
-      {:ok, items} when is_list(items) and length(items) <= @for_limit ->
-        {:ok, Map.put(%{state | "value" => input, "items" => items, "next" => spec["next"]}, "loop_input", input)}
-
-      {:ok, _value} ->
-        fault(%{"type" => @validation_error, "status" => 400, "instance" => spec["path"]}, :for_collection_limit)
+      {:ok, items} ->
+        if is_list(items) and not List.improper?(items) and Enum.count_until(items, @for_limit + 1) <= @for_limit do
+          {:ok, Map.put(%{state | "value" => input, "items" => items, "next" => spec["next"]}, "loop_input", input)}
+        else
+          fault(%{"type" => @validation_error, "status" => 400, "instance" => spec["path"]}, :for_collection_limit)
+        end
 
       {:error, _reason} = error ->
         error

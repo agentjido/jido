@@ -38,57 +38,19 @@ defmodule Jido.Test.Flow.AuthoringCompiler do
     modules = Keyword.fetch!(options, :modules)
     timeout = Keyword.get(options, :timeout, 10_000)
 
-    unless is_list(modules) and not List.improper?(modules) and modules != [] and
-             Enum.all?(modules, &(is_atom(&1) and not is_nil(&1))),
-           do: raise(ArgumentError, "fixture modules must name unique reserved namespaces")
-
-    unless is_integer(timeout) and timeout > 0,
-      do: raise(ArgumentError, "fixture compilation requires a positive timeout")
-
-    if Enum.any?(:code.all_loaded(), fn {module, _} -> reserved?(module, modules) end),
-      do: raise(ArgumentError, "fixture namespace already contains loaded code")
+    validate_fixture!(modules, timeout)
 
     owner = self()
 
     try do
       {pid, ref} =
         spawn_monitor(fn ->
-          result =
-            Code.with_diagnostics([log: false], fn ->
-              try do
-                {:ok, Code.compile_string(source, "authoring_fixture.ex")}
-              rescue
-                error -> {:error, error, __STACKTRACE__}
-              end
-            end)
+          result = compile_fixture(source)
 
           send(owner, {self(), :compiled, result})
         end)
 
-      result =
-        receive do
-          {:DOWN, ^ref, :process, ^pid, :normal} ->
-            receive do
-              {^pid, :compiled, result} -> result
-            after
-              0 -> raise "compiler exited without a fixture result"
-            end
-
-          {:DOWN, ^ref, :process, ^pid, {error, stack}} when is_exception(error) ->
-            reraise error, stack
-
-          {:DOWN, ^ref, :process, ^pid, reason} ->
-            raise "fixture compiler exited: #{inspect(reason)}"
-        after
-          timeout ->
-            Process.exit(pid, :kill)
-
-            receive do
-              {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
-            end
-
-            raise "fixture compilation exceeded its budget"
-        end
+      result = await_compile(pid, ref, timeout)
 
       callback.(result)
     after
@@ -100,6 +62,54 @@ defmodule Jido.Test.Flow.AuthoringCompiler do
         :code.purge(module)
       end
     end
+  end
+
+  defp compile_fixture(source) do
+    Code.with_diagnostics([log: false], fn ->
+      try do
+        {:ok, Code.compile_string(source, "authoring_fixture.ex")}
+      rescue
+        error -> {:error, error, __STACKTRACE__}
+      end
+    end)
+  end
+
+  defp await_compile(pid, ref, timeout) do
+    receive do
+      {:DOWN, ^ref, :process, ^pid, :normal} ->
+        receive do
+          {^pid, :compiled, result} -> result
+        after
+          0 -> raise "compiler exited without a fixture result"
+        end
+
+      {:DOWN, ^ref, :process, ^pid, {error, stack}} when is_exception(error) ->
+        reraise error, stack
+
+      {:DOWN, ^ref, :process, ^pid, reason} ->
+        raise "fixture compiler exited: #{inspect(reason)}"
+    after
+      timeout ->
+        Process.exit(pid, :kill)
+
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+        end
+
+        raise "fixture compilation exceeded its budget"
+    end
+  end
+
+  defp validate_fixture!(modules, timeout) do
+    unless is_list(modules) and not List.improper?(modules) and modules != [] and
+             Enum.all?(modules, &(is_atom(&1) and not is_nil(&1))),
+           do: raise(ArgumentError, "fixture modules must name unique reserved namespaces")
+
+    unless is_integer(timeout) and timeout > 0,
+      do: raise(ArgumentError, "fixture compilation requires a positive timeout")
+
+    if Enum.any?(:code.all_loaded(), fn {module, _} -> reserved?(module, modules) end),
+      do: raise(ArgumentError, "fixture namespace already contains loaded code")
   end
 
   defp reserved?(module, namespaces) do

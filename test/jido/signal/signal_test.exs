@@ -3,8 +3,8 @@ defmodule Jido.SignalTest do
 
   @moduletag obligation: "jido.signal.I1"
 
-  alias Jido.Signal
   alias Jido.Id
+  alias Jido.Signal
 
   describe "new/1" do
     @tag obligation: "jido.signal.I1"

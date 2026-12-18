@@ -140,23 +140,27 @@ defmodule Jido.AI.Skill do
   defp scan_root(root) do
     case File.ls(root) do
       {:ok, children} ->
-        children
-        |> Enum.sort()
-        |> Enum.map(&Path.join([root, &1, "SKILL.md"]))
-        |> Enum.filter(&File.regular?/1)
-        |> Enum.reduce_while({:ok, []}, fn path, {:ok, skills} ->
-          case read_skill(path) do
-            {:ok, skill} -> {:cont, {:ok, [skill | skills]}}
-            {:error, reason} -> {:halt, {:error, reason}}
-          end
-        end)
-        |> case do
-          {:ok, skills} -> {:ok, Enum.reverse(skills)}
-          error -> error
-        end
+        read_skills(root, children)
 
       {:error, reason} ->
         {:error, {:invalid_skill_root, root, reason}}
+    end
+  end
+
+  defp read_skills(root, children) do
+    children
+    |> Enum.sort()
+    |> Enum.map(&Path.join([root, &1, "SKILL.md"]))
+    |> Enum.filter(&File.regular?/1)
+    |> Enum.reduce_while({:ok, []}, fn path, {:ok, skills} ->
+      case read_skill(path) do
+        {:ok, skill} -> {:cont, {:ok, [skill | skills]}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, skills} -> {:ok, Enum.reverse(skills)}
+      error -> error
     end
   end
 
@@ -206,6 +210,12 @@ defmodule Jido.AI.Skill do
       name == "" or byte_size(name) > @max_name_bytes -> {:error, :invalid_name}
       not Regex.match?(@name_pattern, name) -> {:error, :invalid_name}
       name != directory_name -> {:error, {:name_must_match_directory, directory_name}}
+      true -> validate_description(name, description)
+    end
+  end
+
+  defp validate_description(name, description) do
+    cond do
       not is_binary(description) or description == "" -> {:error, :description_required}
       byte_size(description) > @max_description_bytes -> {:error, :description_too_large}
       true -> {:ok, %{name: name, description: description}}

@@ -60,16 +60,20 @@ defmodule Jido.Exec do
     with {:ok, policy, limit, deadline, supervisor} <-
            Runtime.immediate_options(opts, default_max_concurrency()) do
       Runtime.run(supervisor, deadline, fn ->
-        case Instruction.resolve(target, params, context) do
-          {:ok, instruction} ->
-            span(instruction, supervisor, deadline, fn ->
-              run_instruction(instruction, policy, limit, deadline)
-            end)
-
-          {:error, error} ->
-            {:error, Result.normalize(error)}
-        end
+        resolve_and_run(target, params, context, supervisor, deadline, policy, limit)
       end)
+    end
+  end
+
+  defp resolve_and_run(target, params, context, supervisor, deadline, policy, limit) do
+    case Instruction.resolve(target, params, context) do
+      {:ok, instruction} ->
+        span(instruction, supervisor, deadline, fn ->
+          run_instruction(instruction, policy, limit, deadline)
+        end)
+
+      {:error, error} ->
+        {:error, Result.normalize(error)}
     end
   end
 

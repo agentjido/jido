@@ -34,8 +34,8 @@ defimpl Inspect, for: Jido.Signal.Router.State do
     "→ {#{inspect(adapter)}, #{inspect(opts)}}"
   end
 
-  defp format_target(targets) when is_list(targets) and is_integer(length(targets)) do
-    "→ [#{Enum.count(targets)} items]"
+  defp format_target(targets) when is_list(targets) do
+    if List.improper?(targets), do: "→ #{inspect(targets)}", else: "→ [#{Enum.count(targets)} items]"
   end
 
   defp format_target(%{__struct__: module}) do

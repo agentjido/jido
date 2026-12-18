@@ -348,16 +348,7 @@ defmodule Jido.Codec do
   defp encoder(value, opts) do
     case opts[:codec] do
       nil ->
-        case Jido.Codec.Encoder.codec(value) do
-          {:ok, codec} ->
-            {:ok, codec}
-
-          :error ->
-            case Index.encoder(published_codec_index!(), value) do
-              {:ok, codec} -> {:ok, codec}
-              {:error, :unknown_encoder} -> unsupported_value()
-            end
-        end
+        inferred_encoder(value)
 
       codec when is_atom(codec) ->
         case codec_metadata(codec, :encode) do
@@ -370,6 +361,19 @@ defmodule Jido.Codec do
 
       _other ->
         unsupported_value()
+    end
+  end
+
+  defp inferred_encoder(value) do
+    case Jido.Codec.Encoder.codec(value) do
+      {:ok, codec} ->
+        {:ok, codec}
+
+      :error ->
+        case Index.encoder(published_codec_index!(), value) do
+          {:ok, codec} -> {:ok, codec}
+          {:error, :unknown_encoder} -> unsupported_value()
+        end
     end
   end
 

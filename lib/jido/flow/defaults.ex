@@ -152,21 +152,25 @@ defmodule Jido.Flow.Defaults do
 
   defp check_round_trip(value, decoded, path) when is_list(value) and is_list(decoded) do
     if length(value) == length(decoded) do
-      value
-      |> Enum.zip(decoded)
-      |> Enum.with_index()
-      |> Enum.reduce_while(:ok, fn {{left, right}, index}, :ok ->
-        case check_round_trip(left, right, [index | path]) do
-          :ok -> {:cont, :ok}
-          error -> {:halt, error}
-        end
-      end)
+      check_list_round_trip(value, decoded, path)
     else
       ambiguous_default(path)
     end
   end
 
   defp check_round_trip(_value, _decoded, path), do: ambiguous_default(path)
+
+  defp check_list_round_trip(value, decoded, path) do
+    value
+    |> Enum.zip(decoded)
+    |> Enum.with_index()
+    |> Enum.reduce_while(:ok, fn {{left, right}, index}, :ok ->
+      case check_round_trip(left, right, [index | path]) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
 
   defp ambiguous_default(path),
     do: failure(:ambiguous_default, Enum.reverse(path), "Flow default changes value after storage")
@@ -183,16 +187,22 @@ defmodule Jido.Flow.Defaults do
   end
 
   defp restore_enum_atom(schema, value) when is_binary(value) do
-    with {:ok, :atom, values} <- Joi.Schema.enum(schema) do
-      Enum.find_value(values, value, fn {_name, atom} ->
-        if Atom.to_string(atom) == value, do: atom
-      end)
-    else
-      _ -> value
+    case Joi.Schema.enum(schema) do
+      {:ok, :atom, values} ->
+        find_enum_atom(values, value)
+
+      _ ->
+        value
     end
   end
 
   defp restore_enum_atom(_schema, value), do: value
+
+  defp find_enum_atom(values, value) do
+    Enum.find_value(values, value, fn {_name, atom} ->
+      if Atom.to_string(atom) == value, do: atom
+    end)
+  end
 
   defp restore_atom(value) when is_binary(value) do
     String.to_existing_atom(value)
@@ -206,18 +216,22 @@ defmodule Jido.Flow.Defaults do
     {:ok, fields} = Joi.Schema.fields(schema)
 
     if is_list(fields) do
-      schemas = Map.new(fields, fn {key, schema} -> {to_string(key), schema} end)
-
-      Map.new(value, fn {key, item} ->
-        schema = if is_atom(key) or is_binary(key), do: Map.get(schemas, to_string(key))
-        {key, restore_schema_atoms(schema, item)}
-      end)
+      restore_field_atoms(value, fields)
     else
       value
     end
   end
 
   defp restore_map_atoms(_schema, value), do: value
+
+  defp restore_field_atoms(value, fields) do
+    schemas = Map.new(fields, fn {key, schema} -> {to_string(key), schema} end)
+
+    Map.new(value, fn {key, item} ->
+      schema = if is_atom(key) or is_binary(key), do: Map.get(schemas, to_string(key))
+      {key, restore_schema_atoms(schema, item)}
+    end)
+  end
 
   defp restore_array_atoms(schema, value) when is_list(value) do
     if List.improper?(value) do
@@ -286,10 +300,7 @@ defmodule Jido.Flow.Defaults do
       value
       |> Enum.with_index()
       |> Enum.reduce_while(:ok, fn {item, index}, :ok ->
-        case portable(item, [index | path]) do
-          :ok -> {:cont, :ok}
-          {:error, _error} = error -> {:halt, error}
-        end
+        check_portable_item(item, [index | path])
       end)
     end
   end
@@ -299,10 +310,7 @@ defmodule Jido.Flow.Defaults do
     |> Enum.sort_by(fn {key, _item} -> :erlang.term_to_binary(key) end)
     |> Enum.reduce_while(:ok, fn {key, item}, :ok ->
       if is_atom(key) or is_binary(key) do
-        case portable(item, [field_path(key) | path]) do
-          :ok -> {:cont, :ok}
-          {:error, _error} = error -> {:halt, error}
-        end
+        check_portable_item(item, [field_path(key) | path])
       else
         {:halt,
          failure(
@@ -316,6 +324,13 @@ defmodule Jido.Flow.Defaults do
 
   defp portable(_value, path),
     do: failure(:non_portable_default, Enum.reverse(path), "Flow defaults must contain portable data")
+
+  defp check_portable_item(item, path) do
+    case portable(item, path) do
+      :ok -> {:cont, :ok}
+      {:error, _error} = error -> {:halt, error}
+    end
+  end
 
   defp json(value, _path)
        when is_nil(value) or is_boolean(value) or is_number(value) or is_binary(value),
@@ -362,12 +377,16 @@ defmodule Jido.Flow.Defaults do
            )}
 
         true ->
-          case json(item, [name | path]) do
-            {:ok, item} -> {:cont, {:ok, Map.put(encoded, name, item)}}
-            {:error, _error} = error -> {:halt, error}
-          end
+          encode_field(item, name, path, encoded)
       end
     end)
+  end
+
+  defp encode_field(item, name, path, encoded) do
+    case json(item, [name | path]) do
+      {:ok, item} -> {:cont, {:ok, Map.put(encoded, name, item)}}
+      {:error, _error} = error -> {:halt, error}
+    end
   end
 
   defp field_path(key) when is_atom(key) or is_binary(key), do: key

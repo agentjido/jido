@@ -51,14 +51,18 @@ defmodule Jido.Persistence.File do
     validate_options!(opts)
 
     with_lock(key, opts, fn base_path, file_path ->
-      case {File.read(file_path), expected} do
-        {{:error, :enoent}, :not_found} -> write_record(base_path, file_path, key, value)
-        {{:ok, current}, current} -> write_record(base_path, file_path, key, value)
-        {{:ok, _current}, _expected} -> {:error, :conflict}
-        {{:error, :enoent}, _expected} -> {:error, :conflict}
-        {{:error, reason}, _expected} -> {:error, reason}
-      end
+      compare_record(base_path, file_path, key, expected, value)
     end)
+  end
+
+  defp compare_record(base_path, file_path, key, expected, value) do
+    case {File.read(file_path), expected} do
+      {{:error, :enoent}, :not_found} -> write_record(base_path, file_path, key, value)
+      {{:ok, current}, current} -> write_record(base_path, file_path, key, value)
+      {{:ok, _current}, _expected} -> {:error, :conflict}
+      {{:error, :enoent}, _expected} -> {:error, :conflict}
+      {{:error, reason}, _expected} -> {:error, reason}
+    end
   end
 
   @impl true
@@ -67,9 +71,8 @@ defmodule Jido.Persistence.File do
 
     with_lock(key, opts, fn base_path, file_path ->
       with :ok <- remove_index_marker(base_path, key),
-           :ok <- remove_file(file_path),
-           :ok <- remove_file(key_path(file_path)) do
-        :ok
+           :ok <- remove_file(file_path) do
+        remove_file(key_path(file_path))
       end
     end)
   end
@@ -102,9 +105,8 @@ defmodule Jido.Persistence.File do
   defp write_record(base_path, file_path, key, value) do
     with :ok <- File.mkdir_p(Path.dirname(file_path)),
          :ok <- ensure_key_file(key_path(file_path), key),
-         :ok <- write_file(file_path, value),
-         :ok <- ensure_index_marker(base_path, key) do
-      :ok
+         :ok <- write_file(file_path, value) do
+      ensure_index_marker(base_path, key)
     end
   end
 
@@ -221,7 +223,7 @@ defmodule Jido.Persistence.File do
            JSON.decode(cursor),
          true <- map_size(decoded) == 3 and is_list(encoded_pending),
          {:ok, ^prefix} <- Base.decode64(encoded_prefix),
-         true <- length(encoded_pending) <= 65_536,
+         true <- Enum.count_until(encoded_pending, 65_537) <= 65_536,
          {:ok, pending} <- decode_pending(encoded_pending) do
       {:ok, pending}
     else
@@ -262,9 +264,7 @@ defmodule Jido.Persistence.File do
     do: {:ok, Enum.reverse(entries), nil}
 
   defp read_page(_base_path, pending, prefix, _remaining, entries, 0) do
-    with {:ok, cursor} <- next_cursor(prefix, pending) do
-      {:ok, Enum.reverse(entries), cursor}
-    end
+    finish_page(prefix, pending, entries)
   end
 
   defp read_page(base_path, [hash_prefix | rest], prefix, remaining, entries, budget) do
@@ -273,26 +273,7 @@ defmodule Jido.Persistence.File do
 
       case File.read(index_marker_for_hash(base_path, hash_prefix)) do
         {:ok, key} when is_binary(key) ->
-          cond do
-            key_hash(key) != hash_prefix ->
-              {:error, :invalid_scan_index}
-
-            binary_prefix?(key, prefix) ->
-              with {:ok, value} <- File.read(record_path(base_path, key)) do
-                entries = [{key, value} | entries]
-
-                if remaining == 1 do
-                  with {:ok, next_cursor} <- next_cursor(prefix, pending) do
-                    {:ok, Enum.reverse(entries), next_cursor}
-                  end
-                else
-                  read_page(base_path, pending, prefix, remaining - 1, entries, budget - 1)
-                end
-              end
-
-            true ->
-              read_page(base_path, pending, prefix, remaining, entries, budget - 1)
-          end
+          read_marker(base_path, hash_prefix, key, pending, prefix, remaining, entries, budget)
 
         {:error, :enoent} ->
           read_page(base_path, pending, prefix, remaining, entries, budget - 1)
@@ -303,26 +284,44 @@ defmodule Jido.Persistence.File do
     end
   end
 
+  defp read_marker(base_path, hash_prefix, key, pending, prefix, remaining, entries, budget) do
+    cond do
+      key_hash(key) != hash_prefix ->
+        {:error, :invalid_scan_index}
+
+      binary_prefix?(key, prefix) ->
+        read_match(base_path, key, pending, prefix, remaining, entries, budget)
+
+      true ->
+        read_page(base_path, pending, prefix, remaining, entries, budget - 1)
+    end
+  end
+
+  defp finish_page(prefix, pending, entries) do
+    with {:ok, next_cursor} <- next_cursor(prefix, pending) do
+      {:ok, Enum.reverse(entries), next_cursor}
+    end
+  end
+
+  defp read_match(base_path, key, pending, prefix, remaining, entries, budget) do
+    with {:ok, value} <- File.read(record_path(base_path, key)) do
+      entries = [{key, value} | entries]
+
+      if remaining == 1 do
+        finish_page(prefix, pending, entries)
+      else
+        read_page(base_path, pending, prefix, remaining - 1, entries, budget - 1)
+      end
+    end
+  end
+
   defp next_cursor(_prefix, []), do: {:ok, nil}
   defp next_cursor(prefix, pending), do: encode_cursor(prefix, pending)
 
   defp index_children(base_path, hash_prefix) do
     case File.ls(index_node_path(base_path, hash_prefix)) do
       {:ok, names} ->
-        children =
-          names
-          |> Enum.reduce([], fn name, found ->
-            case Base.decode16(name, case: :mixed) do
-              {:ok, <<byte>>} when byte_size(hash_prefix) < 32 ->
-                [<<hash_prefix::binary, byte>> | found]
-
-              _ ->
-                found
-            end
-          end)
-          |> Enum.sort()
-
-        {:ok, children}
+        decode_children(names, hash_prefix)
 
       {:error, :enoent} ->
         {:ok, []}
@@ -330,6 +329,23 @@ defmodule Jido.Persistence.File do
       {:error, reason} ->
         {:error, reason}
     end
+  end
+
+  defp decode_children(names, hash_prefix) do
+    children =
+      names
+      |> Enum.reduce([], fn name, found ->
+        case Base.decode16(name, case: :mixed) do
+          {:ok, <<byte>>} when byte_size(hash_prefix) < 32 ->
+            [<<hash_prefix::binary, byte>> | found]
+
+          _ ->
+            found
+        end
+      end)
+      |> Enum.sort()
+
+    {:ok, children}
   end
 
   defp binary_prefix?(value, prefix) do

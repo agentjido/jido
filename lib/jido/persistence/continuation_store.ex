@@ -2,13 +2,13 @@ defmodule Jido.Persistence.ContinuationStore do
   @moduledoc false
   @behaviour Runic.Runner.Store
 
-  alias Jido.Persistence.{Config, Store}
-  alias Jido.Persistence.Codec.Term
   alias Jido.Exec.Runtime
+  alias Jido.Persistence.Codec.Term
+  alias Jido.Persistence.{Config, Store}
   alias __MODULE__.{BinaryDictionary, FactIndex, JoinCompletedRef, Packed, SharedToolPayload, ToolPayload, ToolReceipt}
   alias Jido.Instance.RuntimeStore
-  alias Runic.Workflow.{Fact, FactRef, FactResolver, Rehydration, RunnableCompleted, RunnableDispatched}
   alias Runic.Workflow.Events.{FactProduced, JoinCompleted}
+  alias Runic.Workflow.{Fact, FactRef, FactResolver, Rehydration, RunnableCompleted, RunnableDispatched}
 
   @prefix "jido:execution:v3:"
   @fact_tag :jido_fact_value
@@ -50,20 +50,10 @@ defmodule Jido.Persistence.ContinuationStore do
 
     case Store.read(profile.store, metadata_key) do
       {:ok, bytes, _condition} ->
-        if Packed.packed_record?(bytes) do
-          if access == :read, do: Packed.snapshot(packed), else: {:ok, packed}
-        else
-          {:ok, profile}
-        end
+        stored_profile(profile, packed, bytes, access)
 
       {:error, :not_found} when profile.direct_execution_layout == :packed and access == :write ->
-        # Separate cleanup removes metadata before the index. The index
-        # reserves the ID until the interrupted deletion finishes.
-        case Store.read(profile.store, fact_index_key(id)) do
-          {:error, :not_found} -> {:ok, packed}
-          {:ok, _index, _condition} -> {:ok, profile}
-          error -> error
-        end
+        new_direct_profile(profile, packed, id)
 
       {:error, :not_found} ->
         {:ok, profile}
@@ -74,6 +64,24 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   def direct_profile(%Config{} = profile, _id, _metadata, _access), do: {:ok, profile}
+
+  defp new_direct_profile(profile, packed, id) do
+    # Separate cleanup removes metadata before the index. The index
+    # reserves the ID until the interrupted deletion finishes.
+    case Store.read(profile.store, fact_index_key(id)) do
+      {:error, :not_found} -> {:ok, packed}
+      {:ok, _index, _condition} -> {:ok, profile}
+      error -> error
+    end
+  end
+
+  defp stored_profile(profile, packed, bytes, access) do
+    if Packed.packed_record?(bytes) do
+      if access == :read, do: Packed.snapshot(packed), else: {:ok, packed}
+    else
+      {:ok, profile}
+    end
+  end
 
   def register(jido, id, config, owner \\ self()) do
     with {:ok, %Config{} = profile} <- Config.open(config) do
@@ -123,17 +131,7 @@ defmodule Jido.Persistence.ContinuationStore do
         if next == current do
           :ok
         else
-          case RuntimeStore.compare_and_swap_owned(
-                 jido,
-                 __MODULE__,
-                 id,
-                 owner,
-                 current,
-                 next
-               ) do
-            {:error, :conflict} -> update_registration(jido, id, owner, update)
-            result -> result
-          end
+          replace_registration(jido, id, owner, current, next, update)
         end
 
       {:ok, _replaced, _entry} ->
@@ -141,6 +139,20 @@ defmodule Jido.Persistence.ContinuationStore do
 
       error ->
         error
+    end
+  end
+
+  defp replace_registration(jido, id, owner, current, next, update) do
+    case RuntimeStore.compare_and_swap_owned(
+           jido,
+           __MODULE__,
+           id,
+           owner,
+           current,
+           next
+         ) do
+      {:error, :conflict} -> update_registration(jido, id, owner, update)
+      result -> result
     end
   end
 
@@ -168,13 +180,17 @@ defmodule Jido.Persistence.ContinuationStore do
           {:ok, result, receipt, payloads}
 
         {:error, :conflict} ->
-          with {:ok, receipt} <- read_tool_receipt(profile, id, slot),
-               do: ToolReceipt.result(profile, id, receipt, signature)
+          existing_tool_result(profile, id, slot, signature)
 
         error ->
           error
       end
     end
+  end
+
+  defp existing_tool_result(profile, id, slot, signature) do
+    with {:ok, receipt} <- read_tool_receipt(profile, id, slot),
+         do: ToolReceipt.result(profile, id, receipt, signature)
   end
 
   defp read_tool_receipt(profile, id, slot, opts \\ [trusted: true]),
@@ -185,10 +201,7 @@ defmodule Jido.Persistence.ContinuationStore do
       {:jido_tool_result, slot}, {:ok, catalogue} ->
         case read_tool_receipt(profile, id, slot) do
           {:ok, receipt} ->
-            case ToolReceipt.payloads(profile, id, receipt) do
-              {:ok, payloads} -> {:cont, {:ok, ToolReceipt.add_payloads(receipt, catalogue, slot, payloads)}}
-              {:error, _reason} = error -> {:halt, error}
-            end
+            restore_tool_payloads(profile, id, receipt, catalogue, slot)
 
           {:error, :not_found} ->
             # The index is saved before its receipt. An interrupted save can leave an empty slot.
@@ -201,6 +214,13 @@ defmodule Jido.Persistence.ContinuationStore do
       _fact_hash, result ->
         {:cont, result}
     end)
+  end
+
+  defp restore_tool_payloads(profile, id, receipt, catalogue, slot) do
+    case ToolReceipt.payloads(profile, id, receipt) do
+      {:ok, payloads} -> {:cont, {:ok, ToolReceipt.add_payloads(receipt, catalogue, slot, payloads)}}
+      {:error, _reason} = error -> {:halt, error}
+    end
   end
 
   defp tool_hash(slot), do: {:jido_tool_result, slot}
@@ -285,12 +305,7 @@ defmodule Jido.Persistence.ContinuationStore do
   def collect(jido, id, on_collected \\ fn -> :ok end) do
     case RuntimeStore.fetch(jido, __MODULE__, id) do
       {:ok, {owner, %{config: config}}} when owner == self() ->
-        with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
-             {:ok, _pid} <-
-               Task.Supervisor.start_child(Jido.Instance.Names.task_supervisor(jido), fn ->
-                 with :ok <- collect_committed(jido, id, config), do: on_collected.()
-               end),
-             do: :ok
+        schedule_collection(jido, id, owner, config, on_collected)
 
       {:ok, _registration} ->
         {:error, :execution_owner_replaced}
@@ -298,6 +313,16 @@ defmodule Jido.Persistence.ContinuationStore do
       _missing ->
         {:error, :execution_store_unavailable}
     end
+  end
+
+  defp schedule_collection(jido, id, owner, config, on_collected) do
+    collect = fn ->
+      with :ok <- collect_committed(jido, id, config), do: on_collected.()
+    end
+
+    with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
+         {:ok, _pid} <- Task.Supervisor.start_child(Jido.Instance.Names.task_supervisor(jido), collect),
+         do: :ok
   end
 
   def collect_committed(jido, id, %Config{} = config) do
@@ -328,14 +353,18 @@ defmodule Jido.Persistence.ContinuationStore do
           delete_checkpoints(config, id, count, facts)
 
         facts ->
-          with :ok <- FactIndex.check(facts),
-               :ok <- check.(),
-               {:ok, count, _} <- read_batch_count(config, id, :read),
-               {:ok, marker} <- Config.encode(config, {:jido_deleting, 1, count, facts}),
-               :ok <- Store.compare_and_swap(config.store, index, condition, marker),
-               do: delete_checkpoints(config, id, count, facts)
+          mark_deleting(config, id, index, condition, facts, check)
       end
     end
+  end
+
+  defp mark_deleting(config, id, index, condition, facts, check) do
+    with :ok <- FactIndex.check(facts),
+         :ok <- check.(),
+         {:ok, count, _} <- read_batch_count(config, id, :read),
+         {:ok, marker} <- Config.encode(config, {:jido_deleting, 1, count, facts}),
+         :ok <- Store.compare_and_swap(config.store, index, condition, marker),
+         do: delete_checkpoints(config, id, count, facts)
   end
 
   defp collect_unowned(jido, id, collect) do
@@ -348,12 +377,7 @@ defmodule Jido.Persistence.ContinuationStore do
             collect.()
 
           {:ok, {owner, _entry}} ->
-            if Process.alive?(owner) do
-              {:error, :execution_owner_replaced}
-            else
-              with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
-                   do: collect.()
-            end
+            collect_if_dead(jido, id, owner, collect)
 
           error ->
             error
@@ -361,6 +385,15 @@ defmodule Jido.Persistence.ContinuationStore do
       end,
       0
     )
+  end
+
+  defp collect_if_dead(jido, id, owner, collect) do
+    if Process.alive?(owner) do
+      {:error, :execution_owner_replaced}
+    else
+      with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
+           do: collect.()
+    end
   end
 
   # A collector must finish before another owner can register the same execution.
@@ -373,7 +406,7 @@ defmodule Jido.Persistence.ContinuationStore do
       facts = Packed.take_facts(id)
 
       Packed.checkpoint(profile, fn ->
-        with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
+        append_checkpoint(id, events, jido, facts)
       end)
     end
   end
@@ -391,6 +424,10 @@ defmodule Jido.Persistence.ContinuationStore do
 
   # Non-durable Turns share the Runner Store but do not persist execution events.
   def append(_id, _events, _jido), do: {:ok, 0}
+
+  defp append_checkpoint(id, events, jido, facts) do
+    with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
+  end
 
   defp save_checkpoint_facts(id, facts, jido) do
     Enum.reduce_while(facts, :ok, fn {hash, value}, :ok ->
@@ -448,12 +485,16 @@ defmodule Jido.Persistence.ContinuationStore do
       if Packed.packed?(entry.config) do
         :ok
       else
-        update_registration(jido, id, owner, fn current ->
-          known = Enum.take(sources ++ current.binary_sources, @recent_facts)
-          %{current | facts: remember(current.facts, hash, digest), binary_sources: known}
-        end)
+        register_fact(jido, id, owner, hash, digest, sources)
       end
     end
+  end
+
+  defp register_fact(jido, id, owner, hash, digest, sources) do
+    update_registration(jido, id, owner, fn current ->
+      known = Enum.take(sources ++ current.binary_sources, @recent_facts)
+      %{current | facts: remember(current.facts, hash, digest), binary_sources: known}
+    end)
   end
 
   # RuntimeStore copies the registration on each read and conditional write.
@@ -579,12 +620,7 @@ defmodule Jido.Persistence.ContinuationStore do
     |> Enum.reduce_while({[], resolver}, fn event, {restored, resolver} ->
       case lifecycle_ref(event, selection) do
         {field, ref} ->
-          resolver = FactResolver.preload(resolver, [ref.hash])
-
-          case FactResolver.resolve(ref, resolver) do
-            {:ok, fact} -> {:cont, {[Map.replace!(event, field, fact) | restored], resolver}}
-            {:error, _reason} -> {:halt, {:error, :invalid_execution_checkpoint}}
-          end
+          restore_lifecycle_field(event, field, ref, resolver, restored)
 
         nil ->
           {:cont, {[event | restored], resolver}}
@@ -593,6 +629,15 @@ defmodule Jido.Persistence.ContinuationStore do
     |> case do
       {:error, _reason} = error -> error
       {restored, _resolver} -> {:ok, Enum.reverse(restored)}
+    end
+  end
+
+  defp restore_lifecycle_field(event, field, ref, resolver, restored) do
+    resolver = FactResolver.preload(resolver, [ref.hash])
+
+    case FactResolver.resolve(ref, resolver) do
+      {:ok, fact} -> {:cont, {[Map.replace!(event, field, fact) | restored], resolver}}
+      {:error, _reason} -> {:halt, {:error, :invalid_execution_checkpoint}}
     end
   end
 
@@ -618,11 +663,7 @@ defmodule Jido.Persistence.ContinuationStore do
           {:ok, workflow}
 
         {:ok, next} ->
-          events = Enum.reverse(next.uncommitted_events)
-
-          with {:ok, _batch_count} <- Packed.transaction(profile, fn -> persist_events(id, events, jido) end) do
-            {:ok, %{next | uncommitted_events: []}}
-          end
+          persist_transition(profile, id, jido, next)
 
         error ->
           error
@@ -630,6 +671,14 @@ defmodule Jido.Persistence.ContinuationStore do
     else
       {:error, :not_found} -> {:ok, nil}
       error -> error
+    end
+  end
+
+  defp persist_transition(profile, id, jido, next) do
+    events = Enum.reverse(next.uncommitted_events)
+
+    with {:ok, _batch_count} <- Packed.transaction(profile, fn -> persist_events(id, events, jido) end) do
+      {:ok, %{next | uncommitted_events: []}}
     end
   end
 
@@ -741,20 +790,24 @@ defmodule Jido.Persistence.ContinuationStore do
              {catalogue, sources} = binary_sources(entry, format, hash, contents),
              record = {@fact_tag, @fact_version, 0, digest, format, contents},
              {:ok, bytes} <- encode_fact(config, record, catalogue) do
-          case Store.compare_and_swap(
-                 config.store,
-                 fact_key(id, hash),
-                 :not_found,
-                 bytes
-               ) do
-            :ok -> {:ok, sources}
-            {:error, :conflict} -> accept_existing_fact(config, id, hash, value)
-            error -> error
-          end
+          insert_fact(config, id, hash, value, bytes, sources)
         end
 
       error ->
         error
+    end
+  end
+
+  defp insert_fact(config, id, hash, value, bytes, sources) do
+    case Store.compare_and_swap(
+           config.store,
+           fact_key(id, hash),
+           :not_found,
+           bytes
+         ) do
+      :ok -> {:ok, sources}
+      {:error, :conflict} -> accept_existing_fact(config, id, hash, value)
+      error -> error
     end
   end
 
@@ -763,19 +816,7 @@ defmodule Jido.Persistence.ContinuationStore do
   # limited to one hop so that corrupt references cannot cause a cycle.
   defp binary_sources(%{config: %Config{codec: Term}, catalogue: {_, nil}} = entry, :full, hash, value) do
     if not Packed.packed?(entry.config) and :erlang.external_size(value) > 65_536 do
-      all = ToolPayload.payloads(value)
-      payloads = Map.filter(all, fn {_digest, bytes} -> byte_size(bytes) > 65_536 end)
-      known = Map.new(entry.binary_sources)
-      matches = Map.take(payloads, Map.keys(known))
-
-      if map_size(matches) == 0 do
-        sources = payloads |> Map.keys() |> Enum.take(@recent_facts) |> Enum.map(&{&1, hash})
-        catalogue = if entry.config.execution_compression, do: entry.catalogue, else: {:independent, Map.values(all)}
-        {catalogue, sources}
-      else
-        refs = Map.new(matches, fn {digest, bytes} -> {bytes, {{:fact, Map.fetch!(known, digest)}, digest}} end)
-        {{:fact_sources, refs}, []}
-      end
+      large_binary_sources(entry, hash, value)
     else
       {entry.catalogue, []}
     end
@@ -783,12 +824,30 @@ defmodule Jido.Persistence.ContinuationStore do
 
   defp binary_sources(entry, _format, _hash, _value), do: {entry.catalogue, []}
 
+  defp large_binary_sources(entry, hash, value) do
+    all = ToolPayload.payloads(value)
+    payloads = Map.filter(all, fn {_digest, bytes} -> byte_size(bytes) > 65_536 end)
+    known = Map.new(entry.binary_sources)
+    matches = Map.take(payloads, Map.keys(known))
+
+    if map_size(matches) == 0 do
+      sources = payloads |> Map.keys() |> Enum.take(@recent_facts) |> Enum.map(&{&1, hash})
+      catalogue = if entry.config.execution_compression, do: entry.catalogue, else: {:independent, Map.values(all)}
+      {catalogue, sources}
+    else
+      refs = Map.new(matches, fn {digest, bytes} -> {bytes, {{:fact, Map.fetch!(known, digest)}, digest}} end)
+      {{:fact_sources, refs}, []}
+    end
+  end
+
   # A Join result is the ordered list of its input values. Use a recipe only
   # when every input already has an exact, smaller reference in this execution.
   defp fact_contents([_ | _] = hashes, value, hash, config, id, facts) do
     if :erlang.external_size(hashes) < :erlang.external_size(value) do
-      with {:ok, confirmed?} <- confirmed_contributions?(hashes, value, hash, config, id, facts) do
-        if confirmed?, do: {:ok, :join, hashes}, else: {:ok, :full, value}
+      case confirmed_contributions?(hashes, value, hash, config, id, facts) do
+        {:ok, true} -> {:ok, :join, hashes}
+        {:ok, false} -> {:ok, :full, value}
+        error -> error
       end
     else
       {:ok, :full, value}
@@ -860,22 +919,26 @@ defmodule Jido.Persistence.ContinuationStore do
     if List.improper?(hashes) do
       {:error, :invalid_execution_checkpoint}
     else
-      hashes
-      |> Enum.reduce_while({:ok, [], known}, fn hash, {:ok, values, seen} ->
-        case resolve_fact(config, id, fact_key(id, hash), seen, opts) do
-          {:ok, value, seen} -> {:cont, {:ok, [value | values], seen}}
-          {:error, _reason} -> {:halt, {:error, :invalid_execution_checkpoint}}
-        end
-      end)
-      |> case do
-        {:ok, values, seen} -> {:ok, Enum.reverse(values), seen}
-        error -> error
-      end
+      resolve_contributions(hashes, config, id, known, opts)
     end
   end
 
   defp resolve_fact_contents(_format, _contents, _config, _id, _known, _opts),
     do: {:error, :invalid_execution_checkpoint}
+
+  defp resolve_contributions(hashes, config, id, known, opts) do
+    hashes
+    |> Enum.reduce_while({:ok, [], known}, fn hash, {:ok, values, seen} ->
+      case resolve_fact(config, id, fact_key(id, hash), seen, opts) do
+        {:ok, value, seen} -> {:cont, {:ok, [value | values], seen}}
+        {:error, _reason} -> {:halt, {:error, :invalid_execution_checkpoint}}
+      end
+    end)
+    |> case do
+      {:ok, values, seen} -> {:ok, Enum.reverse(values), seen}
+      error -> error
+    end
+  end
 
   defp accept_prepared(config, id, expected) do
     with {:ok, actual} <- read_prepared(config, id, trusted: true) do
@@ -902,11 +965,12 @@ defmodule Jido.Persistence.ContinuationStore do
   defp read_batch_count(config, id, mode \\ :repair) do
     case Store.read(config.store, key(id)) do
       {:ok, bytes, condition} ->
-        with {:ok, batch_count} when is_integer(batch_count) and batch_count >= 0 <-
-               decode(config, bytes) do
-          recover_tail(config, id, batch_count, condition, mode)
-        else
-          _invalid -> {:error, :invalid_execution_checkpoint}
+        case decode(config, bytes) do
+          {:ok, batch_count} when is_integer(batch_count) and batch_count >= 0 ->
+            recover_tail(config, id, batch_count, condition, mode)
+
+          _invalid ->
+            {:error, :invalid_execution_checkpoint}
         end
 
       {:error, :not_found} ->
@@ -925,14 +989,7 @@ defmodule Jido.Persistence.ContinuationStore do
     case Store.read(config.store, batch_key(id, next)) do
       {:ok, bytes, _chunk_condition} ->
         with {:ok, _events} <- decode_batch(config, id, bytes) do
-          case mode do
-            :read ->
-              recover_tail(config, id, next, condition, mode)
-
-            :repair ->
-              with :ok <- write_batch_count(config, id, condition, next),
-                   do: read_batch_count(config, id, mode)
-          end
+          recover_batch(config, id, next, condition, mode)
         end
 
       {:error, :not_found} ->
@@ -940,6 +997,17 @@ defmodule Jido.Persistence.ContinuationStore do
 
       error ->
         error
+    end
+  end
+
+  defp recover_batch(config, id, next, condition, mode) do
+    case mode do
+      :read ->
+        recover_tail(config, id, next, condition, mode)
+
+      :repair ->
+        with :ok <- write_batch_count(config, id, condition, next),
+             do: read_batch_count(config, id, mode)
     end
   end
 
@@ -1165,21 +1233,29 @@ defmodule Jido.Persistence.ContinuationStore do
       prepared = prepared_key(id)
 
       if batch_keys == [] and batch_condition == :not_found and head == :not_found do
-        case Store.read(config.store, prepared) do
-          {:error, :not_found} -> :ok
-          {:ok, _bytes, _condition} -> delete_records(config, [prepared])
-          error -> error
-        end
+        delete_prepared_record(config, prepared)
       else
-        # Delete the records before dropping the index that names them.
-        with :ok <- delete_records(config, batch_keys),
-             :ok <-
-               FactIndex.collect(config, fact_index_key(id), head, fn hashes ->
-                 delete_records(config, Enum.map(hashes, &fact_key(id, &1)))
-               end) do
-          delete_records(config, [prepared, key(id)])
-        end
+        delete_execution_records(config, id, batch_keys, head, prepared)
       end
+    end
+  end
+
+  defp delete_prepared_record(config, prepared) do
+    case Store.read(config.store, prepared) do
+      {:error, :not_found} -> :ok
+      {:ok, _bytes, _condition} -> delete_records(config, [prepared])
+      error -> error
+    end
+  end
+
+  defp delete_execution_records(config, id, batch_keys, head, prepared) do
+    # Delete the records before dropping the index that names them.
+    with :ok <- delete_records(config, batch_keys),
+         :ok <-
+           FactIndex.collect(config, fact_index_key(id), head, fn hashes ->
+             delete_records(config, Enum.map(hashes, &fact_key(id, &1)))
+           end) do
+      delete_records(config, [prepared, key(id)])
     end
   end
 

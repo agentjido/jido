@@ -1,8 +1,8 @@
 defmodule Jido.Flow.DSL.Authoring do
   @moduledoc false
 
-  alias Jido.Instruction.Config
   alias Jido.Flow.Definition
+  alias Jido.Instruction.Config
 
   @step_names :__jido_flow_step_names__
 

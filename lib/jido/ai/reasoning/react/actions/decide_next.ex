@@ -37,12 +37,26 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.DecideNext do
     {:ok, complete(turn, Result.blocked(:limits, "maximum tool rounds reached"))}
   end
 
-  defp decide(%{turn: %{model_outcome: %{kind: :tool_calls, tool_calls: calls}} = turn}, _context)
-       when turn.tool_call_count + length(calls) > turn.max_tool_calls do
-    {:ok, complete(turn, Result.blocked(:limits, "maximum tool calls reached"))}
+  defp decide(%{turn: %{model_outcome: %{kind: :tool_calls}} = turn}, _context) do
+    if exceeds_tool_limit?(turn) do
+      {:ok, complete(turn, Result.blocked(:limits, "maximum tool calls reached"))}
+    else
+      select_tool_step(turn)
+    end
   end
 
-  defp decide(%{turn: %{model_outcome: %{kind: :tool_calls}} = turn}, _context) do
+  defp decide(%{turn: %{model_outcome: %{kind: :final_answer}} = turn}, _context) do
+    output = Map.get(turn.model_outcome, :output) || turn.model_outcome.text
+    {:ok, complete(turn, Result.completed(output))}
+  end
+
+  defp exceeds_tool_limit?(%{model_outcome: %{tool_calls: calls}} = turn) when is_list(calls) do
+    not List.improper?(calls) and turn.tool_call_count + length(calls) > turn.max_tool_calls
+  end
+
+  defp exceeds_tool_limit?(_turn), do: false
+
+  defp select_tool_step(turn) do
     case Budget.resources(turn) do
       :ok ->
         kind = if review_required?(turn), do: :review, else: :tools
@@ -51,11 +65,6 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.DecideNext do
       {:error, _budget, reason} ->
         {:ok, complete(turn, Result.blocked(:limits, reason))}
     end
-  end
-
-  defp decide(%{turn: %{model_outcome: %{kind: :final_answer}} = turn}, _context) do
-    output = Map.get(turn.model_outcome, :output) || turn.model_outcome.text
-    {:ok, complete(turn, Result.completed(output))}
   end
 
   defp recover_or_fail(turn, reason_code, reason) do

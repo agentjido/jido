@@ -1,6 +1,8 @@
 defmodule Jido.Trace.ContractTest do
   use Covenant.Case, component: "jido.trace", async: true
 
+  import Jido.Test.InvalidCall
+
   @moduletag obligation: "jido.trace.I1"
 
   alias Jido.Signal
@@ -30,7 +32,7 @@ defmodule Jido.Trace.ContractTest do
   end
 
   test "children require the canonical Trace value" do
-    assert_raise FunctionClauseError, fn -> apply(Trace, :child, [%{trace_id: "old"}]) end
+    assert_rejected(FunctionClauseError, {Trace, :child, [%{trace_id: "old"}]})
   end
 
   test "Signal context uses the canonical Trace and removes old private fields" do
@@ -58,7 +60,7 @@ defmodule Jido.Trace.ContractTest do
 
     assert SignalContext.put_trace(signal, %{trace_id: "old"}) == {:error, :invalid_args}
     assert SignalContext.get_trace(signal) == nil
-    assert_raise FunctionClauseError, fn -> apply(Trace, :child, [nil]) end
+    assert_rejected(FunctionClauseError, {Trace, :child, [nil]})
     assert_raise ArgumentError, fn -> Trace.child(Trace.new(), causation_id: 1) end
     assert SignalContext.put_trace(signal, nil) == {:error, :invalid_args}
     assert SignalContext.put_trace(nil, Trace.new()) == {:error, :invalid_args}
@@ -70,7 +72,7 @@ defmodule Jido.Trace.ContractTest do
     assert Trace.telemetry_context(trace) ==
              Map.take(trace, [:trace_id, :span_id, :parent_span_id, :causation_id])
 
-    assert_raise FunctionClauseError, fn -> apply(Trace, :telemetry_context, [%{}]) end
+    assert_rejected(FunctionClauseError, {Trace, :telemetry_context, [%{}]})
     assert SignalContext.trace_names() == ["traceparent", "tracestate", "jidocausationid"]
   end
 end

@@ -52,7 +52,7 @@ defmodule Jido.Agent.PortableStateTest do
                Jido.Persistence.snapshot(agent)
 
       assert Enum.take(path, 4) == [:snapshot, :agent, :state, :payload]
-      assert length(path) <= 20
+      assert Enum.count(path) <= 20
       assert {:ok, checkpoint} = Jido.Persistence.snapshot(%{agent | state: %{payload: nil}})
 
       assert {:error, %{code: :non_portable_term, path: ^path}} =
@@ -67,7 +67,7 @@ defmodule Jido.Agent.PortableStateTest do
     assert {:error, %Jido.Error.ValidationError{code: :non_portable_term, path: deep_path}} =
              checkpoint_value(definition, deep_value)
 
-    assert length(deep_path) == 20
+    assert Enum.count(deep_path) == 20
   end
 
   test "bounds every diagnostic path segment" do

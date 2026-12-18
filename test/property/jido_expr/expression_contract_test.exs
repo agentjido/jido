@@ -3,8 +3,8 @@ Code.require_file("../support/fuzz.exs", __DIR__)
 defmodule Jido.Expr.Property.ExpressionContractTest do
   use Covenant.Case, component: "jido.expr", async: true
   use ExUnitProperties
-  alias Jido.Test.Property.Fuzz
   alias Jido.Expr
+  alias Jido.Test.Property.Fuzz
 
   @moduletag :offline_proof
 
@@ -96,24 +96,23 @@ defmodule Jido.Expr.Property.ExpressionContractTest do
     {left_expr, a, left_depth} = expression(left)
     {right_expr, b, right_depth} = expression(right)
 
-    {operator, value} =
-      case op do
-        "+" -> {:+, a + b}
-        "-" -> {:-, a - b}
-        "*" -> {:*, a * b}
-        "min" -> {:min, min(a, b)}
-        "max" -> {:max, max(a, b)}
-        "==" -> {:==, a == b}
-        "<" -> {:<, a < b}
-        ">=" -> {:>=, a >= b}
-        "and" -> {:and, a and b}
-        "or" -> {:or, a or b}
-      end
+    {operator, value} = apply_operator(op, a, b)
 
     {Expr.new!(operator, [left_expr, right_expr]), value, max(left_depth, right_depth) + 1}
   end
 
   defp expression(value), do: {value, value, 0}
+
+  defp apply_operator("+", a, b), do: {:+, a + b}
+  defp apply_operator("-", a, b), do: {:-, a - b}
+  defp apply_operator("*", a, b), do: {:*, a * b}
+  defp apply_operator("min", a, b), do: {:min, min(a, b)}
+  defp apply_operator("max", a, b), do: {:max, max(a, b)}
+  defp apply_operator("==", a, b), do: {:==, a == b}
+  defp apply_operator("<", a, b), do: {:<, a < b}
+  defp apply_operator(">=", a, b), do: {:>=, a >= b}
+  defp apply_operator("and", a, b), do: {:and, a and b}
+  defp apply_operator("or", a, b), do: {:or, a or b}
 
   @tag obligation: "jido.expr.I1"
   property "the fixed operator set agrees with native Elixir for generated operands" do

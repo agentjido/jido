@@ -36,7 +36,15 @@ defmodule Jido.Signal.Bus.Store.Memory do
   end
 
   @impl true
-  def append(records, state) when is_list(records) and is_integer(length(records)) do
+  def append(records, state) do
+    if is_list(records) and not List.improper?(records) do
+      append_records(records, state)
+    else
+      {:error, :invalid_records}
+    end
+  end
+
+  defp append_records(records, state) do
     with :ok <- validate_records(records, state.latest_cursor),
          records_tree <- insert_records(state.records, records),
          {:ok, records_tree} <- retain_within_bound(records_tree, state) do
@@ -54,8 +62,6 @@ defmodule Jido.Signal.Bus.Store.Memory do
        }}
     end
   end
-
-  def append(_records, _state), do: {:error, :invalid_records}
 
   @impl true
   def read(opts, state) do

@@ -12,9 +12,9 @@ defmodule Jido.Signal.Codec do
   `:jido` application.
   """
 
-  alias Jido.Signal.Boundary
   alias Jido.Joi
   alias Jido.Signal
+  alias Jido.Signal.Boundary
 
   @default_max_payload_bytes 10_000_000
 
@@ -147,7 +147,15 @@ defmodule Jido.Signal.Codec do
 
   defp to_wire_data(%Signal{} = signal), do: {:ok, to_map(signal)}
 
-  defp to_wire_data(signals) when is_list(signals) and is_integer(length(signals)) do
+  defp to_wire_data(signals) do
+    if is_list(signals) and not List.improper?(signals) do
+      encode_signals(signals)
+    else
+      {:error, {:invalid_signal, "expected a Signal or list of Signals, got: #{inspect(signals)}"}}
+    end
+  end
+
+  defp encode_signals(signals) do
     signals
     |> Enum.reduce_while({:ok, []}, fn
       %Signal{} = signal, {:ok, acc} ->
@@ -161,9 +169,6 @@ defmodule Jido.Signal.Codec do
       error -> error
     end
   end
-
-  defp to_wire_data(value),
-    do: {:error, {:invalid_signal, "expected a Signal or list of Signals, got: #{inspect(value)}"}}
 
   defp from_wire_data(data) when is_list(data) do
     data
@@ -273,7 +278,15 @@ defmodule Jido.Signal.Codec do
 
   defp validate_wire_shape(data) when is_map(data), do: {:ok, data}
 
-  defp validate_wire_shape(data) when is_list(data) and is_integer(length(data)) do
+  defp validate_wire_shape(data) do
+    if is_list(data) and not List.improper?(data) do
+      validate_wire_batch(data)
+    else
+      invalid_wire_shape(data)
+    end
+  end
+
+  defp validate_wire_batch(data) do
     case Enum.reduce_while(data, :ok, fn
            item, :ok when is_map(item) -> {:cont, :ok}
            item, :ok -> {:halt, {:error, item}}
@@ -282,8 +295,6 @@ defmodule Jido.Signal.Codec do
       {:error, item} -> invalid_wire_shape(item)
     end
   end
-
-  defp validate_wire_shape(data), do: invalid_wire_shape(data)
 
   defp invalid_wire_shape(data),
     do: {:error, {:invalid_wire_data, "expected a map, got: #{inspect(data)}"}}

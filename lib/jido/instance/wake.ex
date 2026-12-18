@@ -153,29 +153,33 @@ defmodule Jido.Instance.Wake do
         state
 
       {{:value, {entry, token}}, queue} ->
-        turn = turn_key(entry)
-        key = entry_key(entry)
-        state = %{state | queue: queue}
+        deliver_queued(state, entry, token, queue)
+    end
+  end
 
-        # Completing a Turn invalidates its pending entries without scanning the queue.
-        case Map.get(state.queued, turn) do
-          %{^key => ^token} = entries ->
-            entries = Map.delete(entries, key)
+  defp deliver_queued(state, entry, token, queue) do
+    turn = turn_key(entry)
+    key = entry_key(entry)
+    state = %{state | queue: queue}
 
-            queued =
-              if map_size(entries) == 0,
-                do: Map.delete(state.queued, turn),
-                else: Map.put(state.queued, turn, entries)
+    # Completing a Turn invalidates its pending entries without scanning the queue.
+    case Map.get(state.queued, turn) do
+      %{^key => ^token} = entries ->
+        entries = Map.delete(entries, key)
 
-            state = %{state | queued: queued}
+        queued =
+          if map_size(entries) == 0,
+            do: Map.delete(state.queued, turn),
+            else: Map.put(state.queued, turn, entries)
 
-            if due?(entry),
-              do: start_delivery(state, entry),
-              else: entry |> schedule(state) |> deliver_next()
+        state = %{state | queued: queued}
 
-          _removed ->
-            deliver_next(state)
-        end
+        if due?(entry),
+          do: start_delivery(state, entry),
+          else: entry |> schedule(state) |> deliver_next()
+
+      _removed ->
+        deliver_next(state)
     end
   end
 

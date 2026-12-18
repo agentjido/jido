@@ -72,9 +72,10 @@ defmodule Jido.Persistence.Codec.JSON do
   end
 
   defp tag(value, depth) when is_list(value) do
-    cond do
-      List.improper?(value) -> {:error, {:unsupported_persistence_value, :improper_list}}
-      true -> with :ok <- collection_size(length(value)), do: map_values(value, depth + 1, &tag/2)
+    if List.improper?(value) do
+      {:error, {:unsupported_persistence_value, :improper_list}}
+    else
+      with :ok <- collection_size(length(value)), do: map_values(value, depth + 1, &tag/2)
     end
   end
 
@@ -99,18 +100,22 @@ defmodule Jido.Persistence.Codec.JSON do
       value
       |> Map.to_list()
       |> Enum.reduce_while({:ok, []}, fn {key, item}, {:ok, entries} ->
-        with {:ok, tagged_key} <- tag(key, depth),
-             {:ok, tagged_value} <- tag(item, depth) do
-          entry = %{"key" => tagged_key, "value" => tagged_value}
-          {:cont, {:ok, [entry | entries]}}
-        else
-          {:error, _reason} = error -> {:halt, error}
-        end
+        tag_entry(key, item, depth, entries)
       end)
       |> case do
         {:ok, entries} -> {:ok, Enum.sort_by(entries, &JSON.encode!/1)}
         error -> error
       end
+    end
+  end
+
+  defp tag_entry(key, item, depth, entries) do
+    with {:ok, tagged_key} <- tag(key, depth),
+         {:ok, tagged_value} <- tag(item, depth) do
+      entry = %{"key" => tagged_key, "value" => tagged_value}
+      {:cont, {:ok, [entry | entries]}}
+    else
+      {:error, _reason} = error -> {:halt, error}
     end
   end
 
@@ -171,27 +176,35 @@ defmodule Jido.Persistence.Codec.JSON do
       entries
       |> Enum.reduce_while({:ok, []}, fn
         %{"key" => key, "value" => value} = entry, {:ok, pairs} when map_size(entry) == 2 ->
-          with {:ok, decoded_key} <- untag(key, depth),
-               {:ok, decoded_value} <- untag(value, depth) do
-            {:cont, {:ok, [{decoded_key, decoded_value} | pairs]}}
-          else
-            {:error, _reason} = error -> {:halt, error}
-          end
+          untag_entry(key, value, depth, pairs)
 
         _entry, _acc ->
           {:halt, {:error, {:invalid_persistence_json, :map_entry}}}
       end)
       |> case do
         {:ok, pairs} ->
-          result = Map.new(pairs)
-
-          if map_size(result) == length(pairs),
-            do: {:ok, result},
-            else: {:error, {:invalid_persistence_json, :duplicate_key}}
+          unique_map(pairs)
 
         error ->
           error
       end
+    end
+  end
+
+  defp unique_map(pairs) do
+    result = Map.new(pairs)
+
+    if map_size(result) == length(pairs),
+      do: {:ok, result},
+      else: {:error, {:invalid_persistence_json, :duplicate_key}}
+  end
+
+  defp untag_entry(key, value, depth, pairs) do
+    with {:ok, decoded_key} <- untag(key, depth),
+         {:ok, decoded_value} <- untag(value, depth) do
+      {:cont, {:ok, [{decoded_key, decoded_value} | pairs]}}
+    else
+      {:error, _reason} = error -> {:halt, error}
     end
   end
 
@@ -246,13 +259,17 @@ defmodule Jido.Persistence.Codec.JSON do
 
   defp preload_each(values, preload) do
     with :ok <- collection_size(length(values)) do
-      Enum.reduce_while(values, :ok, fn item, :ok ->
-        case preload.(item) do
-          :ok -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+      preload_items(values, preload)
     end
+  end
+
+  defp preload_items(values, preload) do
+    Enum.reduce_while(values, :ok, fn item, :ok ->
+      case preload.(item) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 
   defp map_values(values, depth, mapper) do

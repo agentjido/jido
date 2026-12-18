@@ -104,60 +104,12 @@ defmodule Jido.Signal.Property.DispatchSequencesTest do
           do: Enum.with_index(modes),
           else: modes |> Enum.with_index() |> Enum.take(stop + 1)
 
-      for {mode, i} <- visited do
-        unless mode == "invalid" do
-          assert {^token, :event, [:jido, :dispatch, :start], %{}, metadata} = Runtime.next(token)
-          assert metadata.jido_trace_id == trace.trace_id
-          assert metadata.jido_span_id == trace.span_id
-          assert byte_size(metadata.signal_type) <= 163
-          refute inspect(metadata) =~ "secret-marker"
-          assert {^token, :callback, ^i} = Runtime.next(token)
-          terminal = if mode == "ok", do: :stop, else: :exception
-
-          assert {^token, :event, [:jido, :dispatch, ^terminal], measurements, terminal_metadata} =
-                   Runtime.next(token)
-
-          assert measurements.latency_ms >= 0
-
-          outcome =
-            cond do
-              mode == "ok" -> :ok
-              mode == "error" -> :error
-              true -> :raised
-            end
-
-          assert terminal_metadata.outcome == outcome
-        end
-      end
+      assert_dispatch_events(visited, token, trace)
 
       if is_nil(stop) do
-        errors = Enum.filter(visited, fn {mode, _} -> mode in ~w(error invalid) end)
-
-        if errors == [] do
-          assert result == {:returned, :ok}
-        else
-          assert {:returned, {:error, reasons}} = result
-          assert length(reasons) == length(errors)
-
-          Enum.zip(errors, reasons)
-          |> Enum.each(fn {{mode, i}, reason} ->
-            if normalize do
-              if mode == "error",
-                do: assert(match?(%Error.RoutingError{}, reason)),
-                else: assert(match?(%Error.ValidationError{}, reason))
-            else
-              if mode == "error",
-                do: assert(reason == {:failure, i}),
-                else: assert(is_binary(reason))
-            end
-          end)
-        end
+        assert_returned_result(visited, result, normalize)
       else
-        case Enum.at(modes, stop) do
-          "raise" -> assert {:error, %RuntimeError{message: "adapter fault"}} = result
-          "throw" -> assert result == {:throw, :adapter_fault}
-          "exit" -> assert result == {:exit, :adapter_fault}
-        end
+        assert_dispatch_fault(modes, stop, result)
       end
 
       refute_received {^token, :callback, _}
@@ -184,5 +136,67 @@ defmodule Jido.Signal.Property.DispatchSequencesTest do
     end
 
     ["normalization-#{normalize}", "targets-#{length(modes)}"]
+  end
+
+  defp assert_dispatch_fault(modes, stop, result) do
+    case Enum.at(modes, stop) do
+      "raise" -> assert {:error, %RuntimeError{message: "adapter fault"}} = result
+      "throw" -> assert result == {:throw, :adapter_fault}
+      "exit" -> assert result == {:exit, :adapter_fault}
+    end
+  end
+
+  defp assert_failure(normalize, mode, i, reason) do
+    if normalize do
+      if mode == "error",
+        do: assert(match?(%Error.RoutingError{}, reason)),
+        else: assert(match?(%Error.ValidationError{}, reason))
+    else
+      if mode == "error",
+        do: assert(reason == {:failure, i}),
+        else: assert(is_binary(reason))
+    end
+  end
+
+  defp assert_returned_result(visited, result, normalize) do
+    errors = Enum.filter(visited, fn {mode, _} -> mode in ~w(error invalid) end)
+
+    if errors == [] do
+      assert result == {:returned, :ok}
+    else
+      assert {:returned, {:error, reasons}} = result
+      assert length(reasons) == length(errors)
+
+      Enum.zip(errors, reasons)
+      |> Enum.each(fn {{mode, i}, reason} ->
+        assert_failure(normalize, mode, i, reason)
+      end)
+    end
+  end
+
+  defp assert_dispatch_events(visited, token, trace) do
+    for {mode, i} <- visited, mode != "invalid" do
+      assert {^token, :event, [:jido, :dispatch, :start], %{}, metadata} = Runtime.next(token)
+      assert metadata.jido_trace_id == trace.trace_id
+      assert metadata.jido_span_id == trace.span_id
+      assert byte_size(metadata.signal_type) <= 163
+      refute inspect(metadata) =~ "secret-marker"
+      assert {^token, :callback, ^i} = Runtime.next(token)
+      terminal = if mode == "ok", do: :stop, else: :exception
+
+      assert {^token, :event, [:jido, :dispatch, ^terminal], measurements, terminal_metadata} =
+               Runtime.next(token)
+
+      assert measurements.latency_ms >= 0
+
+      outcome =
+        cond do
+          mode == "ok" -> :ok
+          mode == "error" -> :error
+          true -> :raised
+        end
+
+      assert terminal_metadata.outcome == outcome
+    end
   end
 end

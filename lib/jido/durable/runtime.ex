@@ -37,34 +37,32 @@ defmodule Jido.Durable.Runtime do
          {:ok, workflow} <- Jido.Exec.compile(%{instruction | context: %{}}, []),
          :ok <- ContinuationStore.register(instance, id, persistence, owner),
          {:ok, saved} <-
-           ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now)),
-         options =
-           Keyword.put(options, :run_context, %{
-             _global:
-               context
-               |> wait_context(id, saved, now, max_concurrency)
-               |> Map.put(:__jido_tool_recorder__, ContinuationStore.tool_recorder(instance, id))
-           }) do
+           ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now)) do
+      options =
+        Keyword.put(options, :run_context, %{
+          _global:
+            context
+            |> wait_context(id, saved, now, max_concurrency)
+            |> Map.put(:__jido_tool_recorder__, ContinuationStore.tool_recorder(instance, id))
+        })
+
       if saved && not halted?(saved) && not Workflow.is_runnable?(saved) && Runtime.pending_waits(saved) != [] do
         waiting(saved)
       else
-        with {:ok, worker} <-
-               resume_or_start_execution(
-                 runner,
-                 id,
-                 workflow,
-                 instruction,
-                 options,
-                 on_started
-               ) do
-          # A halt that this Worker restored does not stop its admission. The
-          # caller must settle the execution without a step. A later halt stops
-          # admission, and `advance/3` reports it as complete.
-          {if(saved && halted?(saved), do: :halted, else: :ok), worker, id}
-        end
+        runner
+        |> resume_or_start_execution(id, workflow, instruction, options, on_started)
+        |> resumed_execution(saved, id)
       end
     end
   end
+
+  # A halt that this Worker restored does not stop its admission. The
+  # caller must settle the execution without a step. A later halt stops
+  # admission, and `advance/3` reports it as complete.
+  defp resumed_execution({:ok, worker}, saved, id), do: {resume_status(saved), worker, id}
+  defp resumed_execution(error, _saved, _id), do: error
+
+  defp resume_status(saved), do: if(saved && halted?(saved), do: :halted, else: :ok)
 
   @doc false
   def advance(runner, id, before_step \\ fn -> :ok end) do
@@ -88,10 +86,7 @@ defmodule Jido.Durable.Runtime do
       {:error, :not_runnable} ->
         # Native work can finish between the read and the step. Confirm and
         # save the settled graph instead of using the earlier active view.
-        with {:ok, settled} <- Runner.get_workflow(runner, id),
-             :ok <- checkpoint(runner, id) do
-          if halted?(settled) or Runtime.pending_waits(settled) == [], do: :complete, else: waiting(settled)
-        end
+        settle_workflow(runner, id)
 
       # A halting failure stops admission in the Worker that ran it.
       {:error, :admission_stopped} ->
@@ -99,6 +94,13 @@ defmodule Jido.Durable.Runtime do
 
       error ->
         error
+    end
+  end
+
+  defp settle_workflow(runner, id) do
+    with {:ok, settled} <- Runner.get_workflow(runner, id),
+         :ok <- checkpoint(runner, id) do
+      if halted?(settled) or Runtime.pending_waits(settled) == [], do: :complete, else: waiting(settled)
     end
   end
 
@@ -143,16 +145,18 @@ defmodule Jido.Durable.Runtime do
 
     with :ok <- validate_now(now),
          :ok <- register(instance, id, persistence, owner) do
-      case ContinuationStore.update_workflow(instance, id, fn workflow ->
-             case accept_wait_input(workflow, input, now) do
-               {:ok, next} -> {:ok, next}
-               {:error, reason} -> {:rejected, reason}
-             end
-           end) do
+      case ContinuationStore.update_workflow(instance, id, &apply_wait_input(&1, input, now)) do
         {:ok, %Workflow{}} -> :ok
         {:ok, nil} -> {:error, :missing_wait_checkpoint}
         result -> result
       end
+    end
+  end
+
+  defp apply_wait_input(workflow, input, now) do
+    case accept_wait_input(workflow, input, now) do
+      {:ok, next} -> {:ok, next}
+      {:error, reason} -> {:rejected, reason}
     end
   end
 

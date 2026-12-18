@@ -14,28 +14,32 @@ defmodule Jido.Test.Exec.RunnerHarness do
          :ok <- Jido.Exec.Node.Wait.validate_host(workflow),
          {:ok, policy, worker_opts} <- options(opts),
          {:ok, pid} <- Runner.start_workflow(runner, id, workflow, worker_opts) do
-      case Runner.start_execution(
-             runner,
-             id,
-             Jido.Exec.Fact.local_value(input(instruction)),
-             execution_id: identity(id),
-             run_context: %{
-               _global:
-                 instruction.context
-                 |> Runtime.caller_context()
-                 |> Map.put(:__jido_exec_max_concurrency__, worker_opts[:max_concurrency])
-             },
-             scheduler_policies: [{:default, policy}]
-           ) do
-        {:ok, _scope_id} ->
-          {:ok, pid}
+      start_execution(runner, id, instruction, worker_opts, policy, pid)
+    end
+  end
 
-        {:error, reason} ->
-          case Runner.cancel(runner, id) do
-            :ok -> {:error, reason}
-            {:error, _reason} = error -> error
-          end
-      end
+  defp start_execution(runner, id, instruction, worker_opts, policy, pid) do
+    case Runner.start_execution(
+           runner,
+           id,
+           Jido.Exec.Fact.local_value(input(instruction)),
+           execution_id: identity(id),
+           run_context: %{
+             _global:
+               instruction.context
+               |> Runtime.caller_context()
+               |> Map.put(:__jido_exec_max_concurrency__, worker_opts[:max_concurrency])
+           },
+           scheduler_policies: [{:default, policy}]
+         ) do
+      {:ok, _scope_id} ->
+        {:ok, pid}
+
+      {:error, reason} ->
+        case Runner.cancel(runner, id) do
+          :ok -> {:error, reason}
+          {:error, _reason} = error -> error
+        end
     end
   end
 
@@ -89,13 +93,17 @@ defmodule Jido.Test.Exec.RunnerHarness do
         end
 
       {:error, :not_found} ->
-        with {:ok, workflow} <- Runner.get_workflow(runner, id),
-             {:ok, status} <- Runner.admission_status(runner, id) do
-          if status.active_units > 0 or
-               (status.status == :open and Workflow.is_runnable?(workflow)),
-             do: {:error, incomplete(id, :execution_active)},
-             else: Jido.Exec.Result.project(workflow)
-        end
+        result_without_observation(runner, id)
+    end
+  end
+
+  defp result_without_observation(runner, id) do
+    with {:ok, workflow} <- Runner.get_workflow(runner, id),
+         {:ok, status} <- Runner.admission_status(runner, id) do
+      if status.active_units > 0 or
+           (status.status == :open and Workflow.is_runnable?(workflow)),
+         do: {:error, incomplete(id, :execution_active)},
+         else: Jido.Exec.Result.project(workflow)
     end
   end
 
@@ -168,7 +176,7 @@ defmodule Jido.Test.Exec.RunnerHarness do
     max_delay_ms = Keyword.get(opts, :max_delay_ms, 0)
 
     cond do
-      timeout != :infinity and not (is_integer(timeout) and timeout >= 0) ->
+      timeout != :infinity and not non_negative?(timeout) ->
         {:error, Jido.Error.config_error("timeout must be non-negative or :infinity")}
 
       not (is_integer(max_attempts) and max_attempts >= 1) ->
@@ -177,10 +185,10 @@ defmodule Jido.Test.Exec.RunnerHarness do
       backoff not in [:none, :linear, :exponential, :jitter] ->
         {:error, Jido.Error.config_error("invalid backoff policy")}
 
-      not (is_integer(base_delay_ms) and base_delay_ms >= 0) ->
+      not non_negative?(base_delay_ms) ->
         {:error, Jido.Error.config_error("base_delay_ms must be non-negative")}
 
-      not (is_integer(max_delay_ms) and max_delay_ms >= 0) ->
+      not non_negative?(max_delay_ms) ->
         {:error, Jido.Error.config_error("max_delay_ms must be non-negative")}
 
       true ->
@@ -197,6 +205,8 @@ defmodule Jido.Test.Exec.RunnerHarness do
          }}
     end
   end
+
+  defp non_negative?(value), do: is_integer(value) and value >= 0
 
   defp rehydration(runner, opts) when is_list(opts) do
     if Keyword.keyword?(opts) do

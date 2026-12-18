@@ -4,10 +4,10 @@ defmodule Jido.Flow.Codec.Value do
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.Value, as: AuthoringValue
   alias Jido.Codec.Value.Error, as: AuthoringValueError
-  alias Jido.Expr
   alias Jido.Error
-  alias Jido.Flow.{Ref, Value}
+  alias Jido.Expr
   alias Jido.Flow.Codec.{Limits, Paths}
+  alias Jido.Flow.{Ref, Value}
 
   @doc false
   @spec encode_expression(term(), Catalog.source(), non_neg_integer()) ::
@@ -58,16 +58,20 @@ defmodule Jido.Flow.Codec.Value do
   defp encode_list(list, registry, depth, encoder) do
     with :ok <- Limits.depth(depth),
          :ok <- Limits.size(list) do
-      list
-      |> Enum.with_index()
-      |> Enum.reduce_while({:ok, []}, fn {value, index}, {:ok, encoded} ->
-        case encoder.(value, registry, depth + 1) do
-          {:ok, value} -> {:cont, {:ok, [value | encoded]}}
-          {:error, error} -> {:halt, {:error, Error.prefix_path(error, [index])}}
-        end
-      end)
-      |> reverse_ok()
+      encode_items(list, registry, depth, encoder)
     end
+  end
+
+  defp encode_items(list, registry, depth, encoder) do
+    list
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {value, index}, {:ok, encoded} ->
+      case encoder.(value, registry, depth + 1) do
+        {:ok, value} -> {:cont, {:ok, [value | encoded]}}
+        {:error, error} -> {:halt, {:error, Error.prefix_path(error, [index])}}
+      end
+    end)
+    |> reverse_ok()
   end
 
   defp encode_map(map, registry, depth, value_encoder) do
@@ -154,26 +158,10 @@ defmodule Jido.Flow.Codec.Value do
         {map, paths, errors} =
           entries
           |> Enum.with_index()
-          |> Enum.reduce({%{}, %{canonical => stored}, Enum.reverse(errors)}, fn {entry, index}, {map, paths, errors} ->
+          |> Enum.reduce({%{}, %{canonical => stored}, Enum.reverse(errors)}, fn {entry, index}, acc ->
             entry_path = stored ++ ["entries", index]
-
-            case decode_entry(entry, registry, entry_path, canonical, mode, depth) do
-              {:ok, {key, value}, nested_paths} ->
-                if Map.has_key?(map, key) do
-                  {map, paths,
-                   [
-                     Error.validation_error("stored map contains a duplicate key", %{
-                       path: entry_path ++ ["key"]
-                     })
-                     | errors
-                   ]}
-                else
-                  {Map.put(map, key, value), Map.merge(paths, nested_paths), errors}
-                end
-
-              {:error, nested} ->
-                {map, paths, Enum.reverse(nested, errors)}
-            end
+            result = decode_entry(entry, registry, entry_path, canonical, mode, depth)
+            merge_entry(result, entry_path, acc)
           end)
 
         cond do
@@ -233,6 +221,78 @@ defmodule Jido.Flow.Codec.Value do
               })
             ]
 
+    decode_reference_path(record, source, errors, registry, stored, canonical, depth)
+  end
+
+  defp decode(%{"$expr" => record} = outer, registry, stored, canonical, :expression, depth)
+       when is_map(record) and not is_struct(record) do
+    errors =
+      unknown(outer, ["$expr"], stored) ++
+        unknown(record, ["operator", "operands"], stored ++ ["$expr"])
+
+    operator =
+      Enum.find(Expr.operations(), fn {op, _arity} ->
+        Atom.to_string(op) == Map.get(record, "operator")
+      end)
+
+    errors =
+      if operator,
+        do: errors,
+        else:
+          errors ++
+            [
+              Error.validation_error("stored expression operator is not supported", %{
+                path: stored ++ ["$expr", "operator"]
+              })
+            ]
+
+    case Map.get(record, "operands") do
+      values when is_list(values) ->
+        decode_operands(values, operator, errors, registry, stored, canonical, depth)
+
+      _ ->
+        {:error,
+         errors ++
+           [
+             Error.validation_error("stored Flow data must be a list", %{
+               path: stored ++ ["$expr", "operands"]
+             })
+           ]}
+    end
+  end
+
+  defp decode(_value, _registry, stored, _canonical, _mode, _depth),
+    do: {:error, [Error.validation_error("stored Flow data has an invalid tagged value", %{path: stored})]}
+
+  defp decode_operands(values, operator, errors, registry, stored, canonical, depth) do
+    case sequence(
+           values,
+           fn value, index ->
+             decode(
+               value,
+               registry,
+               stored ++ ["$expr", "operands", index],
+               canonical ++ [:operands, index],
+               :expression,
+               depth + 1
+             )
+           end,
+           canonical ++ [:operands],
+           stored ++ ["$expr", "operands"]
+         ) do
+      {:ok, operands, paths} when errors == [] ->
+        {:ok, %Jido.Expr.Operation{operator: elem(operator, 0), operands: operands},
+         Map.put(paths, canonical, stored ++ ["$expr"])}
+
+      {:ok, _, _} ->
+        {:error, errors}
+
+      {:error, nested} ->
+        {:error, errors ++ nested}
+    end
+  end
+
+  defp decode_reference_path(record, source, errors, registry, stored, canonical, depth) do
     case Map.get(record, "path") do
       path when is_list(path) ->
         result =
@@ -275,69 +335,23 @@ defmodule Jido.Flow.Codec.Value do
     end
   end
 
-  defp decode(%{"$expr" => record} = outer, registry, stored, canonical, :expression, depth)
-       when is_map(record) and not is_struct(record) do
-    errors =
-      unknown(outer, ["$expr"], stored) ++
-        unknown(record, ["operator", "operands"], stored ++ ["$expr"])
-
-    operator =
-      Enum.find(Expr.operations(), fn {op, _arity} ->
-        Atom.to_string(op) == Map.get(record, "operator")
-      end)
-
-    errors =
-      if operator,
-        do: errors,
-        else:
-          errors ++
-            [
-              Error.validation_error("stored expression operator is not supported", %{
-                path: stored ++ ["$expr", "operator"]
-              })
-            ]
-
-    case Map.get(record, "operands") do
-      values when is_list(values) ->
-        case sequence(
-               values,
-               fn value, index ->
-                 decode(
-                   value,
-                   registry,
-                   stored ++ ["$expr", "operands", index],
-                   canonical ++ [:operands, index],
-                   :expression,
-                   depth + 1
-                 )
-               end,
-               canonical ++ [:operands],
-               stored ++ ["$expr", "operands"]
-             ) do
-          {:ok, operands, paths} when errors == [] ->
-            {:ok, %Jido.Expr.Operation{operator: elem(operator, 0), operands: operands},
-             Map.put(paths, canonical, stored ++ ["$expr"])}
-
-          {:ok, _, _} ->
-            {:error, errors}
-
-          {:error, nested} ->
-            {:error, errors ++ nested}
-        end
-
-      _ ->
-        {:error,
-         errors ++
-           [
-             Error.validation_error("stored Flow data must be a list", %{
-               path: stored ++ ["$expr", "operands"]
-             })
-           ]}
+  defp merge_entry({:ok, {key, value}, nested_paths}, entry_path, {map, paths, errors}) do
+    if Map.has_key?(map, key) do
+      {map, paths,
+       [
+         Error.validation_error("stored map contains a duplicate key", %{
+           path: entry_path ++ ["key"]
+         })
+         | errors
+       ]}
+    else
+      {Map.put(map, key, value), Map.merge(paths, nested_paths), errors}
     end
   end
 
-  defp decode(_value, _registry, stored, _canonical, _mode, _depth),
-    do: {:error, [Error.validation_error("stored Flow data has an invalid tagged value", %{path: stored})]}
+  defp merge_entry({:error, nested}, _entry_path, {map, paths, errors}) do
+    {map, paths, Enum.reverse(nested, errors)}
+  end
 
   defp decode_entry(
          %{"key" => key, "value" => value} = entry,
@@ -351,17 +365,7 @@ defmodule Jido.Flow.Codec.Value do
 
     case decode(key, registry, stored ++ ["key"], [], :data, depth + 1) do
       {:ok, key, _paths} ->
-        case Value.validate_key(key) do
-          :ok ->
-            case decode(value, registry, stored ++ ["value"], canonical ++ [key], mode, depth + 1) do
-              {:ok, value, paths} when errors == [] -> {:ok, {key, value}, paths}
-              {:ok, _, _} -> {:error, errors}
-              {:error, nested} -> {:error, errors ++ nested}
-            end
-
-          {:error, error} ->
-            {:error, errors ++ [Error.prefix_path(error, stored ++ ["key"])]}
-        end
+        decode_entry_value(key, value, registry, stored, canonical, mode, depth, errors)
 
       {:error, nested} ->
         {:error, errors ++ nested}
@@ -370,6 +374,20 @@ defmodule Jido.Flow.Codec.Value do
 
   defp decode_entry(_entry, _registry, stored, _canonical, _mode, _depth),
     do: {:error, [Error.validation_error("stored map entry must contain a key and value", %{path: stored})]}
+
+  defp decode_entry_value(key, value, registry, stored, canonical, mode, depth, errors) do
+    case Value.validate_key(key) do
+      :ok ->
+        case decode(value, registry, stored ++ ["value"], canonical ++ [key], mode, depth + 1) do
+          {:ok, value, paths} when errors == [] -> {:ok, {key, value}, paths}
+          {:ok, _, _} -> {:error, errors}
+          {:error, nested} -> {:error, errors ++ nested}
+        end
+
+      {:error, error} ->
+        {:error, errors ++ [Error.prefix_path(error, stored ++ ["key"])]}
+    end
+  end
 
   defp sequence(values, decoder, canonical, stored) do
     {values, paths, errors} =

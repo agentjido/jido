@@ -26,25 +26,7 @@ defmodule Jido.Agent.DSL do
 
   @impl true
   def handle_before_compile(opts) do
-    helpers =
-      quote unquote: false do
-        for route <- @agent_definition.routes,
-            route.as != nil and not Jido.Agent.Schema.wildcard?(route.path) do
-          helper = String.to_atom(Atom.to_string(route.as) <> "_signal")
-          bang_helper = String.to_atom(Atom.to_string(route.as) <> "_signal!")
-
-          @doc "Builds an input Signal without target validation or execution."
-          @spec unquote(helper)(map(), keyword() | map()) ::
-                  {:ok, Jido.Signal.t()} | {:error, term()}
-          def unquote(helper)(data \\ %{}, opts \\ []),
-            do: Jido.Agent.DSL.input_signal(@agent_definition, unquote(route.path), data, opts)
-
-          @doc "Builds an input Signal or raises for an invalid Signal input. It does not validate or run the target."
-          @spec unquote(bang_helper)(map(), keyword() | map()) :: Jido.Signal.t() | no_return()
-          def unquote(bang_helper)(data \\ %{}, opts \\ []),
-            do: Jido.Agent.DSL.input_signal!(@agent_definition, unquote(route.path), data, opts)
-        end
-      end
+    helpers = signal_helpers()
 
     quote do
       @agent_definition Jido.Agent.DSL.build!(
@@ -70,6 +52,44 @@ defmodule Jido.Agent.DSL do
         ]
       end
 
+      unquote(route_helper())
+
+      @doc "Evaluates one Signal against an Agent value. See `Jido.Agent.cmd/3`."
+      @spec cmd(Jido.Agent.instance(), Jido.Signal.t()) :: Jido.Agent.command_result()
+      @spec cmd(Jido.Agent.instance(), Jido.Signal.t(), keyword()) ::
+              Jido.Agent.command_result()
+      def cmd(agent, signal, opts \\ []), do: Jido.Agent.cmd(agent, signal, opts)
+
+      @doc "Returns this module's validated neutral Agent definition."
+      @spec definition() :: Jido.Agent.definition()
+      def definition, do: Jido.Agent.DSL.definition!(@agent_definition)
+
+      @doc false
+      def __jido_definition__(opts), do: Jido.Agent.DSL.definition(@agent_definition, opts)
+
+      unquote(instantiate_helpers())
+      unquote(helpers)
+      @doc false
+      def __jido_location__, do: {__ENV__.file, __ENV__.line}
+      @after_verify {Jido.Agent.DSL, :verify!}
+    end
+  end
+
+  defp instantiate_helpers do
+    quote do
+      @doc "Builds and validates one instance of this Agent."
+      @spec instantiate(keyword() | map()) ::
+              {:ok, Jido.Agent.instance()} | {:error, term()}
+      def instantiate(opts \\ []), do: Jido.Agent.instantiate(__MODULE__, opts)
+
+      @doc "Builds one instance of this Agent or raises its validation error."
+      @spec instantiate!(keyword() | map()) :: Jido.Agent.instance() | no_return()
+      def instantiate!(opts \\ []), do: Jido.Agent.instantiate!(__MODULE__, opts)
+    end
+  end
+
+  defp route_helper do
+    quote do
       @doc "Returns the Action or Flow target for one exact executable route."
       @spec route_executable!(Jido.Agent.Route.route_ref()) :: module() | no_return()
       def route_executable!(reference) do
@@ -92,32 +112,27 @@ defmodule Jido.Agent.DSL do
                     "(#{Exception.message(error)})"
         end
       end
+    end
+  end
 
-      @doc "Evaluates one Signal against an Agent value. See `Jido.Agent.cmd/3`."
-      @spec cmd(Jido.Agent.instance(), Jido.Signal.t()) :: Jido.Agent.command_result()
-      @spec cmd(Jido.Agent.instance(), Jido.Signal.t(), keyword()) ::
-              Jido.Agent.command_result()
-      def cmd(agent, signal, opts \\ []), do: Jido.Agent.cmd(agent, signal, opts)
+  defp signal_helpers do
+    quote unquote: false do
+      for route <- @agent_definition.routes,
+          route.as != nil and not Jido.Agent.Schema.wildcard?(route.path) do
+        helper = String.to_atom(Atom.to_string(route.as) <> "_signal")
+        bang_helper = String.to_atom(Atom.to_string(route.as) <> "_signal!")
 
-      @doc "Returns this module's validated neutral Agent definition."
-      @spec definition() :: Jido.Agent.definition()
-      def definition, do: Jido.Agent.DSL.definition!(@agent_definition)
+        @doc "Builds an input Signal without target validation or execution."
+        @spec unquote(helper)(map(), keyword() | map()) ::
+                {:ok, Jido.Signal.t()} | {:error, term()}
+        def unquote(helper)(data \\ %{}, opts \\ []),
+          do: Jido.Agent.DSL.input_signal(@agent_definition, unquote(route.path), data, opts)
 
-      @doc false
-      def __jido_definition__(opts), do: Jido.Agent.DSL.definition(@agent_definition, opts)
-
-      @doc "Builds and validates one instance of this Agent."
-      @spec instantiate(keyword() | map()) ::
-              {:ok, Jido.Agent.instance()} | {:error, term()}
-      def instantiate(opts \\ []), do: Jido.Agent.instantiate(__MODULE__, opts)
-
-      @doc "Builds one instance of this Agent or raises its validation error."
-      @spec instantiate!(keyword() | map()) :: Jido.Agent.instance() | no_return()
-      def instantiate!(opts \\ []), do: Jido.Agent.instantiate!(__MODULE__, opts)
-      unquote(helpers)
-      @doc false
-      def __jido_location__, do: {__ENV__.file, __ENV__.line}
-      @after_verify {Jido.Agent.DSL, :verify!}
+        @doc "Builds an input Signal or raises for an invalid Signal input. It does not validate or run the target."
+        @spec unquote(bang_helper)(map(), keyword() | map()) :: Jido.Signal.t() | no_return()
+        def unquote(bang_helper)(data \\ %{}, opts \\ []),
+          do: Jido.Agent.DSL.input_signal!(@agent_definition, unquote(route.path), data, opts)
+      end
     end
   end
 

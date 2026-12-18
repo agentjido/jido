@@ -5,8 +5,8 @@ defmodule Jido.Exec.Compile.MapTest do
 
   alias Jido.Error
   alias Jido.Exec
-  alias Jido.Exec.Node.Output
   alias Jido.Exec.Node.Map, as: MapNode
+  alias Jido.Exec.Node.Output
   alias Jido.Flow
   alias Jido.Flow.Ref
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction

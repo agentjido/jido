@@ -301,29 +301,21 @@ defmodule Jido.Telemetry do
   end
 
   defp escape_log_value(value) do
-    for <<codepoint::utf8 <- value>>, into: "" do
-      case codepoint do
-        ?\\ ->
-          "\\\\"
-
-        ?\r ->
-          "\\r"
-
-        ?\n ->
-          "\\n"
-
-        ?\t ->
-          "\\t"
-
-        codepoint when codepoint < 32 or codepoint in 127..159 ->
-          "\\u{" <> Integer.to_string(codepoint, 16) <> "}"
-
-        codepoint when codepoint in [0x2028, 0x2029] ->
-          "\\u" <> Integer.to_string(codepoint, 16)
-
-        codepoint ->
-          <<codepoint::utf8>>
-      end
-    end
+    for <<codepoint::utf8 <- value>>, into: "", do: escape_codepoint(codepoint)
   end
+
+  defp escape_codepoint(?\\), do: "\\\\"
+
+  defp escape_codepoint(?\r), do: "\\r"
+
+  defp escape_codepoint(?\n), do: "\\n"
+
+  defp escape_codepoint(?\t), do: "\\t"
+
+  defp escape_codepoint(codepoint) when codepoint < 32 or codepoint in 127..159,
+    do: "\\u{" <> Integer.to_string(codepoint, 16) <> "}"
+
+  defp escape_codepoint(codepoint) when codepoint in [0x2028, 0x2029], do: "\\u" <> Integer.to_string(codepoint, 16)
+
+  defp escape_codepoint(codepoint), do: <<codepoint::utf8>>
 end

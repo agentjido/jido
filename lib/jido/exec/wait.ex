@@ -115,15 +115,18 @@ defmodule Jido.Exec.Wait do
 
   def input(_wait_id, _signal), do: error(:invalid_input)
 
+  defguardp nonempty(value) when is_binary(value) and byte_size(value) > 0
+
+  defguardp event_input(id, event, payload)
+            when nonempty(id) and nonempty(event) and is_map(payload) and not is_struct(payload)
+
   @doc false
   @spec validate_input(term(), integer()) :: :ok | {:error, Exception.t()}
   def validate_input(
         %{id: id, event: event, payload: payload, wait_id: wait_id} = input,
         now
       )
-      when is_binary(id) and byte_size(id) > 0 and is_binary(event) and byte_size(event) > 0 and
-             is_binary(wait_id) and byte_size(wait_id) > 0 and is_map(payload) and
-             not is_struct(payload) and is_integer(now) and now >= 0 do
+      when event_input(id, event, payload) and nonempty(wait_id) and is_integer(now) and now >= 0 do
     if map_size(input) == 4, do: Jido.Codec.Term.validate(input, :wait_event), else: error(:invalid_input)
   end
 
@@ -176,7 +179,7 @@ defmodule Jido.Exec.Wait do
   def result(%__MODULE__{} = wait, choice) do
     value = if choice.input, do: choice.input.payload, else: %{fired_at: choice.at}
 
-    if length(wait.options) == 1,
+    if match?([_], wait.options),
       do: value,
       else: %{
         selected: choice.option.name,
@@ -223,14 +226,15 @@ defmodule Jido.Exec.Wait do
         Enum.all?(options, &valid_option?/1)
 
   defp valid_option?(%{name: name, event: event, match: match, deadline: deadline} = option) do
-    map_size(option) == 4 and valid_string?(name) and
-      (is_nil(event) or valid_string?(event)) and is_map(match) and
-      not is_struct(match) and (is_nil(deadline) or (is_integer(deadline) and deadline >= 0)) and
-      ((is_nil(event) and is_integer(deadline)) or (is_binary(event) and is_nil(deadline))) and
-      Jido.Codec.Term.valid?(match)
+    map_size(option) == 4 and valid_string?(name) and valid_trigger?(event, deadline) and
+      is_map(match) and not is_struct(match) and Jido.Codec.Term.valid?(match)
   end
 
   defp valid_option?(_option), do: false
+
+  defp valid_trigger?(nil, deadline), do: is_integer(deadline) and deadline >= 0
+  defp valid_trigger?(event, nil), do: valid_string?(event)
+  defp valid_trigger?(_event, _deadline), do: false
 
   defp valid_string?(value),
     do: is_binary(value) and byte_size(value) > 0 and String.valid?(value)
@@ -240,9 +244,7 @@ defmodule Jido.Exec.Wait do
          accepted_at: at,
          order: order
        }) do
-    is_binary(id) and byte_size(id) > 0 and is_binary(event) and byte_size(event) > 0 and
-      is_map(payload) and not is_struct(payload) and is_integer(at) and at >= 0 and
-      is_integer(order) and order >= 0
+    event_input(id, event, payload) and is_integer(at) and at >= 0 and is_integer(order) and order >= 0
   end
 
   defp valid_candidate?(_candidate), do: false

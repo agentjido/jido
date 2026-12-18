@@ -3,8 +3,8 @@ defmodule Jido.Signal.BoundaryTest do
 
   @moduletag obligation: "jido.signal.I4"
 
-  alias Jido.Signal.Boundary, as: Sanitizer
   alias Jido.Signal
+  alias Jido.Signal.Boundary, as: Sanitizer
 
   defmodule DetailError do
     defexception [:message, :code]

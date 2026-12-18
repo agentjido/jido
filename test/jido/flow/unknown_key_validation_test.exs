@@ -1,12 +1,12 @@
 defmodule Jido.Flow.UnknownKeyValidationTest do
   use ExUnit.Case, async: true
 
-  alias Jido.Flow
-  alias Jido.Test.Flow.Codec, as: Codec
-  alias Jido.Flow.Definition
-  alias Jido.Error.ValidationError
   alias Jido.Catalog
+  alias Jido.Error.ValidationError
+  alias Jido.Flow
+  alias Jido.Flow.Definition
   alias Jido.Test.Action.Fixtures.Actions.Add
+  alias Jido.Test.Flow.Codec, as: Codec
 
   test "Flow.new preserves valid input and rejects unknown root keys" do
     attrs = %{

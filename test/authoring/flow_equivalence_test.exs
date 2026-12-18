@@ -7,9 +7,9 @@ defmodule Jido.Authoring.FlowEquivalenceTest do
 
   alias Jido.{Expr, Flow}
   alias Jido.Flow.Ref
-  alias Jido.Test.Flow.Codec
-  alias Jido.Test.Flow.Authoring.Greeting
   alias Jido.Test.Flow.Authoring.Components
+  alias Jido.Test.Flow.Authoring.Greeting
+  alias Jido.Test.Flow.Codec
 
   test "DSL, independent Map, and fixed JSON produce the same complete Flow definition" do
     expected = Greeting.Flow.flow()

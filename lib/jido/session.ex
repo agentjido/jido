@@ -175,17 +175,18 @@ defmodule Jido.Session do
          :ok <- document_version(fields),
          true <- Map.keys(fields) -- @document_fields == [],
          {:ok, thread} <- Thread.decode(Map.get(fields, :thread)),
-         status when status in [:open, :closed] <- decode_status(Map.get(fields, :status)),
-         session = %__MODULE__{
-           version: @version,
-           id: Map.get(fields, :id),
-           rev: default(Map.get(fields, :rev), 0),
-           thread: thread,
-           status: status,
-           created_at: Map.get(fields, :created_at),
-           updated_at: Map.get(fields, :updated_at),
-           metadata: default(Map.get(fields, :metadata), %{})
-         } do
+         status when status in [:open, :closed] <- decode_status(Map.get(fields, :status)) do
+      session = %__MODULE__{
+        version: @version,
+        id: Map.get(fields, :id),
+        rev: default(Map.get(fields, :rev), 0),
+        thread: thread,
+        status: status,
+        created_at: Map.get(fields, :created_at),
+        updated_at: Map.get(fields, :updated_at),
+        metadata: default(Map.get(fields, :metadata), %{})
+      }
+
       validate_checked(session, :thread)
     else
       {:error, :unsupported_version} = error -> error

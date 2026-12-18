@@ -175,7 +175,7 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
     send(fourth, :release)
 
     assert_caller_result(caller, fn
-      {:ok, %{left: left, right: right}} -> length(left) == 2 and length(right) == 2
+      {:ok, %{left: left, right: right}} -> match?([_, _], left) and match?([_, _], right)
       _result -> false
     end)
   end

@@ -28,9 +28,9 @@ end
 
 defimpl Runic.Workflow.EventApplicator,
   for: Jido.Persistence.ContinuationStore.JoinCompletedRef do
+  alias Runic.Identity
   alias Runic.Workflow
   alias Runic.Workflow.FactRef
-  alias Runic.Identity
 
   def apply(event, workflow) do
     join = Map.get(workflow.graph.vertices, event.join_hash)

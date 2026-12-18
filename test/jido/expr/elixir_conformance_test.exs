@@ -4,8 +4,8 @@ defmodule Jido.Expr.ElixirConformanceTest do
   require Jido.Expr
   alias Jido.Expr
   alias Jido.Flow.{Codec, Ref}
-  alias Jido.Test.Flow.Codec, as: Codec
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Flow.Codec, as: Codec
 
   # Each entry owns one accepted Elixir spelling and arity.
   @syntax [
@@ -225,7 +225,7 @@ defmodule Jido.Expr.ElixirConformanceTest do
           {value, _} = Code.eval_quoted(ast)
           {:ok, value}
         rescue
-          _ -> :error
+          _error in [ArgumentError, ArithmeticError, BadBooleanError, Protocol.UndefinedError] -> :error
         end
       end)
 

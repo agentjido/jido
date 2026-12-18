@@ -20,58 +20,64 @@ defmodule Jido.Persistence.WakeStore do
 
   defp list_config(config, namespace) do
     with {:ok, index, _condition} <- read_index(config, namespace) do
-      index
-      |> Enum.sort_by(&elem(&1, 0))
-      |> Enum.reduce_while({:ok, []}, fn {bucket, shards}, {:ok, chunks} ->
-        case read_shards(config, namespace, bucket, shards) do
-          {:ok, found} -> {:cont, {:ok, [found | chunks]}}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
-      |> then(fn
-        {:ok, chunks} ->
-          entries =
-            chunks
-            |> Enum.concat()
-            |> Enum.sort_by(&{&1.deadline, &1.turn_id, &1.wait_id})
-
-          {:ok, entries}
-
-        error ->
-          error
-      end)
+      list_index(index, config, namespace)
     end
+  end
+
+  defp list_index(index, config, namespace) do
+    index
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.reduce_while({:ok, []}, fn {bucket, shards}, {:ok, chunks} ->
+      case read_shards(config, namespace, bucket, shards) do
+        {:ok, found} -> {:cont, {:ok, [found | chunks]}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+    |> then(fn
+      {:ok, chunks} ->
+        entries =
+          chunks
+          |> Enum.concat()
+          |> Enum.sort_by(&{&1.deadline, &1.turn_id, &1.wait_id})
+
+        {:ok, entries}
+
+      error ->
+        error
+    end)
   end
 
   def put(instance, entries) when is_list(entries) do
     with {:ok, config, namespace} <- config(instance),
          {:ok, groups} <- group_entries(entries),
-         {:ok, generations} <- write_groups(config, namespace, groups),
-         :ok <- add_groups_to_index(config, namespace, generations) do
-      :ok
+         {:ok, generations} <- write_groups(config, namespace, groups) do
+      add_groups_to_index(config, namespace, generations)
     end
   end
 
   def delete_turn(instance, %Address{} = address, turn_id) do
     with {:ok, entries} <- list(instance) do
-      entries
-      |> Enum.filter(&(&1.agent_address == address and &1.turn_id == turn_id))
-      |> Enum.reduce_while(:ok, fn entry, :ok ->
-        case delete(instance, entry) do
-          :ok -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+      delete_turn_entries(entries, instance, address, turn_id)
     end
+  end
+
+  defp delete_turn_entries(entries, instance, address, turn_id) do
+    entries
+    |> Enum.filter(&(&1.agent_address == address and &1.turn_id == turn_id))
+    |> Enum.reduce_while(:ok, fn entry, :ok ->
+      case delete(instance, entry) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 
   def delete(instance, entry) do
     with {:ok, config, namespace} <- config(instance),
          {:ok, bucket, shard} <- location(entry),
          {:ok, empty?, generation} <-
-           remove_entry(config, namespace, bucket, shard, entry, @max_attempts),
-         :ok <- maybe_remove_from_index(config, namespace, bucket, shard, empty?, generation) do
-      :ok
+           remove_entry(config, namespace, bucket, shard, entry, @max_attempts) do
+      maybe_remove_from_index(config, namespace, bucket, shard, empty?, generation)
     end
   end
 
@@ -87,46 +93,39 @@ defmodule Jido.Persistence.WakeStore do
     end)
   end
 
-  defp merge_shard(_config, _namespace, _bucket, _shard, _entries, 0),
+  defp merge_shard(config, namespace, bucket, shard, entries, attempts) do
+    update = fn current -> merge(current, entries) end
+
+    with {:ok, _empty?, generation} <- update_shard(config, namespace, bucket, shard, update, attempts),
+         do: {:ok, generation}
+  end
+
+  defp remove_entry(config, namespace, bucket, shard, entry, attempts) do
+    update = fn current -> Enum.reject(current, &(&1 == entry)) end
+    update_shard(config, namespace, bucket, shard, update, attempts)
+  end
+
+  defp update_shard(_config, _namespace, _bucket, _shard, _update, 0),
     do: {:error, :wake_shard_conflict}
 
-  defp merge_shard(config, namespace, bucket, shard, entries, attempts) do
-    with {:ok, current, generation, condition} <- read_shard(config, namespace, bucket, shard),
-         next <- merge(current, entries) do
-      if next == current do
-        {:ok, generation}
-      else
-        next_generation = generation + 1
+  defp update_shard(config, namespace, bucket, shard, update, attempts) do
+    with {:ok, current, generation, condition} <- read_shard(config, namespace, bucket, shard) do
+      next = update.(current)
 
-        with {:ok, bytes} <- encode(config, bucket, shard, next_generation, next) do
-          case Store.compare_and_swap(config.store, shard_key(namespace, bucket, shard), condition, bytes) do
-            :ok -> {:ok, next_generation}
-            {:error, :conflict} -> merge_shard(config, namespace, bucket, shard, entries, attempts - 1)
-            {:error, _reason} = error -> error
-          end
-        end
+      if next == current do
+        {:ok, next == [], generation}
+      else
+        save_shard(config, namespace, bucket, shard, {next, generation + 1, condition}, update, attempts)
       end
     end
   end
 
-  defp remove_entry(_config, _namespace, _bucket, _shard, _entry, 0),
-    do: {:error, :wake_shard_conflict}
-
-  defp remove_entry(config, namespace, bucket, shard, entry, attempts) do
-    with {:ok, current, generation, condition} <- read_shard(config, namespace, bucket, shard),
-         next <- Enum.reject(current, &(&1 == entry)) do
-      if next == current do
-        {:ok, next == [], generation}
-      else
-        next_generation = generation + 1
-
-        with {:ok, bytes} <- encode(config, bucket, shard, next_generation, next) do
-          case Store.compare_and_swap(config.store, shard_key(namespace, bucket, shard), condition, bytes) do
-            :ok -> {:ok, next == [], next_generation}
-            {:error, :conflict} -> remove_entry(config, namespace, bucket, shard, entry, attempts - 1)
-            {:error, _reason} = error -> error
-          end
-        end
+  defp save_shard(config, namespace, bucket, shard, {next, generation, condition}, update, attempts) do
+    with {:ok, bytes} <- encode(config, bucket, shard, generation, next) do
+      case Store.compare_and_swap(config.store, shard_key(namespace, bucket, shard), condition, bytes) do
+        :ok -> {:ok, next == [], generation}
+        {:error, :conflict} -> update_shard(config, namespace, bucket, shard, update, attempts - 1)
+        {:error, _reason} = error -> error
       end
     end
   end
@@ -138,10 +137,12 @@ defmodule Jido.Persistence.WakeStore do
       end)
 
     update_index(config, namespace, fn index ->
-      Map.merge(index, additions, fn _bucket, current, added ->
-        Map.merge(current, added, fn _shard, left, right -> max(left, right) end)
-      end)
+      Map.merge(index, additions, &merge_generations/3)
     end)
+  end
+
+  defp merge_generations(_bucket, current, added) do
+    Map.merge(current, added, fn _shard, left, right -> max(left, right) end)
   end
 
   defp maybe_remove_from_index(_config, _namespace, _bucket, _shard, false, _generation), do: :ok
@@ -153,16 +154,20 @@ defmodule Jido.Persistence.WakeStore do
           index
 
         shards ->
-          case Map.get(shards, shard) do
-            indexed_generation when is_integer(indexed_generation) and indexed_generation <= generation ->
-              remaining = Map.delete(shards, shard)
-              if map_size(remaining) == 0, do: Map.delete(index, bucket), else: Map.put(index, bucket, remaining)
-
-            _newer_or_missing ->
-              index
-          end
+          remove_generation(index, bucket, shards, shard, generation)
       end
     end)
+  end
+
+  defp remove_generation(index, bucket, shards, shard, generation) do
+    case Map.get(shards, shard) do
+      indexed_generation when is_integer(indexed_generation) and indexed_generation <= generation ->
+        remaining = Map.delete(shards, shard)
+        if map_size(remaining) == 0, do: Map.delete(index, bucket), else: Map.put(index, bucket, remaining)
+
+      _newer_or_missing ->
+        index
+    end
   end
 
   defp update_index(config, namespace, fun), do: update_index(config, namespace, fun, @max_attempts)
@@ -174,13 +179,17 @@ defmodule Jido.Persistence.WakeStore do
       if next == current do
         :ok
       else
-        with {:ok, bytes} <- encode_index(config, next) do
-          case Store.compare_and_swap(config.store, index_key(namespace), condition, bytes) do
-            :ok -> :ok
-            {:error, :conflict} -> update_index(config, namespace, fun, attempts - 1)
-            {:error, _reason} = error -> error
-          end
-        end
+        save_index(config, namespace, fun, attempts, next, condition)
+      end
+    end
+  end
+
+  defp save_index(config, namespace, fun, attempts, next, condition) do
+    with {:ok, bytes} <- encode_index(config, next) do
+      case Store.compare_and_swap(config.store, index_key(namespace), condition, bytes) do
+        :ok -> :ok
+        {:error, :conflict} -> update_index(config, namespace, fun, attempts - 1)
+        {:error, _reason} = error -> error
       end
     end
   end
@@ -320,21 +329,25 @@ defmodule Jido.Persistence.WakeStore do
     with {:ok, %{format: @format, buckets: buckets}} <- Config.decode(config, bytes, trusted: true),
          true <- is_map(buckets) do
       Enum.reduce_while(buckets, {:ok, %{}}, fn {bucket, shards}, {:ok, index} ->
-        valid_shards? =
-          is_map(shards) and
-            Enum.all?(shards, fn {shard, generation} ->
-              is_integer(shard) and shard >= 0 and shard < @shard_count and
-                is_integer(generation) and generation > 0
-            end)
-
-        if is_integer(bucket) and valid_shards? do
-          {:cont, {:ok, Map.put(index, bucket, shards)}}
-        else
-          {:halt, {:error, :invalid_wake_index}}
-        end
+        decode_bucket(bucket, shards, index)
       end)
     else
       _ -> {:error, :invalid_wake_index}
+    end
+  end
+
+  defp decode_bucket(bucket, shards, index) do
+    valid_shards? =
+      is_map(shards) and
+        Enum.all?(shards, fn {shard, generation} ->
+          is_integer(shard) and shard >= 0 and shard < @shard_count and
+            is_integer(generation) and generation > 0
+        end)
+
+    if is_integer(bucket) and valid_shards? do
+      {:cont, {:ok, Map.put(index, bucket, shards)}}
+    else
+      {:halt, {:error, :invalid_wake_index}}
     end
   end
 

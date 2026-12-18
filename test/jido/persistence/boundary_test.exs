@@ -2,8 +2,8 @@ defmodule Jido.Persistence.BoundaryTest do
   use Covenant.Case, component: "jido.persistence", async: true
 
   alias Jido.Agent
-  alias Jido.Persistence.Checkpoint
   alias Jido.Persistence
+  alias Jido.Persistence.Checkpoint
   alias Jido.Persistence.{ETS, Record}
   alias Jido.Test.AgentServer.Fixtures.CounterAgent, as: Basic
 

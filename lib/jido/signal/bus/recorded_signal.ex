@@ -11,8 +11,8 @@ defmodule Jido.Signal.Bus.RecordedSignal do
   a value type and does not define a second serialization path.
   """
 
-  alias Jido.Signal
   alias Jido.Id
+  alias Jido.Signal
 
   @schema Joi.struct(
             __MODULE__,
@@ -59,7 +59,15 @@ defmodule Jido.Signal.Bus.RecordedSignal do
 
   @doc false
   @spec decode([map()]) :: {:ok, [t()]} | {:error, term()}
-  def decode(records) when is_list(records) and is_integer(length(records)) do
+  def decode(records) do
+    if is_list(records) and not List.improper?(records) do
+      decode_records(records)
+    else
+      {:error, :invalid_store_records}
+    end
+  end
+
+  defp decode_records(records) do
     records
     |> Enum.reduce_while({:ok, []}, fn record, {:ok, decoded} ->
       case from_record(record) do
@@ -72,8 +80,6 @@ defmodule Jido.Signal.Bus.RecordedSignal do
       error -> error
     end
   end
-
-  def decode(_records), do: {:error, :invalid_store_records}
 
   @doc false
   @spec from_record(map()) :: {:ok, t()} | {:error, term()}

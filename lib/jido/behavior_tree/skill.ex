@@ -88,20 +88,24 @@ defmodule Jido.BehaviorTree.Skill do
       if delay > 0, do: Process.sleep(delay)
       {status, tree, tick} = Tree.tick_with_context(tree, tick)
 
-      cond do
-        System.monotonic_time(:millisecond) >= deadline ->
-          finish(tree, {:error, Error.execution_error("Execution timed out")})
+      finish_tick(status, tree, tick, skill, deadline)
+    end
+  end
 
-        tick.directives != [] ->
-          finish(tree, {:error, Error.execution_error("Behavior Tree tools cannot return Directives")})
+  defp finish_tick(status, tree, tick, skill, deadline) do
+    cond do
+      System.monotonic_time(:millisecond) >= deadline ->
+        finish(tree, {:error, Error.execution_error("Execution timed out")})
 
-        status == :running ->
-          interval = if skill.auto_mode, do: skill.interval, else: 10
-          run_tree(tree, Tick.increment_sequence(tick), skill, deadline, interval)
+      tick.directives != [] ->
+        finish(tree, {:error, Error.execution_error("Behavior Tree tools cannot return Directives")})
 
-        true ->
-          finish(tree, tool_result(status, tick, skill.output_schema))
-      end
+      status == :running ->
+        interval = if skill.auto_mode, do: skill.interval, else: 10
+        run_tree(tree, Tick.increment_sequence(tick), skill, deadline, interval)
+
+      true ->
+        finish(tree, tool_result(status, tick, skill.output_schema))
     end
   end
 

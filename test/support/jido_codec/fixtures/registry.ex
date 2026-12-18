@@ -2,8 +2,8 @@ defmodule Jido.Test.Codec.Fixtures.CodecRegistry do
   @moduledoc false
 
   alias Jido.Catalog
-  alias Jido.Test.Flow.Fixtures.NestedFlow
   alias Jido.Test.Action.Fixtures.Actions.{Add, Multiply}
+  alias Jido.Test.Flow.Fixtures.NestedFlow
 
   def mixed do
     Catalog.from_targets!(__MODULE__, :jido, %{

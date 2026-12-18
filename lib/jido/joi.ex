@@ -135,7 +135,7 @@ defmodule Jido.Joi do
     do: module |> Zoi.struct(fields, closed_options(opts)) |> Jido.Joi.Schema.canonicalize_fields()
 
   @doc "Creates an open map schema."
-  def map(), do: Zoi.map(open_options([]))
+  def map, do: Zoi.map(open_options([]))
   def map(opts) when is_list(opts), do: Zoi.map(open_options(opts))
 
   def map(fields),

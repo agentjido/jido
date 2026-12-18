@@ -245,14 +245,14 @@ defmodule Jido.Agent.Validation do
   def validate_definition(value, opts \\ [])
 
   def validate_definition(value, opts) do
-    if agent?(value) do
-      with {:ok, normalized} <- define(value, opts) do
-        if normalized === value,
-          do: {:ok, value},
-          else: Error.validation_result(:not_canonical, [], "Definition must contain its normalized fields")
-      end
+    with true <- agent?(value),
+         {:ok, normalized} <- define(value, opts) do
+      if normalized === value,
+        do: {:ok, value},
+        else: Error.validation_result(:not_canonical, [], "Definition must contain its normalized fields")
     else
-      Error.validation_result(:definition_required, [], "Expected a definition with nil id and state")
+      false -> Error.validation_result(:definition_required, [], "Expected a definition with nil id and state")
+      {:error, _reason} = error -> error
     end
   end
 
@@ -293,21 +293,25 @@ defmodule Jido.Agent.Validation do
   defp initialize(%{module: module}, state, context) do
     if module not in [nil, true, false] and Code.ensure_loaded?(module) and
          function_exported?(module, :initialize, 2) do
-      case Jido.Agent.Callback.invoke(module, :initialize, [state, context]) do
-        {:ok, state} ->
-          with :ok <- Error.prefix_result_path(plain_map(state), :initialize), do: {:ok, state}
-
-        {:error, %{__exception__: true}} = error ->
-          error
-
-        {:error, reason} ->
-          initialize_error(%{reason: reason})
-
-        result ->
-          initialize_error(%{result: result})
-      end
+      invoke_initialize(module, state, context)
     else
       {:ok, state}
+    end
+  end
+
+  defp invoke_initialize(module, state, context) do
+    case Jido.Agent.Callback.invoke(module, :initialize, [state, context]) do
+      {:ok, state} ->
+        with :ok <- Error.prefix_result_path(plain_map(state), :initialize), do: {:ok, state}
+
+      {:error, %{__exception__: true}} = error ->
+        error
+
+      {:error, reason} ->
+        initialize_error(%{reason: reason})
+
+      result ->
+        initialize_error(%{result: result})
     end
   end
 
@@ -391,9 +395,9 @@ defmodule Jido.Agent.Validation do
          :ok <- Error.prefix_result_path(plain_map(definition.initial_state), :initial_state),
          :ok <- Error.prefix_result_path(static(definition.initial_state), :initial_state),
          :ok <- Error.prefix_result_path(plain_map(definition.metadata), :metadata),
-         :ok <- Error.prefix_result_path(static(definition.metadata), :metadata),
-         :ok <- source(definition.signal_source),
-         do: :ok
+         :ok <- Error.prefix_result_path(static(definition.metadata), :metadata) do
+      source(definition.signal_source)
+    end
   end
 
   defp neutral(%{id: nil, state: nil}), do: :ok

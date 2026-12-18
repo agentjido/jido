@@ -62,7 +62,7 @@ defmodule Jido.AI.Perf.ReActTest do
           assert report["requests"] == 2
           assert report["provider"] == "deterministic-local"
           assert report["network"] == false
-          assert length(report["cases"]) == 2
+          assert [_, _] = report["cases"]
           assert Enum.all?(report["cases"], &(&1["model_calls"] == 2 and &1["tool_calls"] == 1))
           report
         end
@@ -93,7 +93,7 @@ defmodule Jido.AI.Perf.ReActTest do
 
         assert Result.validate(report) == []
         assert report["metadata"]["profile"] == "quick"
-        assert length(report["cases"]) == 1
+        assert [_] = report["cases"]
         [result] = report["cases"]
         assert result["outcome"] == "completed"
         assert result["failure"] == nil
@@ -166,7 +166,7 @@ defmodule Jido.AI.Perf.ReActTest do
              }
            ]
 
-    assert length(report["cases"]) == 2
+    assert [_, _] = report["cases"]
     assert Enum.all?(report["cases"], &(&1["outcome"] == "completed"))
   end
 

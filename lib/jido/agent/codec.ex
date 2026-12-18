@@ -5,9 +5,9 @@ defmodule Jido.Agent.Codec do
 
   alias Jido.Agent
   alias Jido.Agent.{Extension, Schema}
-  alias Jido.Error
   alias Jido.Catalog.Error, as: CatalogError
   alias Jido.Codec.{Issue, Reference, Value}
+  alias Jido.Error
 
   @type document :: %{required(String.t()) => term()}
 
@@ -334,16 +334,18 @@ defmodule Jido.Agent.Codec do
 
   defp map_fields(value, fields, direction) do
     with {:ok, entries} <-
-           Schema.traverse(fields, fn {key, transform} ->
-             name = Atom.to_string(key)
-             input = Map.get(value, if(direction == :encode, do: key, else: name))
-             result = if transform, do: transform.(input), else: {:ok, input}
-             result = if direction == :decode, do: at(result, [name]), else: result
-
-             with {:ok, output} <- result,
-                  do: {:ok, {if(direction == :encode, do: name, else: key), output}}
-           end),
+           Schema.traverse(fields, &map_field(&1, value, direction)),
          do: {:ok, Map.new(entries)}
+  end
+
+  defp map_field({key, transform}, value, direction) do
+    name = Atom.to_string(key)
+    input = Map.get(value, if(direction == :encode, do: key, else: name))
+    result = if transform, do: transform.(input), else: {:ok, input}
+    result = if direction == :decode, do: at(result, [name]), else: result
+
+    with {:ok, output} <- result,
+         do: {:ok, {if(direction == :encode, do: name, else: key), output}}
   end
 
   defp decode_plugin(plugin, registry) do

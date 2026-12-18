@@ -4,8 +4,8 @@ defmodule Jido.Test.Action.InstructionTarget do
 
   alias Jido.{Exec, Instruction}
   alias Jido.Flow.Ref
+  alias Jido.Test.Action.Fixtures.Actions.{Add, MissingValidateOutput, MissingValidateParams}
   alias Jido.Test.Flow.Fixtures.MathFlow
-  alias Jido.Test.Action.Fixtures.Actions.{Add, MissingValidateParams, MissingValidateOutput}
 
   # These targets are defined in test/support/jido_action/fixtures/missing_callbacks.exs.
   alias __MODULE__.{Ambiguous, MissingActionRun, MissingFlowDefinition}

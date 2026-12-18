@@ -64,7 +64,7 @@ defmodule Jido.Codec.TermTest do
   test "diagnostic paths have fixed segment and depth bounds" do
     deep = Enum.reduce(1..30, self(), fn index, value -> %{index => value} end)
     assert {:error, path} = Term.validate(deep, :payload)
-    assert length(path) == 20
+    assert Enum.count(path) == 20
 
     long_binary = String.duplicate("b", 100)
     long_atom = :aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

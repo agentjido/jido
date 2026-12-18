@@ -1,4 +1,5 @@
 defmodule Jido.Test.AI.Tools.Add do
+  @moduledoc false
   use Jido.Action,
     id: "jido.ai/examples/tools/add",
     name: "add",
@@ -11,6 +12,7 @@ defmodule Jido.Test.AI.Tools.Add do
 end
 
 defmodule Jido.Test.AI.Tools.AddFlow do
+  @moduledoc false
   use Jido.Flow,
     id: "jido.ai/examples/tools/add-flow",
     vsn: 1,
@@ -26,6 +28,7 @@ defmodule Jido.Test.AI.Tools.AddFlow do
 end
 
 defmodule Jido.Test.AI.Tools.Multiply do
+  @moduledoc false
   use Jido.Action,
     id: "jido.ai/examples/tools/multiply",
     name: "multiply",
@@ -38,6 +41,7 @@ defmodule Jido.Test.AI.Tools.Multiply do
 end
 
 defmodule Jido.Test.AI.Tools.LargeOutput do
+  @moduledoc false
   use Jido.Action,
     id: "jido.ai/examples/tools/large-output",
     name: "large_output",
@@ -50,6 +54,7 @@ defmodule Jido.Test.AI.Tools.LargeOutput do
 end
 
 defmodule Jido.Test.AI.Tools.ImageResult do
+  @moduledoc false
   use Jido.Action,
     id: "jido.ai/examples/tools/image-result",
     name: "image_result",
@@ -72,6 +77,7 @@ defmodule Jido.Test.AI.Tools.ImageResult do
 end
 
 defmodule Jido.Test.AI.DynamicToolSource do
+  @moduledoc false
   @behaviour Jido.AI.ToolSource
 
   @impl Jido.AI.ToolSource
@@ -102,6 +108,7 @@ defmodule Jido.Test.AI.DynamicToolSource do
 end
 
 defmodule Jido.Test.AI.SimpleAgent do
+  @moduledoc false
   use Jido.AI.Agent,
     name: "jido_ai_simple_agent",
     description: "Answer one request with guardrails and multiple tools",
@@ -119,6 +126,7 @@ defmodule Jido.Test.AI.SimpleAgent do
 end
 
 defmodule Jido.Test.AI.FlowToolAgent do
+  @moduledoc false
   use Jido.AI.Agent,
     name: "jido_ai_flow_tool_agent",
     description: "Execute one Flow as a model tool",
@@ -135,6 +143,7 @@ defmodule Jido.Test.AI.FlowToolAgent do
 end
 
 defmodule Jido.Test.AI.ConfiguredAgent do
+  @moduledoc false
   use Jido.AI.Agent,
     name: "jido_ai_configured_agent",
     description: "Use compile-time defaults for the canonical ReAct graph",
@@ -173,6 +182,7 @@ defmodule Jido.Test.AI.ConfiguredAgent do
 end
 
 defmodule Jido.Test.AI.ChainOfThoughtAgent do
+  @moduledoc false
   use Jido.AI.Agent,
     name: "jido_ai_chain_of_thought_agent",
     description: "Solve one request with a variable-length numbered reasoning chain",
@@ -185,6 +195,7 @@ defmodule Jido.Test.AI.ChainOfThoughtAgent do
 end
 
 defmodule Jido.Test.AI.LargeOutputAgent do
+  @moduledoc false
   use Jido.AI.Agent,
     name: "jido_ai_large_output_agent",
     description: "Test bounded tool result projection",
@@ -201,6 +212,7 @@ defmodule Jido.Test.AI.LargeOutputAgent do
 end
 
 defmodule Jido.Test.AI.ContentPartAgent do
+  @moduledoc false
   use Jido.AI.Agent,
     name: "jido_ai_content_part_agent",
     description: "Test model-visible tool content parts",

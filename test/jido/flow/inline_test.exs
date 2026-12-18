@@ -622,8 +622,8 @@ defmodule Jido.Flow.InlineTest do
 
       marker_definition =
         case marker do
-          :raise -> quote(do: def(__jido_inline_flow__(), do: raise("foreign marker")))
-          :throw -> quote(do: def(__jido_inline_flow__(), do: throw(:foreign_marker)))
+          :raise -> quote(do: def(__jido_inline_flow__, do: raise("foreign marker")))
+          :throw -> quote(do: def(__jido_inline_flow__, do: throw(:foreign_marker)))
         end
 
       Module.create(target, marker_definition, __ENV__)
@@ -755,17 +755,17 @@ defmodule Jido.Flow.InlineTest do
       __ENV__
     )
 
-    Module.create(non_map, quote(do: def(__jido_inline_flows__(), do: [])), __ENV__)
+    Module.create(non_map, quote(do: def(__jido_inline_flows__, do: [])), __ENV__)
 
     Module.create(
       raising_index,
-      quote(do: def(__jido_inline_flows__(), do: raise("invalid index"))),
+      quote(do: def(__jido_inline_flows__, do: raise("invalid index"))),
       __ENV__
     )
 
     Module.create(
       throwing_index,
-      quote(do: def(__jido_inline_flows__(), do: throw(:invalid_index))),
+      quote(do: def(__jido_inline_flows__, do: throw(:invalid_index))),
       __ENV__
     )
 
@@ -787,13 +787,13 @@ defmodule Jido.Flow.InlineTest do
 
     Module.create(
       raising_target,
-      quote(do: def(__jido_inline_flow__(), do: raise("invalid target"))),
+      quote(do: def(__jido_inline_flow__, do: raise("invalid target"))),
       __ENV__
     )
 
     Module.create(
       throwing_target,
-      quote(do: def(__jido_inline_flow__(), do: throw(:invalid_target))),
+      quote(do: def(__jido_inline_flow__, do: throw(:invalid_target))),
       __ENV__
     )
 

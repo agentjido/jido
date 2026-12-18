@@ -5,10 +5,10 @@ defmodule Jido.Plugin.FSMDurableTest do
 
   @moduletag :tmp_dir
 
+  alias Jido.AgentServer, as: Server
   alias Jido.Persistence
   alias Jido.Persistence.{Record, Store}
   alias Jido.Plugin.FSM
-  alias Jido.AgentServer, as: Server
 
   defmodule Approval do
     use Jido.Flow,

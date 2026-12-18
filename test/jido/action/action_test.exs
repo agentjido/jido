@@ -4,8 +4,8 @@ defmodule Jido.ActionTest do
   @moduletag obligation: "jido.action.I1"
 
   alias Jido.Action
-  alias Jido.Instruction.Config
   alias Jido.Action.Output
+  alias Jido.Instruction.Config
   alias Jido.Test.Action.Fixtures.Actions.FullAction
   alias Jido.Test.Action.Fixtures.Actions.NoOutputSchemaAction
   alias Jido.Test.Action.Fixtures.Actions.NoSchema

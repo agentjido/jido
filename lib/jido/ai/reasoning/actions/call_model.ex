@@ -2,11 +2,11 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   alias Jido.Joi
   @moduledoc "Calls one model and returns success or failure as graph data."
 
+  alias Jido.AI.{Budget, ModelOptions, Toolset, Usage}
   alias Jido.AI.Context, as: AIContext
   alias Jido.AI.Context.Snapshot
   alias Jido.AI.InferenceClient.Selection
   alias Jido.AI.Reasoning.ReAct.Guards
-  alias Jido.AI.{Budget, ModelOptions, Toolset, Usage}
   alias Jido.Telemetry.AI, as: Telemetry
 
   use Jido.Action,
@@ -52,21 +52,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
       {result, req_llm_request_id} =
         with_request_id(request, fn request ->
-          model_call = fn ->
-            if turn.stream do
-              stream(request, turn, correlation, context)
-            else
-              infer(:generate_text, request, turn, context)
-            end
-          end
-
-          case Map.get(params, :reasoning) do
-            reasoning when is_map(reasoning) ->
-              Telemetry.with_reasoning(context, reasoning, model_call)
-
-            _other ->
-              Telemetry.with_agent_span(context, model_call)
-          end
+          call_with_telemetry(request, turn, correlation, context, params)
         end)
 
       completed_at = System.system_time(:millisecond)
@@ -80,6 +66,24 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
         prepared_context,
         req_llm_request_id
       )
+    end
+  end
+
+  defp call_with_telemetry(request, turn, correlation, context, params) do
+    model_call = fn ->
+      if turn.stream do
+        stream(request, turn, correlation, context)
+      else
+        infer(:generate_text, request, turn, context)
+      end
+    end
+
+    case Map.get(params, :reasoning) do
+      reasoning when is_map(reasoning) ->
+        Telemetry.with_reasoning(context, reasoning, model_call)
+
+      _other ->
+        Telemetry.with_agent_span(context, model_call)
     end
   end
 
@@ -158,9 +162,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
       case Map.fetch(turn, :inference_binding) do
         {:ok, ref} ->
-          if function_exported?(client, operation, 4),
-            do: apply(client, operation, args ++ [ref]),
-            else: {:error, :unsupported_inference_binding}
+          infer_with_binding(client, operation, args, ref)
 
         :error when is_map_key(context, :jido_ai_inference_binding) ->
           {:error, :missing_inference_binding}
@@ -169,6 +171,12 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
           apply(client, operation, args)
       end
     end
+  end
+
+  defp infer_with_binding(client, operation, args, ref) do
+    if function_exported?(client, operation, 4),
+      do: apply(client, operation, args ++ [ref]),
+      else: {:error, :unsupported_inference_binding}
   end
 
   defp selected_client(context) do
@@ -430,12 +438,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
       case provider do
         "openai" ->
-          cache_options = if ttl, do: %{ttl: ttl}, else: %{}
-          key = Snapshot.field(config, :key) || session_id
-
-          options
-          |> update_provider_options(:prompt_cache_key, key)
-          |> maybe_put_provider_options(:prompt_cache_options, cache_options)
+          openai_cache_options(options, config, session_id, ttl)
 
         "anthropic" ->
           options
@@ -453,6 +456,15 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     else
       options
     end
+  end
+
+  defp openai_cache_options(options, config, session_id, ttl) do
+    cache_options = if ttl, do: %{ttl: ttl}, else: %{}
+    key = Snapshot.field(config, :key) || session_id
+
+    options
+    |> update_provider_options(:prompt_cache_key, key)
+    |> maybe_put_provider_options(:prompt_cache_options, cache_options)
   end
 
   defp put_model_telemetry(options, correlation) do

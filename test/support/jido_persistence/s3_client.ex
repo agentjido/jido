@@ -29,17 +29,7 @@ defmodule Jido.Test.Persistence.S3Client do
       current = Map.get(values, request.key)
       headers = request.headers
 
-      condition =
-        cond do
-          Map.get(headers, "if-none-match") == "*" ->
-            current == nil
-
-          is_binary(Map.get(headers, "if-match")) ->
-            current != nil and elem(current, 1) == headers["if-match"]
-
-          true ->
-            true
-        end
+      condition = matches_condition?(headers, current)
 
       cond do
         current == nil and Map.has_key?(headers, "if-match") ->
@@ -63,5 +53,18 @@ defmodule Jido.Test.Persistence.S3Client do
     Elixir.Agent.get_and_update(store, fn values ->
       {{:ok, %{status: 204}}, Map.delete(values, request.key)}
     end)
+  end
+
+  defp matches_condition?(headers, current) do
+    cond do
+      Map.get(headers, "if-none-match") == "*" ->
+        current == nil
+
+      is_binary(Map.get(headers, "if-match")) ->
+        current != nil and elem(current, 1) == headers["if-match"]
+
+      true ->
+        true
+    end
   end
 end

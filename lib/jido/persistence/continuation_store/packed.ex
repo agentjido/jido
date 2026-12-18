@@ -2,8 +2,8 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   @moduledoc false
   @behaviour Jido.Persistence.Store
 
-  alias Jido.Persistence.{Config, Ecto, Store}
   alias Jido.Persistence.Codec.Term
+  alias Jido.Persistence.{Config, Ecto, Store}
 
   @magic "JIDO_PACKED_EXEC"
   @max_bytes 1_048_576
@@ -162,26 +162,33 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   end
 
   defp publish(opts, key, work, original, ordinal, scope) do
-    case stage(key, original, work) do
-      {:ok, result, records, touched} ->
-        case commit(opts, ordinal, original, records, touched) do
-          {:ok, next} ->
-            if scope == :worker, do: Process.put({__MODULE__, :cursor}, {key, records, next})
-            result
+    with {:ok, result, records, touched} <- stage(key, original, work) do
+      case commit(opts, ordinal, original, records, touched) do
+        {:ok, next} ->
+          remember_cursor(scope, key, records, next)
+          result
 
-          {:error, :conflict} when scope == :receipt ->
-            # A different slot may have used our ordinal. Read only the new
-            # rows and recheck the slot and signature against the winning view.
-            with {:ok, latest, next} when next > ordinal <- read_checkpoints(opts, {original, ordinal}) do
-              publish(opts, key, work, latest, next, scope)
-            else
-              {:ok, _, _} -> {:error, :conflict}
-              error -> error
-            end
+        {:error, :conflict} when scope == :receipt ->
+          retry_receipt(opts, key, work, original, ordinal)
 
-          error ->
-            error
-        end
+        error ->
+          error
+      end
+    end
+  end
+
+  defp remember_cursor(:worker, key, records, next), do: Process.put({__MODULE__, :cursor}, {key, records, next})
+  defp remember_cursor(_scope, _key, _records, _next), do: :ok
+
+  defp retry_receipt(opts, key, work, original, ordinal) do
+    # A different slot may have used our ordinal. Read only the new
+    # rows and recheck the slot and signature against the winning view.
+    case read_checkpoints(opts, {original, ordinal}) do
+      {:ok, latest, next} when next > ordinal ->
+        publish(opts, key, work, latest, next, :receipt)
+
+      {:ok, _, _} ->
+        {:error, :conflict}
 
       error ->
         error
@@ -237,13 +244,17 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
     with {:ok, rows} <- Ecto.read_range(checkpoint_key(key, next), key <> <<1>>, ecto_opts) do
       Enum.reduce_while(rows, {:ok, initial, next}, fn {row_key, bytes}, {:ok, records, ordinal} ->
-        with true <- row_key == checkpoint_key(key, ordinal),
-             {:ok, changes, removed} <- decode(bytes) do
-          {:cont, {:ok, records |> Map.drop(removed) |> Map.merge(changes), ordinal + 1}}
-        else
-          _invalid -> {:halt, {:error, :invalid_execution_checkpoint}}
-        end
+        apply_checkpoint(key, row_key, bytes, records, ordinal)
       end)
+    end
+  end
+
+  defp apply_checkpoint(key, row_key, bytes, records, ordinal) do
+    with true <- row_key == checkpoint_key(key, ordinal),
+         {:ok, changes, removed} <- decode(bytes) do
+      {:cont, {:ok, records |> Map.drop(removed) |> Map.merge(changes), ordinal + 1}}
+    else
+      _invalid -> {:halt, {:error, :invalid_execution_checkpoint}}
     end
   end
 

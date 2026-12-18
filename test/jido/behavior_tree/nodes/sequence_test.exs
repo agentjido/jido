@@ -1,9 +1,9 @@
 defmodule Jido.BehaviorTree.Nodes.SequenceTest do
   use ExUnit.Case, async: true
 
+  alias Jido.BehaviorTree.{Blackboard, Tick}
   alias Jido.BehaviorTree.Nodes.Sequence
-  alias Jido.BehaviorTree.{Tick, Blackboard}
-  alias Jido.BehaviorTree.Test.Nodes.{SimpleNode, FailureNode, RunningNode}
+  alias Jido.BehaviorTree.Test.Nodes.{FailureNode, RunningNode, SimpleNode}
 
   describe "new/1" do
     test "creates a sequence with children" do

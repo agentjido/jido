@@ -221,21 +221,23 @@ defmodule Jido.AI.ToolResult do
     if List.improper?(parts) do
       {:error, :invalid_content_parts}
     else
-      Enum.reduce_while(parts, :ok, fn part, :ok ->
-        part = ContentPartCodec.restore(part)
-
-        case ReqLLM.Context.normalize(%{role: :user, content: [part]}) do
-          {:ok, %ReqLLM.Context{messages: [%ReqLLM.Message{content: [_one]}]}} ->
-            {:cont, :ok}
-
-          _other ->
-            {:halt, {:error, :invalid_content_part}}
-        end
-      end)
+      Enum.reduce_while(parts, :ok, &validate_content_part/2)
     end
   end
 
   defp validate_content_parts(_parts), do: {:error, :invalid_content_parts}
+
+  defp validate_content_part(part, :ok) do
+    part = ContentPartCodec.restore(part)
+
+    case ReqLLM.Context.normalize(%{role: :user, content: [part]}) do
+      {:ok, %ReqLLM.Context{messages: [%ReqLLM.Message{content: [_one]}]}} ->
+        {:cont, :ok}
+
+      _other ->
+        {:halt, {:error, :invalid_content_part}}
+    end
+  end
 
   defp content_result_error(:ok, _output), do: nil
 

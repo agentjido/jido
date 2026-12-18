@@ -166,11 +166,15 @@ defmodule Jido.Catalog.Discovery do
 
     with {:ok, publication} <- build_publication(opts) do
       locked(fn ->
-        if published() == scan_base, do: :persistent_term.put(@publication_key, publication)
+        publish_if_current(scan_base, publication)
       end)
 
       :ok
     end
+  end
+
+  defp publish_if_current(scan_base, publication) do
+    if published() == scan_base, do: :persistent_term.put(@publication_key, publication)
   end
 
   defp build_publication(opts) do
@@ -193,12 +197,16 @@ defmodule Jido.Catalog.Discovery do
 
       {:error, reason} ->
         locked(fn ->
-          unless match?(%{catalog: %Catalog{}, codecs: %Index{}}, published()),
-            do: :persistent_term.put(@publication_key, {:error, reason})
+          record_initial_failure(reason)
         end)
 
         Logger.warning("Jido Catalog Discovery did not refresh: #{inspect(reason)}")
     end
+  end
+
+  defp record_initial_failure(reason) do
+    unless match?(%{catalog: %Catalog{}, codecs: %Index{}}, published()),
+      do: :persistent_term.put(@publication_key, {:error, reason})
   end
 
   defp discovery_modules(opts) do
@@ -317,21 +325,19 @@ defmodule Jido.Catalog.Discovery do
   end
 
   defp modules_with_applications(modules) do
-    Enum.reduce_while(modules, {:ok, []}, fn module, {:ok, sources} ->
-      case module do
-        {module, application} ->
-          {:cont, {:ok, [{module, application} | sources]}}
+    Enum.reduce_while(modules, {:ok, []}, fn
+      {module, application}, {:ok, sources} ->
+        {:cont, {:ok, [{module, application} | sources]}}
 
-        module ->
-          with {:module, ^module} <- Code.ensure_loaded(module),
-               application when application not in [nil, true, false] <-
-                 Application.get_application(module) do
-            {:cont, {:ok, [{module, application} | sources]}}
-          else
-            {:error, reason} -> {:halt, {:error, {:module_not_loaded, reason}}}
-            nil -> {:halt, {:error, {:module_application_not_found, module}}}
-          end
-      end
+      module, {:ok, sources} ->
+        with {:module, ^module} <- Code.ensure_loaded(module),
+             application when application not in [nil, true, false] <-
+               Application.get_application(module) do
+          {:cont, {:ok, [{module, application} | sources]}}
+        else
+          {:error, reason} -> {:halt, {:error, {:module_not_loaded, reason}}}
+          nil -> {:halt, {:error, {:module_application_not_found, module}}}
+        end
     end)
   end
 

@@ -12,10 +12,10 @@ end
 
 defmodule Jido.Test.Perf.Signal.SignalCases do
   @moduledoc false
-  alias Jido.Trace
   alias Jido.Signal
   alias Jido.Signal.{Codec, Context}
   alias Jido.Test.Perf.Signal.{Helpers, TypedSignal}
+  alias Jido.Trace
   import Helpers, only: [plain: 4, plain: 5, expect!: 2]
 
   def workloads(size) do
