@@ -2,6 +2,9 @@ defmodule Jido.Durable.Runtime do
   @moduledoc false
 
   @wait_input_limit 1_024
+  @max_routing_candidates 64
+  # A chain of 32 Actions has three vertices per Action plus input and output routing.
+  @max_ordered_vertices 128
   alias Jido.Exec.{Runtime, Wait}
   alias Jido.Persistence.ContinuationStore
   alias Runic.Runner
@@ -14,6 +17,7 @@ defmodule Jido.Durable.Runtime do
     instance = Keyword.fetch!(opts, :instance)
     persistence = Keyword.fetch!(opts, :persistence)
     owner = Keyword.get(opts, :owner, self())
+    registration = opts[:new_registration]
     hooks = Keyword.get(opts, :hooks, [])
     # Persist terminal runnable failures with the graph so they survive restore.
     policy = opts |> Keyword.fetch!(:policy) |> Map.put(:execution_mode, :durable)
@@ -21,6 +25,7 @@ defmodule Jido.Durable.Runtime do
     max_concurrency = Keyword.get(opts, :max_concurrency, 1)
     on_started = Keyword.get(opts, :on_started, fn _worker -> :ok end)
     notify = Keyword.fetch!(opts, :notify)
+    notify_join = if hooks == [], do: Keyword.get(opts, :notify_join)
 
     options = [
       owner: owner,
@@ -29,15 +34,15 @@ defmodule Jido.Durable.Runtime do
       checkpoint_strategy: :manual,
       rehydration: :hybrid,
       scheduler_policies: [{:default, policy}],
-      hooks: notifying_hooks(hooks, notify)
+      hooks: notifying_hooks(hooks, notify, notify_join)
     ]
 
     with :ok <- validate_now(now),
          :ok <- cancel(runner, id),
          {:ok, workflow} <- Jido.Exec.compile(%{instruction | context: %{}}, []),
-         :ok <- ContinuationStore.register(instance, id, persistence, owner),
-         {:ok, saved} <-
-           ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now)) do
+         {:ok, saved} <- register_workflow(instance, id, persistence, owner, now, registration) do
+      options = order_joins(options, workflow, notify_join)
+
       options =
         Keyword.put(options, :run_context, %{
           _global:
@@ -50,7 +55,7 @@ defmodule Jido.Durable.Runtime do
         waiting(saved)
       else
         runner
-        |> resume_or_start_execution(id, workflow, instruction, options, on_started)
+        |> resume_or_start_execution(id, {workflow, saved, registration}, instruction, options, on_started)
         |> resumed_execution(saved, id)
       end
     end
@@ -65,11 +70,10 @@ defmodule Jido.Durable.Runtime do
   defp resume_status(saved), do: if(saved && halted?(saved), do: :halted, else: :ok)
 
   @doc false
-  def advance(runner, id, before_step \\ fn -> :ok end) do
-    # No step can start before the preceding graph has a confirmed save. The
-    # save rejects a fact that storage cannot hold. This call does not read
-    # the workflow, because that copy grows with every completed step.
-    with :ok <- checkpoint(runner, id),
+  def advance(runner, id, before_step \\ fn -> :ok end, save? \\ true) do
+    # Runic retains deferred join events. A binding or authored result
+    # must be confirmed before the next component can start.
+    with :ok <- if(save?, do: checkpoint(runner, id), else: :ok),
          :ok <- before_step.() do
       step(runner, id)
     end
@@ -228,7 +232,24 @@ defmodule Jido.Durable.Runtime do
   defp durable_policy_defaults,
     do: [base_delay_ms: 500, max_delay_ms: 30_000, max_concurrency: 1]
 
-  defp notifying_hooks(hooks, notify) do
+  # Without an order, Runic can prepare a binding before its sibling
+  # joins. A ready Action then forces each of those joins to save alone.
+  # Ordering prepares all candidates, so keep prepare_one on large graphs.
+  defp order_joins(options, workflow, notify_join)
+       when is_function(notify_join, 0) and map_size(workflow.graph.vertices) <= @max_ordered_vertices do
+    if Enum.any?(workflow.graph.vertices, fn {_, node} -> is_struct(node, Workflow.Join) end) do
+      Keyword.put(options, :runnable_order, &join_priority/1)
+    else
+      options
+    end
+  end
+
+  defp order_joins(options, _workflow, _notify_join), do: options
+
+  defp join_priority(%Runnable{node: %Workflow.Join{}}), do: 0
+  defp join_priority(_), do: 1
+
+  defp notifying_hooks(hooks, notify, notify_join) do
     user_complete = hooks[:on_complete]
     user_failed = hooks[:on_failed]
     user_idle = hooks[:on_idle]
@@ -236,7 +257,7 @@ defmodule Jido.Durable.Runtime do
     hooks
     |> Keyword.put(:on_complete, fn runnable, result, state ->
       if user_complete, do: user_complete.(runnable, result, state)
-      notify.()
+      if notify_join && defer_join?(runnable, state), do: notify_join.(), else: notify.()
     end)
     |> Keyword.put(:on_failed, fn runnable, error, state ->
       if user_failed, do: user_failed.(runnable, error, state)
@@ -248,41 +269,95 @@ defmodule Jido.Durable.Runtime do
     end)
   end
 
-  defp resume_or_start_execution(runner, id, workflow, instruction, options, on_started) do
+  # Runic invokes on_complete before it applies the arrival. Check both
+  # the current candidates and every node the join can activate. The
+  # scheduler may choose any of them, including an independent branch.
+  defp defer_join?(
+         %Runnable{status: :completed, node: %Workflow.Join{} = join},
+         %{dispatch_mode: :manual, admission_causes: [], workflow: workflow}
+       ) do
+    # Bound the scan on wide Flows. An incomplete view cannot prove safety.
+    pending = Enum.take(Workflow.activation_descriptors(workflow), @max_routing_candidates + 1)
+
+    length(pending) <= @max_routing_candidates and
+      workflow.before_hooks == %{} and workflow.after_hooks == %{} and
+      Enum.all?(Workflow.next_steps(workflow, join), &routing?/1) and
+      Enum.all?(pending, &routing?(workflow.graph.vertices[&1.node_hash]))
+  end
+
+  defp defer_join?(_, _), do: false
+
+  defp routing?(node), do: is_struct(node, Workflow.Join) or is_struct(node, Workflow.InputBinding)
+
+  defp register_workflow(instance, id, persistence, owner, now, nil) do
+    with :ok <- ContinuationStore.register(instance, id, persistence, owner) do
+      ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now))
+    end
+  end
+
+  defp register_workflow(instance, id, _persistence, owner, _now, entry) do
+    with :ok <- ContinuationStore.register_new(instance, id, owner, entry), do: {:ok, nil}
+  end
+
+  defp resume_or_start_execution(runner, id, {workflow, nil, entry}, instruction, options, on_started)
+       when not is_nil(entry) do
+    start_worker(runner, id, workflow, instruction, options, on_started)
+  end
+
+  defp resume_or_start_execution(runner, id, {workflow, saved, nil}, instruction, options, on_started) do
+    case resume_worker(runner, id, options) do
+      {:error, :not_found} ->
+        start_worker(runner, id, workflow, instruction, options, on_started)
+
+      {:ok, worker} = resumed ->
+        if awaiting_initial_input?(id, saved), do: admit_input(runner, id, worker, instruction, options), else: resumed
+
+      error ->
+        error
+    end
+  end
+
+  defp start_worker(runner, id, workflow, instruction, options, on_started) do
+    with {:ok, worker} <- Runner.start_workflow(runner, id, Workflow.enable_event_emission(workflow), options),
+         :ok <- on_started.(worker) do
+      admit_input(runner, id, worker, instruction, options)
+    end
+  end
+
+  defp resume_worker(runner, id, options) do
     case Runner.resume(runner, id, options) do
       {:error, {:unsupported_batch_rehydration, :hybrid}} ->
-        resume_or_start_execution(
-          runner,
-          id,
-          workflow,
-          instruction,
-          Keyword.put(options, :rehydration, :full),
-          on_started
-        )
-
-      {:error, :not_found} ->
-        with {:ok, worker} <-
-               Runner.start_workflow(
-                 runner,
-                 id,
-                 Workflow.enable_event_emission(workflow),
-                 options
-               ),
-             :ok <- on_started.(worker),
-             {:ok, _} <-
-               Runner.start_execution(
-                 runner,
-                 id,
-                 Jido.Exec.Fact.local_value(execution_input(instruction)),
-                 run_context: options[:run_context],
-                 scheduler_policies: options[:scheduler_policies]
-               ),
-             :ok <- checkpoint(runner, id) do
-          {:ok, worker}
-        end
+        Runner.resume(runner, id, Keyword.put(options, :rehydration, :full))
 
       result ->
         result
+    end
+  end
+
+  # Runic commits the graph before admitting the direct execution's input.
+  # A recovered input can be a reference even before a runnable has started.
+  defp awaiting_initial_input?(
+         {:jido_execution, _, :durable, :flow, _},
+         %Workflow{build_log: [_ | _], runnable_events: []} = saved
+       ) do
+    not Enum.any?(saved.graph.vertices, fn {_, vertex} ->
+      match?(%Fact{}, vertex) or match?(%Workflow.FactRef{}, vertex)
+    end)
+  end
+
+  defp awaiting_initial_input?(_id, _saved), do: false
+
+  defp admit_input(runner, id, worker, instruction, options) do
+    with {:ok, _} <-
+           Runner.start_execution(
+             runner,
+             id,
+             Jido.Exec.Fact.local_value(execution_input(instruction)),
+             run_context: options[:run_context],
+             scheduler_policies: options[:scheduler_policies]
+           ),
+         :ok <- checkpoint(runner, id) do
+      {:ok, worker}
     end
   end
 

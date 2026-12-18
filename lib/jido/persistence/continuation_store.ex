@@ -7,7 +7,7 @@ defmodule Jido.Persistence.ContinuationStore do
   alias Jido.Persistence.{Config, Store}
   alias __MODULE__.{BinaryDictionary, FactIndex, JoinCompletedRef, Packed, SharedToolPayload, ToolPayload, ToolReceipt}
   alias Jido.Instance.RuntimeStore
-  alias Runic.Workflow.Events.{FactProduced, JoinCompleted}
+  alias Runic.Workflow.Events.{FactProduced, JoinCompleted, JoinFactReceived}
   alias Runic.Workflow.{Fact, FactRef, FactResolver, Rehydration, RunnableCompleted, RunnableDispatched}
 
   @prefix "jido:execution:v3:"
@@ -44,22 +44,44 @@ defmodule Jido.Persistence.ContinuationStore do
 
   def read_fact(%Config{} = profile, id, hash), do: load_fact_value(profile, id, hash)
 
+  def claim(
+        jido,
+        id,
+        %Config{store: {Jido.Persistence.Ecto, _}, direct_execution_layout: :packed, codec: Term} = config,
+        metadata,
+        execution
+      ) do
+    packed = Packed.profile(config, fact_key(id, metadata))
+    entry = registration_entry(packed, ToolPayload.new())
+    save = fn -> save_fact_value(entry, id, metadata, execution, fact_digest(execution), nil) end
+
+    with_collection_lock(jido, id, fn ->
+      with :ok <- portable_fact(execution),
+           {:ok, cursor} <- Packed.claim(packed, fact_index_key(id), save) do
+        {:new, packed, Map.put(entry, :initial_cursor, cursor)}
+      else
+        {:error, :conflict} -> :lookup
+        # A pre-existing separate execution may accept a larger input.
+        {:error, {:rejected, :packed_checkpoint_too_large}} -> :lookup
+        error -> error
+      end
+    end)
+  end
+
+  def claim(_, _, _, _, _), do: :lookup
+
   def direct_profile(%Config{store: {Jido.Persistence.Ecto, _opts}} = profile, id, metadata, access) do
-    metadata_key = fact_key(id, metadata)
-    packed = Packed.profile(profile, metadata_key)
+    packed = Packed.profile(profile, fact_key(id, metadata))
 
-    case Store.read(profile.store, metadata_key) do
-      {:ok, bytes, _condition} ->
-        stored_profile(profile, packed, bytes, access)
-
-      {:error, :not_found} when profile.direct_execution_layout == :packed and access == :write ->
+    case Packed.detect(packed, access) do
+      :empty when access == :write and profile.direct_execution_layout == :packed ->
         new_direct_profile(profile, packed, id)
 
-      {:error, :not_found} ->
+      layout when layout in [:empty, :separate] ->
         {:ok, profile}
 
-      error ->
-        error
+      result ->
+        result
     end
   end
 
@@ -75,19 +97,18 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
-  defp stored_profile(profile, packed, bytes, access) do
-    if Packed.packed_record?(bytes) do
-      if access == :read, do: Packed.snapshot(packed), else: {:ok, packed}
-    else
-      {:ok, profile}
-    end
-  end
-
   def register(jido, id, config, owner \\ self()) do
     with {:ok, %Config{} = profile} <- Config.open(config) do
       with_collection_lock(jido, id, fn -> register_execution(jido, id, profile, owner) end)
     end
   end
+
+  def register_new(jido, id, owner, entry) do
+    with_collection_lock(jido, id, fn -> RuntimeStore.put(jido, __MODULE__, id, {owner, entry}) end)
+  end
+
+  defp registration_entry(profile, catalogue),
+    do: %{config: profile, catalogue: catalogue, facts: [], binary_sources: []}
 
   def release_registration(jido, id), do: RuntimeStore.delete_owned(jido, __MODULE__, id, self())
 
@@ -101,7 +122,7 @@ defmodule Jido.Persistence.ContinuationStore do
              {:ok, hashes} <- FactIndex.read(view, fact_index_key(id)),
              {:ok, catalogue} <- restore_tool_catalogue(view, id, hashes),
              {:ok, catalogue} <- restore_prepared_catalogue(view, id, catalogue) do
-          entry = %{config: profile, catalogue: catalogue, facts: [], binary_sources: []}
+          entry = registration_entry(profile, catalogue)
           RuntimeStore.put(jido, __MODULE__, id, {owner, entry})
         end
     end
@@ -402,12 +423,16 @@ defmodule Jido.Persistence.ContinuationStore do
 
   @impl true
   def append({:jido_execution, _, :durable, :flow, _} = id, events, {id, jido}) do
-    with {:ok, profile} <- config(jido, id) do
+    with {:ok, profile} <- worker_profile(jido, id) do
       facts = Packed.take_facts(id)
 
-      Packed.checkpoint(profile, fn ->
-        append_checkpoint(id, events, jido, facts)
-      end)
+      case checkpoint(profile, id, jido, facts, events) do
+        {:error, {:rejected, :packed_checkpoint_too_large}} = error ->
+          split_binding(profile, id, jido, facts, events, error)
+
+        result ->
+          result
+      end
     end
   end
 
@@ -425,9 +450,55 @@ defmodule Jido.Persistence.ContinuationStore do
   # Non-durable Turns share the Runner Store but do not persist execution events.
   def append(_id, _events, _jido), do: {:ok, 0}
 
-  defp append_checkpoint(id, events, jido, facts) do
-    with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
+  # Hand the initial cursor to this execution's Worker once. A replacement
+  # owner or a restarted Worker must reconstruct its view from the database.
+  defp worker_profile(jido, id) do
+    case registration(jido, id) do
+      {:ok, owner, %{initial_cursor: cursor, config: profile} = entry} ->
+        runner = Jido.Instance.Names.exec_runner(jido)
+        next = Map.delete(entry, :initial_cursor)
+
+        with true <- Runic.Runner.lookup(runner, id) == self(),
+             :ok <- RuntimeStore.compare_and_swap_owned(jido, __MODULE__, id, owner, entry, next),
+             :ok <- Packed.seed(profile, cursor) do
+          {:ok, profile}
+        else
+          false -> {:error, :execution_owner_replaced}
+          error -> error
+        end
+
+      {:ok, _, entry} ->
+        {:ok, entry.config}
+
+      error ->
+        error
+    end
   end
+
+  defp checkpoint(profile, id, jido, facts, events) do
+    Packed.checkpoint(profile, fn ->
+      with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
+    end)
+  end
+
+  # A size rejection happens before SQL. Joins carry their values in
+  # JoinCompleted. Only the binding produces a staged fact. Keep the same
+  # worker and predecessor token, and stop at the first unconfirmed write.
+  defp split_binding(profile, id, jido, [{hash, _}] = facts, [%JoinFactReceived{} | _] = events, error) do
+    {joins, binding} = Enum.split_while(events, &(not is_struct(&1, FactProduced)))
+
+    case {List.last(joins), binding} do
+      {%RunnableCompleted{}, [%FactProduced{hash: ^hash, meta: %{runic: %{input_bindings: _}}} | _]} ->
+        with {:ok, _} <- checkpoint(profile, id, jido, [], joins) do
+          checkpoint(profile, id, jido, facts, binding)
+        end
+
+      _ ->
+        error
+    end
+  end
+
+  defp split_binding(_profile, _id, _jido, _facts, _events, error), do: error
 
   defp save_checkpoint_facts(id, facts, jido) do
     Enum.reduce_while(facts, :ok, fn {hash, value}, :ok ->

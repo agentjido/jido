@@ -69,10 +69,8 @@ defmodule Jido.Durable do
          {:ok, exec_opts} <- exec_options(Keyword.get(opts, :exec_opts, [])),
          {:ok, instruction} <- durable_instruction(target, params, context),
          {:ok, execution} <- Execution.new(ref, instruction, signal, context, exec_opts),
-         {:ok, config} <- execution_profile(config, ref, :write),
-         :ok <- Runtime.register(jido, Ref.execution_id(ref), config),
-         :ok <- save_execution(jido, execution) do
-      Operation.execute(jido, execution, config, opts, deadline)
+         {:ok, profile, registration} <- prepare_execution(jido, config, execution) do
+      Operation.execute(jido, execution, profile, Keyword.put(opts, :new_registration, registration), deadline)
     end
   end
 
@@ -207,8 +205,24 @@ defmodule Jido.Durable do
   defp execution_profile(config, ref, access),
     do: ContinuationStore.direct_profile(config, Ref.execution_id(ref), @metadata_fact, access)
 
-  defp save_execution(jido, %Execution{ref: ref} = execution),
-    do: save_execution(jido, Ref.execution_id(ref), execution, 1)
+  defp prepare_execution(jido, config, %Execution{ref: ref} = execution) do
+    id = Ref.execution_id(ref)
+
+    case ContinuationStore.claim(jido, id, config, @metadata_fact, execution) do
+      {:new, packed, entry} ->
+        {:ok, packed, entry}
+
+      :lookup ->
+        with {:ok, profile} <- execution_profile(config, ref, :write),
+             :ok <- Runtime.register(jido, id, profile),
+             :ok <- save_execution(jido, id, execution, 1) do
+          {:ok, profile, nil}
+        end
+
+      error ->
+        error
+    end
+  end
 
   defp save_execution(jido, id, execution, retries) do
     case ContinuationStore.load_fact(id, @metadata_fact, jido) do

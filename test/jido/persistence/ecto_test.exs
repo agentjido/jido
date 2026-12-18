@@ -28,6 +28,17 @@ defmodule Jido.Persistence.EctoTest do
     end
   end
 
+  defmodule PrefixedRecord do
+    use Ecto.Schema
+
+    @schema_prefix "first"
+    @primary_key {:key, :binary, autogenerate: false}
+    schema "jido_persistence_records" do
+      field(:value, :binary)
+      field(:write_token, :binary)
+    end
+  end
+
   defmodule InvalidRecord do
     use Ecto.Schema
 
@@ -147,6 +158,9 @@ defmodule Jido.Persistence.EctoTest do
   test "validates the repo, schema, and repository options", %{opts: opts} do
     assert :ok = EctoPersistence.validate_options(opts)
 
+    assert :ok =
+             EctoPersistence.validate_options(repo: EctoRepo, schema: PrefixedRecord, repo_options: [prefix: "first"])
+
     assert {:ok, %Jido.Persistence.Config{store: {EctoPersistence, ^opts}}} =
              Persistence.resolve_config({EctoPersistence, opts}, nil)
 
@@ -154,6 +168,7 @@ defmodule Jido.Persistence.EctoTest do
           [],
           [repo: UnsupportedRepo],
           [repo: EctoRepo, schema: InvalidRecord],
+          [repo: EctoRepo, schema: PrefixedRecord, repo_options: [prefix: "second"]],
           [repo: EctoRepo, repo_options: :invalid],
           [repo: EctoRepo, repo_options: [on_conflict: :nothing]],
           [repo: EctoRepo, unknown: true],
@@ -170,6 +185,20 @@ defmodule Jido.Persistence.EctoTest do
 
     assert {:error, {:rejected, {:ecto, Exqlite.Error, _message}}} =
              EctoPersistence.compare_and_swap("key", :not_found, "value", missing_opts)
+  end
+
+  test "a guarded checkpoint cannot fill a gap, use a stale token, or join a transaction", %{opts: opts} do
+    assert :ok = EctoPersistence.put("a", "first", opts)
+    %{write_token: token} = EctoRepo.get!(Record, "a")
+    guard = {"a", token, "d"}
+    append = fn -> EctoPersistence.append_checkpoint("b", "next", "new-token", guard, opts) end
+    assert {:ok, {:error, {:rejected, :ecto_outer_transaction}}} = EctoRepo.transaction(append)
+    assert :ok = EctoPersistence.put("c", "later", opts)
+    assert {:error, :conflict} = append.()
+    assert :ok = EctoPersistence.delete("c", opts)
+    assert :ok = EctoPersistence.put("a", "first", opts)
+    assert {:error, :conflict} = append.()
+    assert {:error, :not_found} = EctoPersistence.get("b", opts)
   end
 
   test "direct writes reject an outer Repo transaction", %{opts: opts} do

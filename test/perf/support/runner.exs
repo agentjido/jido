@@ -9,6 +9,7 @@ defmodule Jido.Test.Perf.Runner do
   @root Path.expand("tmp/perf")
   @script_paths %{
     "dsl_compile" => "test/perf/jido_flow/dsl_compile.exs",
+    "durable_local" => "test/perf/jido_durable/run.exs",
     "flow_compile" => "test/perf/jido_flow/flow_compile.exs",
     "flow_cost" => "test/perf/jido_exec/flow_cost.exs",
     "flow_run" => "test/perf/jido_exec/flow_run.exs",
@@ -158,7 +159,7 @@ defmodule Jido.Test.Perf.Runner do
     }
   end
 
-  defp source do
+  def source do
     files =
       (Path.wildcard("lib/**/*") ++
          Path.wildcard("test/perf/**/*") ++

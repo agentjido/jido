@@ -5,11 +5,24 @@ defmodule Jido.Persistence.External.PostgresTest do
 
   @moduletag :service
   @moduletag timeout: 120_000
+  @pool_size 4
 
   use Jido.Test.Persistence.Contracts.Store
 
+  alias Jido.Persistence.Ecto, as: EctoStore
+
   defmodule Repo do
     use Ecto.Repo, otp_app: :jido, adapter: Ecto.Adapters.Postgres
+  end
+
+  defmodule CustomRecord do
+    use Ecto.Schema
+
+    @primary_key {:key, :binary, autogenerate: false, source: :id}
+    schema "custom_records" do
+      field(:value, :binary, source: :payload)
+      field(:write_token, :binary, source: :version)
+    end
   end
 
   defmodule Increment do
@@ -43,6 +56,179 @@ defmodule Jido.Persistence.External.PostgresTest do
     end
   end
 
+  test "the packed insert checks and writes the configured table in the same schema" do
+    Repo.query!("CREATE SCHEMA packed_test")
+
+    Repo.query!(
+      "CREATE TABLE packed_test.custom_records (id bytea PRIMARY KEY, payload bytea NOT NULL, version bytea NOT NULL)"
+    )
+
+    opts = [repo: Repo, schema: CustomRecord, repo_options: [prefix: "packed_test"]]
+    persistence = [store: {Jido.Persistence.Ecto, opts}, direct_execution_layout: :packed]
+    name = :postgres_packed_prefix
+    start_supervised!({Jido, name: name, namespace: "postgres-prefix", persistence: persistence}, id: name)
+
+    assert {:ok, %{state: :completed, ref: ref}} = Jido.Durable.start(name, ExampleFlow, signal("run", %{value: 1}))
+    assert {:ok, %{value: 2}} = Jido.Durable.result(name, ref)
+    assert :ok = Jido.Durable.delete(name, ref)
+  end
+
+  test "only one concurrent claim can create the first packed row" do
+    key = "claim:#{unique_id()}"
+    opts = [repo: Repo]
+    on_exit(fn -> EctoStore.delete_checkpoints(key, opts) end)
+
+    claim = fn n -> EctoStore.claim_execution(key, <<n>>, <<n::128>>, key <> ":index", opts) end
+
+    winner =
+      case race("INSERT", fn -> claim.(1) end, fn -> claim.(2) end) do
+        [:ok, {:error, :conflict}] -> 1
+        [{:error, :conflict}, :ok] -> 2
+      end
+
+    assert {:ok, [{^key, <<^winner>>, <<^winner::128>>}]} =
+             EctoStore.read_range(key, key <> <<1>>, opts, :checkpoints)
+  end
+
+  test "a packed claim and delete reject an outer transaction" do
+    key = "transaction:#{unique_id()}"
+    opts = [repo: Repo]
+    on_exit(fn -> EctoStore.delete_checkpoints(key, opts) end)
+    rejected = {:error, {:rejected, :ecto_outer_transaction}}
+    claim = fn -> EctoStore.claim_execution(key, "row", <<1::128>>, key <> ":index", opts) end
+    assert {:ok, ^rejected} = Repo.transaction(claim)
+    assert {:error, :not_found} = EctoStore.get(key, opts)
+    assert :ok = claim.()
+    assert {:ok, ^rejected} = Repo.transaction(fn -> EctoStore.delete_checkpoints(key, opts, <<1::128>>) end)
+    assert {:ok, "row"} = EctoStore.get(key, opts)
+  end
+
+  describe "packed checkpoint races" do
+    setup do
+      head = "checkpoint-race:#{unique_id()}"
+      previous = head <> <<0, 1::64>>
+      next = head <> <<0, 2::64>>
+      limit = head <> <<1>>
+      opts = [repo: Repo]
+      on_exit(fn -> EctoStore.delete_checkpoints(head, opts) end)
+
+      assert :ok = EctoStore.compare_and_swap(head, :not_found, "head", opts)
+      assert {:ok, [{^head, _, token}]} = EctoStore.read_range(head, limit, opts, :checkpoints)
+      assert :ok = EctoStore.append_checkpoint(previous, "first", <<1::128>>, {head, token, limit}, opts)
+
+      append = fn n ->
+        EctoStore.append_checkpoint(next, <<n>>, <<n::128>>, {previous, <<1::128>>, limit}, opts)
+      end
+
+      {:ok, head: head, next: next, append: append, delete: fn -> EctoStore.delete_checkpoints(head, opts) end}
+    end
+
+    test "only one writer can append at the same position", %{append: append, next: next} do
+      winner =
+        case race("INSERT", fn -> append.(2) end, fn -> append.(3) end) do
+          [:ok, {:error, :conflict}] -> 2
+          [{:error, :conflict}, :ok] -> 3
+        end
+
+      assert {:ok, [{^next, <<^winner>>, <<^winner::128>>}]} =
+               EctoStore.read_range(next, next <> <<1>>, [repo: Repo], :checkpoints)
+    end
+
+    test "delete rejects an append that checked the previous row before delete committed", c do
+      assert [:ok, {:error, :conflict}] = race("DELETE", c.delete, fn -> c.append.(2) end)
+      assert_empty_and_reusable(c.head)
+    end
+
+    test "delete includes an append that commits while delete waits", c do
+      assert [:ok, :ok] = race("INSERT", fn -> c.append.(2) end, c.delete)
+      assert_empty_and_reusable(c.head)
+    end
+
+    test "a stale delete cannot remove an execution that reused the ID", %{head: head, delete: delete} do
+      opts = [repo: Repo]
+      assert {:ok, [{^head, _, old} | _]} = EctoStore.read_range(head, head <> <<1>>, opts, :checkpoints)
+      assert :ok = delete.()
+      assert :ok = EctoStore.compare_and_swap(head, :not_found, "new", opts)
+      assert {:error, :conflict} = EctoStore.delete_checkpoints(head, opts, old)
+      assert {:ok, "new"} = EctoStore.get(head, opts)
+    end
+  end
+
+  defp assert_empty_and_reusable(head) do
+    assert {:ok, []} = EctoStore.read_range(head, head <> <<1>>, repo: Repo)
+    assert :ok = EctoStore.compare_and_swap(head, :not_found, "new", repo: Repo)
+  end
+
+  # Stop the first statement at its row trigger. Release it only after the other
+  # connection has reached the lock or finished without waiting.
+  defp race(event, first, second) do
+    Repo.query!("""
+    CREATE FUNCTION pause_checkpoint() RETURNS trigger AS $$
+    BEGIN
+      PERFORM pg_advisory_xact_lock(851756);
+      RETURN #{if event == "INSERT", do: "NEW", else: "OLD"};
+    END;
+    $$ LANGUAGE plpgsql
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER pause_checkpoint BEFORE #{event} ON jido_persistence_records
+    FOR EACH ROW EXECUTE FUNCTION pause_checkpoint()
+    """)
+
+    {a, first_backend} = writer(first)
+    {b, second_backend} = writer(second)
+    refute first_backend == second_backend
+
+    {:ok, true} =
+      Repo.transaction(
+        fn ->
+          Repo.query!("SELECT pg_advisory_xact_lock(851756)")
+          send(a.pid, :start)
+          eventually(fn -> blocked?(first_backend) end, timeout: 10_000)
+          send(b.pid, :start)
+          eventually(fn -> blocked?(second_backend) or not Process.alive?(b.pid) end, timeout: 10_000)
+        end,
+        timeout: 30_000
+      )
+
+    Task.await_many([a, b], 10_000)
+  after
+    Repo.query!("DROP TRIGGER IF EXISTS pause_checkpoint ON jido_persistence_records")
+    Repo.query!("DROP FUNCTION IF EXISTS pause_checkpoint()")
+  end
+
+  # Reserve both connections before holding the trigger lock. Observe the
+  # actual backend of each writer, independent of the other pool connections.
+  defp writer(operation) do
+    parent = self()
+
+    task =
+      Task.async(fn ->
+        Repo.checkout(fn -> run_writer(parent, operation) end, timeout: 45_000)
+      end)
+
+    pid = task.pid
+    assert_receive {:connected, ^pid, backend}, 10_000
+    {task, backend}
+  end
+
+  defp run_writer(parent, operation) do
+    %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+    send(parent, {:connected, self(), backend})
+
+    receive do
+      :start -> operation.()
+    after
+      30_000 -> flunk("writer was never released")
+    end
+  end
+
+  defp blocked?(backend) do
+    %{rows: [[blocked]]} = Repo.query!("SELECT cardinality(pg_blocking_pids($1)) > 0", [backend])
+    blocked
+  end
+
   setup_all do
     container =
       Jido.Test.External.Docker.start!(
@@ -64,17 +250,16 @@ defmodule Jido.Persistence.External.PostgresTest do
        username: "postgres",
        password: "jido-system-only",
        database: "jido_system",
-       pool_size: 4,
+       pool_size: @pool_size,
        log: false}
     )
 
+    # The race tests need two writers and an independent lock holder.
+    # One successful query can precede authentication of the other connections.
+    %{pid: pool} = Ecto.Adapter.lookup_meta(Repo)
+
     eventually(
-      fn ->
-        case Ecto.Adapters.SQL.query(Repo, "SELECT 1", []) do
-          {:ok, %{rows: [[1]]}} -> true
-          _other -> nil
-        end
-      end,
+      fn -> match?([%{ready_conn_count: @pool_size}], DBConnection.get_connection_metrics(pool)) end,
       timeout: 30_000
     )
 
