@@ -241,13 +241,7 @@ defmodule Jido.Agent.DSL do
   end
 
   @doc false
-  def emit_inline_action!([target, function, path, config, caller]) do
-    Jido.Action.Inline.Compiler.create_action!(target, function, path, config, caller)
-
-    # Validate against this declaration without consulting a loaded Action module.
-    schemas = Module.get_attribute(caller.module, :__jido_inline_route_schemas__, %{})
-    Module.put_attribute(caller.module, :__jido_inline_route_schemas__, Map.put(schemas, target, config.output_schema))
-  end
+  defdelegate emit_inline_action!(args), to: Jido.Agent.DSL.RouteMacros
 
   def build!(dsl, opts, caller) do
     module = caller.module

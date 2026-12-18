@@ -4,6 +4,7 @@ modules:
   - Jido.AI.Reasoning.ReAct.Guards
   - Jido.AI.Reasoning.ReAct.ToolRound
   - Jido.AI.Reasoning.ReAct.Actions.Advance
+  - Jido.AI.Reasoning.ReAct.Actions.AdvanceLoop
   - Jido.AI.Reasoning.ReAct.Actions.Initialize
   - Jido.AI.Reasoning.ReAct.Actions.DecideNext
   - Jido.AI.Reasoning.ReAct.Actions.DetectToolCycle

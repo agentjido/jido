@@ -139,6 +139,22 @@ defmodule Jido.AI.Reasoning.ReAct.ContractTest do
              }
            } = model_components
 
+    assert %{
+             "loop" => %{
+               kind: :iterate,
+               call: %{
+                 target: ReAct.Actions.AdvanceLoop,
+                 params: %{
+                   routes: %{model: ReAct.AfterReview, review: ReAct.ToolReview, tools: ReAct.AfterReview}
+                 }
+               },
+               max_iterations: 65
+             }
+           } = ReAct.AfterReview.flow().components
+
+    assert %{"input_schema" => %{"properties" => %{"state" => _, "routes" => _}}} =
+             ReAct.Actions.AdvanceLoop.authoring_contract()
+
     assert map_size(ReAct.ToolReview.flow().components) == 3
   end
 

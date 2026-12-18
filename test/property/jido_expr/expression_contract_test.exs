@@ -6,6 +6,8 @@ defmodule Jido.Expr.Property.ExpressionContractTest do
   alias Jido.Test.Property.Fuzz
   alias Jido.Expr
 
+  @moduletag :offline_proof
+
   @tag :fuzz
   @tag fuzz_id: "expression_trees"
   @tag max_runs: 1_000, max_run_time: 300_000, timeout: 900_000

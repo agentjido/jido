@@ -61,6 +61,15 @@ defmodule Jido.Agent.DSL.RouteMacros do
             Macro.camelize("__route__")
           ])
 
+  @doc false
+  def emit_inline_action!([target, function, path, config, caller]) do
+    InlineAction.Compiler.create_action!(target, function, path, config, caller)
+
+    # Validate against this declaration without consulting a loaded Action module.
+    schemas = Module.get_attribute(caller.module, :__jido_inline_route_schemas__, %{})
+    Module.put_attribute(caller.module, :__jido_inline_route_schemas__, Map.put(schemas, target, config.output_schema))
+  end
+
   defmacro route(path), do: build(path, nil, [], __CALLER__)
 
   defmacro route(path, target_or_options, options \\ []) do
@@ -217,7 +226,7 @@ defmodule Jido.Agent.DSL.RouteMacros do
     compiled =
       InlineAction.Compiler.compile!(identity, parsed, caller,
         default_name: path,
-        emit: {Jido.Agent.DSL, :emit_inline_action!},
+        emit: {__MODULE__, :emit_inline_action!},
         remove_imports: [
           {__MODULE__, [route: 1, route: 2, route: 3, route: 4]}
         ]

@@ -346,6 +346,11 @@ defmodule Jido.MixProject do
     ]
   end
 
+  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
+  end
+
   defp deps do
     [
       # Runtime
@@ -371,6 +376,12 @@ defmodule Jido.MixProject do
       # Development and test tools
       {:covenant, "~> 0.2.0", only: [:dev, :test], runtime: false},
       {:credence, "~> 0.8.1", only: [:dev, :test], runtime: false},
+      # Includes support for separate Covenant proof paths and retired-only archives.
+      {:plumbline,
+       github: "agentjido/plumbline",
+       ref: "318d591b1b1f293580f90aae8ab292575a7db68d",
+       only: plumbline_envs(),
+       runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_dna, "~> 1.5", only: [:dev, :test], runtime: false},
@@ -394,16 +405,15 @@ defmodule Jido.MixProject do
   end
 
   defp playground_deps do
-    if playground?() do
-      [
-        {:lumis, "~> 0.10.9", only: [:dev, :test]},
-        {:lumis_wasm_elixir, "~> 0.26.10", only: [:dev, :test]},
-        {:mdex, "~> 0.15.0", only: [:dev, :test]},
-        {:phoenix_playground, "~> 0.1.9", only: [:dev, :test]}
-      ]
-    else
-      []
-    end
+    # Keep the Playground pins in the dependency graph even when the tools are off.
+    envs = if playground?(), do: [:dev, :test], else: []
+
+    [
+      {:lumis, "~> 0.10.9", only: envs},
+      {:lumis_wasm_elixir, "~> 0.26.10", only: envs},
+      {:mdex, "~> 0.15.0", only: envs},
+      {:phoenix_playground, "~> 0.1.9", only: envs}
+    ]
   end
 
   defp playground?, do: System.get_env("JIDO_PLAYGROUND") == "1"

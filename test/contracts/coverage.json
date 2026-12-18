@@ -3135,7 +3135,7 @@
         "jido.ai.react.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 42,
+          "passing": 43,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3149,6 +3149,7 @@
             "test a later ReAct Turn restores earlier tools from its preparation",
             "test a long turn can finish after tool approval",
             "test a restart inside the ReAct loop reuses the stored tool result",
+            "test a resumed loop can request a second approval and finish",
             "test a retryable provider failure can fall back without becoming a conversation message",
             "test a second request projects the complete committed conversation",
             "test a successful tool round starts a new retry budget for the next model round",
