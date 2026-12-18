@@ -21,6 +21,7 @@ tests with its obligation tags.
 | `jido.id` | RFC 9562 UUIDv7 and deterministic UUIDv8 identity primitives | `test/contracts/jido/id.*` |
 | `jido.error` | Shared error taxonomy and stable common codes | `test/contracts/jido/error.*` |
 | `jido.joi` | Curated Zoi schema facade, lifecycle, static purity, and JSON Schema projection | `test/contracts/jido/joi.*` |
+| `jido.joi.adapter` | Static schema imports and parity with native Joi | `test/contracts/jido.joi/adapter.*` |
 | `jido.expr` | Closed expression grammar, operations, host traversal, and resource limits | `test/contracts/jido/expr.*` |
 | `jido.trace` | Primitive W3C Trace values | `test/contracts/jido/trace.*` |
 | `jido.trace.context` | Process and task Trace propagation | `test/contracts/jido.trace/context.*` |

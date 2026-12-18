@@ -4,6 +4,60 @@ This guide shows which `Jido.Joi` function to call for external input, for new s
 
 `Jido.Joi` is a curated facade over the [Zoi](https://hexdocs.pm/zoi) schema library. A Joi schema is a Zoi schema. Actions, Signals, Agents, and codecs all use Joi for their contracts.
 
+## Import an application schema
+
+Use native Zoi schemas directly. For other libraries, select a trusted
+`Jido.Joi.Adapter` in application code. `Joi.from/3` returns `{:ok, schema}`
+or `{:error, reason}`. `Joi.from!/3` raises on an error. Options are optional.
+Never select the adapter or source module from request data.
+
+For GuardedStruct, add `{:guarded_struct, "~> 0.1.12"}` to your application
+on Elixir 1.20. Define a module before the Action that imports it.
+
+```elixir
+defmodule MyApp.Query do
+  use GuardedStruct
+
+  guardedstruct do
+    field :name, String.t(), enforce: true, derives: "sanitize(trim) validate(string, min_len=2)"
+    field :active, boolean(), default: false
+  end
+end
+
+defmodule MyApp.Lookup do
+  alias Jido.Joi
+  require MyApp.Query
+
+  use Jido.Action,
+    name: "lookup",
+    schema: Joi.from!(Joi.GuardedStruct, MyApp.Query)
+
+  @impl true
+  def run(params, _context), do: {:ok, params}
+end
+
+{:ok, %{name: "Ada", active: false}} = MyApp.Lookup.validate_params(%{name: " Ada "})
+```
+
+The adapter accepts string, integer and boolean fields, single nested
+`sub_field` objects, optional literal scalar defaults, matching scalar
+validators, string trim and minimum string length. At import, each literal
+default must pass the field type check and its declared derive rules.
+Unsupported declarations return errors. The closed schema rejects extra fields, explicit nulls and
+ambiguous keys. Parsing checks the shape, runs the builder, converts nested
+structs to maps and checks the result. Absent optional fields without
+defaults stay absent. JSON describes the input shape. The builder applies
+defaults and derive rules at runtime. Each parse can run the builder again.
+Use this schema for external input or Action output. Stored schemas reject it.
+
+For a new adapter, implement `schema/2` and return an ordinary static Zoi
+schema. Use named MFA effects for runtime checks. In an ExUnit test, load
+the shared parity checks with
+`Code.require_file("test/support/joi_adapter_case.exs", Mix.Project.deps_paths()[:jido])`.
+Call `Jido.Joi.AdapterCase.check_scalars!(schema)` with a closed object
+that requires a string `name`, an integer `count` and a boolean `active`.
+Test library-specific defaults, constraints and conversions separately.
+
 ## Choose the operation
 
 The same schema can serve three steps in a value's life. Each step has a different policy.
