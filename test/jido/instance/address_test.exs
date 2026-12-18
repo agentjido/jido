@@ -510,7 +510,7 @@ defmodule Jido.Instance.AddressTest do
       |> Enum.map(fn {:ok, result} -> result end)
 
     servers = Enum.map(results, fn {:ok, server} -> server end)
-    assert length(Enum.uniq(servers)) == 1
+    assert [_] = Enum.uniq(servers)
     server = hd(servers)
     assert :ok = Jido.AgentServer.await_ready(server)
     assert Jido.AgentServer.snapshot(server).agent.state.count == 0

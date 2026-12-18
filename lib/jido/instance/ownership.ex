@@ -46,24 +46,28 @@ defmodule Jido.Instance.Ownership do
     if Map.has_key?(visited, current) do
       {:error, :ownership_cycle}
     else
-      case ServerSupervisor.live_worker(current) do
-        server when is_pid(server) ->
-          case Worker.ownership_context(server, @timeout) do
-            {:ok, %{parent_activation: nil}} ->
-              :ok
-
-            {:ok, %{parent_activation: parent}} when is_pid(parent) ->
-              ancestor?(parent, child, Map.put(visited, current, true))
-
-            {:error, _reason} ->
-              {:error, :ownership_ancestry_unavailable}
-          end
-
-        nil ->
-          {:error, :ownership_ancestry_unavailable}
-      end
+      check_parent(current, child, visited)
     end
   catch
     :exit, _reason -> {:error, :ownership_ancestry_unavailable}
+  end
+
+  defp check_parent(current, child, visited) do
+    case ServerSupervisor.live_worker(current) do
+      server when is_pid(server) ->
+        case Worker.ownership_context(server, @timeout) do
+          {:ok, %{parent_activation: nil}} ->
+            :ok
+
+          {:ok, %{parent_activation: parent}} when is_pid(parent) ->
+            ancestor?(parent, child, Map.put(visited, current, true))
+
+          {:error, _reason} ->
+            {:error, :ownership_ancestry_unavailable}
+        end
+
+      nil ->
+        {:error, :ownership_ancestry_unavailable}
+    end
   end
 end
