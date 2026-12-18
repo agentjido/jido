@@ -40,7 +40,8 @@ defmodule Jido.Joi do
       not Keyword.keyword?(opts) ->
         {:error, "adapter options must be a keyword list"}
 
-      not is_atom(adapter) or not Code.ensure_loaded?(adapter) or not function_exported?(adapter, :schema, 2) ->
+      not is_atom(adapter) or not match?({:module, _}, Code.ensure_compiled(adapter)) or
+          not function_exported?(adapter, :schema, 2) ->
         {:error, "expected an available schema adapter with schema/2"}
 
       true ->

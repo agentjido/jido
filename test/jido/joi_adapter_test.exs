@@ -21,6 +21,34 @@ defmodule Jido.Joi.AdapterTest do
     assert {:error, _} = Joi.parse(expected, 2)
   end
 
+  @tag :tmp_dir
+  test "a declaration waits for an adapter in the same compilation", %{tmp_dir: dir} do
+    consumer = Path.join(dir, "consumer.ex")
+    provider = Path.join(dir, "provider.ex")
+    adapter = Module.concat(__MODULE__, "Local#{System.unique_integer([:positive])}")
+    declaration = Module.concat(adapter, Declaration)
+
+    File.write!(provider, """
+    defmodule #{inspect(adapter)} do
+      @behaviour Jido.Joi.Adapter
+      # Keep this module open until the compiler resolves optional dependencies.
+      Code.ensure_compiled(#{inspect(adapter)}.Optional)
+      @impl true
+      def schema(:number, []), do: {:ok, Zoi.integer()}
+    end
+    """)
+
+    File.write!(consumer, """
+    defmodule #{inspect(declaration)} do
+      @schema Jido.Joi.from!(#{inspect(adapter)}, :number)
+      def schema, do: @schema
+    end
+    """)
+
+    assert {:ok, _, _} = Kernel.ParallelCompiler.compile([provider, consumer], return_diagnostics: true)
+    assert declaration.schema() === Joi.integer()
+  end
+
   test "returns adapter errors and rejects invalid or dynamic schemas" do
     assert {:error, :unsupported} = Joi.from(RangeAdapter, :unsupported)
     assert_raise ArgumentError, ~r/unsupported/, fn -> Joi.from!(RangeAdapter, :unsupported) end

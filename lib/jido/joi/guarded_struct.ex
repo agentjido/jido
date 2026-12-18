@@ -11,7 +11,7 @@ defmodule Jido.Joi.GuardedStruct do
   @behaviour Jido.Joi.Adapter
   alias Jido.Joi
 
-  @compile {:no_warn_undefined, GuardedStruct.Info}
+  @compile {:no_warn_undefined, [GuardedStruct.Info, GuardedStruct.Validate]}
   @types %{
     "String.t()" => :string,
     ":string" => :string,
@@ -108,12 +108,20 @@ defmodule Jido.Joi.GuardedStruct do
       true ->
         schema = apply(Joi, type, [])
 
-        if is_nil(field.default) or (not field.enforce? and Joi.validate(schema, field.default) == :ok) do
+        if valid_default?(module, field, schema) do
           {:ok, schema}
         else
           unsupported(module, path, "invalid or required default")
         end
     end
+  end
+
+  defp valid_default?(_, %{default: nil}, _), do: true
+  defp valid_default?(_, %{enforce?: true}, _), do: false
+
+  defp valid_default?(module, field, schema) do
+    Joi.validate(schema, field.default) == :ok and
+      match?({:ok, _}, GuardedStruct.Validate.field(module, field.name, field.default, mode: :isolated))
   end
 
   defp valid_rules?(nil, _type), do: true

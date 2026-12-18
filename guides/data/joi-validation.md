@@ -41,8 +41,9 @@ end
 
 The adapter accepts string, integer and boolean fields, single nested
 `sub_field` objects, optional literal scalar defaults, matching scalar
-validators, string trim and minimum string length. Unsupported declarations
-return errors. The closed schema rejects extra fields, explicit nulls and
+validators, string trim and minimum string length. At import, each literal
+default must pass the field type check and its declared derive rules.
+Unsupported declarations return errors. The closed schema rejects extra fields, explicit nulls and
 ambiguous keys. Parsing checks the shape, runs the builder, converts nested
 structs to maps and checks the result. Absent optional fields without
 defaults stay absent. JSON describes the input shape. The builder applies

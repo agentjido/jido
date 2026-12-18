@@ -5518,11 +5518,13 @@
         "jido.joi.adapter.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
             "test Action authoring and AI tools agree on the wire shape and final values",
+            "test a declaration waits for an adapter in the same compilation",
+            "test checks default values after trimming and reports the declaration path",
             "test coercion must not hide explicit nulls or duplicate keys",
             "test fuzz: GuardedStruct matches independent Zoi and builder results",
             "test generated values preserve omission, explicit false and the exact output type",

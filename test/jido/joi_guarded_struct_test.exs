@@ -58,6 +58,33 @@ if Version.match?(System.version(), "~> 1.20") do
       end
     end
 
+    defmodule InvalidDefault do
+      use GuardedStruct
+
+      guardedstruct do
+        sub_field :address, struct() do
+          field(:city, :string, default: " X ", derives: "sanitize(trim) validate(string, min_len=2)")
+        end
+      end
+    end
+
+    defmodule ValidDefault do
+      use GuardedStruct
+
+      guardedstruct do
+        field(:city, :string, default: " Oslo ", derives: "sanitize(trim) validate(string, min_len=2)")
+      end
+    end
+
+    test "checks default values after trimming and reports the declaration path" do
+      assert {:error, reason} = Joi.from(Joi.GuardedStruct, InvalidDefault)
+      assert reason =~ "[:address, :city]"
+      assert reason =~ "default"
+      schema = Joi.from!(Joi.GuardedStruct, ValidDefault)
+      assert {:ok, %{city: "Oslo"} = result} = Joi.parse(schema, %{})
+      assert {:ok, ^result} = Joi.parse(schema, result)
+    end
+
     defmodule Lookup do
       use Jido.Action,
         name: "guarded_lookup",
