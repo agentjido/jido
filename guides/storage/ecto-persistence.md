@@ -106,10 +106,19 @@ applies to new direct Durable executions. Existing executions keep their
 stored layout after a restart or a change back to `:separate`. Agent
 checkpoints and Flow Turns keep their usual formats. No migration is needed.
 
+With the default Term codec, Jido can save internal joins together with
+the next input binding. It does this only when all possible next steps
+are internal routing work. Jido saves the prepared input before it runs
+an Action. It saves the result before it starts the next component.
+
 Use `:separate` if one checkpoint can exceed 1 MiB. The packed limit applies
 to the changes in a single checkpoint before the outer compression and to
-the final encoded row. An oversized checkpoint fails with
-`:packed_checkpoint_too_large`. Jido does not switch layouts after a failure.
+the final encoded row. If the joins and the next binding exceed the limit
+together, the same Worker saves the joins first and the binding second.
+Both writes must succeed before the Action starts. The Worker keeps the
+original deadline and does not rerun the Flow. An oversized individual
+checkpoint still fails with `:packed_checkpoint_too_large`.
+Jido does not switch layouts after a failure.
 
 A running Worker checks the previous row's write token and the end of
 the sequence in the same SQL statement that inserts the next row.

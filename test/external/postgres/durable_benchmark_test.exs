@@ -4,7 +4,9 @@ Code.require_file("../../perf/support/result.exs", __DIR__)
 defmodule Jido.Durable.Perf.PostgresTest do
   use ExUnit.Case, async: false
   @moduletag :service
-  @moduletag timeout: 245_000
+  # The recovery profile starts fourteen fresh VMs in sequence.
+  @benchmark_timeout :timer.minutes(8)
+  @moduletag timeout: @benchmark_timeout + 5_000
 
   alias Jido.Test.Perf.{ChildProcess, Result}
 
@@ -25,7 +27,7 @@ defmodule Jido.Durable.Perf.PostgresTest do
         output
       ],
       env: [{"ERL_FLAGS", "+S 4:4 +SDcpu 2 +SDio 1"}],
-      timeout: 240_000
+      timeout: @benchmark_timeout
     )
 
     report = output |> File.read!() |> JSON.decode!()
@@ -40,8 +42,8 @@ defmodule Jido.Durable.Perf.PostgresTest do
       assert row["written_bytes"] > row["completed"] * size * 128
 
       if mode == "packed" do
-        # Four checkpoints per Action, six fixed inserts and eleven reads, including result/2.
-        assert row["sql_calls"] == row["completed"] * (4 * size + 17)
+        # Two checkpoints per Action, six fixed inserts and eleven reads, including result/2.
+        assert row["sql_calls"] == row["completed"] * (2 * size + 17)
       end
     end
 

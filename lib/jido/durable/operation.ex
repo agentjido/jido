@@ -5,8 +5,10 @@ defmodule Jido.Durable.Operation do
   alias Jido.Error
   alias Jido.Instance.Names
   alias Jido.Persistence.ContinuationStore
+  alias Jido.Persistence.ContinuationStore.Packed
 
   @max_receive_timeout 4_294_967_295
+  @max_deferred_joins 32
 
   def valid_timeout?(:infinity), do: true
   def valid_timeout?(ms), do: is_integer(ms) and ms in 0..@max_receive_timeout
@@ -51,7 +53,8 @@ defmodule Jido.Durable.Operation do
       policy: Runtime.execution_policy(execution.exec_opts),
       max_concurrency: Keyword.get(execution.exec_opts, :max_concurrency, 1),
       now: Keyword.get(opts, :now, System.system_time(:millisecond)),
-      notify: fn -> send(notification, {__MODULE__, notification}) end
+      notify: fn -> send(notification, {__MODULE__, notification, :save}) end,
+      notify_join: join_notifier(notification, config)
     ]
 
     try do
@@ -68,13 +71,19 @@ defmodule Jido.Durable.Operation do
     end
   end
 
+  defp join_notifier(ref, config) do
+    if Packed.packed?(config) and config.codec == Jido.Persistence.Codec.Term do
+      fn -> send(ref, {__MODULE__, ref, :join}) end
+    end
+  end
+
   defp open_and_advance(runner, id, execution, opts, deadline, notification) do
     case Runtime.open(runner, id, execution.instruction, execution.context, opts) do
       {:ok, worker, ^id} ->
         monitor = Process.monitor(worker)
 
         try do
-          advance(runner, id, deadline, notification, monitor)
+          advance(runner, id, deadline, notification, monitor, 0)
         after
           Process.demonitor(monitor, [:flush])
         end
@@ -92,15 +101,19 @@ defmodule Jido.Durable.Operation do
     :exit, reason -> worker_exit(reason)
   end
 
-  defp advance(runner, id, deadline, notification, monitor) do
+  defp advance(runner, id, deadline, notification, monitor, deferred) do
     check = fn -> check_deadline(deadline) end
 
     with :ok <- check.() do
-      case Runtime.advance(runner, id, check) do
+      case Runtime.advance(runner, id, check, deferred == 0) do
         :running ->
           receive do
-            {__MODULE__, ^notification} -> advance(runner, id, deadline, notification, monitor)
-            {:DOWN, ^monitor, :process, _pid, reason} -> worker_exit(reason)
+            {__MODULE__, ^notification, event} ->
+              next = if event == :join and deferred < @max_deferred_joins, do: deferred + 1, else: 0
+              advance(runner, id, deadline, notification, monitor, next)
+
+            {:DOWN, ^monitor, :process, _pid, reason} ->
+              worker_exit(reason)
           after
             remaining(deadline) -> timeout_error(deadline)
           end
@@ -141,7 +154,7 @@ defmodule Jido.Durable.Operation do
 
   defp flush_progress(notification) do
     receive do
-      {__MODULE__, ^notification} -> flush_progress(notification)
+      {__MODULE__, ^notification, _} -> flush_progress(notification)
     after
       0 -> :ok
     end

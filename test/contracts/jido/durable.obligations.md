@@ -79,7 +79,12 @@ This contract covers the direct API. AgentServer owns admission for its Turns.
   at the original position. Never append its events a second time.
   A worker may retry a checkpoint after competing tool receipts. Reject
   a changed predecessor, a gap, or a competing workflow batch.
-  Reject oversized checkpoint records before writing them.
+  Group only replayable internal joins. Save each binding before authored
+  work and each Action result before the next component. Reject oversized
+  checkpoint records before writing them. If joins and a binding exceed
+  the limit together, save them separately with the same predecessor
+  checks and operation deadline. Stop at the first unconfirmed write.
+  Never split an Action result or retry an indeterminate write this way.
 - **why:** One insert per checkpoint reduces Store writes and keeps partial
   checkpoints out of recovery reads.
 - **kind:** ordering

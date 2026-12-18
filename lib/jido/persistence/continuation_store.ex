@@ -8,7 +8,7 @@ defmodule Jido.Persistence.ContinuationStore do
   alias __MODULE__.{BinaryDictionary, FactIndex, JoinCompletedRef, Packed, SharedToolPayload, ToolPayload, ToolReceipt}
   alias Jido.Instance.RuntimeStore
   alias Runic.Workflow.{Fact, FactRef, FactResolver, Rehydration, RunnableCompleted, RunnableDispatched}
-  alias Runic.Workflow.Events.{FactProduced, JoinCompleted}
+  alias Runic.Workflow.Events.{FactProduced, JoinCompleted, JoinFactReceived}
 
   @prefix "jido:execution:v3:"
   @fact_tag :jido_fact_value
@@ -372,9 +372,13 @@ defmodule Jido.Persistence.ContinuationStore do
     with {:ok, profile} <- config(jido, id) do
       facts = Packed.take_facts(id)
 
-      Packed.checkpoint(profile, fn ->
-        with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
-      end)
+      case checkpoint(profile, id, jido, facts, events) do
+        {:error, {:rejected, :packed_checkpoint_too_large}} = error ->
+          split_binding(profile, id, jido, facts, events, error)
+
+        result ->
+          result
+      end
     end
   end
 
@@ -391,6 +395,31 @@ defmodule Jido.Persistence.ContinuationStore do
 
   # Non-durable Turns share the Runner Store but do not persist execution events.
   def append(_id, _events, _jido), do: {:ok, 0}
+
+  defp checkpoint(profile, id, jido, facts, events) do
+    Packed.checkpoint(profile, fn ->
+      with :ok <- save_checkpoint_facts(id, facts, jido), do: append(id, events, jido)
+    end)
+  end
+
+  # A size rejection happens before SQL. Joins carry their values in
+  # JoinCompleted. Only the binding produces a staged fact. Keep the same
+  # worker and predecessor token, and stop at the first unconfirmed write.
+  defp split_binding(profile, id, jido, [{hash, _}] = facts, [%JoinFactReceived{} | _] = events, error) do
+    {joins, binding} = Enum.split_while(events, &(not is_struct(&1, FactProduced)))
+
+    case {List.last(joins), binding} do
+      {%RunnableCompleted{}, [%FactProduced{hash: ^hash, meta: %{runic: %{input_bindings: _}}} | _]} ->
+        with {:ok, _} <- checkpoint(profile, id, jido, [], joins) do
+          checkpoint(profile, id, jido, facts, binding)
+        end
+
+      _ ->
+        error
+    end
+  end
+
+  defp split_binding(_profile, _id, _jido, _facts, _events, error), do: error
 
   defp save_checkpoint_facts(id, facts, jido) do
     Enum.reduce_while(facts, :ok, fn {hash, value}, :ok ->

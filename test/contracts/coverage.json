@@ -3951,14 +3951,17 @@
         "jido.durable.I6": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 17,
+          "passing": 23,
           "status": "active",
           "testable": true,
           "tests": [
             "test a Session beyond the Runic item limit survives a packed wait and restart",
+            "test a large Action result can use a separate packed save without repeating any Action",
             "test a lost reply cannot confirm another writer's identical bytes",
+            "test a lost reply during a split save stops before the next Action and resumes from either row",
             "test a lost reply to the final idle save does not append the same events twice",
             "test a new owner recovers a committed Action after the insert reply is lost",
+            "test a new owner replays an unsaved join without repeating the confirmed Action",
             "test a new owner resumes the packed checkpoint after the caller exits",
             "test a receipt that wins the worker's next row survives checkpoint retry and replay",
             "test a rejected checkpoint leaves the last committed record readable",
@@ -3966,12 +3969,15 @@
             "test a worker cannot append after replacement of the preceding checkpoint",
             "test a worker cannot create a graph without its execution metadata",
             "test a worker cannot merge a competing workflow batch",
+            "test an oversized Action result stops execution before the next Action",
             "test an oversized packed record is refused before writing it",
             "test competing packed tool receipts keep both results without invoking either tool again",
             "test each execution keeps its stored layout across configuration changes",
             "test one insert per checkpoint groups the writes and serves the result with two reads",
             "test packed checkpoint reads grow with the number of Actions",
-            "test packed mode requires Ecto and detects a missing checkpoint"
+            "test packed mode requires Ecto and detects a missing checkpoint",
+            "test ten Actions use 26 packed inserts and recover at every lost reply",
+            "test the size fallback rejects a replaced producer checkpoint"
           ]
         }
       }

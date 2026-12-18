@@ -2,6 +2,7 @@ defmodule Jido.Durable.Runtime do
   @moduledoc false
 
   @wait_input_limit 1_024
+  @max_routing_candidates 64
   alias Jido.Exec.{Runtime, Wait}
   alias Jido.Persistence.ContinuationStore
   alias Runic.Runner
@@ -21,6 +22,7 @@ defmodule Jido.Durable.Runtime do
     max_concurrency = Keyword.get(opts, :max_concurrency, 1)
     on_started = Keyword.get(opts, :on_started, fn _worker -> :ok end)
     notify = Keyword.fetch!(opts, :notify)
+    notify_join = if hooks == [], do: Keyword.get(opts, :notify_join)
 
     options = [
       owner: owner,
@@ -29,7 +31,7 @@ defmodule Jido.Durable.Runtime do
       checkpoint_strategy: :manual,
       rehydration: :hybrid,
       scheduler_policies: [{:default, policy}],
-      hooks: notifying_hooks(hooks, notify)
+      hooks: notifying_hooks(hooks, notify, notify_join)
     ]
 
     with :ok <- validate_now(now),
@@ -67,11 +69,10 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
-  def advance(runner, id, before_step \\ fn -> :ok end) do
-    # No step can start before the preceding graph has a confirmed save. The
-    # save rejects a fact that storage cannot hold. This call does not read
-    # the workflow, because that copy grows with every completed step.
-    with :ok <- checkpoint(runner, id),
+  def advance(runner, id, before_step \\ fn -> :ok end, save? \\ true) do
+    # Runic retains deferred join events. A binding or authored result
+    # must be confirmed before the next component can start.
+    with :ok <- if(save?, do: checkpoint(runner, id), else: :ok),
          :ok <- before_step.() do
       step(runner, id)
     end
@@ -224,7 +225,7 @@ defmodule Jido.Durable.Runtime do
   defp durable_policy_defaults,
     do: [base_delay_ms: 500, max_delay_ms: 30_000, max_concurrency: 1]
 
-  defp notifying_hooks(hooks, notify) do
+  defp notifying_hooks(hooks, notify, notify_join) do
     user_complete = hooks[:on_complete]
     user_failed = hooks[:on_failed]
     user_idle = hooks[:on_idle]
@@ -232,7 +233,7 @@ defmodule Jido.Durable.Runtime do
     hooks
     |> Keyword.put(:on_complete, fn runnable, result, state ->
       if user_complete, do: user_complete.(runnable, result, state)
-      notify.()
+      if notify_join && defer_join?(runnable, state), do: notify_join.(), else: notify.()
     end)
     |> Keyword.put(:on_failed, fn runnable, error, state ->
       if user_failed, do: user_failed.(runnable, error, state)
@@ -243,6 +244,26 @@ defmodule Jido.Durable.Runtime do
       notify.()
     end)
   end
+
+  # Runic invokes on_complete before it applies the arrival. Check both
+  # the current candidates and every node the join can activate. The
+  # scheduler may choose any of them, including an independent branch.
+  defp defer_join?(
+         %Runnable{status: :completed, node: %Workflow.Join{} = join},
+         %{prepare_one: true, admission_causes: [], workflow: workflow}
+       ) do
+    # Bound the scan on wide Flows. An incomplete view cannot prove safety.
+    pending = Enum.take(Workflow.activation_descriptors(workflow), @max_routing_candidates + 1)
+
+    length(pending) <= @max_routing_candidates and
+      workflow.before_hooks == %{} and workflow.after_hooks == %{} and
+      Enum.all?(Workflow.next_steps(workflow, join), &routing?/1) and
+      Enum.all?(pending, &routing?(workflow.graph.vertices[&1.node_hash]))
+  end
+
+  defp defer_join?(_, _), do: false
+
+  defp routing?(node), do: is_struct(node, Workflow.Join) or is_struct(node, Workflow.InputBinding)
 
   defp resume_or_start_execution(runner, id, {workflow, saved}, instruction, options, on_started) do
     case resume_worker(runner, id, options) do

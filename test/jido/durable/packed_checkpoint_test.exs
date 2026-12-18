@@ -29,6 +29,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     def lose_reply(n) do
       intercept_insert(n, fn insert ->
         {1, _} = insert.()
+        :ets.insert(__MODULE__, {:lost, n})
         raise DBConnection.ConnectionError, message: "lost checkpoint reply"
       end)
     end
@@ -57,6 +58,45 @@ defmodule Jido.Durable.PackedCheckpointTest do
       step "first", action: Add, params: %{value: input(:value)}
       step "second", action: Add, params: result("first")
       output result("second")
+    end
+  end
+
+  defmodule Payload do
+    use Jido.Action, name: "packed_checkpoint_payload"
+
+    @impl true
+    def run(%{step: step, value: value}, _context) do
+      send(Jido.Durable.PackedCheckpointTest, {:visit, step})
+
+      result =
+        case step do
+          :produce -> :binary.copy("x", value)
+          :measure -> byte_size(value)
+          :finish -> value
+        end
+
+      {:ok, %{value: result}}
+    end
+  end
+
+  defmodule PayloadFlow do
+    use Jido.Flow, name: "packed_checkpoint_payload_flow"
+
+    flow do
+      step "produce", action: Payload, params: %{step: :produce, value: input(:size)}
+      step "measure", action: Payload, params: %{step: :measure, value: result("produce", :value)}
+      step "finish", action: Payload, params: %{step: :finish, value: result("measure", :value)}
+      output result("finish")
+    end
+  end
+
+  defmodule Visit do
+    use Jido.Action, name: "packed_checkpoint_visit"
+
+    @impl true
+    def run(%{index: index, value: value}, _context) do
+      send(Jido.Durable.PackedCheckpointTest, {:visit, index, :ets.lookup_element(Repo, :count, 2)})
+      {:ok, %{value: value + index}}
     end
   end
 
@@ -252,20 +292,20 @@ defmodule Jido.Durable.PackedCheckpointTest do
       assert execution_rows() == before + insert
       assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, input)
       assert {:ok, %{value: 2}} = Durable.result(instance, ref)
-      assert execution_rows() == before + 10
+      assert execution_rows() == before + 8
     end
   end
 
   @tag obligation: "jido.durable.I6"
   test "a lost reply to the final idle save does not append the same events twice" do
     instance = start_instance(:packed_lost_final, :packed)
-    Repo.lose_reply(10)
+    Repo.lose_reply(8)
 
     assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, signal(%{value: 1}))
-    assert execution_rows() == 10
+    assert execution_rows() == 8
     assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
-    assert execution_rows() == 10
+    assert execution_rows() == 8
   end
 
   @tag obligation: "jido.durable.I6"
@@ -274,12 +314,12 @@ defmodule Jido.Durable.PackedCheckpointTest do
     instance = start_instance(:packed_lost_action, :packed)
     input = signal(%{step: 1})
     {:ok, ref} = Durable.ref(instance, input.id)
-    Repo.lose_reply(8)
+    Repo.lose_reply(6)
 
     assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, RecoveryFlow, input)
     assert_received {:action, 1, _}
     refute_received {:action, 2, _}
-    assert execution_rows() == 8
+    assert execution_rows() == 6
 
     task = Task.async(fn -> Durable.resume(instance, ref) end)
     assert_receive {:action, 2, pid}, 2_000
@@ -287,7 +327,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert {:ok, %{state: :completed}} = Task.await(task)
     refute_received {:action, _, _}
     assert {:ok, %{step: 2}} = Durable.result(instance, ref)
-    assert execution_rows() == 14
+    assert execution_rows() == 10
   end
 
   @tag obligation: "jido.durable.I6"
@@ -300,7 +340,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     result = {%{normalized: %{status: :ok, model_content: "done"}}, []}
     owner = self()
 
-    Repo.intercept_insert(8, fn insert ->
+    Repo.intercept_insert(6, fn insert ->
       send(owner, {:ready, self()})
 
       receive do
@@ -315,7 +355,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     assert {:ok, ^result} = recorder.("lookup", %{id: 1}, fn -> result end)
     send(worker, :commit)
     assert {:ok, %{state: :completed, ref: ^ref}} = Task.await(task)
-    assert execution_rows() == 11
+    assert execution_rows() == 9
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
 
     {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
@@ -331,17 +371,17 @@ defmodule Jido.Durable.PackedCheckpointTest do
     input = signal(%{value: 1})
     {:ok, ref} = Durable.ref(instance, input.id)
 
-    Repo.intercept_insert(10, fn insert ->
+    Repo.intercept_insert(8, fn insert ->
       {1, _} = insert.()
       replace_last_token()
       raise DBConnection.ConnectionError, message: "lost checkpoint reply"
     end)
 
     assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, OneAction, input)
-    assert execution_rows() == 10
+    assert execution_rows() == 8
     assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
-    assert execution_rows() == 10
+    assert execution_rows() == 8
   end
 
   @tag obligation: "jido.durable.I6"
@@ -350,16 +390,16 @@ defmodule Jido.Durable.PackedCheckpointTest do
     input = signal(%{value: 1})
     {:ok, ref} = Durable.ref(instance, input.id)
 
-    Repo.intercept_insert(8, fn insert ->
+    Repo.intercept_insert(6, fn insert ->
       {1, _} = insert.()
       insert.()
     end)
 
     assert {:error, {:persistence_failed, :conflict}} = Durable.start(instance, OneAction, input)
-    assert execution_rows() == 8
+    assert execution_rows() == 6
     assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
-    assert execution_rows() == 10
+    assert execution_rows() == 8
   end
 
   @tag obligation: "jido.durable.I6"
@@ -376,13 +416,13 @@ defmodule Jido.Durable.PackedCheckpointTest do
   test "a worker cannot append after replacement of the preceding checkpoint" do
     instance = start_instance(:packed_replaced, :packed)
 
-    Repo.intercept_insert(8, fn insert ->
+    Repo.intercept_insert(6, fn insert ->
       replace_last_token()
       insert.()
     end)
 
     assert {:error, {:persistence_failed, :conflict}} = Durable.start(instance, OneAction, signal(%{value: 1}))
-    assert execution_rows() == 7
+    assert execution_rows() == 5
   end
 
   @tag obligation: "jido.durable.I6"
@@ -391,7 +431,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     packed = start_instance(:packed_test_packed, :packed)
 
     for {flow, result, separate_rows, separate_writes, packed_writes} <-
-          [{OneAction, 2, 19, 34, 10}, {TwoActions, 3, 26, 48, 14}] do
+          [{OneAction, 2, 19, 34, 8}, {TwoActions, 3, 26, 48, 10}] do
       before = execution_rows()
       input = signal(%{value: 1})
 
@@ -419,13 +459,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
     totals =
       for size <- [8, 16, 32] do
-        steps =
-          for i <- 1..size do
-            value = if i == 1, do: Jido.Flow.Ref.input(:value), else: Jido.Flow.Ref.result("s#{i - 1}", :value)
-            %{kind: :step, name: "s#{i}", action: Add, params: %{value: value}}
-          end
-
-        flow = Jido.Flow.new!(%{name: "packed_chain", components: steps, output: Jido.Flow.Ref.result("s#{size}")})
+        flow = chain(size, Add)
 
         assert {{:ok, %{state: :completed, ref: ref}}, queries} =
                  queries(fn -> Durable.start(instance, flow, signal(%{value: 0})) end)
@@ -548,7 +582,159 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
     assert {:ok, %{state: :completed, ref: ^ref}} = Durable.start(instance, OneAction, input)
     assert {:ok, %{value: 2}} = Durable.result(instance, ref)
+    assert execution_rows() == 8
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "ten Actions use 26 packed inserts and recover at every lost reply" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_lost_chain, :packed)
+    flow = chain(10, Visit)
+    # Four setup records, then a binding and a result per Action, then binding and output.
+    visits = for i <- 1..10, do: {:visit, i, 3 + 2 * i}
+
+    for lost <- 1..26 do
+      before = execution_rows()
+      input = signal(%{value: 0})
+      {:ok, ref} = Durable.ref(instance, input.id)
+      Repo.lose_reply(lost)
+      result = Durable.start(instance, flow, input)
+      assert :ets.lookup_element(Repo, :lost, 2) == lost
+      assert execution_rows() == before + lost
+
+      case lost do
+        1 -> assert {:error, {:indeterminate, _}} = result
+        26 -> assert {:ok, %{state: :completed, ref: ^ref}} = result
+        _ -> assert {:error, {:persistence_failed, {:indeterminate, _}}} = result
+      end
+
+      {started, remaining} = Enum.split_while(visits, fn {_, _, writes} -> writes < lost end)
+      for visit <- started, do: assert_received(^visit)
+      refute_received {:visit, _, _}
+      assert {:ok, %{state: :completed, ref: ^ref}} = Durable.resume(instance, ref)
+      assert {:ok, %{value: 55}} = Durable.result(instance, ref)
+      for visit <- remaining, do: assert_received(^visit)
+      refute_received {:visit, _, _}
+      assert execution_rows() == before + 26
+    end
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a new owner replays an unsaved join without repeating the confirmed Action" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_pending_join, :packed)
+    input = signal(%{step: 1})
+    {:ok, ref} = Durable.ref(instance, input.id)
+    owner = self()
+
+    # Hold the second binding and its join just before the insert.
+    Repo.intercept_insert(7, fn _insert ->
+      send(owner, {:pending, self()})
+
+      receive do
+        :disconnect -> raise DBConnection.ConnectionError, message: "disconnected before insert"
+      after
+        5_000 -> raise "pending insert was not released"
+      end
+    end)
+
+    {caller, monitor} = spawn_monitor(fn -> Durable.start(instance, RecoveryFlow, input) end)
+    assert_receive {:action, 1, _}, 2_000
+    assert_receive {:pending, worker}, 2_000
+    assert execution_rows() == 6
+    refute_received {:action, 2, _}
+    Process.exit(caller, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^caller, :killed}, 2_000
+    send(worker, :disconnect)
+
+    next = Task.async(fn -> Durable.resume(instance, ref) end)
+    assert_receive {:action, 2, pid}, 2_000
+    send(pid, :continue)
+    assert {:ok, %{state: :completed}} = Task.await(next)
+    refute_received {:action, _, _}
+    assert {:ok, %{step: 2}} = Durable.result(instance, ref)
     assert execution_rows() == 10
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a large Action result can use a separate packed save without repeating any Action" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_large_result, :packed)
+
+    # The large result fits one checkpoint but leaves too little space for the join events.
+    [small, large] =
+      for size <- [128, 1_039_000] do
+        before = execution_rows()
+        assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, PayloadFlow, signal(%{size: size}))
+        assert {:ok, %{value: ^size}} = Durable.result(instance, ref)
+        assert_received {:visit, :produce}
+        assert_received {:visit, :measure}
+        assert_received {:visit, :finish}
+        refute_received {:visit, _}
+        execution_rows() - before
+      end
+
+    assert small == 12
+    assert large == small + 1
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "the size fallback rejects a replaced producer checkpoint" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_large_conflict, :packed)
+
+    Repo.intercept_insert(6, fn insert ->
+      result = insert.()
+      replace_last_token()
+      result
+    end)
+
+    assert {:error, {:persistence_failed, :conflict}} =
+             Durable.start(instance, PayloadFlow, signal(%{size: 1_039_000}))
+
+    assert execution_rows() == 6
+    assert_received {:visit, :produce}
+    refute_received {:visit, _}
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a lost reply during a split save stops before the next Action and resumes from either row" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_split_reply, :packed)
+
+    for lost <- [7, 8] do
+      before = execution_rows()
+      input = signal(%{size: 1_039_000})
+      {:ok, ref} = Durable.ref(instance, input.id)
+      Repo.lose_reply(lost)
+
+      assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, PayloadFlow, input)
+      assert execution_rows() == before + lost
+      assert_received {:visit, :produce}
+      refute_received {:visit, _}
+
+      assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
+      assert {:ok, %{value: 1_039_000}} = Durable.result(instance, ref)
+      assert execution_rows() == before + 13
+      assert_received {:visit, :measure}
+      assert_received {:visit, :finish}
+      refute_received {:visit, _}
+    end
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "an oversized Action result stops execution before the next Action" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_oversized_result, :packed)
+    input = signal(%{size: 1_048_576})
+    {:ok, ref} = Durable.ref(instance, input.id)
+
+    assert {:error, {:persistence_failed, {:rejected, :packed_checkpoint_too_large}}} =
+             Durable.start(instance, PayloadFlow, input)
+
+    assert_received {:visit, :produce}
+    refute_received {:visit, _}
+    assert {:ok, %{state: :ready}} = Durable.status(instance, ref)
   end
 
   @tag obligation: "jido.durable.I6"
@@ -558,6 +744,16 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
     assert {:error, {:rejected, :packed_checkpoint_too_large}} = Durable.start(instance, OneAction, input)
     assert execution_rows() == 0
+  end
+
+  defp chain(size, action) do
+    steps =
+      for i <- 1..size do
+        value = if i == 1, do: Jido.Flow.Ref.input(:value), else: Jido.Flow.Ref.result("s#{i - 1}", :value)
+        %{kind: :step, name: "s#{i}", action: action, params: %{index: i, value: value}}
+      end
+
+    Jido.Flow.new!(%{name: "packed_chain", components: steps, output: Jido.Flow.Ref.result("s#{size}")})
   end
 
   defp start_instance(name, layout) do
