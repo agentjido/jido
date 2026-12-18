@@ -67,8 +67,7 @@ defmodule Jido.Joi.GuardedStruct do
     Enum.reduce_while(declarations, {:ok, %{}}, fn field, {:ok, acc} ->
       case field_schema(module, field, path ++ [field.name], parents) do
         {:ok, schema} ->
-          type = if field.enforce?, do: schema, else: Joi.optional(schema)
-          {:cont, {:ok, Map.put(acc, field.name, type)}}
+          {:cont, {:ok, Map.put(acc, field.name, field_presence(field, schema))}}
 
         error ->
           {:halt, error}
@@ -79,6 +78,9 @@ defmodule Jido.Joi.GuardedStruct do
       error -> error
     end
   end
+
+  defp field_presence(%{enforce?: true}, schema), do: schema
+  defp field_presence(_, schema), do: Joi.optional(schema)
 
   defp field_schema(module, field, path, parents) do
     cond do
