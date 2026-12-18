@@ -21,8 +21,7 @@ defmodule Jido.Persistence.Inspector do
   """
   @spec read(Config.t(), binary(), keyword()) :: {:ok, term()} | {:error, term()}
   def read(%Config{} = config, key, opts \\ []) when is_binary(key) do
-    with {:ok, bytes, _condition} <- Store.read(config.store, key),
-         {:ok, value} <- decode(config, key, bytes, opts) do
+    with {:ok, value} <- read_value(config, key, opts) do
       {:ok, project(key, value, Keyword.put(opts, :inspection_mode, :read))}
     end
   end
@@ -97,6 +96,17 @@ defmodule Jido.Persistence.Inspector do
     end)
   end
 
+  defp read_value(%Config{store: {Jido.Persistence.Ecto, _}} = config, "jido:agent:v3:" <> _ = key, _opts) do
+    with {:ok, value} <- Jido.Persistence.Ecto.Agents.read_raw(config, key),
+         :ok <- validate_agent_record(key, value) do
+      {:ok, value}
+    end
+  end
+
+  defp read_value(config, key, opts) do
+    with {:ok, bytes, _condition} <- Store.read(config.store, key), do: decode(config, key, bytes, opts)
+  end
+
   defp decode(_config, "jido:namespace:v3:" <> _rest, bytes, _opts) when is_binary(bytes) do
     with {:ok, value} <- Jido.Persistence.Codec.JSON.decode(bytes, []),
          :ok <- validate_namespace_manifest(value) do
@@ -139,10 +149,11 @@ defmodule Jido.Persistence.Inspector do
          format: 1,
          namespace: namespace,
          codec: %{id: id, version: codec_version},
-         records: %{agent: 3, execution: 3, wake: 3},
+         records: %{agent: agent, execution: 3, wake: 3},
          wake: %{bucket_ms: 60_000, shards: 64}
        })
-       when is_binary(namespace) and is_binary(id) and is_integer(codec_version) and codec_version > 0,
+       when agent in [3, "sql-v1"] and is_binary(namespace) and is_binary(id) and is_integer(codec_version) and
+              codec_version > 0,
        do: :ok
 
   defp validate_namespace_manifest(_value), do: {:error, :invalid_persistence_namespace_manifest}

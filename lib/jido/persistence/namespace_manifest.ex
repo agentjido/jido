@@ -23,7 +23,7 @@ defmodule Jido.Persistence.NamespaceManifest do
   def check(%Config{} = config, namespace) do
     case read(config, namespace) do
       {:ok, actual} ->
-        expected = build(config, namespace)
+        expected = expected_manifest(config, namespace, actual)
 
         if actual === expected,
           do: {:ok, :pinned},
@@ -71,15 +71,28 @@ defmodule Jido.Persistence.NamespaceManifest do
     end
   end
 
-  defp build(%Config{codec: codec}, namespace) do
+  # The Mesh authority checks the physical format before admitting peers.
+  # A peer sees the same pinned manifest through the binary gateway.
+  defp expected_manifest(%Config{store: {Jido.Instance.Mesh.Gateway, _}} = config, namespace, %{
+         records: %{agent: "sql-v1"}
+       }) do
+    put_in(build(config, namespace), [:records, :agent], "sql-v1")
+  end
+
+  defp expected_manifest(config, namespace, _actual), do: build(config, namespace)
+
+  defp build(%Config{codec: codec, store: {adapter, _opts}}, namespace) do
     %{
       format: @format,
       namespace: namespace,
       codec: %{id: codec.id(), version: codec.version()},
-      records: %{agent: 3, execution: 3, wake: 3},
+      records: %{agent: agent_format(adapter), execution: 3, wake: 3},
       wake: %{bucket_ms: @wake_bucket_ms, shards: @wake_shards}
     }
   end
+
+  defp agent_format(Jido.Persistence.Ecto), do: "sql-v1"
+  defp agent_format(_adapter), do: 3
 
   defp key(namespace), do: @key_prefix <> Base.url_encode64(namespace, padding: false)
 end

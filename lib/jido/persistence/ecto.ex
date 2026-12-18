@@ -66,6 +66,50 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
+    def read_agent_row(key, opts) do
+      {repo, source, options} = agent_context(opts)
+
+      protect_operation(fn ->
+        case repo.get(source, key, options) do
+          nil -> {:error, :not_found}
+          %{key: ^key, write_token: <<_::128>>} = row -> {:ok, row}
+          _other -> {:error, :invalid_persistence_record}
+        end
+      end)
+    end
+
+    def write_agent_row(key, condition, fields, opts) do
+      {repo, source, options} = agent_context(opts)
+
+      protect_write(repo, fn ->
+        now = DateTime.utc_now()
+        changes = Map.merge(fields, %{updated_at: now, write_token: write_token()})
+
+        case condition do
+          :not_found ->
+            row = Map.merge(changes, %{key: key, inserted_at: now})
+            insert_records(repo, source, [row], insert_only(options))
+
+          {:token, <<_::128>> = token} ->
+            query = from(row in source, where: row.key == ^key and row.write_token == ^token)
+            update_record(repo, query, [set: Map.to_list(changes)], options)
+
+          _invalid ->
+            {:error, {:rejected, :invalid_write_condition}}
+        end
+      end)
+    end
+
+    defp agent_context(opts) do
+      validate_options!(opts)
+      schema = Keyword.get(opts, :schema, @default_schema)
+      table = Jido.Persistence.Ecto.Agent.table_name(schema.__schema__(:source))
+      options = repo_options(opts)
+      prefix = schema.__schema__(:prefix)
+      options = if prefix, do: Keyword.put_new(options, :prefix, prefix), else: options
+      {Keyword.fetch!(opts, :repo), {table, Jido.Persistence.Ecto.Agent}, options}
+    end
+
     def read_range(first, last, opts, mode) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
@@ -243,11 +287,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
     end
 
     defp insert_records(repo, schema, records, options) do
-      case repo.insert_all(schema, records, options) do
-        {1, _returned} -> :ok
-        {0, _returned} -> {:error, :conflict}
-        result -> {:error, {:indeterminate, {:invalid_ecto_result, result}}}
-      end
+      write_result(repo.insert_all(schema, records, options))
     end
 
     defp update_expected(key, expected, value, opts) do
@@ -261,19 +301,23 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
       updates = [set: [value: value, write_token: write_token()]]
 
-      case repo.update_all(query, updates, repo_options(opts)) do
-        {1, _returned} -> :ok
-        {0, _returned} -> {:error, :conflict}
-        result -> {:error, {:indeterminate, {:invalid_ecto_result, result}}}
-      end
+      update_record(repo, query, updates, repo_options(opts))
     end
+
+    defp update_record(repo, query, updates, options) do
+      write_result(repo.update_all(query, updates, options))
+    end
+
+    defp write_result({1, _returned}), do: :ok
+    defp write_result({0, _returned}), do: {:error, :conflict}
+    defp write_result(result), do: {:error, {:indeterminate, {:invalid_ecto_result, result}}}
 
     defp record_attributes(key, value),
       do: %{key: key, value: value, write_token: write_token()}
 
-    defp insert_options(opts) do
-      Keyword.merge(repo_options(opts), on_conflict: :nothing, conflict_target: [:key])
-    end
+    defp insert_options(opts), do: insert_only(repo_options(opts))
+
+    defp insert_only(options), do: Keyword.merge(options, on_conflict: :nothing, conflict_target: [:key])
 
     defp upsert_options(opts) do
       Keyword.merge(repo_options(opts),
@@ -435,28 +479,31 @@ end
 
 defmodule Jido.Persistence.Ecto do
   @moduledoc """
-  Ecto SQL persistence adapter for binary keys and values.
+  Ecto SQL persistence adapter for Agents and binary records.
 
-  This adapter keeps the `Jido.Persistence.Store` byte contract. It does not
-  decode domain records or change their semantics. The required `:repo`
-  option selects a running Ecto repository. The optional `:schema` defaults to
+  The Agent backend stores one current row per address in `jido_agents`.
+  Its schema is `Jido.Persistence.Ecto.Agent`. A custom byte table named
+  `my_records` uses `my_records_agents` in the same repository prefix.
+
+  Other records use the `Jido.Persistence.Store` byte contract. The required
+  `:repo` option selects a running Ecto repository. The optional `:schema` defaults to
   `Jido.Persistence.Ecto.Record`. The optional `:repo_options` keyword list is
   sent to repository calls and can contain options such as `:prefix` and
   `:timeout`.
 
-  The schema must use `:key` as its single `:binary` primary key. It must also
+  The byte schema must use `:key` as its single `:binary` primary key. It must also
   have `:value` and `:write_token` fields of type `:binary`. It must have no
   other stored fields. The database must enforce `NOT NULL` for all three
   columns. The adapter supports PostgreSQL and SQLite Ecto adapters.
 
-  The repository database role must have direct select, insert, update, and
-  delete access to the table. Do not add a trigger or rule that hides a row,
-  suppresses a write, or changes `key`, `value`, or `write_token`. Such database
-  behavior makes the affected-row result unsuitable for CAS.
+  The repository database role needs select, insert and update access to
+  both tables and delete access to the byte store. Only Jido should write
+  the Agent table. A trigger or rule that hides a row, suppresses a write or
+  changes stored values can invalidate the compare-and-swap (CAS) result.
 
   Compare-and-swap uses one `INSERT` for an absent expected value or one
-  conditional `UPDATE` for expected bytes. It never implements CAS as a read
-  followed by a write. Database or connection failures during CAS have an
+  conditional `UPDATE` for an Agent token or expected bytes. Each statement
+  checks its own condition. Database or connection failures during CAS have an
   indeterminate result. The exception is a missing table or column on SQLite or
   Postgres, which the database refuses before it runs the statement. That result
   is `{:error, {:rejected, reason}}`.
@@ -465,15 +512,15 @@ defmodule Jido.Persistence.Ecto do
   to the host application. The adapter reports invalid configuration when Ecto
   SQL was not present while Jido compiled.
 
-  The host application must create the table before it starts a Jido instance
+  The host application must create both tables before it starts a Jido instance
   that uses this adapter. The adapter does not run migrations. Call the
   versioned migration helper from the host migration:
 
       defmodule MyApp.Repo.Migrations.CreateJidoPersistenceRecords do
         use Ecto.Migration
 
-        def up, do: Jido.Persistence.Ecto.Migration.up(version: 1)
-        def down, do: Jido.Persistence.Ecto.Migration.down(version: 1)
+        def up, do: Jido.Persistence.Ecto.Migration.up(version: 2)
+        def down, do: Jido.Persistence.Ecto.Migration.down(version: 2)
       end
 
   The helper supports the default schema on PostgreSQL and SQLite. Always pin
@@ -508,6 +555,13 @@ defmodule Jido.Persistence.Ecto do
   @impl true
   def get(key, opts) when is_binary(key) and is_list(opts),
     do: call_or_unavailable!(:get, [key, opts])
+
+  @doc false
+  def read_agent_row(key, opts), do: call_or_unavailable!(:read_agent_row, [key, opts])
+
+  @doc false
+  def write_agent_row(key, condition, fields, opts),
+    do: call_or_unavailable!(:write_agent_row, [key, condition, fields, opts])
 
   @doc false
   def read_range(first, last, opts, mode \\ :values) when is_binary(first) and is_binary(last) and is_list(opts),

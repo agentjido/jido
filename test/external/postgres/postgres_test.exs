@@ -9,7 +9,9 @@ defmodule Jido.Persistence.External.PostgresTest do
 
   use Jido.Test.Persistence.Contracts.Store
 
+  alias Jido.Persistence
   alias Jido.Persistence.Ecto, as: EctoStore
+  alias Jido.Test.AgentServer.RuntimeFixtures.RuntimeAgent
 
   defmodule Repo do
     use Ecto.Repo, otp_app: :jido, adapter: Ecto.Adapters.Postgres
@@ -23,6 +25,24 @@ defmodule Jido.Persistence.External.PostgresTest do
       field(:value, :binary, source: :payload)
       field(:write_token, :binary, source: :version)
     end
+  end
+
+  defmodule TenantRecord do
+    use Ecto.Schema
+
+    @schema_prefix "agent_test"
+    @primary_key {:key, :binary, autogenerate: false}
+    schema "tenant_records" do
+      field(:value, :binary)
+      field(:write_token, :binary)
+    end
+  end
+
+  defmodule TenantMigration do
+    use Ecto.Migration
+
+    def up, do: Jido.Persistence.Ecto.Migration.up(version: 2, prefix: "agent_test", table: :tenant_records)
+    def down, do: Jido.Persistence.Ecto.Migration.down(version: 2, prefix: "agent_test", table: :tenant_records)
   end
 
   defmodule Increment do
@@ -54,6 +74,39 @@ defmodule Jido.Persistence.External.PostgresTest do
       assert {:error, :not_found} = Jido.Durable.delete(name, ref)
       assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) == before_count
     end
+  end
+
+  test "the Agent table follows the custom record schema and exposes JSON state", %{store: public} do
+    Repo.query!("CREATE SCHEMA agent_test")
+    assert :ok = Ecto.Migrator.up(Repo, 2_026_090_902, TenantMigration, log: false)
+    tenant = {EctoStore, repo: Repo, schema: TenantRecord}
+    agent = RuntimeAgent.instantiate!(id: "ticker", state: %{events: [], ticks: 7})
+    scope = [namespace: "postgres-agent"]
+
+    assert :ok = Persistence.create_agent(tenant, agent, scope)
+    assert {:ok, ^agent} = Persistence.load_agent(tenant, RuntimeAgent, agent.id, scope)
+    assert {:error, :not_found} = Persistence.load_agent(public, RuntimeAgent, agent.id, scope)
+
+    sql = "SELECT state->>'ticks' FROM agent_test.tenant_records_agents WHERE agent_id = $1"
+    assert %{rows: [["7"]]} = Repo.query!(sql, [agent.id])
+
+    assert :ok = Persistence.delete_agent(tenant, RuntimeAgent, agent.id, scope)
+    assert {:error, :deleted} = Persistence.load_agent(tenant, RuntimeAgent, agent.id, scope)
+    assert :ok = Ecto.Migrator.down(Repo, 2_026_090_902, TenantMigration, log: false)
+  end
+
+  test "when two writers read revision zero only one can commit", %{store: store} do
+    agent = RuntimeAgent.instantiate!(id: "race")
+    scope = [namespace: "postgres-agent-race"]
+    assert :ok = Persistence.create_agent(store, agent, scope)
+
+    save = fn ticks ->
+      change = %{agent | state: %{agent.state | ticks: ticks}}
+      Persistence.save_agent(store, change, scope ++ [revision: 1, expected_revision: 0])
+    end
+
+    assert [:ok, {:error, :conflict}] = race("UPDATE", fn -> save.(1) end, fn -> save.(2) end, "jido_agents")
+    assert {:ok, %{state: %{ticks: 1}}, 1} = Persistence.load_agent_with_revision(store, RuntimeAgent, agent.id, scope)
   end
 
   test "the packed insert checks and writes the configured table in the same schema" do
@@ -161,18 +214,18 @@ defmodule Jido.Persistence.External.PostgresTest do
 
   # Stop the first statement at its row trigger. Release it only after the other
   # connection has reached the lock or finished without waiting.
-  defp race(event, first, second) do
+  defp race(event, first, second, table \\ "jido_persistence_records") do
     Repo.query!("""
     CREATE FUNCTION pause_checkpoint() RETURNS trigger AS $$
     BEGIN
       PERFORM pg_advisory_xact_lock(851756);
-      RETURN #{if event == "INSERT", do: "NEW", else: "OLD"};
+      RETURN #{if event == "DELETE", do: "OLD", else: "NEW"};
     END;
     $$ LANGUAGE plpgsql
     """)
 
     Repo.query!("""
-    CREATE TRIGGER pause_checkpoint BEFORE #{event} ON jido_persistence_records
+    CREATE TRIGGER pause_checkpoint BEFORE #{event} ON #{table}
     FOR EACH ROW EXECUTE FUNCTION pause_checkpoint()
     """)
 
@@ -194,7 +247,7 @@ defmodule Jido.Persistence.External.PostgresTest do
 
     Task.await_many([a, b], 10_000)
   after
-    Repo.query!("DROP TRIGGER IF EXISTS pause_checkpoint ON jido_persistence_records")
+    Repo.query!("DROP TRIGGER IF EXISTS pause_checkpoint ON #{table}")
     Repo.query!("DROP FUNCTION IF EXISTS pause_checkpoint()")
   end
 

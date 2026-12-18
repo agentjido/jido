@@ -12,6 +12,14 @@ from `release/v3`. All four checklist items have evidence. The findings below
 describe that reviewed commit. The implementation and checks are in this
 component's fix PR.
 
+## Agent storage after the review
+
+[ADR 0032](../adr/0032-native-sql-agent-storage.md) describes the Agent backend.
+Ecto reads and writes one native row for each Agent. The binary backend
+preserves the existing Store contract for other adapters. Both use the
+same record validation and conflict rules. See the
+[SQL recovery tests](../../test/jido/persistence/native_agent_test.exs).
+
 ## Public surface
 
 | Surface | Contract |

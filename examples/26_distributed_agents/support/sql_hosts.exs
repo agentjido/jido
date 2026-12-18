@@ -4,7 +4,7 @@ defmodule Jido.Examples.DistributedAgents.StoreMigration do
   @moduledoc false
   use Ecto.Migration
 
-  def up, do: Jido.Persistence.Ecto.Migration.up(version: 1)
+  def up, do: Jido.Persistence.Ecto.Migration.up(version: 2)
 end
 
 defmodule Jido.Examples.DistributedAgents.SqlHosts do

@@ -12,20 +12,14 @@ defmodule Jido.Test.Persistence.EctoMigration do
   use Ecto.Migration
 
   def up do
-    Jido.Persistence.Ecto.Migration.up(version: 1)
-
-    create table(:constrained_jido_persistence_records, primary_key: false) do
-      add(:key, :binary, primary_key: true, null: false)
-      add(:value, :binary, null: false)
-      add(:write_token, :binary, null: false)
-    end
-
+    Jido.Persistence.Ecto.Migration.up(version: 2)
+    Jido.Persistence.Ecto.Migration.up(version: 1, table: :constrained_jido_persistence_records)
     create(unique_index(:constrained_jido_persistence_records, [:value]))
   end
 
   def down do
-    drop(table(:constrained_jido_persistence_records))
-    Jido.Persistence.Ecto.Migration.down(version: 1)
+    Jido.Persistence.Ecto.Migration.down(version: 1, table: :constrained_jido_persistence_records)
+    Jido.Persistence.Ecto.Migration.down(version: 2)
   end
 end
 

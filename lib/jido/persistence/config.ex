@@ -2,7 +2,8 @@ defmodule Jido.Persistence.Config do
   @moduledoc """
   One validated persistence profile for a Jido instance.
 
-  A profile combines one binary Store with one codec. Adapter declarations are
+  A profile combines one Store with one codec. Ecto uses SQL rows for
+  Agents and applies the codec to their recovery data. Adapter declarations are
   shorthand for the default `Jido.Persistence.Codec.Term` codec. Use a unique
   keyword profile to select another codec:
 

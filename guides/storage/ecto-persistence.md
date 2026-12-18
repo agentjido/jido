@@ -1,11 +1,12 @@
 # Ecto Storage
 
-This guide stores Jido records in a SQL table through your application's Ecto repository. Use it when you already run PostgreSQL, or SQLite for a single node.
+Use your application's Ecto repository with PostgreSQL or single-node SQLite.
+Your application owns the repository, database and migrations.
 
-`Jido.Persistence.Ecto` supports the PostgreSQL and SQLite Ecto adapters only.
-It stores codec bytes in one table, one row per storage key. Your application
-owns the repository, database, and migration. Use the opt-in JSON codec when
-you need to inspect the value column directly.
+Jido stores each Agent in one row in `jido_agents`. You can query ordinary
+state with SQL under either codec. Jido restores the Agent from this row.
+The separate `jido_persistence_records` table holds namespace manifests,
+execution records, wakes and other binary data.
 
 The code here runs in your application and needs a database, so the examples are fragments.
 
@@ -26,7 +27,7 @@ end
 
 Use `{:ecto_sqlite3, "~> 0.24.1"}` in place of `:postgrex` for SQLite. Jido must compile with `:ecto_sql` present. Otherwise `Jido.Persistence.Ecto` rejects its options with an error that says it requires the optional dependency at compile time.
 
-## Create the table
+## Create the tables
 
 The adapter does not run migrations. Generate a migration in your application and call the versioned helper:
 
@@ -35,14 +36,58 @@ The adapter does not run migrations. Generate a migration in your application an
 defmodule MyApp.Repo.Migrations.CreateJidoPersistenceRecords do
   use Ecto.Migration
 
-  def up, do: Jido.Persistence.Ecto.Migration.up(version: 1)
-  def down, do: Jido.Persistence.Ecto.Migration.down(version: 1)
+  def up, do: Jido.Persistence.Ecto.Migration.up(version: 2)
+  def down, do: Jido.Persistence.Ecto.Migration.down(version: 2)
 end
 ```
 
-Always pin `:version`. Without it the helper uses the latest version, and a later Jido release could change what an old migration does. `Jido.Persistence.Ecto.Migration.current_version/0` returns the latest version, which is `1` today.
+Always pin `:version`. Without it the helper uses the latest version, and a later Jido release could change what an old migration does. `Jido.Persistence.Ecto.Migration.current_version/0` returns the latest version, which is `2` today.
 
-Version 1 creates `jido_persistence_records` with three binary, non-null columns:
+Version 2 includes the version 1 byte table and the new Agent table. For a
+database that already has version 1, add a separate migration. Pass
+`from: 1, version: 2` to both callbacks. This creates or drops only the
+Agent table. Leave the old migration pinned at version 1.
+
+**Breaking change for pre-release data.** The migration changes the schema
+only. It does not convert existing Agents. Stop old writers before the
+change. Use a fresh namespace for new data. For data that you must retain,
+back up the old database and plan a separate conversion before switching.
+Jido rejects a namespace pinned to the old binary Agent format. Do not
+delete its manifest to bypass this check.
+
+## Inspect an Agent
+
+For example, find invoices and their status in PostgreSQL. In SQLite,
+replace `state ->> 'status'` with `json_extract(state, '$.status')`.
+
+```sql
+SELECT agent_id, partition, agent_module, revision, agent_revision,
+       state ->> 'status' AS status, turn_id, turn_status, updated_at
+FROM jido_agents
+WHERE namespace = 'my-app/primary' AND record_kind = 'active'
+ORDER BY updated_at DESC
+LIMIT 20
+```
+
+An active row can refer to a stopped Agent. Deletion leaves a tombstone
+with no state. The `key` column encodes the full Address. A lookup index
+covers `namespace`, `agent_id` and `partition`. Text identifiers that start
+with `~` get an extra `~`. Non-text identifiers use a `~b64:` prefix.
+
+The `state` column contains the checkpoint state after any Agent or Plugin
+conversion. The `state_format` column identifies default or custom conversion.
+Simple values, lists and maps use JSON. Atoms appear as strings. Values
+that need a lossless representation, such as tuples and arbitrary bytes,
+appear as `{"$jido":"opaque"}`. The private `recovery` column holds these
+values, type information, the saved definition and other recovery data.
+Protect access to both columns. State can contain private application data.
+
+Use SQL for reads only. Direct edits bypass the write token, validation and
+revision checks. Use the Jido API for all Agent changes.
+
+## Binary records
+
+The `jido_persistence_records` table has three binary, non-null columns.
 
 | Column | Purpose |
 | --- | --- |
@@ -171,7 +216,7 @@ the tool runs and before Jido confirms the receipt.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `:repo` | Required | A running Ecto repository with a supported SQL adapter |
-| `:schema` | `Jido.Persistence.Ecto.Record` | The Ecto schema for the table |
+| `:schema` | `Jido.Persistence.Ecto.Record` | The Ecto schema for the byte table |
 | `:repo_options` | `[]` | A keyword list sent to each repository call, such as `:prefix` or `:timeout`. It cannot set `:on_conflict` or `:conflict_target` |
 
 Any other option fails validation.
@@ -199,8 +244,8 @@ end
 defmodule MyApp.Repo.Migrations.CreateBillingAgentRecords do
   use Ecto.Migration
 
-  def up, do: Jido.Persistence.Ecto.Migration.up(version: 1, table: :billing_agent_records)
-  def down, do: Jido.Persistence.Ecto.Migration.down(version: 1, table: :billing_agent_records)
+  def up, do: Jido.Persistence.Ecto.Migration.up(version: 2, table: :billing_agent_records)
+  def down, do: Jido.Persistence.Ecto.Migration.down(version: 2, table: :billing_agent_records)
 end
 ```
 
@@ -211,13 +256,16 @@ Then select the schema in the adapter declaration:
 {Jido.Persistence.Ecto, repo: MyApp.Repo, schema: MyApp.BillingAgentRecord}
 ```
 
-The schema must have `:key` as its single binary primary key, binary `:value` and `:write_token` fields, and no other fields. The database must enforce `NOT NULL` on all three columns.
+A custom byte table named `billing_agent_records` uses
+`billing_agent_records_agents` for Agent rows. Both use the same prefix.
+
+The byte schema must have `:key` as its single binary primary key, binary `:value` and `:write_token` fields, and no other fields. The database must enforce `NOT NULL` on all three columns.
 
 To use a database prefix, set it in both places. The prefix passed to the migration must match the one the adapter uses:
 
 <!-- partial -->
 ```elixir
-Jido.Persistence.Ecto.Migration.up(version: 1, prefix: "tenant_a")
+Jido.Persistence.Ecto.Migration.up(version: 2, prefix: "tenant_a")
 
 {Jido.Persistence.Ecto, repo: MyApp.Repo, repo_options: [prefix: "tenant_a"]}
 ```
@@ -226,13 +274,13 @@ If the schema declares `@schema_prefix`, use the same prefix in
 `:repo_options` or omit the repository prefix. Jido rejects a mismatch
 because Ecto can read and write different tables in one statement.
 
-## Keep the table plain
+## Keep both tables plain
 
-A conditional write is one statement. A create is one `INSERT` with `ON CONFLICT DO NOTHING`, and an update is one `UPDATE` filtered on the key and the expected bytes. The affected-row count decides the result: `1` is `:ok`, and `0` is `{:error, :conflict}`.
+A conditional write is one statement. A create is one `INSERT` with `ON CONFLICT DO NOTHING`, and an update is one `UPDATE` filtered on the key and the prior write token for Agents, or the expected bytes for binary records. The affected-row count decides the result: `1` is `:ok`, and `0` is `{:error, :conflict}`.
 
 Anything that changes that count breaks the write check:
 
-- Give the repository's role direct select, insert, update, and delete access to the table.
+- Give the repository role select, insert and update access to both tables. Give it delete access to the byte table.
 - Do not add a trigger or rule that hides a row, suppresses a write, or changes `key`, `value`, or `write_token`.
 
 Application tables can stay in the same database. Do not read or join `value` in application code. See [Storage Model](persistence-storage-model.md).
@@ -262,6 +310,6 @@ Other than a missing table or column, a failed write is uncertain even when the 
 
 ## Related
 
-- [Storage Model](persistence-storage-model.md): the records in this table.
+- [Storage Model](persistence-storage-model.md): the records in these tables.
 - [Production Setup](../operations/production-configuration.md): instance and supervision setup.
 - Continuation Storage: durable Flows add more rows per Turn.

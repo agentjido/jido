@@ -166,7 +166,7 @@ defmodule Jido.Instance.Mesh do
        %{
          instance: opts[:instance],
          namespace: namespace,
-         store: config.store,
+         config: config,
          members: members,
          failover: mode,
          evicted: MapSet.new(),

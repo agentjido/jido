@@ -759,6 +759,8 @@ Disposition terms:
 | `Jido.Persistence` | Keep | Public checkpoint save and restore facade |
 | `Jido.Persistence.Adapter` | Removed | The byte-store behavior now belongs to `Jido.Persistence.Store` |
 | `Jido.Persistence.AdapterOps` | Removed | Safe adapter invocation now belongs to `Jido.Persistence.Store` |
+| `Jido.Persistence.AgentBackend` | Added internal | Agent record operations and backend selection |
+| `Jido.Persistence.Binary` | Added internal | Encode Agent records for the byte Store |
 | `Jido.Persistence.AgentCheckpoint` | Removed | Agent dump, load, identity, and state-conversion policy now belong to `Jido.Persistence.Checkpoint` |
 | `Jido.Persistence.Checkpoint` | Keep | Durable Agent checkpoint value |
 | `Jido.Persistence.CLI` | Added internal | Strict shared parsing for persistence inspection Mix tasks |
@@ -767,7 +769,11 @@ Disposition terms:
 | `Jido.Persistence.Codec.JSON` | Added | Opt-in bounded tagged JSON codec |
 | `Jido.Persistence.Config` | Added | One validated Store and codec profile for an instance namespace |
 | `Jido.Persistence.ContinuationStore` | Keep | Runic workflow checkpoints, facts, wait and tool receipts, Agent-scoped tool payloads, and read-only checkpoint projection |
-| `Jido.Persistence.Ecto` | Keep | Ecto adapter |
+| `Jido.Persistence.Ecto` | Keep | SQL Agent operations and binary adapter |
+| `Jido.Persistence.Ecto.Agent` | Added | Ecto schema for the current Agent row |
+| `Jido.Persistence.Ecto.Agents` | Added internal | Read and conditionally replace a SQL Agent row |
+| `Jido.Persistence.Ecto.AgentRow` | Added internal | Map Agent records to SQL fields and recovery data |
+| `Jido.Persistence.Ecto.AgentState` | Added internal | Preserve Elixir types across JSON state storage |
 | `Jido.Persistence.ETS` | Keep | ETS adapter |
 | `Jido.Persistence.File` | Keep | File adapter |
 | `Jido.Persistence.Identity` | Removed | The Persistence facade resolves Agent Addresses and Record owns stable key construction |
