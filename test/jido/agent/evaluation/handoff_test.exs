@@ -1,5 +1,6 @@
 defmodule Jido.Agent.Evaluation.HandoffTest do
-  use Jido.Test.Case, async: true
+  # Keep file-backed recovery out of the concurrent fixture compilation phase.
+  use Jido.Test.Case, async: false
 
   alias Jido.{Agent, AgentServer, Exec, Instruction, Persistence}
   alias Jido.Agent.Address
