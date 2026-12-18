@@ -17,6 +17,7 @@ defmodule Jido.Durable.Runtime do
     instance = Keyword.fetch!(opts, :instance)
     persistence = Keyword.fetch!(opts, :persistence)
     owner = Keyword.get(opts, :owner, self())
+    registration = opts[:new_registration]
     hooks = Keyword.get(opts, :hooks, [])
     # Persist terminal runnable failures with the graph so they survive restore.
     policy = opts |> Keyword.fetch!(:policy) |> Map.put(:execution_mode, :durable)
@@ -40,9 +41,7 @@ defmodule Jido.Durable.Runtime do
          :ok <- cancel(runner, id),
          {:ok, workflow} <- Jido.Exec.compile(%{instruction | context: %{}}, []),
          options = order_joins(options, workflow, notify_join),
-         :ok <- ContinuationStore.register(instance, id, persistence, owner),
-         {:ok, saved} <-
-           ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now)),
+         {:ok, saved} <- register_workflow(instance, id, persistence, owner, now, registration),
          options =
            Keyword.put(options, :run_context, %{
              _global:
@@ -57,7 +56,7 @@ defmodule Jido.Durable.Runtime do
                resume_or_start_execution(
                  runner,
                  id,
-                 {workflow, saved},
+                 {workflow, saved, registration},
                  instruction,
                  options,
                  on_started
@@ -285,19 +284,38 @@ defmodule Jido.Durable.Runtime do
 
   defp routing?(node), do: is_struct(node, Workflow.Join) or is_struct(node, Workflow.InputBinding)
 
-  defp resume_or_start_execution(runner, id, {workflow, saved}, instruction, options, on_started) do
+  defp register_workflow(instance, id, persistence, owner, now, nil) do
+    with :ok <- ContinuationStore.register(instance, id, persistence, owner) do
+      ContinuationStore.update_workflow(instance, id, &resolve_wait_inputs(&1, now))
+    end
+  end
+
+  defp register_workflow(instance, id, _persistence, owner, _now, entry) do
+    with :ok <- ContinuationStore.register_new(instance, id, owner, entry), do: {:ok, nil}
+  end
+
+  defp resume_or_start_execution(runner, id, {workflow, nil, entry}, instruction, options, on_started)
+       when not is_nil(entry) do
+    start_worker(runner, id, workflow, instruction, options, on_started)
+  end
+
+  defp resume_or_start_execution(runner, id, {workflow, saved, nil}, instruction, options, on_started) do
     case resume_worker(runner, id, options) do
       {:error, :not_found} ->
-        with {:ok, worker} <- Runner.start_workflow(runner, id, Workflow.enable_event_emission(workflow), options),
-             :ok <- on_started.(worker) do
-          admit_input(runner, id, worker, instruction, options)
-        end
+        start_worker(runner, id, workflow, instruction, options, on_started)
 
       {:ok, worker} = resumed ->
         if awaiting_initial_input?(id, saved), do: admit_input(runner, id, worker, instruction, options), else: resumed
 
       error ->
         error
+    end
+  end
+
+  defp start_worker(runner, id, workflow, instruction, options, on_started) do
+    with {:ok, worker} <- Runner.start_workflow(runner, id, Workflow.enable_event_emission(workflow), options),
+         :ok <- on_started.(worker) do
+      admit_input(runner, id, worker, instruction, options)
     end
   end
 

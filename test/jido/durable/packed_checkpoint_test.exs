@@ -281,19 +281,74 @@ defmodule Jido.Durable.PackedCheckpointTest do
   def pause_after_read(_event, _measurements, _metadata, _owner), do: :ok
 
   @tag obligation: "jido.durable.I6"
-  test "a resumed graph admits the initial input once after a lost build or input reply" do
+  test "a retry admits the input once after a lost metadata, build or input reply" do
     instance = start_instance(:packed_lost_start, :packed)
 
-    for insert <- [2, 3] do
+    for insert <- 1..3 do
       input = signal(%{value: 1})
       before = execution_rows()
       Repo.lose_reply(insert)
-      assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, OneAction, input)
+
+      case insert do
+        1 -> assert {:error, {:indeterminate, _}} = Durable.start(instance, OneAction, input)
+        _ -> assert {:error, {:persistence_failed, {:indeterminate, _}}} = Durable.start(instance, OneAction, input)
+      end
+
       assert execution_rows() == before + insert
       assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, input)
       assert {:ok, %{value: 2}} = Durable.result(instance, ref)
       assert execution_rows() == before + 8
     end
+  end
+
+  @tag obligation: "jido.durable.I1"
+  test "a caller retains ownership until it exits after the first insert" do
+    instance = start_instance(:packed_kill_root, :packed)
+    input = signal(%{value: 42})
+    {:ok, ref} = Durable.ref(instance, input.id)
+    parent = self()
+
+    Repo.intercept_insert(1, fn insert ->
+      {1, _} = insert.()
+      send(parent, :metadata_saved)
+      Process.sleep(:infinity)
+    end)
+
+    {owner, monitor} = spawn_monitor(fn -> Durable.start(instance, OneAction, input) end)
+
+    try do
+      assert_receive :metadata_saved, 3_000
+      assert {:error, :execution_busy} = Durable.start(instance, OneAction, input)
+      assert {:error, :execution_busy} = Durable.resume(instance, ref)
+      assert {:error, :execution_busy} = Durable.delete(instance, ref)
+    after
+      Process.exit(owner, :kill)
+    end
+
+    assert_receive {:DOWN, ^monitor, :process, ^owner, :killed}, 3_000
+    assert execution_rows() == 1
+    assert {:ok, %{ref: ^ref, state: :completed}} = Durable.start(instance, OneAction, input)
+    assert {:ok, %{value: 43}} = Durable.result(instance, ref)
+    assert execution_rows() == 8
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a duplicate start checks the stored input and definition until deletion" do
+    instance = start_instance(:packed_reuse, :packed)
+    input = signal(%{value: 4})
+    changed = %{input | data: %{value: 8}}
+
+    assert {:ok, %{ref: ref, state: :completed}} = Durable.start(instance, OneAction, input)
+    assert {:ok, %{ref: ^ref, state: :completed}} = Durable.start(instance, OneAction, input)
+    assert {:error, :execution_input_changed} = Durable.start(instance, OneAction, changed)
+    assert {:error, :execution_definition_changed} = Durable.start(instance, TwoActions, input)
+    assert execution_rows() == 8
+    assert {:ok, %{value: 5}} = Durable.result(instance, ref)
+
+    assert :ok = Durable.delete(instance, ref)
+    assert {:error, :not_found} = Durable.result(instance, ref)
+    assert {:ok, %{ref: ^ref, state: :completed}} = Durable.start(instance, OneAction, changed)
+    assert {:ok, %{value: 9}} = Durable.result(instance, ref)
   end
 
   @tag obligation: "jido.durable.I6"
@@ -413,20 +468,17 @@ defmodule Jido.Durable.PackedCheckpointTest do
   end
 
   @tag obligation: "jido.durable.I6"
-  test "a worker cannot append after replacement of the preceding checkpoint" do
-    instance = start_instance(:packed_replaced, :packed)
-
-    Repo.intercept_insert(6, fn insert ->
-      replace_last_token()
-      insert.()
-    end)
-
-    assert {:error, {:persistence_failed, :conflict}} = Durable.start(instance, OneAction, signal(%{value: 1}))
-    assert execution_rows() == 5
+  test "the first worker insert checks the token of the metadata it created" do
+    assert_replaced_predecessor_rejected(2)
   end
 
   @tag obligation: "jido.durable.I6"
-  test "one insert per checkpoint groups the writes and serves the result with two reads" do
+  test "a worker cannot append after replacement of the preceding checkpoint" do
+    assert_replaced_predecessor_rejected(6)
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a new packed execution reads once for status and once for the result" do
     separate = start_instance(:packed_test_separate, :separate)
     packed = start_instance(:packed_test_packed, :packed)
 
@@ -446,33 +498,92 @@ defmodule Jido.Durable.PackedCheckpointTest do
 
       assert write_count(compact) == packed_writes
       assert compact["INSERT"] == packed_writes
-      assert compact["SELECT"] == 9
+      assert compact["SELECT"] == 1
+      assert compact["rows"] == packed_writes
       assert Map.get(compact, "DELETE", 0) == 0
       assert execution_rows() - before == separate_rows + packed_writes
-      assert {{:ok, %{value: ^result}}, %{"SELECT" => 2}} = queries(fn -> Durable.result(packed, ref) end)
+
+      assert {{:ok, %{value: ^result}}, %{"SELECT" => 1, "rows" => ^packed_writes}} =
+               queries(fn -> Durable.result(packed, ref) end)
     end
   end
 
   @tag obligation: "jido.durable.I6"
-  test "packed checkpoint reads grow with the number of Actions" do
+  test "one query reads all committed checkpoints as the chain grows" do
     instance = start_instance(:packed_test_growth, :packed)
 
-    totals =
-      for size <- [8, 16, 32] do
-        flow = chain(size, Add)
+    for size <- [8, 10, 16, 32] do
+      flow = chain(size, Add)
+      writes = 2 * size + 6
 
-        assert {{:ok, %{state: :completed, ref: ref}}, queries} =
-                 queries(fn -> Durable.start(instance, flow, signal(%{value: 0})) end)
+      assert {{:ok, %{state: :completed, ref: ref}}, %{"INSERT" => ^writes, "SELECT" => 1, "rows" => ^writes}} =
+               queries(fn -> Durable.start(instance, flow, signal(%{value: 0})) end)
 
-        assert {:ok, %{value: ^size}} = Durable.result(instance, ref)
-        assert queries["SELECT"] == 9
-        assert queries["INSERT"] == 2 * size + 6
-        assert queries["rows"] <= queries["INSERT"] + 6
-        assert queries["rows"] > 0
-        queries["rows"]
+      assert {{:ok, %{value: ^size}}, %{"SELECT" => 1, "rows" => ^writes}} =
+               queries(fn -> Durable.result(instance, ref) end)
+    end
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a ready sibling preserves the Action boundaries on both sides of the join ordering limit" do
+    Process.register(self(), __MODULE__)
+    instance = start_instance(:packed_branch, :packed)
+
+    # Both chains have more than 32 joins. Only the larger graph exceeds 128 vertices.
+    for size <- [34, 44] do
+      sibling = size + 1
+      flow = branched_chain(size, sibling)
+      Repo.intercept_insert(1, fn insert -> insert.() end)
+
+      assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, flow, signal(%{value: 0}))
+      assert {:ok, %{chain: total, sibling: other}} = Durable.result(instance, ref)
+      assert total == div(size * (size + 1), 2)
+      assert other == 1 + sibling
+
+      # Each dependent Action needs the previous result and its own binding.
+      # Extra routing saves and the order of independent branches can vary.
+      assert_received {:visit, 1, first}
+      assert_received {:visit, ^sibling, branch}
+      assert branch >= first + 2
+
+      for i <- 2..size, reduce: first do
+        previous ->
+          assert_received {:visit, ^i, current}
+          assert current >= previous + 2
+          current
       end
 
-    for [small, large] <- Enum.chunk_every(totals, 2, 1, :discard), do: assert(large < 2.3 * small)
+      assert {:ok, %{state: :completed}} = Durable.resume(instance, ref)
+      refute_received {:visit, _, _}
+    end
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "a missing metadata row does not make a range with checkpoints available for reuse" do
+    instance = start_instance(:packed_orphaned_suffix, :packed)
+    input = signal(%{value: 1})
+    assert {:ok, %{state: :completed, ref: ref}} = Durable.start(instance, OneAction, input)
+    [metadata, _next] = first_two_keys()
+    assert :ok = EctoStore.delete(metadata, repo: Repo)
+
+    assert {:error, :invalid_execution_checkpoint} = Durable.start(instance, OneAction, input)
+    assert {:error, :invalid_execution_checkpoint} = Durable.result(instance, ref)
+    assert execution_rows() == 7
+  end
+
+  @tag obligation: "jido.durable.I6"
+  test "start reads back the full range before it reports completion" do
+    instance = start_instance(:packed_final_gap, :packed)
+
+    Repo.intercept_insert(8, fn insert ->
+      {1, _} = reply = insert.()
+      [_metadata, graph] = first_two_keys()
+      :ok = EctoStore.delete(graph, repo: Repo)
+      reply
+    end)
+
+    assert {:error, :invalid_execution_checkpoint} = Durable.start(instance, OneAction, signal(%{value: 1}))
+    assert execution_rows() == 7
   end
 
   @tag obligation: "jido.durable.I6"
@@ -486,12 +597,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     instance = start_instance(:packed_test_gap, :packed)
     assert {:ok, %{ref: ref}} = Durable.start(instance, OneAction, signal(%{value: 1}))
 
-    %{rows: [[first], [second]]} =
-      Ecto.Adapters.SQL.query!(
-        Repo,
-        "SELECT key FROM jido_persistence_records WHERE CAST(key AS TEXT) LIKE 'jido:execution:v3:%' ORDER BY key LIMIT 2"
-      )
-
+    [first, second] = first_two_keys()
     assert {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
     assert {:ok, %{kind: "packed_checkpoint", changed: n}} = Jido.Persistence.Inspector.read(profile, first)
     assert n > 0
@@ -504,11 +610,16 @@ defmodule Jido.Durable.PackedCheckpointTest do
   @tag obligation: "jido.durable.I6"
   test "each execution keeps its stored layout across configuration changes" do
     instance = start_instance(:packed_test_restart, :separate)
-    {:ok, %{ref: legacy}} = Durable.start(instance, OneAction, signal(%{value: 1}))
+    input = signal(%{value: 1})
+    {:ok, %{ref: legacy}} = Durable.start(instance, OneAction, input)
+    count = execution_rows()
     stop_supervised!(instance)
 
     start_instance(instance, :packed)
+    assert {:ok, %{state: :completed, ref: ^legacy}} = Durable.start(instance, OneAction, input)
+    assert {:error, :execution_input_changed} = Durable.start(instance, OneAction, %{input | data: %{value: 7}})
     assert {:ok, %{value: 2}} = Durable.result(instance, legacy)
+    assert execution_rows() == count
     {:ok, %{state: :waiting, ref: ref, waits: [%{id: wait}]}} = Durable.start(instance, WaitFlow, signal(%{}))
     stop_supervised!(instance)
 
@@ -749,13 +860,33 @@ defmodule Jido.Durable.PackedCheckpointTest do
   end
 
   defp chain(size, action) do
-    steps =
-      for i <- 1..size do
-        value = if i == 1, do: Jido.Flow.Ref.input(:value), else: Jido.Flow.Ref.result("s#{i - 1}", :value)
-        %{kind: :step, name: "s#{i}", action: action, params: %{index: i, value: value}}
-      end
+    Jido.Flow.new!(%{
+      name: "packed_chain",
+      components: chain_steps(size, action),
+      output: Jido.Flow.Ref.result("s#{size}")
+    })
+  end
 
-    Jido.Flow.new!(%{name: "packed_chain", components: steps, output: Jido.Flow.Ref.result("s#{size}")})
+  defp branched_chain(size, sibling) do
+    branch = %{
+      kind: :step,
+      name: "sibling",
+      action: Visit,
+      params: %{index: sibling, value: Jido.Flow.Ref.result("s1", :value)}
+    }
+
+    Jido.Flow.new!(%{
+      name: "packed_branch",
+      components: chain_steps(size, Visit) ++ [branch],
+      output: %{chain: Jido.Flow.Ref.result("s#{size}", :value), sibling: Jido.Flow.Ref.result("sibling", :value)}
+    })
+  end
+
+  defp chain_steps(size, action) do
+    for i <- 1..size do
+      value = if i == 1, do: Jido.Flow.Ref.input(:value), else: Jido.Flow.Ref.result("s#{i - 1}", :value)
+      %{kind: :step, name: "s#{i}", action: action, params: %{index: i, value: value}}
+    end
   end
 
   defp start_instance(name, layout) do
@@ -765,6 +896,28 @@ defmodule Jido.Durable.PackedCheckpointTest do
   end
 
   defp signal(data), do: Jido.Signal.new!("packed.run", data, source: "/test/packed")
+
+  defp first_two_keys do
+    %{rows: [[first], [second]]} =
+      Ecto.Adapters.SQL.query!(
+        Repo,
+        "SELECT key FROM jido_persistence_records WHERE CAST(key AS TEXT) LIKE 'jido:execution:v3:%' ORDER BY key LIMIT 2"
+      )
+
+    [first, second]
+  end
+
+  defp assert_replaced_predecessor_rejected(ordinal) do
+    instance = start_instance(:packed_replaced, :packed)
+
+    Repo.intercept_insert(ordinal, fn insert ->
+      replace_last_token()
+      insert.()
+    end)
+
+    assert {:error, {:persistence_failed, :conflict}} = Durable.start(instance, OneAction, signal(%{value: 1}))
+    assert execution_rows() == ordinal - 1
+  end
 
   defp replace_last_token do
     %{num_rows: 1} =

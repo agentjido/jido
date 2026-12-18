@@ -42,8 +42,8 @@ defmodule Jido.Durable.Perf.PostgresTest do
       assert row["written_bytes"] > row["completed"] * size * 128
 
       if mode == "packed" do
-        # Two checkpoints per Action, six fixed inserts and eleven reads, including result/2.
-        assert row["sql_calls"] == row["completed"] * (2 * size + 17)
+        # Two checkpoints per Action, six fixed inserts and two reads, including result/2.
+        assert row["sql_calls"] == row["completed"] * (2 * size + 8)
       end
     end
 

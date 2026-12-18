@@ -106,8 +106,22 @@ applies to new direct Durable executions. Existing executions keep their
 stored layout after a restart or a change back to `:separate`. Agent
 checkpoints and Flow Turns keep their usual formats. No migration is needed.
 
-With the default Term codec, Jido can save internal joins together with
-the next input binding. It does this only when all possible next steps
+With the default Term codec, `Jido.Durable.start/4` checks for existing
+checkpoints and a separate fact index in the same statement that inserts
+the first packed row. Only a confirmed insert lets the new Worker use
+that row and its write token without reading them back. The Worker can
+use this handoff once. If the ID is in use, Jido checks the stored layout
+and the original input before it continues. A pending deletion still
+blocks the ID.
+
+For a new chain of ten Actions with no waits, tools or retries,
+`start/4` reads the committed checkpoints once to return the status.
+A separate call to `Jido.Durable.result/2` reads them again. These two
+reads count standalone `SELECT` statements. Each insert also checks
+stored data.
+
+Jido can save internal joins together with the next input binding when
+you use the Term codec. It does this only when all possible next steps
 are internal routing work. On compiled graphs with up to 128 vertices,
 Jido gives ready joins priority over bindings at the same depth. This
 keeps a binding from making an Action ready before its sibling joins run.
@@ -119,26 +133,33 @@ Use `:separate` if one checkpoint can exceed 1 MiB. The packed limit applies
 to the changes in a single checkpoint before the outer compression and to
 the final encoded row. If the joins and the next binding exceed the limit
 together, the same Worker saves the joins first and the binding second.
-Both writes must succeed before the Action starts. The Worker keeps the
-original deadline and does not rerun the Flow. An oversized individual
-checkpoint still fails with `:packed_checkpoint_too_large`.
+Both writes must pass the same sequence checks before the Action starts.
+The Worker keeps the original deadline and stops at the first unconfirmed
+write. It never splits an Action result. An oversized individual checkpoint
+still fails with `:packed_checkpoint_too_large`.
 Jido does not switch layouts after a failure.
 
 A running Worker checks the previous row's write token and the end of
 the sequence in the same SQL statement that inserts the next row.
 If a tool receipt takes that position, the Worker reads the new rows
 and retries the save without repeating the Action or the tool.
-If a reply is lost, a retry can confirm the original write only if its
-position, token and bytes match. Otherwise, resume from storage.
+The Worker rejects a changed predecessor, a gap or a competing workflow
+checkpoint. If a reply is lost, a retry can confirm the original write
+only if its position, token and bytes match. It never appends the same
+events again.
 
-A new Worker or result query reads the full sequence of rows.
-A missing intermediate row stops recovery. Upgrade all readers of a
-shared store before you enable this layout. Older versions cannot read
-packed rows.
+Recovery reads the full sequence of rows. If only the graph was saved,
+Jido supplies the initial input once. A missing intermediate row stops
+recovery. Upgrade all readers of a shared store before you enable this
+layout. Older versions cannot read packed rows.
 
 After you save the result, call `Jido.Durable.delete/2` to remove a
-completed or failed execution. Jido checks the stored layout. A single
-SQL statement deletes all packed rows for that execution.
+completed or failed execution. Jido checks the stored layout. PostgreSQL
+locks the first packed row during both append and delete. If an append
+commits first, the delete includes the new row. If the delete commits
+first, the append fails with a conflict. SQLite serializes writes and
+uses one statement to delete the packed rows. Continue to run operations
+for each execution ID on one node.
 
 Two parallel tools can finish at the same time. If their receipts compete
 for the same row, Jido retries the receipt write with the saved result.

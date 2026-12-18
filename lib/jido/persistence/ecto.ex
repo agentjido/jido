@@ -122,34 +122,108 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end
     end
 
+    # The metadata key reserves the ID in both layouts. An interrupted
+    # separate deletion can leave only its index. Never adopt a stray suffix.
+    def claim_execution(key, value, token, index, opts) do
+      validate_options!(opts)
+      schema = Keyword.get(opts, :schema, @default_schema)
+      limit = key <> <<1>>
+
+      occupied =
+        from(r in schema,
+          where: (r.key >= ^key and r.key < ^limit) or r.key == ^index,
+          select: r.key
+        )
+
+      source = from(_ in fragment("(SELECT 1 AS id)"), where: not exists(occupied))
+      insert_checkpoint(source, key, value, token, opts, :claim)
+    end
+
     # Check the last confirmed row and the whole remaining key range in the
     # INSERT. The unique key also arbitrates concurrent attempts at this slot.
     def append_checkpoint(key, value, token, {previous, expected, limit}, opts) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
       schema = Keyword.get(opts, :schema, @default_schema)
-
       later = from(r in schema, where: r.key > ^previous and r.key < ^limit, select: r.key)
+      source = from(r in schema, where: r.key == ^previous and r.write_token == ^expected and not exists(later))
 
+      # Every ordinal shares the same lock with deletion. Locking only the
+      # predecessor would leave later appends outside the delete barrier.
       source =
-        from(r in schema,
-          where: r.key == ^previous and r.write_token == ^expected and not exists(later),
+        if repo.__adapter__() == Ecto.Adapters.Postgres do
+          head = binary_part(limit, 0, byte_size(limit) - 1)
+          root = from(r in schema, where: r.key == ^head, select: r.key, lock: "FOR KEY SHARE")
+          from(r in source, where: exists(root))
+        else
+          source
+        end
+
+      insert_checkpoint(source, key, value, token, opts, :append)
+    end
+
+    defp insert_checkpoint(source, key, value, token, opts, operation) do
+      repo = Keyword.fetch!(opts, :repo)
+      schema = Keyword.get(opts, :schema, @default_schema)
+
+      query =
+        from(r in source,
           select: %{key: type(^key, :binary), value: type(^value, :binary), write_token: type(^token, :binary)}
         )
 
       with :ok <- reject_outer_transaction(repo) do
         options =
-          Keyword.put_new(insert_options(opts), :cache_statement, "jido_checkpoint_#{schema.__schema__(:source)}")
+          Keyword.put_new(insert_options(opts), :cache_statement, "jido_#{operation}_#{schema.__schema__(:source)}")
 
-        protect_write(fn -> insert_records(repo, schema, source, options) end)
+        protect_write(fn -> insert_records(repo, schema, query, options) end)
       end
     end
 
-    def delete_checkpoints(key, opts) do
+    def delete_checkpoints(key, opts, expected) do
       validate_options!(opts)
+      repo = Keyword.fetch!(opts, :repo)
       schema = Keyword.get(opts, :schema, @default_schema)
       last = key <> <<1>>
-      delete_rows(from(record in schema, where: record.key >= ^key and record.key < ^last), opts)
+      rows = from(r in schema, where: r.key >= ^key and r.key < ^last)
+
+      if repo.__adapter__() == Ecto.Adapters.Postgres do
+        root = from(r in schema, where: r.key == ^key, select: r.write_token, lock: "FOR UPDATE")
+
+        with :ok <- reject_outer_transaction(repo) do
+          protect_write(fn -> delete_locked(repo, root, rows, expected, repo_options(opts)) end)
+        end
+      else
+        delete_rows(rows, opts)
+      end
+    end
+
+    # The DELETE needs a new snapshot after it waits for prior appends.
+    # A single statement can miss rows inserted while it waited for the lock.
+    defp delete_locked(repo, root, rows, expected, options) do
+      result =
+        repo.transact(
+          fn ->
+            repo.query!("SET TRANSACTION ISOLATION LEVEL READ COMMITTED", [], options)
+
+            case repo.one(root, options) do
+              nil ->
+                {:ok, 0}
+
+              token when is_nil(expected) or token == expected ->
+                {count, _} = repo.delete_all(rows, options)
+                {:ok, count}
+
+              _replaced ->
+                {:error, :conflict}
+            end
+          end,
+          options
+        )
+
+      case result do
+        {:ok, _} -> :ok
+        error -> error
+      end
     end
 
     @impl true
@@ -447,6 +521,13 @@ defmodule Jido.Persistence.Ecto do
     do: call_or_unavailable!(:read_range, [first, last, opts, mode])
 
   @doc false
+  def claim_execution(key, value, token, index, opts) do
+    Jido.Persistence.Store.conditional_write(__MODULE__, fn ->
+      call_or_unavailable!(:claim_execution, [key, value, token, index, opts])
+    end)
+  end
+
+  @doc false
   def append_checkpoint(key, value, token, guard, opts) do
     Jido.Persistence.Store.conditional_write(__MODULE__, fn ->
       call_or_unavailable!(:append_checkpoint, [key, value, token, guard, opts])
@@ -464,8 +545,8 @@ defmodule Jido.Persistence.Ecto do
       do: call_or_unavailable!(:compare_and_swap, [key, expected, value, opts])
 
   @doc false
-  def delete_checkpoints(key, opts) when is_binary(key) and is_list(opts),
-    do: call_or_unavailable!(:delete_checkpoints, [key, opts])
+  def delete_checkpoints(key, opts, expected \\ nil) when is_binary(key) and is_list(opts),
+    do: call_or_unavailable!(:delete_checkpoints, [key, opts, expected])
 
   @impl true
   def delete(key, opts) when is_binary(key) and is_list(opts),

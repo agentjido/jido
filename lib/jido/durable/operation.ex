@@ -50,6 +50,7 @@ defmodule Jido.Durable.Operation do
     open_opts = [
       instance: jido,
       persistence: config,
+      new_registration: opts[:new_registration],
       policy: Runtime.execution_policy(execution.exec_opts),
       max_concurrency: Keyword.get(execution.exec_opts, :max_concurrency, 1),
       now: Keyword.get(opts, :now, System.system_time(:millisecond)),

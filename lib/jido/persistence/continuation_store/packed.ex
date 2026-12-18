@@ -8,6 +8,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   @magic "JIDO_PACKED_EXEC"
   @max_bytes 1_048_576
+  @empty_cursor %{records: %{}, next: 0, token: nil, pending: nil}
 
   def profile(%Config{} = profile, key) do
     %{profile | store: {__MODULE__, [store: profile.store, key: key]}, direct_execution_layout: :separate}
@@ -18,6 +19,31 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   def packed_record?(<<@magic, _::binary>>), do: true
   def packed_record?(_bytes), do: false
+
+  # Inspect the layout and validate all packed rows in the same snapshot.
+  # A non-packed metadata row belongs to the separate layout.
+  def detect(%Config{store: {__MODULE__, opts}} = packed, separate) do
+    first = opts[:key]
+
+    case suffix(opts, @empty_cursor) do
+      {:ok, [{^first, <<@magic, _::binary>>, token} | _] = rows} ->
+        with {:ok, cursor} <- fold(rows, first, @empty_cursor, :read) do
+          {:ok, with_records(packed, Keyword.put(opts, :root_token, token), cursor.records)}
+        end
+
+      {:ok, []} ->
+        {:ok, separate}
+
+      {:ok, [{^first, _, _}]} ->
+        {:ok, separate}
+
+      {:ok, _} ->
+        {:error, :invalid_execution_checkpoint}
+
+      error ->
+        error
+    end
+  end
 
   def snapshot(%Config{store: {__MODULE__, opts}} = profile) do
     case Keyword.fetch(opts, :snapshot) do
@@ -45,6 +71,24 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   # The tool has returned. Only its receipt write can run more than once.
   def receipt(%Config{store: {__MODULE__, opts}}, work), do: transact(opts, work, :receipt)
   def receipt(%Config{}, work), do: work.()
+
+  # Stage the ordinary metadata fact and index against an empty view. Only
+  # a confirmed insert authorizes the caller to use that view as a cursor.
+  def claim(%Config{store: {__MODULE__, opts}}, index, work) do
+    {Ecto, ecto_opts} = opts[:store]
+    token = :crypto.strong_rand_bytes(16)
+
+    with {:ok, {:ok, _sources}, records, touched} <- stage(transaction_key(opts), %{}, work),
+         {:ok, packed} <- encode_changes(%{}, records, touched),
+         :ok <- Ecto.claim_execution(opts[:key], packed, token, index, ecto_opts) do
+      {:ok, advance(%{@empty_cursor | records: records}, token)}
+    end
+  end
+
+  def seed(%Config{store: {__MODULE__, opts}}, cursor) do
+    Process.put({__MODULE__, :cursor}, {transaction_key(opts), cursor})
+    :ok
+  end
 
   # Only a Runic Worker uses this entry point. Its cursor dies with the
   # Worker. A new owner always reconstructs the committed view from Ecto.
@@ -100,10 +144,10 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   end
 
   # The operation owner checked the terminal state against the whole row
-  # sequence. Delete that sequence in one statement, including its first key.
+  # sequence. Pass the identity of that execution to the PostgreSQL lock.
   def delete_execution(opts) do
     {Ecto, ecto_opts} = opts[:store]
-    Ecto.delete_checkpoints(opts[:key], ecto_opts)
+    Ecto.delete_checkpoints(opts[:key], ecto_opts, opts[:root_token])
   end
 
   @impl true
@@ -261,8 +305,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   defp advance(cursor, token), do: %{cursor | next: cursor.next + 1, token: token, pending: nil}
 
   defp read_checkpoints(opts) do
-    cursor = %{records: %{}, next: 0, token: nil, pending: nil}
-    with {:ok, rows} <- suffix(opts, cursor), do: fold(rows, opts[:key], cursor, :read)
+    with {:ok, rows} <- suffix(opts, @empty_cursor), do: fold(rows, opts[:key], @empty_cursor, :read)
   end
 
   defp refresh(opts, cursor, scope) do
