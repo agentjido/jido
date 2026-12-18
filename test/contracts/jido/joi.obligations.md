@@ -1,6 +1,8 @@
 ---
 modules:
   - Jido.Joi
+  - Jido.Joi.Adapter
+  - Jido.Joi.GuardedStruct
   - Jido.Joi.ParseError
   - Jido.Joi.Runtime
   - Jido.Joi.Runtime.PolicyNode
@@ -42,5 +44,12 @@ Schema required-field projection.
 
 - **scope:** `Jido.Joi.to_json_schema/1`
 - **must:** Omit fields filled from a top-level default from `required`, preserve required fields whose defaults sit only inside a nullable branch, apply the rule recursively across nested objects, arrays, and nullables, and treat a field named `:default` as ordinary data.
+- **kind:** functional
+- **status:** active
+
+### jido.joi.I5 — Static schema adapters
+
+- **scope:** `Jido.Joi.from/3`, `Jido.Joi.from!/3`, `Jido.Joi.Adapter`, `Jido.Joi.GuardedStruct`
+- **must:** Accept only static schemas from explicit adapters. Preserve native Zoi parsing and JSON shape. Reject unsupported declarations and unsafe stored transforms. Keep optional packages out of the native path.
 - **kind:** functional
 - **status:** active

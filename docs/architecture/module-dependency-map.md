@@ -603,6 +603,8 @@ Disposition terms:
 |---|---|---|
 | `Jido.Joi` | Keep | Stable Jido validation boundary over Zoi; owns Jido parse issues, static-value policy, and struct projection |
 | `Jido.Joi.Error` | Removed | Parse issue helpers now belong to `Jido.Joi` |
+| `Jido.Joi.Adapter` | Keep | Converts external declarations into static native schemas |
+| `Jido.Joi.GuardedStruct` | Keep | Optional GuardedStruct input projection and validation |
 | `Jido.Joi.ParseError` | Keep | Real exception type |
 | `Jido.Joi.Runtime` | Keep | Internal checked runtime access to Zoi values |
 | `Jido.Joi.Schema` | Keep | Internal schema inspection boundary |
