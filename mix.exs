@@ -532,6 +532,7 @@ defmodule Jido.MixProject do
         String.starts_with?(path, "examples/") and not String.ends_with?(path, "_test.exs")
       end,
       ~r{^test/perf/(?:jido_ai/(?:conversation_report|react_conversation|react_restart|react_fresh_workflow|react_memory|react_state_growth|react_stress|react_support)|jido_exec/(?:flow_run|flow_scaling|flow_cost)|jido_flow/(?:dsl_compile|flow_compile)|jido_signal/run)\.exs$},
+      ~r{^test/perf/jido_durable/(?:run|workload|storage|load|recovery|child)\.exs$},
       ~r{^test/perf/(?:jido_signal/support|support)/},
       ~r{^test/property/(?:support|[^/]+/support)/},
       ~r{^test/external/(?:support|(?:minio|redis)/support\.exs)}

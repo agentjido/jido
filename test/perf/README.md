@@ -22,6 +22,7 @@ state, Elixir and OTP versions, seed, workload, profile, and measurement units.
 | Flow normalization and compile | `MIX_ENV=test mix run test/perf/jido_flow/flow_compile.exs --profile quick` |
 | Action and Flow execution | `MIX_ENV=test mix run test/perf/jido_exec/flow_run.exs --profile quick` |
 | Flow, Exec and Durable cost | `MIX_ENV=test mix run test/perf/jido_exec/flow_cost.exs --profile quick` |
+| [Local Durable execution](jido_durable/README.md) | `MIX_ENV=test mix run test/perf/jido_durable/run.exs --profile quick` |
 | Flow scaling by shape | `MIX_ENV=test mix run test/perf/jido_exec/flow_scaling.exs --profile quick` |
 | Action and Flow DSL compile | `MIX_ENV=test mix run test/perf/jido_flow/dsl_compile.exs --profile quick` |
 | [Durable ReAct conversations](jido_ai/README.md#durable-conversations) | `MIX_ENV=test mix run test/perf/jido_ai/react_conversation.exs --profile quick` |
