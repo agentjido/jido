@@ -20,8 +20,8 @@ end
 defmodule Jido.Test.Perf.Flow.Fixtures do
   @moduledoc false
 
-  alias Jido.Test.Perf.Flow.Identity
   alias Jido.Flow.Ref
+  alias Jido.Test.Perf.Flow.Identity
 
   def wide_input(width) when is_integer(width) and width > 0 do
     ids = Enum.map(1..width, &"branch_#{&1}")

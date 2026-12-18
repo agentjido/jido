@@ -11,8 +11,8 @@ Code.require_file("../../support/result.exs", __DIR__)
 
 defmodule Jido.Test.Perf.Signal.Suite do
   @moduledoc false
-  alias Jido.Test.Perf.Signal.{Fixtures, Measure, Report}
   alias Jido.Test.Perf.Result
+  alias Jido.Test.Perf.Signal.{Fixtures, Measure, Report}
 
   def run(profile) do
     settings = settings(profile)
@@ -98,10 +98,7 @@ defmodule Jido.Test.Perf.Signal.Suite do
         ] do
       [small, large] = for size <- [2, 32], do: Measure.term_size(fixture.(size))
 
-      for measurement <- [small, large] do
-        if measurement.copied_flat_heap_bytes != measurement.flat_heap_bytes,
-          do: raise("#{name} copied heap differs from the flat heap")
-      end
+      check_heap_sizes!(name, [small, large])
 
       ratio = large.flat_heap_bytes / small.flat_heap_bytes
 
@@ -113,6 +110,13 @@ defmodule Jido.Test.Perf.Signal.Suite do
         large_flat_bytes: large.flat_heap_bytes,
         ratio: ratio
       }
+    end
+  end
+
+  defp check_heap_sizes!(name, measurements) do
+    for measurement <- measurements do
+      if measurement.copied_flat_heap_bytes != measurement.flat_heap_bytes,
+        do: raise("#{name} copied heap differs from the flat heap")
     end
   end
 

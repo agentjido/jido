@@ -5,8 +5,8 @@ defmodule Jido.Signal.Property.RoutingModelTest do
   use ExUnit.Case, async: false
   import StreamData
   alias Jido.Signal
-  alias Jido.Signal.Router
   alias Jido.Signal.Bus.Store.Memory
+  alias Jido.Signal.Router
   alias Jido.Test.Property.Fuzz
   alias Jido.Test.Property.Signal.Model
 
@@ -128,11 +128,12 @@ defmodule Jido.Signal.Property.RoutingModelTest do
           unquote_splicing(declarations)
         end
 
-      assert {:module, @compiled, _, _} =
+      assert {:module, compiled, _, _} =
                Module.create(@compiled, quoted, Macro.Env.location(__ENV__))
 
-      assert apply(@compiled, :routes, []) == elem(Router.list(router), 1)
-      assert_route(apply(@compiled, :router, []), signal, expected)
+      assert compiled == @compiled
+      assert compiled.routes() == elem(Router.list(router), 1)
+      assert_route(compiled.router(), signal, expected)
     after
       :code.delete(@compiled)
       :code.purge(@compiled)

@@ -7,8 +7,8 @@ defmodule Jido.Exec.Perf.RunnerTest do
 
   @moduletag :bench
 
-  alias Jido.Test.Perf.{Result, ScriptRunner}
   alias Jido.Test.Perf.Flow.Meter
+  alias Jido.Test.Perf.{Result, ScriptRunner}
 
   test "the meter counts confirmed bytes and preserves the prefix when a wait opens" do
     Meter.open()
@@ -71,7 +71,7 @@ defmodule Jido.Exec.Perf.RunnerTest do
     report = output |> File.read!() |> JSON.decode!()
     assert report["growth_check"] == %{"enforced" => true, "limit" => 1.1, "violations" => []}
     assert report["failures"] == 0
-    assert length(report["cases"]) == 50
+    assert Enum.count(report["cases"]) == 50
   end
 
   @tag timeout: 125_000
@@ -86,7 +86,7 @@ defmodule Jido.Exec.Perf.RunnerTest do
     for shape <- ~w(chain wide), mode <- ~w(build exec durable resume), size <- [4, 8, 16] do
       row = Map.fetch!(cases, "#{mode}/#{shape}/#{size}")
       assert row["validated_before_measurement"]
-      assert length(row["raw"]) == 2
+      assert [_, _] = row["raw"]
       assert row["median"]["system_reductions"] == row["system_reductions"]["median"]
 
       for sample <- row["raw"] do
@@ -114,7 +114,7 @@ defmodule Jido.Exec.Perf.RunnerTest do
     assert report["runic_prepare_one"] == true
     assert byte_size(report["runic_build"]) == 64
     refute report["growth_check"]["enforced"]
-    assert length(report["span"]) == 8
+    assert Enum.count(report["span"]) == 8
 
     for point <- report["span"] do
       first = cases[point["from"]]
@@ -125,7 +125,7 @@ defmodule Jido.Exec.Perf.RunnerTest do
       assert point["metrics"]["system_reductions"]["exponent"] == Float.round(:math.log(ratio) / :math.log(4), 3)
     end
 
-    assert length(report["growth"]) == 16
+    assert Enum.count(report["growth"]) == 16
 
     for point <- report["growth"] do
       a = cases[point["from"]]
@@ -175,7 +175,7 @@ defmodule Jido.Exec.Perf.RunnerTest do
     assert Enum.map(report["scaling"], & &1["shape"]) == ~w(chain wide loop map payload)
 
     for shape <- report["scaling"] do
-      assert length(shape["points"]) == 2
+      assert [_, _] = shape["points"]
       assert is_float(shape["elapsed_exponent"])
       assert is_float(shape["reductions_exponent"])
     end

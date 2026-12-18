@@ -111,7 +111,7 @@ defmodule Jido.Property.ReportTest do
     write_measurement(dir, measurement(state.metadata.run_id))
     write_measurement(dir, measurement("old-run"), "stale.json", state.metadata.run_id)
     {:noreply, _state} = Report.handle_cast({:suite_finished, %{}}, state)
-    assert length(read(path)["families"]["family"]["measurements"]) == 1
+    assert [_] = read(path)["families"]["family"]["measurements"]
   end
 
   test "required lifecycle observations must be present", %{tmp_dir: dir} do

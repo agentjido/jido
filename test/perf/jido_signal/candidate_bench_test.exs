@@ -13,7 +13,7 @@ defmodule Jido.Signal.Perf.CandidateBenchTest do
     end
 
     for workload <- workloads do
-      assert length(Measure.timing(workload, 1, 1).wall_ns.samples) == 1
+      assert [_] = Measure.timing(workload, 1, 1).wall_ns.samples
       assert Measure.resources(workload).owned_remaining == 0
       activity = Measure.activity(workload)
       assert activity.caller.reductions > 0

@@ -4,14 +4,14 @@ defmodule Jido.Signal.Perf.SignalBenchTest do
   use ExUnit.Case, async: false
   @moduletag :bench
 
-  alias Jido.Test.Perf.Signal.{Fixtures, Measure, Report, Suite}
   alias Jido.Test.Perf.Result
+  alias Jido.Test.Perf.Signal.{Fixtures, Measure, Report, Suite}
 
   test "all workloads check results and stop their processes for each payload" do
     for payload <- [:small, :large_map, :large_binary],
         workload <- Fixtures.workloads(2, payload) do
       timing = Measure.timing(workload, 1, 2)
-      assert length(timing.wall_ns.samples) == 2
+      assert [_, _] = timing.wall_ns.samples
       assert timing.caller_reductions.min >= 0
       resources = Measure.resources(workload)
       assert resources.owned_remaining == 0
@@ -118,9 +118,9 @@ defmodule Jido.Signal.Perf.SignalBenchTest do
 
     assert report.suite == "jido.signal"
     assert Result.validate(report) == []
-    assert length(report.cases) == 150
+    assert Enum.count(report.cases) == 150
     assert report.schema_version == 2
-    assert length(report.growth_checks) == 2
+    assert [_, _] = report.growth_checks
     assert Enum.all?(report.cases, &is_map(&1.dimensions))
     assert Enum.all?(report.cases, &(&1.resources.owned_remaining == 0))
     decoded = directory |> Path.join("report.json") |> File.read!() |> Jason.decode!()

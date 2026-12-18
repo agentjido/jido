@@ -4,11 +4,11 @@ Code.require_file("../support/jido_signal/runtime.exs", __DIR__)
 defmodule Jido.Signal.Property.BusObservationsTest do
   use ExUnit.Case, async: true
   import StreamData
-  alias Jido.Trace
   alias Jido.Signal
   alias Jido.Signal.{Bus, Context}
   alias Jido.Test.Property.Fuzz
   alias Jido.Test.Property.Signal.Runtime
+  alias Jido.Trace
 
   def event(event, measurements, metadata, {owner, token, bus}) do
     if self() == bus, do: send(owner, {token, event, measurements, metadata})
@@ -66,72 +66,11 @@ defmodule Jido.Signal.Property.BusObservationsTest do
 
         assert {:ok, records} = Bus.publish(bus, signals)
 
-        for {signal, i} <- Enum.with_index(signals, 1) do
-          assert_received {:signal, ^signal}
-          delivery(token, name, "e", false, nil, signal, trace)
+        assert_publish(signals, token, name, trace, types)
 
-          if i == 1 do
-            assert_received {:signal, "d", first}
-            assert first.cursor == 1
-            delivery(token, name, "d", true, 1, signal, trace)
-          end
-        end
+        assert_acks(records, bus, token, name, trace)
 
-        assert {^token, [:jido, :signal, :bus, :publish], measurements, metadata} =
-                 Runtime.next(token)
-
-        identity(metadata, name)
-        assert measurements.count == length(types) and measurements.duration >= 0
-
-        for record <- records do
-          assert :ok = Bus.ack(bus, "d", record.cursor)
-
-          assert {^token, [:jido, :signal, :bus, :ack], %{cursor: cursor}, metadata} =
-                   Runtime.next(token)
-
-          assert cursor == record.cursor
-          identity(metadata, name)
-
-          if record.cursor < length(records) do
-            assert_received {:signal, "d", next}
-            assert next.cursor == record.cursor + 1
-            delivery(token, name, "d", true, next.cursor, next.signal, trace)
-          end
-        end
-
-        owner = self()
-
-        target =
-          spawn(fn ->
-            ref = Process.monitor(owner)
-            send(owner, {token, :ready, self()})
-
-            receive do
-              {:DOWN, ^ref, :process, ^owner, _} -> :ok
-            end
-          end)
-
-        try do
-          assert_receive {^token, :ready, ^target}, 5_000
-
-          assert {:error, :subscription_in_use} =
-                   Bus.subscribe(bus, "**", durable: "d", target: target)
-
-          assert :ok = Bus.unsubscribe(bus, "d")
-          subscription(token, name, :detached, "d", true)
-          assert {:ok, "d"} = Bus.subscribe(bus, "**", durable: "d", target: target)
-          subscription(token, name, :attached, "d", true)
-          Jido.Test.Signal.Case.terminate_and_wait(bus, target)
-          subscription(token, name, :detached, "d", true)
-          assert {:ok, "d"} = Bus.subscribe(bus, "**", durable: "d")
-          subscription(token, name, :attached, "d", true)
-          assert :ok = Bus.unsubscribe(bus, "d")
-          subscription(token, name, :detached, "d", true)
-          assert :ok = Bus.unsubscribe(bus, "d")
-          assert :ok = Bus.delete_subscription(bus, "d")
-        after
-          if Process.alive?(target), do: Process.exit(target, :kill)
-        end
+        assert_reattachment(bus, token, name)
 
         assert :ok = Bus.unsubscribe(bus, "e")
         subscription(token, name, :detached, "e", false)
@@ -142,6 +81,79 @@ defmodule Jido.Signal.Property.BusObservationsTest do
     end)
 
     ["records-#{length(types)}"]
+  end
+
+  defp assert_reattachment(bus, token, name) do
+    owner = self()
+
+    target =
+      spawn(fn ->
+        ref = Process.monitor(owner)
+        send(owner, {token, :ready, self()})
+
+        receive do
+          {:DOWN, ^ref, :process, ^owner, _} -> :ok
+        end
+      end)
+
+    try do
+      assert_receive {^token, :ready, ^target}, 5_000
+
+      assert {:error, :subscription_in_use} =
+               Bus.subscribe(bus, "**", durable: "d", target: target)
+
+      assert :ok = Bus.unsubscribe(bus, "d")
+      subscription(token, name, :detached, "d", true)
+      assert {:ok, "d"} = Bus.subscribe(bus, "**", durable: "d", target: target)
+      subscription(token, name, :attached, "d", true)
+      Jido.Test.Signal.Case.terminate_and_wait(bus, target)
+      subscription(token, name, :detached, "d", true)
+      assert {:ok, "d"} = Bus.subscribe(bus, "**", durable: "d")
+      subscription(token, name, :attached, "d", true)
+      assert :ok = Bus.unsubscribe(bus, "d")
+      subscription(token, name, :detached, "d", true)
+      assert :ok = Bus.unsubscribe(bus, "d")
+      assert :ok = Bus.delete_subscription(bus, "d")
+    after
+      if Process.alive?(target), do: Process.exit(target, :kill)
+    end
+  end
+
+  defp assert_acks(records, bus, token, name, trace) do
+    for record <- records do
+      assert :ok = Bus.ack(bus, "d", record.cursor)
+
+      assert {^token, [:jido, :signal, :bus, :ack], %{cursor: cursor}, metadata} =
+               Runtime.next(token)
+
+      assert cursor == record.cursor
+      identity(metadata, name)
+
+      if record.cursor < length(records) do
+        assert_received {:signal, "d", next}
+        assert next.cursor == record.cursor + 1
+        delivery(token, name, "d", true, next.cursor, next.signal, trace)
+      end
+    end
+  end
+
+  defp assert_publish(signals, token, name, trace, types) do
+    for {signal, i} <- Enum.with_index(signals, 1) do
+      assert_received {:signal, ^signal}
+      delivery(token, name, "e", false, nil, signal, trace)
+
+      if i == 1 do
+        assert_received {:signal, "d", first}
+        assert first.cursor == 1
+        delivery(token, name, "d", true, 1, signal, trace)
+      end
+    end
+
+    assert {^token, [:jido, :signal, :bus, :publish], measurements, metadata} =
+             Runtime.next(token)
+
+    identity(metadata, name)
+    assert measurements.count == length(types) and measurements.duration >= 0
   end
 
   defp subscription(token, name, event, id, durable?) do

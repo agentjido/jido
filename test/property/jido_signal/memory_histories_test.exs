@@ -118,13 +118,7 @@ defmodule Jido.Signal.Property.MemoryHistoriesTest do
     definition = Model.definition(id, path, n)
     old = Enum.find(model.definitions, &(&1["id"] == id))
 
-    error =
-      cond do
-        n > model.latest -> :invalid_subscription_cursor
-        old && old["path"] != path -> :subscription_conflict
-        old && old["cursor"] > n -> :cursor_regression
-        true -> nil
-      end
+    error = subscription_error(n, model, old, path)
 
     if error do
       assert {:error, ^error} = Memory.put_subscription(definition, model.state)
@@ -132,10 +126,7 @@ defmodule Jido.Signal.Property.MemoryHistoriesTest do
     else
       assert {:ok, state} = Memory.put_subscription(definition, model.state)
 
-      definitions =
-        if old,
-          do: Enum.map(model.definitions, fn d -> if d["id"] == id, do: definition, else: d end),
-          else: model.definitions ++ [definition]
+      definitions = put_definition(model.definitions, old, id, definition)
 
       %{model | state: state, definitions: definitions}
     end
@@ -170,6 +161,21 @@ defmodule Jido.Signal.Property.MemoryHistoriesTest do
 
     assert {:error, :invalid_read_options} = Memory.read([limit: 0], model.state)
     model
+  end
+
+  defp put_definition(definitions, nil, _id, definition), do: definitions ++ [definition]
+
+  defp put_definition(definitions, _old, id, definition) do
+    Enum.map(definitions, fn d -> if d["id"] == id, do: definition, else: d end)
+  end
+
+  defp subscription_error(n, model, old, path) do
+    cond do
+      n > model.latest -> :invalid_subscription_cursor
+      old && old["path"] != path -> :subscription_conflict
+      old && old["cursor"] > n -> :cursor_regression
+      true -> nil
+    end
   end
 
   defp needs?(definition, record),

@@ -61,37 +61,41 @@ defmodule Jido.Test.Perf.Signal.BusCases do
     events = Helpers.events(size * 16)
 
     for mode <- [:publish, :drain] do
-      stateful(
-        "bus/backlog_#{mode}",
-        events,
-        fn state ->
-          state = Map.put(state, :bus, Helpers.bus(state, length(events) + 1))
-          pid = consumer(state, 1, length(events), true)
-          if mode == :drain, do: publish_batches(state.bus, events, size)
-          Map.put(state, :consumers, [pid])
-        end,
-        fn state ->
-          if mode == :publish do
-            publish_batches(state.bus, events, size)
-          else
-            Enum.each(state.consumers, &send(&1, :consume))
-            await_consumers(state)
-          end
-        end,
-        fn result, state ->
-          if mode == :publish do
-            Helpers.records(result, events)
-            Enum.each(state.consumers, &send(&1, :consume))
-            await_consumers(state)
-          else
-            expect!(result, :ok)
-          end
-
-          drain_consumers(state, events)
-        end,
-        %{consumers: 1, records: length(events), batch_size: size, rounds: 16}
-      )
+      backlog_case(mode, events, size)
     end
+  end
+
+  defp backlog_case(mode, events, size) do
+    stateful(
+      "bus/backlog_#{mode}",
+      events,
+      fn state ->
+        state = Map.put(state, :bus, Helpers.bus(state, length(events) + 1))
+        pid = consumer(state, 1, length(events), true)
+        if mode == :drain, do: publish_batches(state.bus, events, size)
+        Map.put(state, :consumers, [pid])
+      end,
+      fn state ->
+        if mode == :publish do
+          publish_batches(state.bus, events, size)
+        else
+          Enum.each(state.consumers, &send(&1, :consume))
+          await_consumers(state)
+        end
+      end,
+      fn result, state ->
+        if mode == :publish do
+          Helpers.records(result, events)
+          Enum.each(state.consumers, &send(&1, :consume))
+          await_consumers(state)
+        else
+          expect!(result, :ok)
+        end
+
+        drain_consumers(state, events)
+      end,
+      %{consumers: 1, records: length(events), batch_size: size, rounds: 16}
+    )
   end
 
   defp concurrent(size) do
@@ -114,20 +118,7 @@ defmodule Jido.Test.Perf.Signal.BusCases do
         state = Map.put(state, :bus, Helpers.bus(state, length(all_events) + 1))
         consumers = for index <- 1..2, do: consumer(state, index, length(all_events), false)
 
-        producers =
-          for {index, events} <- batches do
-            pid =
-              Helpers.worker(state, fn ->
-                send(state.owner, {state.tag, :producer_ready, index, :ok})
-                receive do: (:publish -> :ok)
-                records = publish_batches(state.bus, events, size)
-                send(state.owner, {state.tag, :published, index, records})
-                Helpers.hold()
-              end)
-
-            :ok = Helpers.wait(state.tag, :producer_ready, index)
-            {index, pid}
-          end
+        producers = start_producers(batches, state, size)
 
         Map.merge(state, %{consumers: consumers, producers: producers})
       end,
@@ -167,6 +158,22 @@ defmodule Jido.Test.Perf.Signal.BusCases do
         batch_size: size
       }
     )
+  end
+
+  defp start_producers(batches, state, size) do
+    for {index, events} <- batches do
+      pid =
+        Helpers.worker(state, fn ->
+          send(state.owner, {state.tag, :producer_ready, index, :ok})
+          receive do: (:publish -> :ok)
+          records = publish_batches(state.bus, events, size)
+          send(state.owner, {state.tag, :published, index, records})
+          Helpers.hold()
+        end)
+
+      :ok = Helpers.wait(state.tag, :producer_ready, index)
+      {index, pid}
+    end
   end
 
   defp sustained(size) do
@@ -274,55 +281,63 @@ defmodule Jido.Test.Perf.Signal.BusCases do
     events = Helpers.events(size)
 
     for mode <- [:invalid_signal, :store_full, :store_failure] do
-      stateful(
-        "bus/#{mode}",
-        events,
-        fn state ->
-          opts = if mode == :store_failure, do: [store: RejectingStore], else: []
-          bus = Helpers.bus(state, size, opts)
-          {:ok, _} = Bus.subscribe(bus, "bench.**")
-
-          if mode == :store_full do
-            {:ok, "blocked"} = Bus.subscribe(bus, "bench.**", durable: "blocked")
-            {:ok, _} = Bus.publish(bus, events)
-
-            for event <- events do
-              receive do
-                {:signal, ^event} -> :ok
-              after
-                0 -> raise "initial delivery missing"
-              end
-            end
-
-            receive do
-              {:signal, "blocked", record} -> expect!(record.cursor, 1)
-            after
-              0 -> raise "initial durable delivery missing"
-            end
-          end
-
-          Helpers.empty_mailbox!()
-          Map.put(state, :bus, bus)
-        end,
-        fn state ->
-          input =
-            if mode == :invalid_signal, do: [%{hd(events) | source: 123}], else: [hd(events)]
-
-          Bus.publish(state.bus, input)
-        end,
-        fn result, state ->
-          check_error(mode, result)
-          {:ok, retained} = Bus.replay(state.bus)
-
-          if mode == :store_full,
-            do: Helpers.records(retained, events),
-            else: expect!(retained, [])
-
-          Helpers.empty_mailbox!()
-        end,
-        %{records: size}
-      )
+      error_case(mode, events, size)
     end
+  end
+
+  defp fill_store(bus, events) do
+    {:ok, "blocked"} = Bus.subscribe(bus, "bench.**", durable: "blocked")
+    {:ok, _} = Bus.publish(bus, events)
+
+    for event <- events do
+      receive do
+        {:signal, ^event} -> :ok
+      after
+        0 -> raise "initial delivery missing"
+      end
+    end
+
+    receive do
+      {:signal, "blocked", record} -> expect!(record.cursor, 1)
+    after
+      0 -> raise "initial durable delivery missing"
+    end
+  end
+
+  defp error_case(mode, events, size) do
+    stateful(
+      "bus/#{mode}",
+      events,
+      fn state ->
+        opts = if mode == :store_failure, do: [store: RejectingStore], else: []
+        bus = Helpers.bus(state, size, opts)
+        {:ok, _} = Bus.subscribe(bus, "bench.**")
+
+        if mode == :store_full do
+          fill_store(bus, events)
+        end
+
+        Helpers.empty_mailbox!()
+        Map.put(state, :bus, bus)
+      end,
+      fn state ->
+        input =
+          if mode == :invalid_signal, do: [%{hd(events) | source: 123}], else: [hd(events)]
+
+        Bus.publish(state.bus, input)
+      end,
+      fn result, state ->
+        check_error(mode, result)
+        {:ok, retained} = Bus.replay(state.bus)
+
+        if mode == :store_full,
+          do: Helpers.records(retained, events),
+          else: expect!(retained, [])
+
+        Helpers.empty_mailbox!()
+      end,
+      %{records: size}
+    )
   end
 
   defp check_error(
@@ -341,49 +356,57 @@ defmodule Jido.Test.Perf.Signal.BusCases do
     [event] = Helpers.events(1)
 
     for mode <- [:dead_pid, :timeout] do
-      stateful(
-        "dispatch/#{mode}",
-        event,
-        fn state ->
-          pid =
-            Helpers.worker(state, fn ->
-              send(state.owner, {state.tag, :ready, 1, :ok})
+      dispatch_error_case(mode, event)
+    end
+  end
 
-              if mode == :timeout do
-                receive do
-                  {:"$gen_call", _from, _message} ->
-                    send(state.owner, {state.tag, :called, 1, :ok})
-                end
+  defp start_target(state, mode) do
+    pid =
+      Helpers.worker(state, fn ->
+        send(state.owner, {state.tag, :ready, 1, :ok})
 
-                Helpers.hold()
-              end
-            end)
-
-          :ok = Helpers.wait(state.tag, :ready, 1)
-
-          if mode == :dead_pid do
-            ref = Process.monitor(pid)
-
-            receive do
-              {:DOWN, ^ref, :process, ^pid, _} -> :ok
-            after
-              5_000 -> raise "dead target did not stop"
-            end
+        if mode == :timeout do
+          receive do
+            {:"$gen_call", _from, _message} ->
+              send(state.owner, {state.tag, :called, 1, :ok})
           end
 
-          Map.put(state, :target, pid)
-        end,
-        fn state ->
-          Dispatch.dispatch(event, {:pid, target: state.target, delivery_mode: :sync, timeout: 2})
-        end,
-        fn result, state ->
-          expect!(result, {:error, if(mode == :timeout, do: :timeout, else: :process_not_alive)})
-          if mode == :timeout, do: expect!(Helpers.wait(state.tag, :called, 1), :ok)
-          :ok
-        end,
-        %{timeout_ms: if(mode == :timeout, do: 2, else: nil)}
-      )
+          Helpers.hold()
+        end
+      end)
+
+    :ok = Helpers.wait(state.tag, :ready, 1)
+
+    if mode == :dead_pid do
+      ref = Process.monitor(pid)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, _} -> :ok
+      after
+        5_000 -> raise "dead target did not stop"
+      end
     end
+
+    Map.put(state, :target, pid)
+  end
+
+  defp dispatch_error_case(mode, event) do
+    stateful(
+      "dispatch/#{mode}",
+      event,
+      fn state ->
+        start_target(state, mode)
+      end,
+      fn state ->
+        Dispatch.dispatch(event, {:pid, target: state.target, delivery_mode: :sync, timeout: 2})
+      end,
+      fn result, state ->
+        expect!(result, {:error, if(mode == :timeout, do: :timeout, else: :process_not_alive)})
+        if mode == :timeout, do: expect!(Helpers.wait(state.tag, :called, 1), :ok)
+        :ok
+      end,
+      %{timeout_ms: if(mode == :timeout, do: 2, else: nil)}
+    )
   end
 
   defp consumer(state, index, count, paused?) do

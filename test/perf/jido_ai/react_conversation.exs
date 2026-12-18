@@ -179,11 +179,7 @@ defmodule Jido.Test.Perf.Conversation do
         window: Map.put(@limits, :max_session_bytes, 524_288)
       }
 
-      for n <- 1..turns do
-        row = measure(app, mode, n, rounds)
-        File.write!(Path.join(output, "turns.jsonl"), [JSON.encode!(row), "\n"], [:append])
-        if n <= 3 or rem(n, 16) == 0 or n == turns, do: IO.puts(JSON.encode!(row))
-      end
+      run_turns(app, mode, turns, rounds, output)
 
       ^turns = Transcript.count(table)
       :ok = verify_archive(table, turns, rounds)
@@ -200,6 +196,14 @@ defmodule Jido.Test.Perf.Conversation do
     end
 
     Jido.Test.Perf.Conversation.Report.write!(output)
+  end
+
+  defp run_turns(app, mode, turns, rounds, output) do
+    for n <- 1..turns do
+      row = measure(app, mode, n, rounds)
+      File.write!(Path.join(output, "turns.jsonl"), [JSON.encode!(row), "\n"], [:append])
+      if n <= 3 or rem(n, 16) == 0 or n == turns, do: IO.puts(JSON.encode!(row))
+    end
   end
 
   # Re-read the archive after the measured run. This deliberate full scan

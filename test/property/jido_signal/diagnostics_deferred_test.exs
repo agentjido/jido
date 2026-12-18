@@ -62,13 +62,7 @@ defmodule Jido.Signal.Property.DiagnosticsTest do
     secret = "private-secret-marker"
     text = String.duplicate("é", size)
 
-    key =
-      case kind do
-        "tuple" -> {:compound, %{token: secret}}
-        "map" -> %{authorization: secret}
-        "list" -> [%{password: secret}]
-        "improper" -> [%{api_key: secret} | %{secret: secret}]
-      end
+    key = sensitive_key(kind, secret)
 
     uri = URI.parse("https://user:#{secret}@example.test/#{text}?token=#{secret}##{secret}")
     signal = Signal.new!("event.a", %{"password" => secret, "nested" => text}, source: "/p")
@@ -94,19 +88,26 @@ defmodule Jido.Signal.Property.DiagnosticsTest do
         ~U[2026-09-29 12:00:00Z]
       ] ++ Jido.Test.Signal.Fixtures.Diagnostics.values()
 
-    for {profile, max_binary, max_items, max_depth} <- [
-          {:telemetry, 160, 10, 3},
-          {:transport, 1024, 50, 6}
-        ],
-        value <- values do
-      safe = Boundary.sanitize(value, profile)
-      refute inspect(safe, limit: :infinity, printable_limit: :infinity) =~ secret
-      bounded(safe, max_binary + 3, max_items + 1, max_depth + 2, 0)
-      preview = Boundary.preview(value, profile, max_length: 32)
-      assert byte_size(preview) <= 35
-      refute preview =~ secret
+    assert_sanitized(values, secret)
+
+    assert_error_classes(key, secret, text)
+
+    for {reason, retry?} <- @reasons,
+        function <- [:execution_error, :dispatch_error, :internal_error] do
+      assert Error.retryable?(error(function, "reason", %{reason: reason})) == retry?
     end
 
+    timeout = Error.timeout_error("timeout")
+    refute Error.retryable?(%{errors: [timeout | :tail]})
+    assert Error.retryable?(%{errors: [timeout]})
+
+    refute Error.retryable?(error(:dispatch_error, "wrapped", %{reason: %{errors: [timeout | :tail]}}))
+
+    assert is_map(Error.to_map(RuntimeError.exception("foreign")))
+    ["key-#{kind}", "depth-#{depth}", "wide-#{width > 50}"]
+  end
+
+  defp assert_error_classes(key, secret, text) do
     for {function, type, retry?} <- @classes do
       error =
         error(function, "diagnostic", %{
@@ -122,20 +123,30 @@ defmodule Jido.Signal.Property.DiagnosticsTest do
       refute inspect(map, limit: :infinity, printable_limit: :infinity) =~ secret
       bounded(map.details, 1027, 51, 8, 0)
     end
+  end
 
-    for {reason, retry?} <- @reasons,
-        function <- [:execution_error, :dispatch_error, :internal_error] do
-      assert Error.retryable?(error(function, "reason", %{reason: reason})) == retry?
+  defp assert_sanitized(values, secret) do
+    for {profile, max_binary, max_items, max_depth} <- [
+          {:telemetry, 160, 10, 3},
+          {:transport, 1024, 50, 6}
+        ],
+        value <- values do
+      safe = Boundary.sanitize(value, profile)
+      refute inspect(safe, limit: :infinity, printable_limit: :infinity) =~ secret
+      bounded(safe, max_binary + 3, max_items + 1, max_depth + 2, 0)
+      preview = Boundary.preview(value, profile, max_length: 32)
+      assert byte_size(preview) <= 35
+      refute preview =~ secret
     end
+  end
 
-    timeout = Error.timeout_error("timeout")
-    refute Error.retryable?(%{errors: [timeout | :tail]})
-    assert Error.retryable?(%{errors: [timeout]})
-
-    refute Error.retryable?(error(:dispatch_error, "wrapped", %{reason: %{errors: [timeout | :tail]}}))
-
-    assert is_map(Error.to_map(RuntimeError.exception("foreign")))
-    ["key-#{kind}", "depth-#{depth}", "wide-#{width > 50}"]
+  defp sensitive_key(kind, secret) do
+    case kind do
+      "tuple" -> {:compound, %{token: secret}}
+      "map" -> %{authorization: secret}
+      "list" -> [%{password: secret}]
+      "improper" -> [%{api_key: secret} | %{secret: secret}]
+    end
   end
 
   defp bounded(value, max_binary, _, _, _) when is_binary(value),

@@ -47,10 +47,7 @@ defmodule Jido.Test.Perf.Flow.Cost do
     check? = "--check-growth" in argv
     options = Runner.options!(List.delete(argv, "--check-growth"), "flow_cost")
 
-    if check? and options.profile != "stress", do: Mix.raise("--check-growth requires --profile stress")
-    Code.ensure_loaded!(Runic.Workflow)
-    prepare_one? = function_exported?(Runic.Workflow, :prepare_one, 1)
-    if check? and not prepare_one?, do: Mix.raise("The growth check requires Runic with prepare_one/1")
+    prepare_one? = check_support!(check?, options)
 
     settings = Runner.profile!(options.profile, @profiles)
     Runner.await_catalog!()
@@ -118,6 +115,14 @@ defmodule Jido.Test.Perf.Flow.Cost do
 
     if failures > 0, do: Mix.raise("#{failures} Flow cost cases failed. See the saved report.")
     if check? and violations != [], do: Mix.raise("Flow reductions exceed the target for #{inspect(violations)}")
+  end
+
+  defp check_support!(check?, options) do
+    if check? and options.profile != "stress", do: Mix.raise("--check-growth requires --profile stress")
+    Code.ensure_loaded!(Runic.Workflow)
+    prepare_one? = function_exported?(Runic.Workflow, :prepare_one, 1)
+    if check? and not prepare_one?, do: Mix.raise("The growth check requires Runic with prepare_one/1")
+    prepare_one?
   end
 
   # A local Runic checkout can report the same version as the released package.
@@ -190,11 +195,7 @@ defmodule Jido.Test.Perf.Flow.Cost do
   end
 
   defp workload(mode, shape, size) do
-    steps =
-      for i <- 1..size do
-        source = if shape == :chain and i > 1, do: Ref.result("s#{i - 1}", :value), else: Ref.input(:value)
-        %{kind: :step, name: "s#{i}", action: CostStep, params: %{index: i, value: source}}
-      end
+    steps = cost_steps(shape, size)
 
     {output, expected} =
       case shape do
@@ -206,17 +207,7 @@ defmodule Jido.Test.Perf.Flow.Cost do
 
     case mode do
       :build ->
-        prepare = fn -> fn -> spec |> Flow.new!() |> Exec.Compiler.compile!() end end
-
-        check = fn program ->
-          for step <- steps do
-            unless Runic.Workflow.get_component(program, step.name), do: raise("missing #{step.name}")
-          end
-
-          %{}
-        end
-
-        {prepare, check}
+        build_workload(spec, steps)
 
       :resume ->
         parents = if shape == :wide, do: Enum.map(steps, & &1.name), else: ["s#{size}"]
@@ -224,24 +215,43 @@ defmodule Jido.Test.Perf.Flow.Cost do
 
       _ ->
         run(mode, Flow.new!(spec), {:ok, expected}, fn ->
-          Meter.check_entries!(1..size)
-          if shape == :chain, do: Meter.windows(size), else: %{}
+          workload_counters(shape, size)
         end)
     end
   end
 
-  defp run(mode, flow, expected, counters) do
-    prepare =
-      case mode do
-        :exec ->
-          fn -> fn -> Exec.run(flow, @input, %{}, deadline_ms: 30_000) end end
+  defp workload_counters(shape, size) do
+    Meter.check_entries!(1..size)
+    if shape == :chain, do: Meter.windows(size), else: %{}
+  end
 
-        :durable ->
-          fn ->
-            input = signal("start")
-            fn -> Durable.start(@instance, flow, input, operation_timeout: 30_000) end
-          end
-      end
+  defp cost_steps(shape, size) do
+    for i <- 1..size do
+      source = if shape == :chain and i > 1, do: Ref.result("s#{i - 1}", :value), else: Ref.input(:value)
+      %{kind: :step, name: "s#{i}", action: CostStep, params: %{index: i, value: source}}
+    end
+  end
+
+  defp build_workload(spec, steps) do
+    prepare = fn -> fn -> spec |> Flow.new!() |> Exec.Compiler.compile!() end end
+
+    check = fn program ->
+      check_program!(program, steps)
+    end
+
+    {prepare, check}
+  end
+
+  defp check_program!(program, steps) do
+    for step <- steps do
+      unless Runic.Workflow.get_component(program, step.name), do: raise("missing #{step.name}")
+    end
+
+    %{}
+  end
+
+  defp run(mode, flow, expected, counters) do
+    prepare = prepare_run(mode, flow)
 
     {prepare,
      fn result ->
@@ -249,6 +259,17 @@ defmodule Jido.Test.Perf.Flow.Cost do
        verify!(actual, expected)
        counters.()
      end}
+  end
+
+  defp prepare_run(:exec, flow) do
+    fn -> fn -> Exec.run(flow, @input, %{}, deadline_ms: 30_000) end end
+  end
+
+  defp prepare_run(:durable, flow) do
+    fn ->
+      input = signal("start")
+      fn -> Durable.start(@instance, flow, input, operation_timeout: 30_000) end
+    end
   end
 
   # The measured tail has one Action regardless of prefix length or width.
