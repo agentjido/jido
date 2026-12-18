@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 155,
+      "active": 156,
       "coverage": 1.0,
-      "covered": 155
+      "covered": 156
     },
     "jido.action": {
       "active": 8,
@@ -5442,10 +5442,10 @@
       }
     },
     "jido.joi": {
-      "active": 4,
+      "active": 5,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 4,
+      "covered": 5,
       "form": "light",
       "obligations": {
         "jido.joi.I1": {
@@ -5499,6 +5499,26 @@
             "test to_json_schema/1 required fields applies to nested objects and treats a field named default as data",
             "test to_json_schema/1 required fields keeps a field whose default sits inside a nullable branch, as validation requires it",
             "test to_json_schema/1 required fields leaves out fields that validation fills from a default"
+          ]
+        },
+        "jido.joi.I5": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 9,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Action authoring and AI tools agree on the wire shape and final values",
+            "test coercion must not hide explicit nulls or duplicate keys",
+            "test fuzz: GuardedStruct matches independent Zoi and builder results",
+            "test generated values preserve omission, explicit false and the exact output type",
+            "test imports a native schema with static options",
+            "test invalid fields keep paths without exposing values",
+            "test rejects transforms in stored schemas at any depth",
+            "test rejects unsupported declarations at the source path",
+            "test returns adapter errors and rejects invalid or dynamic schemas",
+            "test the imported schema keeps the builder values and is stable on repeated parses",
+            "test the native Zoi scalar contract holds for both type spellings"
           ]
         }
       }
@@ -7615,8 +7635,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 314,
+    "active": 315,
     "coverage": 1.0,
-    "covered": 314
+    "covered": 315
   }
 }
