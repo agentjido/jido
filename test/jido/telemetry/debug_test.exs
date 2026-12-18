@@ -1,6 +1,8 @@
 defmodule Jido.Telemetry.DebugTest do
   use Covenant.Case, component: "jido.telemetry", async: false
 
+  import Jido.Test.InvalidCall
+
   @moduletag obligation: "jido.telemetry.I4"
 
   alias Jido.Telemetry
@@ -49,9 +51,7 @@ defmodule Jido.Telemetry.DebugTest do
     end
 
     test "rejects an unsupported level" do
-      assert_raise FunctionClauseError, fn ->
-        apply(Telemetry, :set_debug, [@test_instance, :invalid])
-      end
+      assert_rejected(FunctionClauseError, {Telemetry, :set_debug, [@test_instance, :invalid]})
 
       assert Telemetry.debug_level(@test_instance) == :off
     end

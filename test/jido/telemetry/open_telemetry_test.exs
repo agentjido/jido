@@ -9,9 +9,9 @@ defmodule Jido.Telemetry.OpenTelemetryTest do
   alias Jido.Signal.Context, as: SignalContext
   alias Jido.Telemetry.OpenTelemetry
   alias Jido.Telemetry.Semantic
+  alias Jido.Test.Telemetry.OpenTelemetryTracer, as: TestTracer
   alias Jido.Trace
   alias Jido.Trace.Context
-  alias Jido.Test.Telemetry.OpenTelemetryTracer, as: TestTracer
 
   defmodule NotifyFacet do
     @behaviour Jido.Plugin
