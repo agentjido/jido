@@ -2,6 +2,17 @@
 
 <!-- changelog -->
 
+## [v2.4.1](https://github.com/agentjido/jido/compare/v2.4.0...v2.4.1) (2026-12-19)
+
+
+
+
+### Bug Fixes:
+
+* deps: support Zoi 0.20 and refresh the Jido V2 lock (#616) by mikehostetler
+
+* deps: update Decimal to 3.1.2 for CVE-2026-97853 by mikehostetler
+
 ## [v2.4.0](https://github.com/agentjido/jido/compare/v2.3.3...v2.4.0) (2026-10-08)
 
 
