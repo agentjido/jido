@@ -214,8 +214,14 @@ defmodule Jido.Instance.Mesh do
 
   @impl true
   def handle_call(:options, _, s) do
-    {:reply,
-     [name: s.instance, namespace: s.namespace, cluster: [mesh: self()], persistence: {Gateway, authority: self()}], s}
+    gateway = {Gateway, authority: self()}
+
+    profile =
+      if s.config.execution_layout == :native,
+        do: [store: gateway, execution_layout: :native, execution_compression: s.config.execution_compression],
+        else: gateway
+
+    {:reply, [name: s.instance, namespace: s.namespace, cluster: [mesh: self()], persistence: profile], s}
   end
 
   def handle_call(:topology, _, s), do: {:reply, {:ok, s.version, s.members}, s}
@@ -276,6 +282,10 @@ defmodule Jido.Instance.Mesh do
   def handle_call({:abort, ref}, {pid, _}, %{pending: %{ref: ref, caller: pid} = p} = s) do
     Process.demonitor(p.monitor, [:flush])
     {:reply, :ok, %{s | pending: nil}}
+  end
+
+  def handle_call({:execution, id, epoch, op, request}, {pid, _}, s) do
+    {:reply, Gateway.execution(s, node(pid), id, epoch, op, request), s}
   end
 
   def handle_call({:store, key, operation}, {pid, _}, s) do

@@ -22,6 +22,10 @@ if Code.ensure_loaded?(Ecto.Migration) do
     callbacks of a new migration. This creates or drops only the Agent table.
     Existing Agent data needs a separate migration before use.
 
+    For a database with version 2, use `from: 2, version: 3` to add only
+    the execution tables. Select a new namespace for the native layout.
+    Rolling back version 3 deletes those tables and their execution data.
+
     Use `:table` with a matching custom Ecto schema. Use `:prefix` with the
     same repository prefix that the persistence adapter uses.
     """

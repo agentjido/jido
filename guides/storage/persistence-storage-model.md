@@ -17,8 +17,8 @@ Jido persistence stores versioned checkpoints of one Agent. It is not an event j
 [Ecto](ecto-persistence.md) reads and writes each Agent as a SQL row.
 Other adapters store the complete encoded Agent record. The compact Term
 codec is the default. It encodes the recovery data in each SQL row and the
-complete record for binary adapters. All adapters still use the byte Store
-for Flow, wake, and namespace records.
+complete record for binary adapters. All adapters use the byte Store for
+wake and namespace records. The default Flow layout also uses the byte Store.
 
 ## Configure one instance profile
 
@@ -60,7 +60,7 @@ The default is `false`. Both settings read compressed and uncompressed Term
 records in the same namespace. Agent, wake, and execution index records use
 their usual encoding.
 
-**Upgrade of durable execution indexes.** This version reads the earlier
+**Upgrade of binary durable execution indexes.** This version reads the earlier
 version 1 and version 2 fact indexes. After a page fills with 16 entries,
 the next new fact creates a version 3 index head and a separate page.
 An older Jido reader cannot open that index. Upgrade all readers and writers
@@ -272,6 +272,13 @@ entry has a generation. Cleanup cannot remove index membership for a newer
 concurrent shard write. Failed recovery reads and cleanup writes retry with an
 observable warning. Runtime recovery does not scan the Store. Continuation
 Storage lists the Flow records.
+
+Use [native SQL execution tables](ecto-persistence.md#use-native-execution-tables)
+on a new Ecto namespace to query both standalone executions and Agent
+Turns. The manifest pins the execution format. Migration 3 adds the five
+tables. Recovery verifies the ordered batches and loads only required
+values. A conditional delete removes a run and all its child rows.
+The byte Store inspection and export tasks do not export these rows.
 
 For direct Durable executions on Ecto, you can opt in to
 [packed checkpoints](ecto-persistence.md#pack-checkpoints-for-direct-durable-executions).

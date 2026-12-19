@@ -6,7 +6,8 @@ Your application owns the repository, database and migrations.
 Jido stores each Agent in one row in `jido_agents`. You can query ordinary
 state with SQL under either codec. Jido restores the Agent from this row.
 The separate `jido_persistence_records` table holds namespace manifests,
-execution records, wakes and other binary data.
+wakes and, by default, execution records. Use [native execution tables](#use-native-execution-tables)
+to query Durable status, waits and step results in SQL.
 
 The code here runs in your application and needs a database, so the examples are fragments.
 
@@ -36,12 +37,30 @@ The adapter does not run migrations. Generate a migration in your application an
 defmodule MyApp.Repo.Migrations.CreateJidoPersistenceRecords do
   use Ecto.Migration
 
-  def up, do: Jido.Persistence.Ecto.Migration.up(version: 2)
-  def down, do: Jido.Persistence.Ecto.Migration.down(version: 2)
+  def up, do: Jido.Persistence.Ecto.Migration.up(version: 3)
+  def down, do: Jido.Persistence.Ecto.Migration.down(version: 3)
 end
 ```
 
-Always pin `:version`. Without it the helper uses the latest version, and a later Jido release could change what an old migration does. `Jido.Persistence.Ecto.Migration.current_version/0` returns the latest version, which is `2` today.
+Always pin `:version`. Without it the helper uses the latest version, and a later Jido release could change what an old migration does. `Jido.Persistence.Ecto.Migration.current_version/0` returns the latest version, which is `3`.
+
+Version 3 adds five execution tables. Version 2 still works for separate
+and packed execution records. To add the new tables to a version 2 database,
+leave the old migration unchanged. Add this migration.
+
+<!-- partial -->
+```elixir
+defmodule MyApp.Repo.Migrations.AddJidoExecutions do
+  use Ecto.Migration
+
+  def up, do: Jido.Persistence.Ecto.Migration.up(from: 2, version: 3)
+  def down, do: Jido.Persistence.Ecto.Migration.down(from: 2, version: 3)
+end
+```
+
+Use the same `:prefix` and `:table` options as the original migration.
+The migration leaves existing records in place. Its rollback drops the
+five tables and their data. Complete or back up native executions first.
 
 Version 2 includes the version 1 byte table and the new Agent table. For a
 database that already has version 1, add a separate migration. Pass
@@ -142,6 +161,93 @@ Then use the instance as you would with any other adapter:
 
 :ok = Jido.AgentServer.await_ready(invoice)
 ```
+
+## Use native execution tables
+
+Run migration 3 before you start the instance. Select an unused namespace
+and set the layout on the persistence profile. This choice applies to
+direct `Jido.Durable` calls and durable Agent Flow Turns.
+
+<!-- partial -->
+```elixir
+defmodule MyApp.NativeJido do
+  use Jido,
+    otp_app: :my_app,
+    namespace: "my-app/native",
+    persistence: [
+      store: {Jido.Persistence.Ecto, repo: MyApp.Repo},
+      execution_layout: :native
+    ]
+end
+```
+
+Do not combine this with `direct_execution_layout: :packed`. The namespace
+manifest pins native or binary storage. Do not remove a manifest to switch
+formats. Keep old executions on their original profile until they finish.
+Moving a reference to a different namespace changes its identity. There is
+no automatic backfill. Upgrade all Mesh members together. The authority
+keeps the repository and checks the owner before it accepts a write.
+
+| Default table | Contents |
+| --- | --- |
+| `jido_executions` | One row per execution. Identity, input, revision, status, next wake, result, error class and timestamps |
+| `jido_execution_checkpoints` | One row per revision. Ordered Runic events, event count, write token and digest |
+| `jido_execution_facts` | One value per fact occurrence. Includes the step name when available |
+| `jido_execution_waits` | Wait requests, accepted inputs and resolutions with the wait ID, deadline or Signal ID |
+| `jido_execution_tool_receipts` | One confirmed result per tool slot, with the call signature |
+
+Use `run_id` to join the rows. It changes if an ID is reused after deletion.
+For a custom byte table, get the names from
+`Jido.Persistence.Ecto.Execution.tables(schema.__schema__(:source), repo.__adapter__())`.
+Keep SQLite foreign keys enabled. The execution row and the new checkpoint,
+fact and wait rows commit in one transaction. A changed write token or
+revision rejects the transaction. Each tool receipt has its own conditional
+insert. Use idempotency keys for external effects that can occur before the
+receipt commits.
+
+Find open waits with this read-only query. Times for wakes, deadlines and
+accepted inputs are Unix milliseconds.
+
+```sql
+SELECT e.execution_id, e.agent_id, e.partition, e.next_wake_at,
+       w.wait_id, w.deadline
+FROM jido_executions AS e
+JOIN jido_execution_waits AS w ON w.run_id = e.run_id
+WHERE e.namespace = 'my-app/native'
+  AND e.status = 'waiting' AND w.kind = 'request'
+  AND NOT EXISTS (
+    SELECT 1 FROM jido_execution_waits AS r
+    WHERE r.run_id = w.run_id AND r.wait_id = w.wait_id
+      AND r.kind = 'resolution'
+  )
+ORDER BY e.next_wake_at
+LIMIT 20
+```
+
+Read the values from a saved step in revision order.
+
+```sql
+SELECT e.execution_id, f.revision, f.step_name, f.value
+FROM jido_executions AS e
+JOIN jido_execution_facts AS f ON f.run_id = e.run_id
+WHERE e.namespace = 'my-app/native' AND e.execution_id = 'invoice-7'
+  AND e.execution_kind = 'direct' AND f.step_name IS NOT NULL
+ORDER BY f.revision
+```
+
+The root shows the last saved progress. Use `Jido.Durable.status/2` for live
+activity and `Jido.Durable.result/2` for the recovered result. A new worker
+reads the checkpoint sequence and fact digests, then loads the values
+needed for active work and open waits. JSON columns show ordinary values.
+A private column preserves Elixir types and values that JSON cannot express.
+Treat inputs, results, waits and tool outputs as sensitive. Direct SQL
+edits can invalidate recovery. Byte Store exports omit these five tables.
+
+An Agent receipt commits a Turn. Jido collects its execution rows after
+terminal commit. A direct execution stays until `Jido.Durable.delete/2`
+succeeds. Deleting the root removes all child rows for that run. Native
+storage has no 1 MiB packed checkpoint limit. Use the [local benchmark](https://github.com/agentjido/jido/tree/main/test/perf/jido_durable)
+to compare the three layouts with your database settings.
 
 ## Pack checkpoints for direct Durable executions
 
@@ -294,13 +400,14 @@ If the schema declares `@schema_prefix`, use the same prefix in
 `:repo_options` or omit the repository prefix. Jido rejects a mismatch
 because Ecto can read and write different tables in one statement.
 
-## Keep both tables plain
+## Keep the tables plain
 
-A conditional write is one statement. A create is one `INSERT` with `ON CONFLICT DO NOTHING`, and an update is one `UPDATE` filtered on the key and the prior write token for Agents, or the expected bytes for binary records. The affected-row count decides the result: `1` is `:ok`, and `0` is `{:error, :conflict}`.
+For Agent and byte records, a conditional write is one statement. A create is one `INSERT` with `ON CONFLICT DO NOTHING`, and an update is one `UPDATE` filtered on the key and the prior write token for Agents, or the expected bytes for binary records. The affected-row count decides the result: `1` is `:ok`, and `0` is `{:error, :conflict}`.
 
 Anything that changes that count breaks the write check:
 
-- Give the repository role select, insert and update access to both tables. Give it delete access to the byte table.
+- Give the repository role select, insert and update access to the Agent and byte tables. Give it delete access to the byte table.
+- For native execution storage, grant select and insert on all five tables. Grant update and delete on the execution root.
 - Do not add a trigger or rule that hides a row, suppresses a write, or changes `key`, `value`, or `write_token`.
 
 Application tables can stay in the same database. Do not read or join `value` in application code. See [Storage Model](persistence-storage-model.md).
@@ -309,6 +416,7 @@ Application tables can stay in the same database. Do not read or join `value` in
 
 `Jido.AgentServer` writes from its own process, so its saves commit independently of any transaction you have open in another process.
 
+Native execution writes reject an outer repository transaction.
 A direct `Jido.Persistence.save_agent/3` call runs in the calling process. It
 returns `{:error, {:rejected, :ecto_outer_transaction}}` when that process is
 already inside `Repo.transaction/2`. Run the persistence write outside the

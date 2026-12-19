@@ -1,7 +1,9 @@
 defmodule Jido.Instance.Mesh.Gateway do
   @moduledoc false
   @behaviour Jido.Persistence.Store
+  alias Jido.Agent.Address
   alias Jido.Instance.Mesh
+  alias Jido.Persistence.Ecto.ExecutionRow
   alias Jido.Persistence.{AgentBackend, ContinuationStore, Ecto, Record, Store}
 
   @impl true
@@ -22,9 +24,74 @@ defmodule Jido.Instance.Mesh.Gateway do
 
   defp request([authority: pid], key, op), do: Mesh.request(pid, {:store, key, op})
 
+  # Only an Agent's current owner can send native execution operations.
+  # Match the run to this exact Turn before accepting any child row IDs.
+  def execution(
+        %{config: %{execution_layout: :native, store: {Ecto, opts}}} = s,
+        host,
+        {:jido_execution, ns, part, agent, turn} = id,
+        expected,
+        op,
+        request
+      )
+      when is_binary(agent) and is_binary(turn) and op in [:read, :write] do
+    with {:ok, address} <- Address.new(namespace: ns, partition: part, id: agent),
+         {:ok, ^host, epoch} <- Mesh.grant(s, address, op),
+         true <- is_nil(expected) or expected == epoch do
+      native_request(opts, id, epoch, expected, op, request)
+    else
+      _ -> denied(op)
+    end
+  end
+
+  def execution(_, _, _, _, op, _), do: denied(op)
+
+  defp native_request(opts, id, epoch, _, :read, :root) do
+    with {:ok, row} <- Ecto.execution(opts, ExecutionRow.key(id), :read, :root),
+         do: {:ok, Map.put(row, :epoch, epoch)}
+  end
+
+  defp native_request(opts, id, _, _, :write, {:insert, row} = request) when is_map(row) do
+    if Map.take(row, Map.keys(ExecutionRow.identity(id))) == ExecutionRow.identity(id),
+      do: Ecto.execution(opts, ExecutionRow.key(id), :write, request),
+      else: denied(:write)
+  end
+
+  defp native_request(opts, id, epoch, epoch, op, request) do
+    key = ExecutionRow.key(id)
+
+    with {:ok, root} <- Ecto.execution(opts, key, :read, :root),
+         true <- belongs?(op, request, root.run_id) do
+      Ecto.execution(opts, key, op, request)
+    else
+      _ -> denied(op)
+    end
+  end
+
+  defp native_request(_, _, _, _, op, _), do: denied(op)
+
+  defp belongs?(:read, {:snapshot, run, _}, run), do: true
+  defp belongs?(:read, {:fact, run, _, _}, run), do: true
+  defp belongs?(:read, {:receipt, run, _}, run), do: true
+  defp belongs?(:read, {:confirm, run, _, _, _}, run), do: true
+  defp belongs?(:write, {:delete, %{run_id: run}}, run), do: true
+  defp belongs?(:write, {:save_receipt, run, _}, run), do: true
+
+  defp belongs?(:write, {:append, %{run_id: run}, fields, %{run_id: run}, facts, waits}, run)
+       when is_map(fields) and is_list(facts) and is_list(waits) do
+    allowed = [:revision, :write_token, :status, :next_wake_at, :result, :error, :updated_at, :completed_at]
+
+    Map.drop(fields, allowed) == %{} and not List.improper?(facts) and not List.improper?(waits) and
+      Enum.all?(facts ++ waits, &match?(%{run_id: ^run}, &1))
+  end
+
+  defp belongs?(_, _, _), do: false
+
   # Called only by the authority. Never give peers the underlying store options.
   def execute(s, _node, "jido:namespace:v3:" <> _ = key, :read), do: read(s, key, 0)
   def execute(s, _node, "jido:wake:v3:" <> _ = key, :read), do: read(s, key, 0)
+
+  def execute(%{config: %{execution_layout: :native}}, _, "jido:execution:v3:" <> _, op), do: denied(op)
 
   def execute(s, host, key, op) do
     # A draining owner may compare its waiting checkpoint, but may no longer write.
