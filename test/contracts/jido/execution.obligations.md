@@ -72,7 +72,7 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 
 ### jido.execution.I23 — Telemetry retains bounded documented event shapes
 - **scope:** `Jido.Telemetry.Exec, Jido.Exec.run/4, Jido.Durable, Runic.Runner`
-- **must:** Emit documented Action-attempt and immediate-Flow events with measurements, outcome, and correlation fields. Start and stop metadata omit params, context, results, and full errors. Retries have separate attempt identities. Direct durable Action events identify the namespace and execution independently of the Agent and Turn. Runner events belong to Runic. Timeout or process death can prevent Action stop events. Caller death or a whole-call deadline can prevent Flow stop.
+- **must:** Emit documented Action-attempt and immediate-Flow events with measurements, outcome, and correlation fields. Start and stop metadata omit params, context, results, and full errors. Retries have separate attempt identities. Runner events belong to Runic. Timeout or process death can prevent Action stop events. Caller death or a whole-call deadline can prevent Flow stop.
 - **kind:** functional
 - **status:** active
 

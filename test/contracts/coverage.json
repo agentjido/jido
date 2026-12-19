@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 158,
+      "active": 155,
       "coverage": 1.0,
-      "covered": 158
+      "covered": 155
     },
     "jido.action": {
       "active": 8,
@@ -29,6 +29,11 @@
       "active": 5,
       "coverage": 1.0,
       "covered": 5
+    },
+    "jido.durable": {
+      "active": 3,
+      "coverage": 1.0,
+      "covered": 3
     },
     "jido.execution": {
       "active": 10,
@@ -3895,10 +3900,10 @@
       }
     },
     "jido.durable": {
-      "active": 9,
+      "active": 6,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 9,
+      "covered": 6,
       "form": "light",
       "obligations": {
         "jido.durable.I1": {
@@ -3995,8 +4000,17 @@
             "test the first worker insert checks the token of the metadata it created",
             "test the size fallback rejects a replaced producer checkpoint"
           ]
-        },
-        "jido.durable.I7": {
+        }
+      }
+    },
+    "jido.durable.debugging": {
+      "active": 3,
+      "app": "jido.durable",
+      "coverage": 1.0,
+      "covered": 3,
+      "form": "light",
+      "obligations": {
+        "jido.durable.debugging.I1": {
           "failing": 0,
           "kind": "functional",
           "passing": 6,
@@ -4011,7 +4025,7 @@
             "test restart preserves confirmed paths and receipt identity on packed"
           ]
         },
-        "jido.durable.I8": {
+        "jido.durable.debugging.I2": {
           "failing": 0,
           "kind": "functional",
           "passing": 5,
@@ -4025,7 +4039,7 @@
             "test rejects invalid filters and cursors and reports unsupported layouts"
           ]
         },
-        "jido.durable.I9": {
+        "jido.durable.debugging.I3": {
           "failing": 0,
           "kind": "ordering",
           "passing": 6,

@@ -1,6 +1,6 @@
 defmodule Jido.Durable.DiscoveryTest do
-  use Covenant.Case, component: "jido.durable", async: false
-  @moduletag obligation: "jido.durable.I8"
+  use Covenant.Case, component: "jido.durable.debugging", async: false
+  @moduletag obligation: "jido.durable.debugging.I2"
 
   alias Jido.{Durable, Signal}
   alias Jido.Test.Persistence.{EctoRepo, EctoSupport}

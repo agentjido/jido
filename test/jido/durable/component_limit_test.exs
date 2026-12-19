@@ -1,6 +1,6 @@
 defmodule Jido.Durable.ComponentLimitTest do
-  use Covenant.Case, component: "jido.durable", async: false
-  @moduletag obligation: "jido.durable.I9"
+  use Covenant.Case, component: "jido.durable.debugging", async: false
+  @moduletag obligation: "jido.durable.debugging.I3"
 
   alias Jido.Durable
   alias Jido.Persistence.ETS

@@ -81,7 +81,7 @@ defmodule Jido.Telemetry.DurableExecTest do
         attempt
       end
 
-    assert length(Enum.uniq(attempts)) == 3
+    assert [_, _, _] = Enum.uniq(attempts)
   end
 
   test "ordinary execution cannot supply a durable reference through user context" do

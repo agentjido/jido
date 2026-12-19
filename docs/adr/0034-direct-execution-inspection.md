@@ -29,4 +29,5 @@ own references. Each host remains responsible for authorization and scheduling.
 
 - [Direct Durable API](../../lib/jido/durable.ex)
 - [Native execution storage](0033-native-sql-execution-storage.md)
+- [Debugging obligations](../../test/contracts/jido.durable/debugging.obligations.md)
 - [Direct execution obligations](../../test/contracts/jido/durable.obligations.md)

@@ -1,5 +1,5 @@
 defmodule Jido.Durable.InspectionTest do
-  use Covenant.Case, component: "jido.durable", async: false
+  use Covenant.Case, component: "jido.durable.debugging", async: false
 
   alias Jido.{Durable, Signal}
   alias Jido.Persistence.{Ecto, Store}
@@ -45,7 +45,7 @@ defmodule Jido.Durable.InspectionTest do
   end
 
   for layout <- [:file, :native, :packed] do
-    @tag obligation: "jido.durable.I7", tmp_dir: true
+    @tag obligation: "jido.durable.debugging.I1", tmp_dir: true
     test "restart preserves confirmed paths and receipt identity on #{layout}", c do
       persistence = storage(unquote(layout), c.tmp_dir)
       start_instance(persistence)
@@ -78,7 +78,7 @@ defmodule Jido.Durable.InspectionTest do
     end
   end
 
-  @tag obligation: "jido.durable.I7"
+  @tag obligation: "jido.durable.debugging.I1"
   test "input receipts remain associated with the addressed wait" do
     start_instance({Jido.Persistence.ETS, table: __MODULE__})
     {:ok, %{ref: ref, waits: [legal, ops]}} = Durable.start(@instance, Reviews, signal("start"))
@@ -91,7 +91,7 @@ defmodule Jido.Durable.InspectionTest do
     assert {:ok, ^view} = Durable.inspect_execution(@instance, ref)
   end
 
-  @tag obligation: "jido.durable.I7"
+  @tag obligation: "jido.durable.debugging.I1"
   test "bad checkpoints stay distinct from a missing execution or changed code" do
     start_instance({Jido.Persistence.ETS, table: __MODULE__})
     {:ok, %{ref: ref}} = Durable.start(@instance, Order, signal("start"))
@@ -105,7 +105,7 @@ defmodule Jido.Durable.InspectionTest do
     assert {:error, :invalid_execution_checkpoint} = Durable.inspect_execution(@instance, ref)
   end
 
-  @tag obligation: "jido.durable.I7"
+  @tag obligation: "jido.durable.debugging.I1"
   test "an Action upgrade leaves a diagnostic header and blocks resume" do
     start_instance({Jido.Persistence.ETS, table: __MODULE__})
     module = __MODULE__.Versioned

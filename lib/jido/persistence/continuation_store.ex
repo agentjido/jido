@@ -631,7 +631,7 @@ defmodule Jido.Persistence.ContinuationStore do
     case config(jido, id) do
       {:ok, %Native{} = scope} ->
         with {:ok, events} <- Native.stream(scope) do
-          restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, scope}}), purpose)
+          Replay.restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, scope}}), purpose)
         end
 
       {:ok, config} ->
@@ -645,7 +645,7 @@ defmodule Jido.Persistence.ContinuationStore do
   defp stream_binary(config, id, purpose) do
     with {:ok, view} <- Packed.view(config),
          {:ok, events} <- read_events(view, id, read_mode(config)) do
-      restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, view}}), purpose)
+      Replay.restore_lifecycle_values(events, FactResolver.new({__MODULE__, {id, view}}), purpose)
     end
   end
 
@@ -794,48 +794,6 @@ defmodule Jido.Persistence.ContinuationStore do
     end)
   end
 
-  defp restore_lifecycle_values(events, resolver, :recovery) do
-    pending =
-      struct(Runic.Workflow, runnable_events: events)
-      |> Runic.Workflow.pending_runnables()
-      |> MapSet.new(&{&1.runnable_id, &1.attempt})
-
-    restore_lifecycle_values(events, resolver, pending)
-  end
-
-  defp restore_lifecycle_values(events, resolver, selection) do
-    events
-    |> Enum.reduce_while({[], resolver}, fn event, {restored, resolver} ->
-      case lifecycle_ref(event, selection) do
-        {field, ref} ->
-          restore_lifecycle_field(event, field, ref, resolver, restored)
-
-        nil ->
-          {:cont, {[event | restored], resolver}}
-      end
-    end)
-    |> case do
-      {:error, _reason} = error -> error
-      {restored, _resolver} -> {:ok, Enum.reverse(restored)}
-    end
-  end
-
-  defp restore_lifecycle_field(event, field, ref, resolver, restored) do
-    resolver = FactResolver.preload(resolver, [ref.hash])
-
-    case FactResolver.resolve(ref, resolver) do
-      {:ok, fact} -> {:cont, {[Map.replace!(event, field, fact) | restored], resolver}}
-      {:error, _reason} -> {:halt, {:error, :invalid_execution_checkpoint}}
-    end
-  end
-
-  defp lifecycle_ref(%RunnableDispatched{input_fact: %FactRef{} = ref} = event, selection) do
-    if selection == :full or MapSet.member?(selection, {event.runnable_id, event.attempt}), do: {:input_fact, ref}
-  end
-
-  defp lifecycle_ref(%RunnableCompleted{result_fact: %FactRef{} = ref}, :full), do: {:result_fact, ref}
-  defp lifecycle_ref(_event, _selection), do: nil
-
   # Read the revision and the graph from the same committed prefix. An
   # incompatible execution needs only the head, with no graph rehydration.
   def read_checkpoint(%Native{id: id, access: :read} = scope, id, mode) do
@@ -845,10 +803,12 @@ defmodule Jido.Persistence.ContinuationStore do
   def read_checkpoint(%Config{} = profile, id, mode) do
     with {:ok, view} <- Packed.view(profile),
          {:ok, revision, _} <- read_batch_count(view, id, :read) do
-      project_snapshot(revision, mode, fn ->
-        with {:ok, events} <- events_at(view, id, revision), do: Replay.workflow(events, id, view)
-      end)
+      project_snapshot(revision, mode, fn -> workflow_at(view, id, revision) end)
     end
+  end
+
+  defp workflow_at(view, id, revision) do
+    with {:ok, events} <- events_at(view, id, revision), do: Replay.workflow(events, id, view)
   end
 
   defp project_snapshot(revision, :metadata, _load), do: {:ok, revision, nil}
