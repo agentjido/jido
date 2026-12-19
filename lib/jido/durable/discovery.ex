@@ -60,6 +60,8 @@ defmodule Jido.Durable.Discovery do
     with {:ok, <<run::binary-size(16), _::256>>} <- Base.url_decode64(value, padding: false),
          true <- cursor(namespace, filter, run) == value do
       {:ok, run}
+    else
+      _ -> :invalid
     end
   end
 
@@ -89,6 +91,8 @@ defmodule Jido.Durable.Discovery do
     with <<_::128>> <- row.run_id,
          true <- is_binary(id) and id != "" and AgentRow.text(id) == row.execution_id,
          true <- ExecutionRow.key(Ref.execution_id(ref)) == row.key,
+         true <- is_integer(row.revision) and row.revision >= 0,
+         true <- is_nil(row.next_wake_at) or (is_integer(row.next_wake_at) and row.next_wake_at >= 0),
          {:ok, state} <- Map.fetch(@states, row.status) do
       %{ref: ref, revision: row.revision, state: state, next_wake_at: row.next_wake_at}
     else

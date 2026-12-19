@@ -145,6 +145,12 @@ defmodule Jido.Durable.DiscoveryTest do
     refute_received {:blocked, _}
   end
 
+  test "rejects an execution ID that does not match the stored key", %{instance: i} do
+    assert {:ok, _} = Durable.start(i, Review, signal("start"), id: "original")
+    EctoRepo.query!("UPDATE jido_executions SET execution_id = 'different'")
+    assert {:error, :invalid_execution_checkpoint} = Durable.list_executions(i)
+  end
+
   test "rejects invalid filters and cursors and reports unsupported layouts", %{instance: i} do
     for opts <- [
           [limit: 0],
@@ -152,6 +158,7 @@ defmodule Jido.Durable.DiscoveryTest do
           [filter: {:due_before, -1}],
           [filter: :unknown],
           [cursor: "invalid"],
+          [cursor: Base.url_encode64(<<0::376>>)],
           [limit: 1, limit: 2],
           [namespace: "other"],
           nil
