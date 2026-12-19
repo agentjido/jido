@@ -17,6 +17,14 @@ defmodule Jido.Instance.Cluster do
 
   def validate(false, _namespace, _persistence), do: {:ok, false}
 
+  def validate([mesh: pid] = mesh, namespace,
+        store: {Jido.Instance.Mesh.Gateway, [authority: pid]} = store,
+        execution_layout: :native,
+        execution_compression: compression
+      )
+      when is_boolean(compression),
+      do: validate(mesh, namespace, store)
+
   def validate([mesh: pid], namespace, {Jido.Instance.Mesh.Gateway, [authority: pid]})
       when is_pid(pid) and is_binary(namespace) do
     {:ok, %{mesh: pid, home: node(), namespace: namespace, generation: pid, rpc_timeout: @default_timeout}}

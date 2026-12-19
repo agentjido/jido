@@ -15,9 +15,14 @@ A persistent Agent's Flow Turn uses the same adapter for two kinds of record:
 
 An ordinary Action Turn writes only the Agent record. No persistence means no durable Flow: a Flow with a [wait](../flow-runtime/flow-waits.md) fails with `:unsupported_host`, and a plain Flow is not restored after an interruption.
 
-The Turn receipt is private AgentServer data. Jido reads and writes execution
-records through the Store contract. Use `Jido.Durable` for host-neutral Flow
-execution or `Jido.AgentServer` for an Agent Turn.
+The Turn receipt is private AgentServer data. Use `Jido.Durable` for
+host-neutral Flow execution or `Jido.AgentServer` for an Agent Turn.
+
+By default, Jido reads and writes execution records through the byte Store.
+The examples below show that format. With [native SQL storage](ecto-persistence.md#use-native-execution-tables),
+Jido commits each batch, its facts and its wait records in one transaction.
+Each tool receipt has its own row. The Agent receipt still commits the Turn.
+After terminal commit, cleanup deletes the run and its child rows.
 
 ## See the records
 

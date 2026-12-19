@@ -249,7 +249,9 @@ defmodule Jido.Test.Perf.Durable.Capacity do
 
   defp trial(layout, name, phases, seed, progress) do
     # Only the private Docker database is in scope. No instance is running.
-    Repo.query!("TRUNCATE jido_persistence_records")
+    Repo.query!(
+      "TRUNCATE jido_persistence_records, jido_executions, jido_execution_checkpoints, jido_execution_facts, jido_execution_waits, jido_execution_tool_receipts"
+    )
 
     row =
       Storage.with_instance(layout, fn ->

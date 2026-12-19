@@ -100,15 +100,30 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
+    def execution(opts, key, operation, request) do
+      {repo, source, options} = sql_context(opts)
+      work = fn -> Jido.Persistence.Ecto.Executions.run(repo, source, options, key, request) end
+
+      case operation do
+        :read -> protect_operation(work)
+        :write -> protect_write(repo, work)
+      end
+    end
+
     defp agent_context(opts) do
+      {repo, source, options} = sql_context(opts)
+      table = Jido.Persistence.Ecto.Agent.table_name(source, repo.__adapter__())
+      {repo, {table, Jido.Persistence.Ecto.Agent}, options}
+    end
+
+    defp sql_context(opts) do
       validate_options!(opts)
       schema = Keyword.get(opts, :schema, @default_schema)
       repo = Keyword.fetch!(opts, :repo)
-      table = Jido.Persistence.Ecto.Agent.table_name(schema.__schema__(:source), repo.__adapter__())
       options = repo_options(opts)
       prefix = schema.__schema__(:prefix)
       options = if prefix, do: Keyword.put_new(options, :prefix, prefix), else: options
-      {repo, {table, Jido.Persistence.Ecto.Agent}, options}
+      {repo, schema.__schema__(:source), options}
     end
 
     def read_range(first, last, opts, mode) do
@@ -480,12 +495,20 @@ end
 
 defmodule Jido.Persistence.Ecto do
   @moduledoc """
-  Ecto SQL persistence adapter for Agents and binary records.
+  Ecto SQL persistence adapter for Agents, Durable executions and binary records.
 
   The Agent backend stores one current row per address in `jido_agents`.
   Its schema is `Jido.Persistence.Ecto.Agent`. A custom byte table named
   `my_records` uses `my_records_agents` in the same repository prefix.
   Use `Jido.Persistence.Ecto.Agent.table_name/2` to resolve custom names.
+
+  Select `execution_layout: :native` on a fresh namespace to store direct
+  Durable executions and Agent Flow Turns in five SQL tables. The execution
+  row holds the identity and last checkpoint status. Checkpoints, facts,
+  waits and tool receipts refer to that row by run ID. Use
+  `Jido.Persistence.Ecto.Execution.tables/2` to resolve their names.
+  One transaction updates the execution and inserts a checkpoint and its
+  facts and waits. Leave foreign keys enabled for cascading deletion.
 
   Other records use the `Jido.Persistence.Store` byte contract. The required
   `:repo` option selects a running Ecto repository. The optional `:schema` defaults to
@@ -499,8 +522,10 @@ defmodule Jido.Persistence.Ecto do
   columns. The adapter supports PostgreSQL and SQLite Ecto adapters.
 
   The repository database role needs select, insert and update access to
-  both tables and delete access to the byte store. Only Jido should write
-  the Agent table. A trigger or rule that hides a row, suppresses a write or
+  the Agent and byte tables and delete access to the byte store. For native
+  execution storage, grant select and insert on all five tables and update
+  and delete on the execution table. Only Jido should write these tables.
+  A trigger or rule that hides a row, suppresses a write or
   changes stored values can invalidate the compare-and-swap (CAS) result.
 
   Compare-and-swap uses one `INSERT` for an absent expected value or one
@@ -514,22 +539,27 @@ defmodule Jido.Persistence.Ecto do
   to the host application. The adapter reports invalid configuration when Ecto
   SQL was not present while Jido compiled.
 
-  The host application must create both tables before it starts a Jido instance
-  that uses this adapter. The adapter does not run migrations. Call the
-  versioned migration helper from the host migration:
+  The host application must create the required tables before starting
+  Jido. Call the versioned helper from the host migration. Use version 2
+  for Agent and byte tables or version 3 to include the execution tables.
 
       defmodule MyApp.Repo.Migrations.CreateJidoPersistenceRecords do
         use Ecto.Migration
 
-        def up, do: Jido.Persistence.Ecto.Migration.up(version: 2)
-        def down, do: Jido.Persistence.Ecto.Migration.down(version: 2)
+        def up, do: Jido.Persistence.Ecto.Migration.up(version: 3)
+        def down, do: Jido.Persistence.Ecto.Migration.down(version: 3)
       end
 
   The helper supports the default schema on PostgreSQL and SQLite. Always pin
   its version in the host migration. Use `:table` with a matching custom
   schema and `:prefix` with a matching repository prefix.
 
-  Configure an instance with the supervised application repository:
+  To add the five tables to a version 2 database, use a new migration
+  with `from: 2, version: 3` in both callbacks. This does not copy data.
+  To opt in, set `persistence: [store: {Jido.Persistence.Ecto, repo: MyApp.Repo},
+  execution_layout: :native]` and select an unused namespace.
+
+  The default profile keeps binary execution records.
 
       use Jido,
         otp_app: :my_app,
@@ -557,6 +587,10 @@ defmodule Jido.Persistence.Ecto do
   @impl true
   def get(key, opts) when is_binary(key) and is_list(opts),
     do: call_or_unavailable!(:get, [key, opts])
+
+  @doc false
+  def execution(opts, key, operation, request),
+    do: call_or_unavailable!(:execution, [opts, key, operation, request])
 
   @doc false
   def read_agent_row(key, opts), do: call_or_unavailable!(:read_agent_row, [key, opts])

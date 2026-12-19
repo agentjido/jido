@@ -72,6 +72,8 @@ defmodule Jido.Durable.Operation do
     end
   end
 
+  defp join_notifier(ref, %ContinuationStore.Native{}), do: fn -> send(ref, {__MODULE__, ref, :join}) end
+
   defp join_notifier(ref, config) do
     if Packed.packed?(config) and config.codec == Jido.Persistence.Codec.Term do
       fn -> send(ref, {__MODULE__, ref, :join}) end

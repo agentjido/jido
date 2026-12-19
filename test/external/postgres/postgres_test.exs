@@ -10,6 +10,7 @@ defmodule Jido.Persistence.External.PostgresTest do
   use Jido.Test.Persistence.Contracts.Store
 
   alias Jido.Persistence
+  alias Jido.Persistence.ContinuationStore.Native
   alias Jido.Persistence.Ecto, as: EctoStore
   alias Jido.Test.AgentServer.RuntimeFixtures.RuntimeAgent
 
@@ -41,8 +42,8 @@ defmodule Jido.Persistence.External.PostgresTest do
   defmodule TenantMigration do
     use Ecto.Migration
 
-    def up, do: Jido.Persistence.Ecto.Migration.up(version: 2, prefix: "agent_test", table: :tenant_records)
-    def down, do: Jido.Persistence.Ecto.Migration.down(version: 2, prefix: "agent_test", table: :tenant_records)
+    def up, do: Jido.Persistence.Ecto.Migration.up(version: 3, prefix: "agent_test", table: :tenant_records)
+    def down, do: Jido.Persistence.Ecto.Migration.down(version: 3, prefix: "agent_test", table: :tenant_records)
   end
 
   defmodule LongRecord do
@@ -57,7 +58,7 @@ defmodule Jido.Persistence.External.PostgresTest do
   defmodule LongMigration do
     use Ecto.Migration
 
-    @opts [version: 2, table: :long_application_namespace_for_active_persistence_records]
+    @opts [version: 3, table: :long_application_namespace_for_active_persistence_records]
     def up, do: EctoStore.Migration.up(@opts)
     def down, do: EctoStore.Migration.down(@opts)
   end
@@ -93,6 +94,34 @@ defmodule Jido.Persistence.External.PostgresTest do
     end
   end
 
+  test "native append and delete serialize on the exact execution generation", %{store: store} do
+    {:ok, profile} = Persistence.Config.open(store: store, execution_layout: :native)
+    {:ok, workflow} = Jido.Exec.compile(ExampleFlow, [])
+    events = Runic.Workflow.build_log(workflow)
+
+    for operation <- [:append, :delete, :compete] do
+      id = {:jido_execution, "race", :durable, :flow, to_string(operation)}
+      {:ok, scope} = Native.insert(profile, id, %{id: "race"})
+      append = fn -> Native.append(scope, events, [], :host) end
+      delete = fn -> Native.delete(scope) end
+
+      case operation do
+        :append ->
+          assert [{:ok, _}, {:error, :conflict}] = race("UPDATE", append, delete, "jido_executions")
+
+        :compete ->
+          assert [{:ok, _}, {:error, :conflict}] = race("UPDATE", append, append, "jido_executions")
+
+        :delete ->
+          assert [:ok, {:error, :conflict}] = race("DELETE", delete, append, "jido_executions")
+      end
+
+      run = scope.cursor.run_id
+      expected = if operation == :delete, do: 0, else: 1
+      assert [[^expected]] = Repo.query!("SELECT count(*) FROM jido_execution_checkpoints WHERE run_id=$1", [run]).rows
+    end
+  end
+
   test "the Agent table follows the custom record schema and exposes JSON state", %{store: public} do
     Repo.query!("CREATE SCHEMA agent_test")
     assert :ok = Ecto.Migrator.up(Repo, 2_026_090_902, TenantMigration, log: false)
@@ -109,6 +138,7 @@ defmodule Jido.Persistence.External.PostgresTest do
 
     assert :ok = Persistence.delete_agent(tenant, RuntimeAgent, agent.id, scope)
     assert {:error, :deleted} = Persistence.load_agent(tenant, RuntimeAgent, agent.id, scope)
+    assert_native_tenant(tenant, "tenant_records", "agent_test.")
     assert :ok = Ecto.Migrator.down(Repo, 2_026_090_902, TenantMigration, log: false)
   end
 
@@ -118,7 +148,22 @@ defmodule Jido.Persistence.External.PostgresTest do
     agent = RuntimeAgent.instantiate!(id: "long-source")
     assert :ok = Persistence.create_agent(store, agent, namespace: "long")
     assert {:ok, ^agent} = Persistence.load_agent(store, RuntimeAgent, agent.id, namespace: "long")
+    assert_native_tenant(store, LongRecord.__schema__(:source), "")
     assert :ok = Ecto.Migrator.down(Repo, 2_026_090_903, LongMigration, log: false)
+  end
+
+  defp assert_native_tenant(store, source, prefix) do
+    name = :native_tenant
+    persistence = [store: store, execution_layout: :native]
+    start_supervised!({Jido, name: name, namespace: "native-tenant", persistence: persistence}, id: name)
+    assert {:ok, %{ref: ref}} = Jido.Durable.start(name, ExampleFlow, signal("run", %{value: 10}))
+    assert {:ok, %{value: 11}} = Jido.Durable.result(name, ref)
+    names = EctoStore.Execution.tables(source, Repo.__adapter__())
+    sql = "SELECT status, result->>'value' FROM #{prefix}#{names.executions} WHERE execution_id=$1"
+    assert [["completed", "11"]] = Repo.query!(sql, [ref.id]).rows
+    assert :ok = Jido.Durable.delete(name, ref)
+    assert [[0]] = Repo.query!("SELECT count(*) FROM #{prefix}#{names.facts}").rows
+    stop_supervised!(name)
   end
 
   test "when two writers read revision zero only one can commit", %{store: store} do

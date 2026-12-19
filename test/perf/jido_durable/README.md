@@ -28,9 +28,11 @@ MIX_ENV=test mix run test/perf/jido_durable/run.exs --profile quick --postgres -
 mix test.services test/external/postgres/durable_benchmark_test.exs
 ```
 
-`--postgres` adds both Ecto layouts in one temporary container with a random
+`--postgres` adds separate, packed and native Ecto layouts in one temporary
+container with a random
 localhost port, a new password and eight connections. The runner accepts no
-database URL. It uses the Jido migration and removes the container on normal
+database URL. It runs the version 3 migration. Each layout has its own
+namespace and uses the default Term codec. The runner removes the container on normal
 return or an Elixir exception. If you terminate the host forcefully, check
 for the container with the `jido.service-test=true` label. The service tests
 share that label.
@@ -54,9 +56,9 @@ MIX_ENV=test mix run test/perf/jido_durable/run.exs --profile stress --postgres 
 ```
 
 Use standard to check the setup. Stress requires PostgreSQL. Allow more than
-an hour, free disk space for retained workflows and WAL, and a quiet host.
+two hours, free disk space for retained workflows and WAL, and a quiet host.
 A failed confirmation adds time. Do not run two benchmarks at the same time.
-The runner clears only the disposable persistence table between rate trials,
+The runner clears only the disposable persistence tables between rate trials,
 after the instance stops. It retains each execution until that trial ends.
 
 ## What the cases check
@@ -98,8 +100,12 @@ and performance suite. Keep the scheduler count and other host work stable.
   latency for one caller. Use scheduled trials to estimate capacity.
 - `sql_calls`, `pool_wait_us` and `written_bytes` are totals. Divide by
   completed workflows in a successful trial. Logical bytes count confirmed
-  value writes, including rewrites. They exclude keys, tokens and physical
-  I/O. Pool wait is the sum of Ecto queue times. `memory_bytes` is a BEAM
+  payload writes, including rewrites. For byte layouts the meter counts
+  `value`. For native SQL it adds the bytes in `input`, `result`, `error`,
+  `events`, `value` and `recovery`. It uses compact UTF-8 JSON for maps.
+  This excludes separate SQL metadata columns, indexes, WAL and physical
+  I/O. The byte layouts include metadata inside their encoded values.
+  SQL calls include transaction control. Pool wait is the sum of Ecto queue times. `memory_bytes` is a BEAM
   snapshot after the case. It excludes the database.
 - A fresh `packed/chain/10` with the default Term codec uses 28 SQL calls.
   Each of the 26 inserts checks stored data in the same statement. Two
@@ -132,8 +138,10 @@ and performance suite. Keep the scheduler count and other host work stable.
   latency target during overload is an observation. Failed requests and
   a missing confirmed rate cause a nonzero exit after report generation.
 
-Compare layouts at the same offered rate first. Check both sustained
-throughput and cold recovery before selecting packed storage. Keep
-`:separate` if a checkpoint can exceed the 1 MiB packed limit. A new
-worker must read the full packed row history. These results apply only to
-direct Durable executions and the tested history length.
+Compare layouts at the same offered rate first. Check sustained throughput
+and cold recovery. A new worker must read the full packed row history.
+Use separate records or native SQL tables if a checkpoint can exceed the
+1 MiB packed limit. Native reads the checkpoint history and fact digests,
+then fetches the values needed for replay. It lets operators query progress
+and waits in SQL. These measurements apply only to direct Durable executions
+and the tested history length.

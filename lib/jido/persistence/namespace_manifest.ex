@@ -1,7 +1,7 @@
 defmodule Jido.Persistence.NamespaceManifest do
   @moduledoc false
 
-  alias Jido.Persistence.{Codec, Config, Store}
+  alias Jido.Persistence.{Codec, Config, Ecto, Store}
 
   @format 1
   @key_prefix "jido:namespace:v3:"
@@ -16,9 +16,18 @@ defmodule Jido.Persistence.NamespaceManifest do
 
   def open(%Config{} = config, namespace) do
     with {:ok, status} <- check(config, namespace) do
-      confirm(config, namespace, status)
+      open_manifest(config, namespace, status)
     end
   end
+
+  defp open_manifest(config, _namespace, :pinned), do: check_tables(config)
+  defp open_manifest(config, namespace, :missing), do: confirm(config, namespace, :missing)
+
+  # Detect an incomplete migration before claiming an empty namespace.
+  defp check_tables(%Config{execution_layout: :native, store: {Ecto, opts}}),
+    do: Ecto.execution(opts, nil, :read, :check_tables)
+
+  defp check_tables(_), do: :ok
 
   def check(%Config{} = config, namespace) do
     case read(config, namespace) do
@@ -40,7 +49,8 @@ defmodule Jido.Persistence.NamespaceManifest do
   def confirm(_config, _namespace, :pinned), do: :ok
 
   def confirm(%Config{} = config, namespace, :missing) do
-    with {:ok, bytes} <- Codec.JSON.encode(build(config, namespace)) do
+    with :ok <- check_tables(config),
+         {:ok, bytes} <- Codec.JSON.encode(build(config, namespace)) do
       case Store.compare_and_swap(config.store, key(namespace), :not_found, bytes) do
         :ok -> :ok
         {:error, :conflict} -> confirm_after_conflict(config, namespace)
@@ -81,12 +91,12 @@ defmodule Jido.Persistence.NamespaceManifest do
 
   defp expected_manifest(config, namespace, _actual), do: build(config, namespace)
 
-  defp build(%Config{codec: codec, store: {adapter, _opts}}, namespace) do
+  defp build(%Config{codec: codec, store: {adapter, _opts}, execution_layout: layout}, namespace) do
     %{
       format: @format,
       namespace: namespace,
       codec: %{id: codec.id(), version: codec.version()},
-      records: %{agent: agent_format(adapter), execution: 3, wake: 3},
+      records: %{agent: agent_format(adapter), execution: if(layout == :native, do: "sql-v1", else: 3), wake: 3},
       wake: %{bucket_ms: @wake_bucket_ms, shards: @wake_shards}
     }
   end

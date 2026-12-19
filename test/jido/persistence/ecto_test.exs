@@ -93,9 +93,9 @@ defmodule Jido.Persistence.EctoTest do
   end
 
   test "publishes a versioned migration contract" do
-    assert Migration.current_version() == 2
+    assert Migration.current_version() == 3
 
-    for opts <- [[version: 0], [version: 3], [from: 2], [table: "records"], [prefix: :tenant], [unknown: 1]] do
+    for opts <- [[version: 0], [version: 4], [from: 3], [table: "records"], [prefix: :tenant], [unknown: 1]] do
       assert_raise ArgumentError, fn -> Migration.up(opts) end
     end
 

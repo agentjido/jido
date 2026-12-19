@@ -18,6 +18,10 @@ defmodule Jido.Persistence.Config do
   one immutable record per checkpoint for new direct Durable executions.
   Each packed checkpoint is limited to 1 MiB. Existing direct executions
   keep their stored layout when the setting changes.
+
+  To use version 3 SQL tables for both standalone executions and Agent
+  Flow Turns, select `execution_layout: :native` on a fresh Ecto namespace.
+  The namespace pins this choice. Omit `:direct_execution_layout` in this mode.
   """
 
   alias Jido.Persistence.Codec
@@ -25,15 +29,22 @@ defmodule Jido.Persistence.Config do
   alias Jido.Persistence.Store
 
   @enforce_keys [:store, :codec]
-  defstruct [:store, :codec, execution_compression: false, direct_execution_layout: :separate]
+  defstruct [
+    :store,
+    :codec,
+    execution_compression: false,
+    execution_layout: :binary,
+    direct_execution_layout: :separate
+  ]
 
   @type t :: %__MODULE__{
           store: Store.config(),
           codec: module(),
           execution_compression: boolean(),
+          execution_layout: :binary | :native,
           direct_execution_layout: :separate | :packed
         }
-  @profile_keys [:store, :codec, :execution_compression, :direct_execution_layout]
+  @profile_keys [:store, :codec, :execution_compression, :execution_layout, :direct_execution_layout]
 
   @doc """
   Opens the Store and validates the codec and compression options.
@@ -55,6 +66,7 @@ defmodule Jido.Persistence.Config do
           store: Keyword.fetch!(declaration, :store),
           codec: Keyword.get(declaration, :codec, Term),
           execution_compression: Keyword.get(declaration, :execution_compression, false),
+          execution_layout: Keyword.get(declaration, :execution_layout, :binary),
           direct_execution_layout: Keyword.get(declaration, :direct_execution_layout, :separate)
         })
       end
@@ -86,7 +98,7 @@ defmodule Jido.Persistence.Config do
     with {:ok, store} <- Store.open(config.store),
          {:ok, codec} <- Codec.open(config.codec),
          :ok <- validate_compression(config.execution_compression, codec),
-         :ok <- validate_layout(config.direct_execution_layout, store) do
+         :ok <- validate_execution(config.execution_layout, config.direct_execution_layout, store) do
       {:ok, %{config | store: store, codec: codec}}
     end
   end
@@ -95,6 +107,15 @@ defmodule Jido.Persistence.Config do
   defp validate_compression(true, Term), do: :ok
   defp validate_compression(true, codec), do: {:error, {:execution_compression_requires_term_codec, codec}}
   defp validate_compression(value, _codec), do: {:error, {:invalid_execution_compression, value}}
+
+  defp validate_execution(:binary, layout, store), do: validate_layout(layout, store)
+
+  defp validate_execution(:native, :separate, {adapter, _})
+       when adapter in [Jido.Persistence.Ecto, Jido.Instance.Mesh.Gateway], do: :ok
+
+  defp validate_execution(:native, :separate, {adapter, _}), do: {:error, {:native_execution_requires_ecto, adapter}}
+  defp validate_execution(:native, layout, _), do: {:error, {:incompatible_execution_layout, layout}}
+  defp validate_execution(layout, _, _), do: {:error, {:invalid_execution_layout, layout}}
 
   defp validate_layout(:separate, _store), do: :ok
   defp validate_layout(:packed, {Jido.Persistence.Ecto, _opts}), do: :ok

@@ -769,7 +769,14 @@ Disposition terms:
 | `Jido.Persistence.Codec.JSON` | Added | Opt-in bounded tagged JSON codec |
 | `Jido.Persistence.Config` | Added | One validated Store and codec profile for an instance namespace |
 | `Jido.Persistence.ContinuationStore` | Keep | Runic workflow checkpoints, facts, wait and tool receipts, Agent-scoped tool payloads, and read-only checkpoint projection |
-| `Jido.Persistence.Ecto` | Keep | SQL Agent operations and binary adapter |
+| `Jido.Persistence.ContinuationStore.Native` | Added internal | Select a run, check the write cursor, confirm uncertain commits and collect native executions |
+| `Jido.Persistence.ContinuationStore.NativeBatch` | Added internal | Prepare SQL checkpoints, verify successive write tokens and project saved status |
+| `Jido.Persistence.ContinuationStore.Replay` | Added internal | Rebuild the active Runic graph and open wait inputs for both layouts |
+| `Jido.Persistence.Ecto` | Keep | SQL Agent and execution operations and binary adapter |
+| `Jido.Persistence.Ecto.Execution` | Added | Execution root schema and table names |
+| `Jido.Persistence.Ecto.ExecutionCheckpoint`, `ExecutionFact`, `ExecutionWait`, `ExecutionToolReceipt` | Added internal | Child row schemas for one execution run |
+| `Jido.Persistence.Ecto.ExecutionRow` | Added internal | Map execution data to SQL fields and private recovery data |
+| `Jido.Persistence.Ecto.Executions` | Added internal | Read SQL execution history, commit a checkpoint and conditionally delete a run |
 | `Jido.Persistence.Ecto.Agent` | Added | Ecto schema for the current Agent row |
 | `Jido.Persistence.Ecto.Agents` | Added internal | Read and conditionally replace a SQL Agent row |
 | `Jido.Persistence.Ecto.AgentRow` | Added internal | Map Agent records to SQL fields and recovery data |

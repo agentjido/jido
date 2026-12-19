@@ -20,6 +20,15 @@ preserves the existing Store contract for other adapters. Both use the
 same record validation and conflict rules. See the
 [SQL recovery tests](../../test/jido/persistence/native_agent_test.exs).
 
+## Execution storage
+
+[ADR 0033](../adr/0033-native-sql-execution-storage.md) adds an optional
+SQL layout. The [execution contract](../../test/contracts/jido.persistence/execution_backend.obligations.md)
+covers format selection, conditional writes, cleanup and replay. Direct
+Durable calls and Agent Flow Turns use the same five tables. The Agent
+record still commits each Turn. The [Ecto guide](../../guides/storage/ecto-persistence.md)
+shows the migration and queries.
+
 ## Public surface
 
 | Surface | Contract |

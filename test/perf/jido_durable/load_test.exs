@@ -38,6 +38,22 @@ defmodule Jido.Durable.Perf.LoadTest do
     refute Load.stats([], [1]).passed
   end
 
+  test "SQL measurements count native payloads in each row and omit identity and update guards" do
+    alias Jido.Test.Perf.Durable.Storage
+    insert = ~s|INSERT INTO "jido_execution_facts" ("run_id","value","recovery") VALUES ($1,$2,$3),($4,$5,$6)|
+    update = ~s|UPDATE "jido_executions" AS j0 SET "result" = $1, "revision" = $2 WHERE (j0."write_token" = $3)|
+    params = ["a", %{"x" => 1}, "abc", "b", %{}, "def"]
+    assert Storage.value_bytes(%{result: {:ok, %{command: :insert, num_rows: 2}}, query: insert, params: params}) == 15
+
+    assert Storage.value_bytes(%{
+             result: {:ok, %{command: :update, num_rows: 1}},
+             query: update,
+             params: [%{"n" => 2}, 7, "token"]
+           }) == 7
+
+    assert Storage.value_bytes(%{result: {:ok, %{command: :update, num_rows: 0}}, query: update, params: []}) == 0
+  end
+
   test "the arrival schedule is reproducible across storage modes" do
     phases = [{5, 10}, {10, 30}, {5, 10}]
     times = Load.schedule(phases, 0)

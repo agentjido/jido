@@ -9,7 +9,7 @@ alias Jido.{Durable, Signal}
 alias Jido.Test.Perf.Durable.{Effect, Recovery, Storage, Workload}
 
 [port, mode | args] = System.argv()
-layout = Map.fetch!(%{"packed" => :packed, "separate" => :separate}, mode)
+layout = Map.fetch!(%{"packed" => :packed, "separate" => :separate, "native" => :native}, mode)
 Jido.Test.Perf.Runner.await_catalog!()
 
 Storage.with_repo(String.to_integer(port), System.fetch_env!("JIDO_PERF_PG_PASSWORD"), fn ->

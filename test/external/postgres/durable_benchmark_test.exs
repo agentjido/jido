@@ -4,13 +4,13 @@ Code.require_file("../../perf/support/result.exs", __DIR__)
 defmodule Jido.Durable.Perf.PostgresTest do
   use ExUnit.Case, async: false
   @moduletag :service
-  # The recovery profile starts fourteen fresh VMs in sequence.
+  # The recovery profile starts twenty-one fresh VMs in sequence.
   @benchmark_timeout :timer.minutes(8)
   @moduletag timeout: @benchmark_timeout + 5_000
 
   alias Jido.Test.Perf.{ChildProcess, Result}
 
-  test "the local PostgreSQL profile measures both layouts and checks the stored results" do
+  test "the local PostgreSQL profile measures all three layouts and checks the stored results" do
     output = Path.expand("tmp/perf/smoke/durable_postgres.json")
 
     ChildProcess.mix!(
@@ -35,7 +35,7 @@ defmodule Jido.Durable.Perf.PostgresTest do
     assert report["failures"] == 0
     cases = Map.new(report["cases"], &{&1["id"], &1})
 
-    for mode <- ~w(separate packed), size <- [3, 10] do
+    for mode <- ~w(separate packed native), size <- [3, 10] do
       row = Map.fetch!(cases, "#{mode}/chain/#{size}")
       assert row["sql_calls"] > row["completed"]
       assert row["pool_wait_us"] >= 0
@@ -47,7 +47,7 @@ defmodule Jido.Durable.Perf.PostgresTest do
       end
     end
 
-    for mode <- ~w(separate packed) do
+    for mode <- ~w(separate packed native) do
       assert %{"duplicate_inert" => true, "conflict_rejected" => true} = cases["#{mode}/cold/10"]
 
       for kind <- ~w(steps map), stage <- ~w(before after) do
