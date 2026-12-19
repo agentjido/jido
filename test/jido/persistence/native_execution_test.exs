@@ -255,6 +255,29 @@ defmodule Jido.Persistence.NativeExecutionTest do
   end
 
   @tag obligation: "jido.persistence.execution_backend.I3"
+  test "a timer resumes across both Term compression settings and stored identity dictionaries", %{store: store} do
+    migrate()
+    codec = Jido.Persistence.Codec.Term
+    i = start_native(store, codec, "timer")
+    signal = Signal.new!("invoice.start", %{id: 2}, source: "/test")
+    assert {:ok, %{state: :waiting, ref: ref}} = Durable.start(i, Approval, signal, now: 1_000)
+    rows = EctoRepo.query!("SELECT events FROM jido_execution_checkpoints").rows
+
+    assert Enum.any?(rows, fn [bytes] ->
+             match?({:ok, {:jido_execution_dictionary, 1, _, _}}, codec.decode(bytes, trusted: true))
+           end)
+
+    stop_supervised!(i)
+    ^i = start_native(store, codec, "timer", true)
+    assert {:ok, %{state: :completed, waits: []}} = Durable.resume(i, ref, now: 11_000)
+    assert {:ok, result} = Durable.result(i, ref)
+    stop_supervised!(i)
+    ^i = start_native(store, codec, "timer")
+    assert {:ok, ^result} = Durable.result(i, ref)
+    assert :ok = Durable.delete(i, ref)
+  end
+
+  @tag obligation: "jido.persistence.execution_backend.I3"
   test "Agent Turns retain their checkpoint until terminal Agent commit and survive restart", %{store: store} do
     migrate()
     ns = "agents"
@@ -477,9 +500,9 @@ defmodule Jido.Persistence.NativeExecutionTest do
 
   defp migrate, do: Ecto.Migrator.up(EctoRepo, 2_026_090_902, Upgrade, log: false)
 
-  defp start_native(store, codec, namespace) do
+  defp start_native(store, codec, namespace, compression \\ false) do
     name = __MODULE__.Instance
-    config = [store: store, codec: codec, execution_layout: :native]
+    config = [store: store, codec: codec, execution_layout: :native, execution_compression: compression]
     start_supervised!({Jido, name: name, namespace: namespace, persistence: config}, id: name)
     name
   end

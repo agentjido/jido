@@ -2,6 +2,8 @@ defmodule Jido.Persistence.ContinuationStore.NativeBatch do
   @moduledoc false
 
   alias Jido.Durable.{Ref, Status}
+  alias Jido.Persistence.Codec.Term
+  alias Jido.Persistence.ContinuationStore.BinaryDictionary
   alias Jido.Persistence.Ecto.ExecutionRow, as: Row
   alias Runic.Workflow
   alias Runic.Workflow.Events.{FactProduced, JoinCompleted}
@@ -19,7 +21,7 @@ defmodule Jido.Persistence.ContinuationStore.NativeBatch do
 
     with {:ok, facts, waits, digests} <- rows(scope, workflow, events, view.digests),
          detached = Enum.map(events, &detach(&1, digests)),
-         {:ok, bytes} <- Row.encode(scope.config, {1, detached}) do
+         {:ok, bytes} <- encode_events(scope.config, {1, detached}) do
       now = DateTime.utc_now()
       revision = scope.cursor.revision + 1
       changes = Map.merge(summary(scope.id, workflow, now), %{updated_at: now, revision: revision, write_token: token})
@@ -36,6 +38,25 @@ defmodule Jido.Persistence.ContinuationStore.NativeBatch do
       digest = checksum(batch, scope.cursor.write_token, facts ++ waits)
       request = {:append, scope.cursor, changes, Map.put(batch, :digest, digest), facts, waits}
       {:ok, request, %{workflow: workflow, digests: digests}}
+    end
+  end
+
+  # Use the same batch-local dictionary as separate checkpoints. This
+  # replaces repeated Runic identities, never application data in SQL.
+  defp encode_events(%{codec: Term, execution_compression: false}, record) do
+    with {:ok, bytes} <- Term.encode(record),
+         do: BinaryDictionary.encode(bytes, BinaryDictionary.identity_patterns(record))
+  end
+
+  defp encode_events(config, record), do: Row.encode(config, record)
+
+  defp decode_events(config, bytes) do
+    case Row.decode(config, bytes) do
+      {:ok, {:jido_execution_dictionary, 1, _, _} = dictionary} ->
+        with {:ok, original} <- BinaryDictionary.unpack(dictionary), do: Row.decode(config, original)
+
+      result ->
+        result
     end
   end
 
@@ -147,7 +168,7 @@ defmodule Jido.Persistence.ContinuationStore.NativeBatch do
       Enum.reduce_while(rows, {0, cursor.run_id, []}, fn row, {i, prev, batches} ->
         with true <- row.revision == i + 1,
              true <- checksum(row, prev, Map.get(grouped, i + 1, [])) == row.digest,
-             {:ok, {1, [_ | _] = events}} <- Row.decode(scope.config, row.events),
+             {:ok, {1, [_ | _] = events}} <- decode_events(scope.config, row.events),
              true <- length(events) == row.event_count do
           {:cont, {i + 1, row.write_token, [events | batches]}}
         else
