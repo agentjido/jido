@@ -131,14 +131,7 @@ defmodule Jido.Test.Perf.Durable.Storage do
     with [_, fields] <- Regex.run(~r/^INSERT INTO "jido_execution\w*" \(([^)]+)\) VALUES/, sql),
          columns = fields |> String.split(",") |> Enum.map(&String.trim(&1, "\"")),
          true <- length(params) == length(columns) * n do
-      params
-      |> Enum.chunk_every(length(columns))
-      |> Enum.reduce(0, fn values, total ->
-        Enum.zip(columns, values)
-        |> Enum.reduce(total, fn {column, value}, count ->
-          if column in @payload, do: count + payload_size(value), else: count
-        end)
-      end)
+      Enum.zip_reduce(Stream.cycle(columns), params, 0, &count_payload/3)
     else
       _ -> nil
     end
@@ -180,6 +173,10 @@ defmodule Jido.Test.Perf.Durable.Storage do
   end
 
   def value_bytes(_), do: 0
+
+  defp count_payload(column, value, total) when column in @payload, do: total + payload_size(value)
+  defp count_payload(_, _, total), do: total
+
   defp payload_size(nil), do: 0
   defp payload_size(value) when is_binary(value), do: byte_size(value)
   defp payload_size(value) when is_map(value), do: byte_size(JSON.encode!(value))

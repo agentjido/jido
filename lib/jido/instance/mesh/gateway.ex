@@ -3,8 +3,8 @@ defmodule Jido.Instance.Mesh.Gateway do
   @behaviour Jido.Persistence.Store
   alias Jido.Agent.Address
   alias Jido.Instance.Mesh
-  alias Jido.Persistence.Ecto.ExecutionRow
   alias Jido.Persistence.{AgentBackend, ContinuationStore, Ecto, Record, Store}
+  alias Jido.Persistence.Ecto.ExecutionRow
 
   @impl true
   def validate_options(authority: pid) when is_pid(pid), do: :ok

@@ -2,9 +2,9 @@ defmodule Jido.Persistence.ContinuationStore.Native do
   @moduledoc false
 
   alias Jido.Instance.Mesh.Gateway
+  alias Jido.Persistence.ContinuationStore.{NativeBatch, Replay}
   alias Jido.Persistence.{Ecto, Store}
   alias Jido.Persistence.Ecto.ExecutionRow, as: Row
-  alias Jido.Persistence.ContinuationStore.{NativeBatch, Replay}
 
   @enforce_keys [:config, :id, :cursor]
   defstruct [:config, :id, :cursor, :metadata, :access]
@@ -84,19 +84,18 @@ defmodule Jido.Persistence.ContinuationStore.Native do
 
   def tool(scope, slot, signature, execute) do
     case receipt(scope, slot, signature) do
-      {:error, :not_found} ->
-        result = execute.()
+      {:error, :not_found} -> save_receipt(scope, slot, signature, execute.())
+      other -> other
+    end
+  end
 
-        with {:ok, row} <- Row.tool(scope.config, slot, signature, result) do
-          case write(scope.config, scope.id, {:save_receipt, scope.cursor.run_id, row}) do
-            :ok -> {:ok, result}
-            {:error, :conflict} -> receipt(scope, slot, signature)
-            error -> error
-          end
-        end
-
-      other ->
-        other
+  defp save_receipt(scope, slot, signature, result) do
+    with {:ok, row} <- Row.tool(scope.config, slot, signature, result) do
+      case write(scope.config, scope.id, {:save_receipt, scope.cursor.run_id, row}) do
+        :ok -> {:ok, result}
+        {:error, :conflict} -> receipt(scope, slot, signature)
+        error -> error
+      end
     end
   end
 

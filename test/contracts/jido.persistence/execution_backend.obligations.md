@@ -2,6 +2,7 @@
 modules:
   - Jido.Persistence.ContinuationStore.Native
   - Jido.Persistence.ContinuationStore.NativeBatch
+  - Jido.Persistence.ContinuationStore.Replay
   - Jido.Persistence.Ecto.Execution
   - Jido.Persistence.Ecto.ExecutionCheckpoint
   - Jido.Persistence.Ecto.ExecutionFact
@@ -15,7 +16,10 @@ modules:
 
 Protect native SQL storage for direct Durable executions and Agent Flow Turns.
 The Durable and AgentServer contracts own execution behavior. The Agent
-receipt remains the commit point of a Turn.
+receipt remains the commit point of a Turn. Both formats use the same
+replay code. The [Durable Turn contract](../jido.agent_server/durable_turn.obligations.md)
+describes the fact manifest and tail repair for binary records. SQL uses
+one transaction and immutable rows for each batch.
 
 ## Obligations
 

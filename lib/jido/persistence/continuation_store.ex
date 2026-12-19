@@ -319,8 +319,9 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp prepare_binary(jido, id, value, owner, %{config: config, catalogue: catalogue}) do
-    with record = {:jido_execution_prepared, 3, value},
-         {:ok, bytes} <- encode_referenced(config, record, ToolPayload.without_source(catalogue, :prepared)),
+    record = {:jido_execution_prepared, 3, value}
+
+    with {:ok, bytes} <- encode_referenced(config, record, ToolPayload.without_source(catalogue, :prepared)),
          :ok <- save_prepared(config, id, record, bytes) do
       payloads = prepared_payloads(config, value)
       update_tool_catalogue(jido, id, owner, &ToolPayload.add(&1, :prepared, payloads))

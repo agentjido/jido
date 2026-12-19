@@ -2,15 +2,16 @@ defmodule Jido.Persistence.NativeExecutionTest do
   use Covenant.Case, component: "jido.persistence.execution_backend", async: false
 
   alias Jido.{Durable, Signal}
+  alias Jido.Instance.Mesh
   alias Jido.Persistence.{Config, ContinuationStore, NamespaceManifest}
   alias Jido.Persistence.ContinuationStore.Native
-  alias Jido.Instance.Mesh
   alias Jido.Persistence.Ecto, as: SQL
   alias Jido.Test.Persistence.{EctoRepo, EctoSupport}
 
   defmodule LostReply do
     defdelegate __adapter__(), to: EctoRepo
     defdelegate in_transaction?(), to: EctoRepo
+    defdelegate query!(sql, params, opts), to: EctoRepo
     defdelegate get(schema, key, opts), to: EctoRepo
     defdelegate one(query, opts), to: EctoRepo
     defdelegate all(query, opts), to: EctoRepo
@@ -103,9 +104,10 @@ defmodule Jido.Persistence.NativeExecutionTest do
     def down, do: SQL.Migration.down(from: 2, version: 3)
   end
 
-  setup do
+  setup context do
     path = EctoSupport.database_path(:native_execution)
-    start_supervised!({EctoRepo, EctoSupport.repo_start_options(path)})
+    options = Keyword.put(EctoSupport.repo_start_options(path), :foreign_keys, Map.get(context, :foreign_keys, :on))
+    start_supervised!({EctoRepo, options})
     EctoSupport.migrate!()
     on_exit(fn -> EctoSupport.remove_database(path) end)
     %{store: {SQL, repo: EctoRepo}}
@@ -124,6 +126,15 @@ defmodule Jido.Persistence.NativeExecutionTest do
     migrate()
     assert :ok = NamespaceManifest.open(profile, "fresh")
     assert {:error, {:persistence_namespace_mismatch, _, _}} = NamespaceManifest.open(binary, "fresh")
+  end
+
+  @tag obligation: "jido.persistence.execution_backend.I1", foreign_keys: :off
+  test "native storage requires the running SQLite connections to enforce foreign keys", %{store: store} do
+    migrate()
+    assert [[0]] = EctoRepo.query!("PRAGMA foreign_keys").rows
+    assert {:ok, profile} = Config.open(store: store, execution_layout: :native)
+    assert {:error, :execution_foreign_keys_required} = NamespaceManifest.open(profile, "disabled")
+    assert {:error, :not_found} = NamespaceManifest.read(profile, "disabled")
   end
 
   @tag obligation: "jido.persistence.execution_backend.I1"

@@ -30,8 +30,14 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
         db.repo.all(from(r in table, limit: 0), db.opts)
       end
 
-      if db.repo.__adapter__() == Ecto.Adapters.SQLite3 and function_exported?(db.repo, :config, 0) and
-           db.repo.config()[:foreign_keys] == :off, do: {:error, :execution_foreign_keys_required}, else: :ok
+      # Repo.config/0 omits options passed directly to start_link/1. Check
+      # the running connection before relying on cascading deletes.
+      if db.repo.__adapter__() == Ecto.Adapters.SQLite3 and
+           db.repo.query!("PRAGMA foreign_keys", [], db.opts).rows != [[1]] do
+        {:error, :execution_foreign_keys_required}
+      else
+        :ok
+      end
     end
 
     defp perform(db, :root) do
@@ -144,8 +150,10 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
     defp insert(_db, _table, [], _options), do: :ok
 
     defp insert(db, table, rows, options) do
+      expected = length(rows)
+
       case db.repo.insert_all(table, rows, Keyword.merge(db.opts, options)) do
-        {n, _} when n == length(rows) -> :ok
+        {^expected, _} -> :ok
         {0, _} -> {:error, :conflict}
         _ -> {:error, {:indeterminate, :invalid_ecto_result}}
       end
