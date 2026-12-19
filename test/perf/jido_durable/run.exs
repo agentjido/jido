@@ -22,7 +22,7 @@ defmodule Jido.Test.Perf.Durable.Benchmark do
       if settings.postgres do
         Storage.with_postgres(fn config ->
           if settings.recovery, do: Recovery.setup()
-          modes = [:separate, :packed]
+          modes = [:separate, :packed, :native]
           baseline = Enum.flat_map(modes, &measure(&1, settings, config))
           {rates, load} = capacity(modes, options)
           {Storage.info(), baseline ++ load, rates}
@@ -91,7 +91,7 @@ defmodule Jido.Test.Perf.Durable.Benchmark do
       waits = if mode == :exec, do: [], else: [wait(mode, settings.samples, :wait, config)]
 
       recovery =
-        if settings.recovery and mode in [:packed, :separate] do
+        if settings.recovery and mode in [:packed, :separate, :native] do
           [wait(mode, min(settings.samples, 5), :cold, config) | Recovery.crashes(mode, config)]
         else
           []

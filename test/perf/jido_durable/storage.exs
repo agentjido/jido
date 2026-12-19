@@ -17,7 +17,7 @@ defmodule Jido.Test.Perf.Durable.Storage do
     Meter.open()
 
     try do
-      config = [name: Workload.instance(), namespace: "perf/durable", persistence: persistence(mode)]
+      config = [name: Workload.instance(), namespace: "perf/durable/#{mode}", persistence: persistence(mode)]
       {:ok, sup} = Supervisor.start_link([{Jido, config}], strategy: :one_for_one)
 
       try do
@@ -35,6 +35,8 @@ defmodule Jido.Test.Perf.Durable.Storage do
   end
 
   defp persistence(mode) when mode in [:exec, :ets], do: {Meter, table: Meter}
+
+  defp persistence(:native), do: [store: {Jido.Persistence.Ecto, repo: Repo}, execution_layout: :native]
 
   defp persistence(layout), do: [store: {Jido.Persistence.Ecto, repo: Repo}, direct_execution_layout: layout]
 
@@ -116,8 +118,44 @@ defmodule Jido.Test.Perf.Durable.Storage do
     ])
   end
 
-  # Count only the new value of a confirmed write. An UPDATE also binds the old value.
-  defp value_bytes(%{result: {:ok, %{command: :insert, num_rows: 1}}, query: sql, params: params}) do
+  # Count confirmed payload fields once. Ignore IDs, tokens, SQL syntax,
+  # timestamps and conditional parameters. JSON uses its compact UTF-8 size.
+  @payload ~w(input result error events value recovery)
+
+  def value_bytes(%{
+        result: {:ok, %{command: :insert, num_rows: n}},
+        query: "INSERT INTO \"jido_execution" <> _ = sql,
+        params: params
+      })
+      when n > 0 do
+    with [_, fields] <- Regex.run(~r/^INSERT INTO "jido_execution\w*" \(([^)]+)\) VALUES/, sql),
+         columns = fields |> String.split(",") |> Enum.map(&String.trim(&1, "\"")),
+         true <- length(params) == length(columns) * n do
+      params
+      |> Enum.chunk_every(length(columns))
+      |> Enum.reduce(0, fn values, total ->
+        Enum.zip(columns, values)
+        |> Enum.reduce(total, fn {column, value}, count ->
+          if column in @payload, do: count + payload_size(value), else: count
+        end)
+      end)
+    else
+      _ -> nil
+    end
+  end
+
+  def value_bytes(%{
+        result: {:ok, %{command: :update, num_rows: 1}},
+        query: "UPDATE \"jido_executions\"" <> _ = sql,
+        params: params
+      }) do
+    for [_, index] <- Regex.scan(~r/"(?:result|error)" = \$(\d+)/, sql), reduce: 0 do
+      total -> total + payload_size(Enum.at(params, String.to_integer(index) - 1))
+    end
+  end
+
+  # An UPDATE of a binary record also binds the old value.
+  def value_bytes(%{result: {:ok, %{command: :insert, num_rows: 1}}, query: sql, params: params}) do
     with [_, columns] <- Regex.run(~r/^INSERT INTO "jido_persistence_records" \(([^)]+)\)/, sql),
          index when is_integer(index) <-
            columns |> String.split(",") |> Enum.find_index(&(String.trim(&1) == ~s("value"))),
@@ -128,7 +166,7 @@ defmodule Jido.Test.Perf.Durable.Storage do
     end
   end
 
-  defp value_bytes(%{result: {:ok, %{command: :update, num_rows: 1}}, query: sql, params: params}) do
+  def value_bytes(%{result: {:ok, %{command: :update, num_rows: 1}}, query: sql, params: params}) do
     case Regex.run(~r/SET "value" = \$(\d+)/, sql) do
       [_, index] ->
         case Enum.at(params, String.to_integer(index) - 1) do
@@ -141,7 +179,10 @@ defmodule Jido.Test.Perf.Durable.Storage do
     end
   end
 
-  defp value_bytes(_), do: 0
+  def value_bytes(_), do: 0
+  defp payload_size(nil), do: 0
+  defp payload_size(value) when is_binary(value), do: byte_size(value)
+  defp payload_size(value) when is_map(value), do: byte_size(JSON.encode!(value))
 
   def metrics do
     {calls, wait, bytes} =

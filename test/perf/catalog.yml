@@ -94,7 +94,7 @@ families:
     component: jido.durable
     components: [jido.durable, jido.flow, jido.execution, jido.persistence]
     owner: jido.durable
-    workload: Sequential Actions with 128-byte values, waits, eight branches, Map and optional PostgreSQL recovery
+    workload: Sequential Actions with 128-byte values, waits, eight branches, Map and optional separate, packed and native SQL recovery
     limiter: Checkpoint writes, result reads, pool contention and recovery of saved history
     command: MIX_ENV=test mix run test/perf/jido_durable/run.exs --profile quick
     evidence: test/perf/jido_durable/run.exs
