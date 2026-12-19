@@ -66,13 +66,13 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 - **status:** active
 
 ### jido.flow.I8 — Dependencies and explicit output define valid graphs
-- **scope:** `Jido.Flow.new/1, Jido.Flow.validate/1, Jido.Flow.dependencies/1`
-- **must:** References and needs create dependencies; source order does not. Require explicit non-nil output, unique component names, valid reference scopes, and acyclic dependencies. Invoke is composable, can have downstream nodes, and can occur more than once. Handoff is the sole graph terminal and its complete result is the Flow output. Invalid graphs retain structured errors and defined diagnostic order. Each Flow that a Scope contains is validated with its parent, and its errors keep a path into that Flow. A canonical error path names the component; an authored path gives its index. A data definition cannot carry a field error to skip a check. Standalone Await and Timer reject Selection options. Await events use valid UTF-8. Nested Selection diagnostics use the failing child's source location.
+- **scope:** `Jido.Flow.new/1, Jido.Flow.validate/1, Jido.Flow.dependencies/1, Jido.Flow.references/1`
+- **must:** References and needs create dependencies. Report every use of a result at its consumer path, including output references. Keep control dependencies separate. Require explicit non-nil output, unique component names, valid reference scopes, and acyclic dependencies. Invoke is composable, can have downstream nodes, and can occur more than once. Handoff is the sole graph terminal and its complete result is the Flow output. Invalid graphs retain structured errors and defined diagnostic order. Each Flow that a Scope contains is validated with its parent, and its errors keep a path into that Flow. A canonical error path names the component; an authored path gives its index. A data definition cannot carry a field error to skip a check. Standalone Await and Timer reject Selection options. Await events use valid UTF-8. Nested Selection diagnostics use the failing child's source location.
 - **kind:** ordering
 - **status:** active
 
 ### jido.flow.I9 — Validation and inspection do not run Action work
-- **scope:** `Jido.Flow.validate/1, Jido.Flow.dependencies/1, Jido.Flow.explain/1, Jido.Exec.compile/2`
+- **scope:** `Jido.Flow.validate/1, Jido.Flow.dependencies/1, Jido.Flow.references/1, Jido.Flow.explain/1, Jido.Exec.compile/2`
 - **must:** Structural validation, inspection, encoding, and compilation do not call Action run/2. Structural checks do not validate target callbacks; Exec compilation checks trusted targets. Trusted module, schema, and Flow builders can run during compilation. Preparation rejects provably invalid map output. Inspection reports known wait requirements and missing fields on closed result schemas without resolving dynamic output. Inspection permits paths through explicit Action output envelope fields.
 - **kind:** functional
 - **status:** active

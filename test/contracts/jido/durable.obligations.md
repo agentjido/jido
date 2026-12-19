@@ -1,6 +1,8 @@
 ---
 modules:
   - Jido.Durable
+  - Jido.Durable.Discovery
+  - Jido.Durable.Inspection
   - Jido.Durable.Operation
   - Jido.Durable.Ref
   - Jido.Durable.Status
@@ -77,5 +79,36 @@ This contract covers the direct API. AgentServer owns admission for its Turns.
   Reject oversized checkpoint records before writing them.
 - **why:** One insert per checkpoint reduces Store writes and keeps partial
   checkpoints out of recovery reads.
+- **kind:** ordering
+- **status:** active
+
+### jido.durable.I7 — Committed execution inspection
+
+- **scope:** `Jido.Durable.inspect_execution/2`
+- **must:** Read a committed revision, confirmed root component paths and open
+  waits without mutation. Keep accepted inputs separate from saved decisions.
+  Omit payloads and match values. On a definition mismatch, limit inspection
+  to saved identity, revision and compatibility. Keep resume blocked.
+- **why:** A new observer must be able to explain recovery without a trace.
+- **kind:** functional
+- **status:** active
+
+### jido.durable.I8 — Namespace-scoped execution discovery
+
+- **scope:** `Jido.Durable.list_executions/2`
+- **must:** Bound each page to direct executions in the instance namespace.
+  Keep ready work and pending deadlines visible independently. Exclude
+  resolved waits from open work. Report unsupported storage explicitly.
+- **why:** A host must find stored work after it loses its process state.
+- **kind:** functional
+- **status:** active
+
+### jido.durable.I9 — Optional component budget
+
+- **scope:** `max_components` on direct start, resume and signal operations
+- **must:** Stop after the requested number of root components. Confirm the
+  checkpoint before reporting progress. Do not admit the next component on a
+  failed save. Exclude internal routing and retain the default unlimited mode.
+- **why:** A debugger must step through the original Flow without extra waits.
 - **kind:** ordering
 - **status:** active

@@ -185,6 +185,7 @@ defmodule Jido.Durable.OperationTest do
 
     reader = Task.async(fn -> {Durable.status(c.jido, ref), Durable.result(c.jido, ref)} end)
     assert {{:ok, %Status{state: :running}}, {:error, %Jido.Error.ExecutionError{}}} = Task.await(reader)
+    assert {:ok, %{confirmed_paths: []}} = Durable.inspect_execution(c.jido, ref)
     assert RuntimeStore.fetch(c.jido, ContinuationStore, id) == {:ok, registration}
     assert ContinuationStore.stream(id, c.jido) == {:ok, events}
 
@@ -201,6 +202,7 @@ defmodule Jido.Durable.OperationTest do
     {:ok, ref} = Durable.ref(c.jido, "missing")
     assert {:error, :not_found} = Durable.status(c.jido, ref)
     assert {:error, :not_found} = Durable.result(c.jido, ref)
+    assert {:error, :not_found} = Durable.inspect_execution(c.jido, ref)
   end
 
   @tag obligation: "jido.durable.I4"
@@ -214,6 +216,8 @@ defmodule Jido.Durable.OperationTest do
 
     assert {:ok, %Status{state: :waiting, waits: [_, _], next_wake_at: 60_100}} = Durable.status(c.jido, ref)
     assert {:error, %Jido.Error.ExecutionError{}} = Durable.result(c.jido, ref)
+    assert {:ok, %{revision: n, waits: [_, _]}} = Durable.inspect_execution(c.jido, ref)
+    assert n > 0
     assert {:error, :not_found} = Store.read(profile.store, count_key)
 
     assert {:ok, %Status{state: :waiting}} = Durable.resume(c.jido, ref, now: 101)

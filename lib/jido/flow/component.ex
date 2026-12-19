@@ -133,27 +133,49 @@ defmodule Jido.Flow.Component do
 
   @doc false
   @spec values(component_node()) :: [Value.t()]
-  def values(%{kind: :wait, options: options}), do: Enum.map(options, & &1.match)
+  def values(node), do: Enum.map(value_sites(node), &elem(&1, 1))
 
-  def values(%{kind: :call, call: call}), do: [call.params]
+  @doc false
+  @spec value_sites(component_node()) :: [{[atom() | non_neg_integer()], Value.t()}]
+  def value_sites(%{kind: :wait, options: options}),
+    do: Enum.with_index(options, fn option, index -> {[:options, index, :match], option.match} end)
 
-  def values(%{kind: :scope, condition: condition, params: params}), do: [condition, params]
+  def value_sites(%{kind: :call, call: call}), do: [{[:call, :params], call.params}]
 
-  def values(%{kind: :choice, options: options, fallback: fallback}),
-    do: Enum.flat_map(options, &[&1.condition, &1.call.params]) ++ [fallback.params]
+  def value_sites(%{kind: :scope, condition: condition, params: params}),
+    do: [{[:condition], condition}, {[:params], params}]
 
-  def values(%{kind: :map, collection: collection, call: call}), do: [collection, call.params]
+  def value_sites(%{kind: :choice, options: options, fallback: fallback}) do
+    sites =
+      Enum.flat_map(Enum.with_index(options), fn {option, index} ->
+        [
+          {[:options, index, :condition], option.condition},
+          {[:options, index, :call, :params], option.call.params}
+        ]
+      end)
 
-  def values(%{kind: :parallel, actions: actions}), do: Enum.map(actions, & &1.call.params)
+    sites ++ [{[:fallback, :params], fallback.params}]
+  end
 
-  def values(%{kind: :reduce, collection: collection, initial: initial, call: call}),
-    do: [collection, initial, call.params]
+  def value_sites(%{kind: :map, collection: collection, call: call}),
+    do: [{[:collection], collection}, {[:call, :params], call.params}]
 
-  def values(%{kind: :iterate, call: call, state: state, completion: completion}),
-    do: [call.params, state.initial, state.update, completion]
+  def value_sites(%{kind: :parallel, actions: actions}),
+    do: Enum.with_index(actions, fn action, index -> {[:actions, index, :call, :params], action.call.params} end)
 
-  def values(%{kind: :invoke, decision: decision}), do: [decision.params]
-  def values(%{kind: :handoff, selector: selector}), do: [selector.params]
+  def value_sites(%{kind: :reduce, collection: collection, initial: initial, call: call}),
+    do: [{[:collection], collection}, {[:initial], initial}, {[:call, :params], call.params}]
+
+  def value_sites(%{kind: :iterate, call: call, state: state, completion: completion}),
+    do: [
+      {[:call, :params], call.params},
+      {[:state, :initial], state.initial},
+      {[:state, :update], state.update},
+      {[:completion], completion}
+    ]
+
+  def value_sites(%{kind: :invoke, decision: decision}), do: [{[:decision, :params], decision.params}]
+  def value_sites(%{kind: :handoff, selector: selector}), do: [{[:selector, :params], selector.params}]
 
   @doc false
   def flow_targets(%{call: %{kind: :flow, target: target}}), do: [target]

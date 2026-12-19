@@ -8,6 +8,27 @@ defmodule Jido.Flow.Inspection do
   @output_envelope Output.__struct__()
 
   @doc false
+  @spec references(Value.t(), [Graph.named_component()]) :: [Jido.Flow.reference_site()]
+  def references(output, ordered) do
+    components =
+      Enum.flat_map(ordered, fn {name, node} ->
+        sites(name, Component.value_sites(node))
+      end)
+
+    components ++ sites(:output, [{[], output}])
+  end
+
+  defp sites(consumer, fields) do
+    fields
+    |> Enum.flat_map(fn {prefix, value} ->
+      Value.result_references(value, fn ref, path ->
+        %{producer: ref.component, result_path: ref.path, consumer: consumer, field_path: prefix ++ path}
+      end)
+    end)
+    |> Enum.sort_by(& &1.field_path)
+  end
+
+  @doc false
   @spec requirements([Graph.named_component()]) :: [:waits]
   def requirements(ordered) do
     if Enum.any?(ordered, fn {_name, node} -> node.kind == :wait end), do: [:waits], else: []

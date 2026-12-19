@@ -38,6 +38,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0031](0031-static-schema-adapters.md) | Proposed | Import schemas through explicit Joi adapters |
 | [0032](0032-native-sql-agent-storage.md) | Proposed | Store Ecto Agent checkpoints in SQL rows |
 | [0033](0033-native-sql-execution-storage.md) | Proposed | Store Durable executions in native SQL tables |
+| [0034](0034-direct-execution-inspection.md) | Proposed | Use committed component boundaries for direct Flow debugging |
 
 ## Backlog
 

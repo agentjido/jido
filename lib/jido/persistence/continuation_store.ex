@@ -650,8 +650,12 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp read_events(config, id, mode) do
-    with {:ok, batch_count, _condition} <- read_batch_count(config, id, mode),
-         true <- batch_count > 0,
+    with {:ok, revision, _condition} <- read_batch_count(config, id, mode),
+         do: events_at(config, id, revision)
+  end
+
+  defp events_at(config, id, batch_count) do
+    with true <- batch_count > 0,
          {:ok, batches} <- read_batches(config, id, 1, batch_count, []) do
       batches
       |> Enum.reverse()
@@ -831,6 +835,27 @@ defmodule Jido.Persistence.ContinuationStore do
 
   defp lifecycle_ref(%RunnableCompleted{result_fact: %FactRef{} = ref}, :full), do: {:result_fact, ref}
   defp lifecycle_ref(_event, _selection), do: nil
+
+  # Read the revision and the graph from the same committed prefix. An
+  # incompatible execution needs only the head, with no graph rehydration.
+  def read_checkpoint(%Native{id: id, access: :read} = scope, id, mode) do
+    project_snapshot(scope.cursor.revision, mode, fn -> Native.read_workflow(scope) end)
+  end
+
+  def read_checkpoint(%Config{} = profile, id, mode) do
+    with {:ok, view} <- Packed.view(profile),
+         {:ok, revision, _} <- read_batch_count(view, id, :read) do
+      project_snapshot(revision, mode, fn ->
+        with {:ok, events} <- events_at(view, id, revision), do: Replay.workflow(events, id, view)
+      end)
+    end
+  end
+
+  defp project_snapshot(revision, :metadata, _load), do: {:ok, revision, nil}
+
+  defp project_snapshot(revision, :workflow, load) do
+    with {:ok, workflow} <- load.(), do: {:ok, revision, workflow}
+  end
 
   def read_workflow(%Native{id: id} = scope, id), do: Native.read_workflow(scope)
 

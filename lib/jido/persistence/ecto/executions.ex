@@ -3,7 +3,70 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
     @moduledoc false
     import Ecto.Query, only: [from: 2]
 
-    alias Jido.Persistence.Ecto.{Execution, ExecutionCheckpoint, ExecutionFact, ExecutionToolReceipt, ExecutionWait}
+    alias Jido.Persistence.Ecto.{
+      AgentRow,
+      Execution,
+      ExecutionCheckpoint,
+      ExecutionFact,
+      ExecutionToolReceipt,
+      ExecutionWait
+    }
+
+    # Discovery reads direct executions only. Keep it separate from the Mesh
+    # gateway, where access is granted for one exact execution key at a time.
+    def discover(repo, source, opts, page) do
+      names = Execution.tables(source, repo.__adapter__())
+      namespace = AgentRow.text(page.namespace)
+
+      query =
+        from(e in {names.executions, Execution},
+          as: :execution,
+          where: e.namespace == ^namespace and e.execution_kind == "direct",
+          order_by: e.run_id,
+          limit: ^page.limit,
+          select: map(e, [:key, :run_id, :execution_id, :revision, :status, :next_wake_at])
+        )
+        |> after_run(page.position)
+        |> matching(page.filter, {names.waits, ExecutionWait})
+
+      {:ok, repo.all(query, opts)}
+    end
+
+    defp after_run(query, nil), do: query
+    defp after_run(query, run), do: from(e in query, where: e.run_id > ^run)
+
+    defp matching(query, :all, _), do: query
+    defp matching(query, :ready, _), do: from(e in query, where: e.status == "ready")
+
+    defp matching(query, filter, waits) do
+      # The same run can have runnable work and open waits. A failed run can
+      # retain old requests. Count each execution once, even with many waits.
+      resolved =
+        from(r in waits,
+          where: r.run_id == parent_as(:request).run_id and r.wait_id == parent_as(:request).wait_id,
+          where: r.kind == "resolution",
+          select: 1
+        )
+
+      open =
+        from(w in waits,
+          as: :request,
+          where: w.run_id == parent_as(:execution).run_id and w.kind == "request",
+          where: not exists(resolved),
+          select: 1
+        )
+
+      active = from(e in query, where: e.status in ["ready", "waiting"])
+
+      case filter do
+        :open_waits ->
+          from(e in active, where: exists(open))
+
+        {:due_before, time} ->
+          timed = from(w in open, where: w.deadline == parent_as(:execution).next_wake_at)
+          from(e in active, where: e.next_wake_at <= ^time and exists(timed))
+      end
+    end
 
     # Each operation carries the exact execution key. A run ID identifies one
     # lifetime of that key. A delete and a subsequent start cannot share rows.

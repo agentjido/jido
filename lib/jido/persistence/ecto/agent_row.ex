@@ -129,7 +129,8 @@ defmodule Jido.Persistence.Ecto.AgentRow do
     end
   end
 
-  defp original("~b64:" <> encoded), do: Base.url_decode64!(encoded, padding: false)
-  defp original("~~" <> rest), do: "~" <> rest
-  defp original(value), do: value
+  @spec original(binary() | nil) :: binary() | nil
+  def original("~b64:" <> encoded), do: Base.url_decode64!(encoded, padding: false)
+  def original("~~" <> rest), do: "~" <> rest
+  def original(value), do: value
 end

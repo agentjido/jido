@@ -21,8 +21,10 @@ instance.
 | `Jido.Durable.ref/2` | Build one portable execution reference in a Jido instance namespace. |
 | `Jido.Durable.start/4` | Start or idempotently resume one Flow from its initial Signal. Reject an Action target. |
 | `Jido.Durable.resume/3` | Resume stored work until completion, failure, uncertainty, or the next wait. |
-| `Jido.Durable.signal/5` | Save one Signal for an addressed wait and continue the same Flow. Equal Signal retries are inert. |
+| `Jido.Durable.signal/5` | Save one Signal for an addressed wait and continue the same Flow. An equal retry reuses the input receipt and can continue work. |
 | `Jido.Durable.status/2` | Read portable state, waits, next wake time, and active status. |
+| `Jido.Durable.inspect_execution/2` | Read confirmed component paths, wait decisions and compatibility at the saved revision. |
+| `Jido.Durable.list_executions/2` | Page through direct executions and find ready or overdue work on native Ecto storage. |
 | `Jido.Durable.result/2` | Read the normal Exec result from the last committed workflow state. |
 | `Jido.Durable.Ref` | Identify one execution without a PID or storage adapter. |
 | `Jido.Durable.Status` | Report the last committed durable execution state. |
@@ -30,6 +32,10 @@ instance.
 The executable target must be `Jido.Flow`. Durable input must be `Jido.Signal`.
 Caller context and stored values must be portable. The named Jido instance owns
 the persistence adapter; no operation can replace it.
+
+A direct operation can limit progress with `max_components`. See
+[Debug Flows](../../guides/flow-runtime/debugging-flows.md#inspect-a-direct-durable-flow)
+for the boundary and the read APIs.
 
 ## API use and proof
 
