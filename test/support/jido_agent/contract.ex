@@ -163,10 +163,7 @@ defmodule Jido.Test.Agent.Contract do
     end
     """
 
-    Jido.Test.Flow.AuthoringCompiler.with_compiled(source, fn _ -> callback.(module) end,
-      modules: [module],
-      timeout: 2_000
-    )
+    Jido.Test.Flow.AuthoringCompiler.with_compiled(source, fn _ -> callback.(module) end, modules: [module])
   end
 
   def match?(%{data: data}), do: is_map(data)
