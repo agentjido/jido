@@ -52,6 +52,7 @@ tests with its obligation tags.
 | `jido.agent_server.composition` | Runtime child and connection resources | `test/contracts/jido.agent_server/composition.*` |
 | `jido.agent_server.durable_turn` | Durable Flow progress, waits, and receipts | `test/contracts/jido.agent_server/durable_turn.*` |
 | `jido.durable` | Direct durable Flow admission, deadlines, and checkpoint reads | `test/contracts/jido/durable.*` |
+| `jido.durable.debugging` | Committed progress, wait decisions, discovery and component limits | `test/contracts/jido.durable/debugging.*` |
 | `jido.persistence` | Records, snapshots, adapters, storage operations, and revisions | `test/contracts/jido/persistence.*` |
 | `jido.plugin` | Generic Plugin SDK and callback contracts | `test/contracts/jido/plugin.*` |
 | `jido.telemetry` | Core semantic events, metrics, logs, and debug overrides | `test/contracts/jido/telemetry.*` |

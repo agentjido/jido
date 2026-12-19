@@ -170,6 +170,80 @@ For a run under a `Runic.Runner`, ask the Runner what it is doing. Do not make t
 
 To go through a run one unit at a time, start it with `dispatch_mode: :manual` and call `Runic.Runner.step/2`. See [Direct Runic Execution](managed-execution.md#step-through-a-run).
 
+## Inspect a direct durable Flow
+
+A host can use the same Flow definition for a normal run and a debugging
+session. On a named instance with persistence, pass `max_components: 1`
+to `Jido.Durable.start/4`, `resume/3` or `signal/5`. Supply the limit on
+each call that should stop early. Omit it to continue to the next ordinary
+stop. The limit does not change the saved definition.
+
+For example, after a restart, rebuild a reference and inspect the checkpoint
+before deciding whether to resume.
+
+```elixir
+{:ok, ref} = Jido.Durable.ref(instance, execution_id)
+{:ok, saved} = Jido.Durable.inspect_execution(instance, ref)
+
+case saved do
+  %{compatibility: :execution_definition_changed} ->
+    {:blocked, saved.revision, saved.fingerprint}
+
+  %{state: :ready} ->
+    Jido.Durable.resume(instance, ref, max_components: 1)
+
+  %{state: state, confirmed_paths: paths, waits: waits} ->
+    {state, paths, waits}
+end
+```
+
+A positive limit counts root components. Opening a wait counts once.
+Delivering a Signal or resolving a timer can complete that wait before the
+next component runs. Internal bindings, joins and final output can finish
+without using the limit. Retries and work inside a composite belong to
+one component. Parallel branches can run in either order. An interrupted
+component can repeat work. Require a separate receipt for an external effect.
+
+The saved revision counts storage commits. The sorted `confirmed_paths` list
+shows components with saved outputs. A worker can already be active on new
+work. Check `status/2` for live activity and handle `:execution_busy` when
+another operation owns the reference. If compatibility fails, use the saved
+fingerprint to locate a compatible build. Inspection never migrates the run.
+
+### Explain an approval
+
+Find the addressed wait by ID. Multiple waits can match the same Signal
+data. Inspect `saved.inputs` for accepted Signal IDs and `saved.resolutions`
+for the selected option, resolution time and winning input ID. Both lists
+use `wait_id`. The summary omits payloads, match values and caller context.
+
+An approval at the exact deadline can have a receipt even when the timer
+wins. The resolution then has a nil input ID. Retry a lost reply with the
+original Signal and wait ID. This reuses the input receipt. Each call has a
+fresh component limit and can advance the Flow again. For a debugger, inspect
+the saved revision before retrying. A new input for a closed wait can return
+`:stale_target`. A reused ID with a different input returns
+`:conflicting_input_id`. Refresh the wait list after each call.
+
+Action telemetry uses `durable_ref` with `namespace` and `id` for a direct
+execution. Group retries by `activation_id` and distinguish each
+`attempt_id`. A stop event alone cannot establish that the checkpoint
+succeeded. A missing stop leaves the attempt outcome unknown.
+
+### Find stored work
+
+On [native Ecto storage](../storage/ecto-persistence.md#use-native-execution-tables),
+call `Jido.Durable.list_executions(instance, filter: :open_waits, limit: 25)`.
+Read `entries` and pass each non-nil `next_cursor` as `cursor:` with the same
+filter. Use `:ready` for runnable work and `{:due_before, unix_ms}` for
+deadlines at or before that UTC time. One execution can match both filters.
+The default `:all` includes terminal executions until deletion.
+
+Pages reflect saved state and can change between calls. Recheck a reference
+before acting. The host schedules wakeups. When discovery returns
+`{:error, :discovery_not_supported}`, keep the references in the host.
+A known reference still supports inspection on File and packed storage.
+
 ## Find common causes
 
 | Symptom | Likely cause | Check |

@@ -7,14 +7,25 @@ defmodule Jido.Durable do
   operations always use the persistence adapter configured on that instance.
   The execution reference is portable and contains no process identity.
 
-  `start/4` and `resume/3` run until the Flow completes, fails, becomes
+  By default, `start/4` and `resume/3` run until the Flow completes, fails, becomes
   uncertain, or opens a wait. Each authored Flow component boundary is
   checkpointed before the next component starts. Work inside an unfinished
   composite component can repeat after recovery.
 
   `signal/5` saves one Signal as input to an open wait, then continues the Flow
-  until its next durable stop. Equal retries are inert because the Signal ID
-  identifies the input receipt.
+  until its next durable stop. Retrying the same Signal reuses its input
+  receipt and can advance any remaining work.
+
+  To step a Flow, pass `:max_components` to `start/4`, `resume/3` or
+  `signal/5`. A positive integer limits the top-level components that this
+  call can run. The default is `:infinity`. A composite counts once, including
+  its inner Actions and retries. Opening a wait counts once. Resolving an
+  existing wait, internal routing and final output processing use no budget.
+
+  When the limit is reached, the call confirms the checkpoint before it
+  returns. A `:ready` execution can continue with `resume/3`. A wait or a
+  terminal result can also occur at the limit. Each call has a new budget,
+  even when it retries an input. The limit does not change the Flow.
 
   Each execution reference admits one direct operation at a time. A competing
   operation returns `{:error, :execution_busy}` and can retry later.
@@ -35,9 +46,9 @@ defmodule Jido.Durable do
   alias Jido.Signal
 
   @metadata_fact {:jido_durable, 1, :execution}
-  @start_option_keys [:id, :context, :exec_opts, :operation_timeout, :now]
-  @resume_option_keys [:operation_timeout, :now]
-  @signal_option_keys [:operation_timeout, :now]
+  @start_option_keys [:id, :context, :exec_opts, :operation_timeout, :now, :max_components]
+  @resume_option_keys [:operation_timeout, :now, :max_components]
+  @signal_option_keys [:operation_timeout, :now, :max_components]
 
   @typedoc "One durable operation result."
   @type operation_result :: {:ok, Status.t()} | {:error, term()}
@@ -135,6 +146,38 @@ defmodule Jido.Durable do
   end
 
   def status(_jido, _ref), do: invalid_ref()
+
+  @doc """
+  Reads a payload-free summary of a direct execution at one committed revision.
+
+  A definition mismatch returns only the reference, revision, saved fingerprint
+  and compatibility reason. It does not enable execution with changed code.
+  See `Jido.Durable.Inspection` for the fields and their limits.
+  """
+  @spec inspect_execution(atom(), Ref.t()) :: {:ok, Jido.Durable.Inspection.t()} | {:error, term()}
+  def inspect_execution(jido, %Ref{} = ref) do
+    with :ok <- validate_ref_instance(jido, ref),
+         {:ok, config} <- persistence(jido),
+         {:ok, profile} <- execution_profile(config, ref, :read),
+         {:ok, execution} <- stored_execution(profile, ref) do
+      Jido.Durable.Inspection.read(profile, execution)
+    end
+  end
+
+  def inspect_execution(_jido, _ref), do: invalid_ref()
+
+  @doc """
+  Lists saved direct executions in the instance namespace on native Ecto storage.
+
+  Pass `filter: :all` (default), `:ready`, `:open_waits` or `{:due_before, unix_ms}`
+  (inclusive). Pass a `:limit` from 1 to 100 (default 50) and the previous
+  page's `next_cursor` as `:cursor`. Check current status before acting on a row.
+  Other stores return `{:error, :discovery_not_supported}`.
+  """
+  @spec list_executions(atom(), keyword()) :: {:ok, Jido.Durable.Discovery.page()} | {:error, term()}
+  def list_executions(jido, opts \\ []) do
+    with {:ok, config} <- persistence(jido), do: Jido.Durable.Discovery.list(jido, config, opts)
+  end
 
   @doc "Reads the normal `Jido.Exec` result from the last committed state."
   @spec result(atom(), Ref.t()) :: Jido.Exec.exec_result()
@@ -255,11 +298,16 @@ defmodule Jido.Durable do
   defp compare_execution(_stored, _requested), do: {:error, :execution_input_changed}
 
   defp load_execution(config, %Ref{} = ref) do
+    with {:ok, execution} <- stored_execution(config, ref),
+         :ok <- Execution.validate(execution),
+         do: {:ok, execution}
+  end
+
+  defp stored_execution(config, ref) do
     id = Ref.execution_id(ref)
 
     with {:ok, %Execution{} = execution} <- ContinuationStore.read_fact(config, id, @metadata_fact),
-         true <- execution.ref == ref,
-         :ok <- Execution.validate(execution) do
+         true <- execution.ref == ref do
       {:ok, execution}
     else
       false -> {:error, :invalid_execution_checkpoint}
@@ -341,6 +389,11 @@ defmodule Jido.Durable do
 
       not Operation.valid_timeout?(Keyword.get(opts, :operation_timeout, :infinity)) ->
         invalid("durable operation_timeout is invalid", %{timeout: opts[:operation_timeout]})
+
+      not Operation.valid_limit?(Keyword.get(opts, :max_components, :infinity)) ->
+        invalid("durable max_components must be a positive integer or :infinity", %{
+          max_components: opts[:max_components]
+        })
 
       not valid_now?(Keyword.get(opts, :now, 0)) ->
         invalid("durable now is invalid", %{now: opts[:now]})

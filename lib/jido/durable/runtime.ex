@@ -26,6 +26,7 @@ defmodule Jido.Durable.Runtime do
     on_started = Keyword.get(opts, :on_started, fn _worker -> :ok end)
     notify = Keyword.fetch!(opts, :notify)
     notify_join = if hooks == [], do: Keyword.get(opts, :notify_join)
+    notify_component = Keyword.get(opts, :notify_component)
 
     options = [
       owner: owner,
@@ -34,7 +35,7 @@ defmodule Jido.Durable.Runtime do
       checkpoint_strategy: :manual,
       rehydration: :hybrid,
       scheduler_policies: [{:default, policy}],
-      hooks: notifying_hooks(hooks, notify, notify_join)
+      hooks: notifying_hooks(hooks, notify, notify_join, notify_component)
     ]
 
     with :ok <- validate_now(now),
@@ -70,14 +71,33 @@ defmodule Jido.Durable.Runtime do
   defp resume_status(saved), do: if(saved && halted?(saved), do: :halted, else: :ok)
 
   @doc false
-  def advance(runner, id, before_step \\ fn -> :ok end, save? \\ true) do
+  def advance(runner, id, before_step \\ fn -> :ok end, save? \\ true, budget \\ :infinity) do
     # Runic retains deferred join events. A binding or authored result
     # must be confirmed before the next component can start.
     with :ok <- if(save?, do: checkpoint(runner, id), else: :ok),
-         :ok <- before_step.() do
+         :ok <- before_step.(),
+         :ok <- check_budget(runner, id, budget) do
       step(runner, id)
     end
   end
+
+  # Manual dispatch admits a single unit. After the last allowed component,
+  # finish routing and output only while every candidate is internal.
+  defp check_budget(runner, id, 0) do
+    with {:ok, workflow} <- Runner.get_workflow(runner, id) do
+      pending? =
+        Enum.any?(Workflow.activation_descriptors(workflow), fn descriptor ->
+          authored?(Map.fetch!(workflow.graph.vertices, descriptor.node_hash))
+        end)
+
+      if pending?, do: :paused, else: :ok
+    end
+  end
+
+  defp check_budget(_runner, _id, _budget), do: :ok
+
+  defp authored?(%{id: {:flow, _digest, _name}}), do: true
+  defp authored?(_node), do: false
 
   defp step(runner, id) do
     case Runner.step(runner, id) do
@@ -249,7 +269,7 @@ defmodule Jido.Durable.Runtime do
   defp join_priority(%Runnable{node: %Workflow.Join{}}), do: 0
   defp join_priority(_), do: 1
 
-  defp notifying_hooks(hooks, notify, notify_join) do
+  defp notifying_hooks(hooks, notify, notify_join, notify_component) do
     user_complete = hooks[:on_complete]
     user_failed = hooks[:on_failed]
     user_idle = hooks[:on_idle]
@@ -257,7 +277,12 @@ defmodule Jido.Durable.Runtime do
     hooks
     |> Keyword.put(:on_complete, fn runnable, result, state ->
       if user_complete, do: user_complete.(runnable, result, state)
-      if notify_join && defer_join?(runnable, state), do: notify_join.(), else: notify.()
+
+      cond do
+        notify_component && authored?(runnable.node) -> notify_component.()
+        notify_join && defer_join?(runnable, state) -> notify_join.()
+        true -> notify.()
+      end
     end)
     |> Keyword.put(:on_failed, fn runnable, error, state ->
       if user_failed, do: user_failed.(runnable, error, state)

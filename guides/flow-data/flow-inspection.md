@@ -90,6 +90,32 @@ edges =
 
 See [Flow Dependencies](../flows/flow-dependencies.livemd) for how dependencies affect execution.
 
+## Locate each use of a result
+
+Use `Jido.Flow.references/1` to connect a producer field to a specific consumer
+field. A component can read the same result in several places. Each read has
+its own entry, including reads in Choice conditions and in the Flow output.
+
+```elixir
+{:ok, sites} = Jido.Flow.references(ShippingInspection.Definition.flow())
+
+[
+  %{producer: "reserve", result_path: [:sku], consumer: "label", field_path: [:call, :params, :sku]},
+  %{producer: "label", result_path: [:tracking], consumer: "notify", field_path: [:call, :params, :tracking]},
+  %{producer: "notify", result_path: [], consumer: :output, field_path: []}
+] = sites
+```
+
+The producer path starts at the result. The consumer path starts at the
+canonical component, or at the output expression for `:output`. An empty path
+selects the entire value. List and expression operand indexes start at zero.
+For example, `[:options, 1, :condition, :operands, 0]` selects the first
+operand of the second Choice condition.
+
+The `audit` dependency appears only in `needs` because `notify` does not read
+its result. Read `dependencies/1` for control order. Inspect each nested Flow
+separately to keep its component names local to that graph.
+
 ## Read the canonical form
 
 `Jido.Flow.to_map/1` returns canonical inspection data. It orders components by dependency level, then by name. An authored `:step` becomes a `:call` with a nested Action target and parameters. Timer, Await, and Selection all become `:wait`.

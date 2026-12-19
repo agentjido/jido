@@ -334,8 +334,13 @@ uses the persistence adapter of the named Jido instance.
 | `Jido.Durable.resume/3` | Continues a stored execution to its next durable stop. |
 | `Jido.Durable.signal/5` | Saves one Signal for an addressed wait and continues the Flow. |
 | `Jido.Durable.status/2` | Reads the last committed state, waits, and next wake time. |
+| `Jido.Durable.inspect_execution/2` | Read confirmed component paths, wait decisions and compatibility at the saved revision. |
+| `Jido.Durable.list_executions/2` | Page through direct executions and find ready or overdue work on native Ecto storage. |
 | `Jido.Durable.result/2` | Reads the normal Exec result from the last committed state. |
 | `Jido.Durable.delete/2` | Deletes a completed or failed standalone Flow after you save its result. |
+
+Set `max_components: 1` on a direct start, resume or signal call to step through
+a saved Flow. See [Debug Flows](../flow-runtime/debugging-flows.md#inspect-a-direct-durable-flow).
 
 One direct operation can own a reference at a time. If a call returns
 `{:error, :execution_busy}`, retry after the active call reaches its next
@@ -360,6 +365,7 @@ Defines the canonical Jido Flow data artifact and compile-time module DSL.
 | `Jido.Flow.decode_defaults/2` | Decodes JSON Flow defaults with the selected Flow input schema. |
 | `Jido.Flow.dependencies/1` | Returns explicit, reference, and effective dependencies for each component. |
 | `Jido.Flow.encode_defaults/2` | Encodes partial Flow defaults as JSON data after schema validation. |
+| `Jido.Flow.references/1` | Locate each result reference at its consumer path, including the Flow output. |
 | `Jido.Flow.explain/1` | Returns the versioned canonical inspection data for a Flow. |
 | `Jido.Flow.from_action/1` | Builds the canonical one-step Flow for an Action module. |
 | `Jido.Flow.from_action!/1` | Builds the canonical one-step Flow for an Action module, or raises. |

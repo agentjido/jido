@@ -194,6 +194,12 @@ defmodule Jido.Flow do
           references: [String.t()],
           effective: [String.t()]
         }
+  @type reference_site :: %{
+          producer: String.t(),
+          result_path: Ref.path(),
+          consumer: String.t() | :output,
+          field_path: Ref.path()
+        }
   @type source_location :: %{optional(:file) => String.t(), optional(:line) => pos_integer()}
   @type source_map :: %{optional([term()]) => source_location()}
 
@@ -407,6 +413,24 @@ defmodule Jido.Flow do
           | {:error, Error.ValidationError.t()}
   def dependencies(flow) do
     with {:ok, _attrs, analysis} <- prepare(flow), do: {:ok, analysis.dependency_info}
+  end
+
+  @doc """
+  Lists every use of a component result in one canonical Flow graph.
+
+  `result_path` selects a value in the producer's result. `field_path`
+  locates the reference inside the consumer's canonical component or, for
+  `:output`, inside the Flow output. List and operand indexes start at zero.
+  An empty path denotes the whole value.
+
+  Components follow canonical dependency order. Within each consumer, sites
+  are sorted by field path. Output sites come last. Repeated uses and all
+  Choice options are included. Use `dependencies/1` for explicit `needs`.
+  Inspect each Scope branch or nested Flow separately.
+  """
+  @spec references(t()) :: {:ok, [reference_site()]} | {:error, Error.ValidationError.t()}
+  def references(flow) do
+    with {:ok, attrs, analysis} <- prepare(flow), do: {:ok, Inspection.references(attrs.output, analysis.ordered)}
   end
 
   @doc """

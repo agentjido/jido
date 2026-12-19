@@ -13,6 +13,10 @@ defmodule Jido.Telemetry.Exec do
   execution task exits. A whole-call deadline can interrupt the span.
   The process that runs an Action attempt reports its span. An attempt that
   a timeout, a deadline, or an exit stops emits `:start` and no `:stop`.
+
+  Standalone durable Action attempts include `:durable_ref`, a map with
+  `:namespace` and `:id`. Use this pair to group attempts across retries and
+  resumptions. Agent and trace fields keep their existing meanings.
   """
 
   alias Jido.Error
@@ -112,6 +116,7 @@ defmodule Jido.Telemetry.Exec do
     }
     |> Map.merge(flow_component_metadata(flow))
     |> Map.merge(runtime_correlation(context.runtime))
+    |> maybe_put(:durable_ref, durable_ref(context.runtime))
   end
 
   @doc false
@@ -187,6 +192,12 @@ defmodule Jido.Telemetry.Exec do
   end
 
   defp runtime_correlation(_runtime), do: %{}
+
+  defp durable_ref(%{__jido_wait_host__: %{execution_id: {:jido_execution, namespace, :durable, :flow, id}}})
+       when is_binary(namespace) and is_binary(id),
+       do: %{namespace: namespace, id: id}
+
+  defp durable_ref(_runtime), do: nil
 
   defp action_name(action) do
     if function_exported?(action, :name, 0), do: action.name(), else: Atom.to_string(action)

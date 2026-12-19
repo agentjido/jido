@@ -695,7 +695,9 @@ Disposition terms:
 | `Jido.Exec.Waits` | Removed | Portable data moved to Wait and workflow host operations moved to Runtime |
 | `Jido.Exec.Wait` | Keep | Canonical portable wait, ID, match, deadline, and input-validation value |
 | `Jido.Durable.Continuation` | Keep | Canonical portable suspended Flow and Handoff state with stable identity and definition fingerprint |
-| `Jido.Durable.Operation` | Keep | Local ownership, deadlines, and worker cleanup for direct Durable calls |
+| `Jido.Durable.Operation` | Keep | Local ownership, deadlines, component limits and worker cleanup for direct Durable calls |
+| `Jido.Durable.Inspection` | Keep | Project committed progress and wait evidence from one Persistence checkpoint |
+| `Jido.Durable.Discovery` | Keep | Validate namespace-scoped requests and return direct execution summaries from native storage |
 
 ### Agent domain
 

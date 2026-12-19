@@ -110,6 +110,11 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end
     end
 
+    def discover_executions(opts, page) do
+      {repo, source, options} = sql_context(opts)
+      protect_operation(fn -> Jido.Persistence.Ecto.Executions.discover(repo, source, options, page) end)
+    end
+
     defp agent_context(opts) do
       {repo, source, options} = sql_context(opts)
       table = Jido.Persistence.Ecto.Agent.table_name(source, repo.__adapter__())
@@ -591,6 +596,10 @@ defmodule Jido.Persistence.Ecto do
   @doc false
   def execution(opts, key, operation, request),
     do: call_or_unavailable!(:execution, [opts, key, operation, request])
+
+  @doc false
+  def discover_executions(opts, page),
+    do: call_or_unavailable!(:discover_executions, [opts, page])
 
   @doc false
   def read_agent_row(key, opts), do: call_or_unavailable!(:read_agent_row, [key, opts])

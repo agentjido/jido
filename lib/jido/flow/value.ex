@@ -115,10 +115,14 @@ defmodule Jido.Flow.Value do
 
   @doc false
   @spec result_references(term()) :: [Ref.t()]
-  def result_references(value) do
+  def result_references(value), do: result_references(value, fn ref, _path -> ref end)
+
+  @doc false
+  @spec result_references(term(), (Ref.t(), list() -> item)) :: [item] when item: term()
+  def result_references(value, project) do
     reducer = fn
-      %Ref{source: :result} = ref, _path, refs ->
-        {:cont, [ref | refs]}
+      %Ref{source: :result} = ref, path, refs ->
+        {:cont, [project.(ref, path) | refs]}
 
       _value, _path, refs ->
         {:cont, refs}
