@@ -361,7 +361,8 @@ defmodule JidoTest.Storage.RedisTest do
       refute_receive {:race_get, _second_getter}, 100
 
       send(first_getter, {:release_get, release_ref})
-      assert_receive {:race_get, second_getter}, 500
+      # After contention, :global.trans/2 can back off for more than 500 ms.
+      assert_receive {:race_get, second_getter}, 2_000
       send(second_getter, {:release_get, release_ref})
 
       assert [{:ok, %Thread{}}, {:ok, %Thread{}}] = Task.await_many([task_a, task_b], 2_000)
