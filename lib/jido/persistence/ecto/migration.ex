@@ -4,7 +4,8 @@ if Code.ensure_loaded?(Ecto.Migration) do
     Creates and removes the Ecto persistence tables.
 
     Version 1 creates the byte store. Version 2 creates both the byte store
-    and the Agent table. It does not convert existing records.
+    and the Agent table. Version 3 adds the five tables for native execution
+    storage. These migrations do not convert existing records.
 
     The host application owns the migration file and calls this helper from
     `up/0` and `down/0`. Always pin `:version` in that file so a later Jido
@@ -13,8 +14,8 @@ if Code.ensure_loaded?(Ecto.Migration) do
         defmodule MyApp.Repo.Migrations.CreateJidoPersistenceRecords do
           use Ecto.Migration
 
-          def up, do: Jido.Persistence.Ecto.Migration.up(version: 2)
-          def down, do: Jido.Persistence.Ecto.Migration.down(version: 2)
+          def up, do: Jido.Persistence.Ecto.Migration.up(version: 3)
+          def down, do: Jido.Persistence.Ecto.Migration.down(version: 3)
         end
 
     For a database with version 1, use `from: 1, version: 2` in both
@@ -27,7 +28,7 @@ if Code.ensure_loaded?(Ecto.Migration) do
 
     use Ecto.Migration
 
-    @current_version 2
+    @current_version 3
     @options [:prefix, :table, :version, :from]
 
     @doc "Returns the latest migration version."
@@ -89,6 +90,105 @@ if Code.ensure_loaded?(Ecto.Migration) do
       end
 
       create(index(agents, [:namespace, :agent_id, :partition], table_options(config, name: agents <> "_address")))
+    end
+
+    defp migrate_up(3, config) do
+      names = execution_tables(config)
+      opts = table_options(config, primary_key: false)
+      run = references(names.executions, table_options(config, column: :run_id, type: :binary, on_delete: :delete_all))
+
+      create table(names.executions, opts) do
+        add(:run_id, :binary, primary_key: true, null: false)
+        add(:key, :binary, null: false)
+        add(:namespace, :text, null: false)
+        add(:execution_id, :text, null: false)
+        add(:execution_kind, :text, null: false)
+        add(:partition, :text)
+        add(:agent_id, :text)
+        add(:flow_module, :text)
+        add(:flow_fingerprint, :text)
+        add(:revision, :bigint, null: false)
+        add(:write_token, :binary, null: false)
+        add(:status, :text, null: false)
+        add(:next_wake_at, :bigint)
+        add(:input, :map, null: false)
+        add(:recovery, :binary, null: false)
+        add(:digest, :binary, null: false)
+        add(:result, :map)
+        add(:error, :text)
+        add(:completed_at, :utc_datetime_usec)
+        timestamps(type: :utc_datetime_usec)
+      end
+
+      create(unique_index(names.executions, [:key], table_options(config, name: names.executions <> "_key")))
+
+      create(
+        index(
+          names.executions,
+          [:namespace, :status, :next_wake_at],
+          table_options(config, name: names.executions <> "_due")
+        )
+      )
+
+      create(
+        index(names.executions, [:namespace, :execution_id], table_options(config, name: names.executions <> "_lookup"))
+      )
+
+      create table(names.checkpoints, opts) do
+        add(:run_id, run, primary_key: true, null: false)
+        add(:revision, :bigint, primary_key: true, null: false)
+        add(:write_token, :binary, null: false)
+        add(:event_count, :integer, null: false)
+        add(:events, :binary, null: false)
+        add(:digest, :binary, null: false)
+        add(:inserted_at, :utc_datetime_usec, null: false)
+      end
+
+      create table(names.facts, opts) do
+        fact_columns(run)
+        add(:step_name, :text)
+      end
+
+      create table(names.waits, opts) do
+        fact_columns(run)
+        add(:wait_id, :text, null: false)
+        add(:kind, :text, null: false)
+        add(:deadline, :bigint)
+        add(:signal_id, :text)
+        add(:accepted_at, :bigint)
+      end
+
+      create(index(names.waits, [:run_id, :wait_id], table_options(config, name: names.waits <> "_lookup")))
+
+      create table(names.receipts, opts) do
+        add(:run_id, run, primary_key: true, null: false)
+        add(:slot, :binary, primary_key: true, null: false)
+        add(:signature, :binary, null: false)
+        add(:result, :map, null: false)
+        add(:recovery, :binary, null: false)
+        add(:digest, :binary, null: false)
+        add(:inserted_at, :utc_datetime_usec, null: false)
+      end
+    end
+
+    defp fact_columns(run) do
+      add(:run_id, run, primary_key: true, null: false)
+      add(:fact_hash, :binary, primary_key: true, null: false)
+      add(:revision, :bigint, null: false)
+      add(:value, :map, null: false)
+      add(:recovery, :binary, null: false)
+      add(:digest, :binary, null: false)
+    end
+
+    defp execution_tables(config),
+      do: Jido.Persistence.Ecto.Execution.tables(Atom.to_string(config.table), repo().__adapter__())
+
+    defp migrate_down(3, config) do
+      names = execution_tables(config)
+
+      for name <- [names.receipts, names.waits, names.facts, names.checkpoints, names.executions] do
+        drop(table(name, table_options(config, primary_key: false)))
+      end
     end
 
     defp migrate_down(2, config) do

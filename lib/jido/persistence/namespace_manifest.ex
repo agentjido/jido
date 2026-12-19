@@ -81,12 +81,12 @@ defmodule Jido.Persistence.NamespaceManifest do
 
   defp expected_manifest(config, namespace, _actual), do: build(config, namespace)
 
-  defp build(%Config{codec: codec, store: {adapter, _opts}}, namespace) do
+  defp build(%Config{codec: codec, store: {adapter, _opts}, execution_layout: layout}, namespace) do
     %{
       format: @format,
       namespace: namespace,
       codec: %{id: codec.id(), version: codec.version()},
-      records: %{agent: agent_format(adapter), execution: 3, wake: 3},
+      records: %{agent: agent_format(adapter), execution: if(layout == :native, do: "sql-v1", else: 3), wake: 3},
       wake: %{bucket_ms: @wake_bucket_ms, shards: @wake_shards}
     }
   end
