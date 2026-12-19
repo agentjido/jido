@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 155,
+      "active": 158,
       "coverage": 1.0,
-      "covered": 155
+      "covered": 158
     },
     "jido.action": {
       "active": 8,
@@ -46,9 +46,9 @@
       "covered": 1
     },
     "jido.persistence": {
-      "active": 2,
+      "active": 5,
       "coverage": 1.0,
-      "covered": 2
+      "covered": 5
     },
     "jido.plugin": {
       "active": 54,
@@ -3895,10 +3895,10 @@
       }
     },
     "jido.durable": {
-      "active": 6,
+      "active": 9,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 6,
+      "covered": 9,
       "form": "light",
       "obligations": {
         "jido.durable.I1": {
@@ -3994,6 +3994,50 @@
             "test ten Actions use 26 packed inserts and recover at every lost reply",
             "test the first worker insert checks the token of the metadata it created",
             "test the size fallback rejects a replaced producer checkpoint"
+          ]
+        },
+        "jido.durable.I7": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 6,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test an Action upgrade leaves a diagnostic header and blocks resume",
+            "test bad checkpoints stay distinct from a missing execution or changed code",
+            "test input receipts remain associated with the addressed wait",
+            "test restart preserves confirmed paths and receipt identity on file",
+            "test restart preserves confirmed paths and receipt identity on native",
+            "test restart preserves confirmed paths and receipt identity on packed"
+          ]
+        },
+        "jido.durable.I8": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test discovers saved references after restart and excludes other namespaces and Agent Turns",
+            "test only unresolved requests contribute to open or due work",
+            "test ready work and independent timer remain discoverable together after interruption",
+            "test rejects an execution ID that does not match the stored key",
+            "test rejects invalid filters and cursors and reports unsupported layouts"
+          ]
+        },
+        "jido.durable.I9": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 6,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a fresh budget continues from the confirmed component after restart",
+            "test a rejected checkpoint cannot report a successful pause or admit a successor",
+            "test a signal continues past an existing wait with one component of work",
+            "test independent components stop separately and a parallel block counts once",
+            "test invalid limits do not start work or accept input",
+            "test opening each independent timer counts once and resolving due timers is free"
           ]
         }
       }
@@ -4342,7 +4386,7 @@
         "jido.execution.I23": {
           "failing": 0,
           "kind": "functional",
-          "passing": 13,
+          "passing": 17,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4353,12 +4397,16 @@
             "test a failed immediate Flow stops both semantic spans with error outcomes",
             "test a returned Action error stops its span with an error outcome",
             "test an Action span contains bounded semantic metadata",
+            "test an escaping exception carries the attempt's durable reference",
             "test an immediate Flow emits one Flow span and Action attempt spans",
+            "test durable attempts retain a namespace and ID across retry and signal",
             "test lists the public Jido Exec telemetry events",
             "test managed execution combines Jido Action spans with Runic runtime events",
+            "test ordinary execution cannot supply a durable reference through user context",
             "test the whole-call deadline bounds a blocked Flow start handler",
             "test the whole-call deadline bounds a blocked Flow stop handler",
-            "test the whole-call deadline bounds the Flow name callback"
+            "test the whole-call deadline bounds the Flow name callback",
+            "test two durable instances distinguish the same execution ID and preserve Agent correlation"
           ]
         },
         "jido.execution.I25": {
@@ -4961,7 +5009,7 @@
         "jido.flow.I8": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 33,
+          "passing": 36,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4981,11 +5029,13 @@
             "test a carried field error in a data definition names the field that it replaced",
             "test a duplicate across component kinds points to the second occurrence",
             "test all component expression fields contribute static dependencies",
+            "test an invalid graph returns the validation error without partial sites",
             "test cycle errors retain blocked nodes and point to the first authored blocked component",
             "test data and Codec diagnostics use the same dependency order",
             "test direct, map, DSL, and stored graphs agree on valid and invalid dependencies",
             "test duplicates and missing references aggregate without cycle or Handoff cascades",
             "test error paths select the closest declaration before component or role hints",
+            "test every result use retains both paths and control dependencies stay separate",
             "test generated Flow plans use module validation and preserve input source locations",
             "test hydration rejects a registered module that is not available",
             "test lowering records component and option indices with their names and nested sources",
@@ -4994,6 +5044,7 @@
             "test new/1 rejects a value that is not a plain definition map",
             "test new/1 reports a Selection without options as a missing field",
             "test nil output retains canonical and stored graph error precedence",
+            "test selection and choice index each match, condition operand and fallback",
             "test the executable digest changes, and does not raise, when a target module is gone",
             "test the executable digest keeps the stored value for a Flow whose targets are loaded",
             "test validate/1 error paths identify a component by its name",
@@ -5003,10 +5054,11 @@
         "jido.flow.I9": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test every result use retains both paths and control dependencies stay separate",
             "test inspection allows explicit Action output envelope fields",
             "test validation, inspection, and compilation do not run Action work"
           ]
@@ -5911,6 +5963,60 @@
             "test an authority rejecting a malformed checkpoint leaves the row and token unchanged",
             "test an old tombstone without a manifest cannot be replaced by an SQL Agent",
             "test only an explicit Mesh upgrade may recover a retired module from SQL"
+          ]
+        }
+      }
+    },
+    "jido.persistence.execution_backend": {
+      "active": 3,
+      "app": "jido.persistence",
+      "coverage": 1.0,
+      "covered": 3,
+      "form": "light",
+      "obligations": {
+        "jido.persistence.execution_backend.I1": {
+          "failing": 0,
+          "kind": "persisted_format",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Mesh keeps execution storage at the authority and limits peers to their Agents",
+            "test SQL rows supply the saved result without any binary execution records",
+            "test migration three adds and removes only the execution tables",
+            "test native execution storage is opt-in and cannot reinterpret a binary namespace",
+            "test native storage requires the running SQLite connections to enforce foreign keys"
+          ]
+        },
+        "jido.persistence.execution_backend.I2": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a lost transaction reply verifies the original write and never appends a duplicate",
+            "test a rejected fact rolls back the whole batch, then recovery continues",
+            "test a stale worker cannot publish progress after a replacement registers",
+            "test an obsolete deletion cannot remove a different run with the same ID",
+            "test native writes reject a surrounding SQL transaction"
+          ]
+        },
+        "jido.persistence.execution_backend.I3": {
+          "failing": 0,
+          "kind": "persisted_format",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Agent Turns retain their checkpoint until terminal Agent commit and survive restart",
+            "test a fact can span the packed limit and preserve non-JSON values",
+            "test a restart restores a timed wait and accepts a Signal exactly once",
+            "test a timer resumes across both Term compression settings and stored identity dictionaries",
+            "test missing or corrupt rows stop recovery without a fresh start",
+            "test terminal errors remain failed across a restart and allow cleanup",
+            "test tool slots are independent and replay returns the saved result without another call",
+            "test worker replay loads pending lifecycle inputs and keeps completed values as references"
           ]
         }
       }
@@ -7719,8 +7825,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 317,
+    "active": 323,
     "coverage": 1.0,
-    "covered": 317
+    "covered": 323
   }
 }

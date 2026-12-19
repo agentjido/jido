@@ -1,17 +1,31 @@
 defmodule Jido.Durable.Discovery do
-  @moduledoc false
+  @moduledoc """
+  Page and entry types for `Jido.Durable.list_executions/2`.
+
+  Each entry describes one stored direct execution in the instance namespace.
+  A prepared run has a saved command but no graph checkpoint yet. The saved
+  state can lag a live worker. Use `Jido.Durable.status/2` before acting.
+
+  Entries are ordered by storage run ID. This order has no time meaning.
+  Use the opaque cursor with the same namespace and filter. A nil cursor
+  in the response ends the scan. Each page reads the current database, so
+  a concurrent change can affect later pages.
+  """
 
   alias Jido.Durable.Ref
   alias Jido.Instance.RuntimeStore
   alias Jido.Persistence.{Config, Ecto, Store}
   alias Jido.Persistence.Ecto.{AgentRow, ExecutionRow}
 
+  @typedoc "A reference and its saved progress without input or output payloads."
   @type entry :: %{
           ref: Ref.t(),
           revision: non_neg_integer(),
           state: :prepared | :ready | :waiting | :failed | :completed | :uncertain,
           next_wake_at: non_neg_integer() | nil
         }
+
+  @typedoc "A bounded list and a cursor for the next page."
   @type page :: %{entries: [entry()], next_cursor: binary() | nil}
 
   @states %{
@@ -23,6 +37,7 @@ defmodule Jido.Durable.Discovery do
     "uncertain" => :uncertain
   }
 
+  @doc false
   @spec list(atom(), Config.t(), keyword()) :: {:ok, page()} | {:error, term()}
   def list(jido, %Config{execution_layout: :native, store: {Ecto, store}}, opts) do
     namespace = RuntimeStore.instance_namespace(jido)
