@@ -376,6 +376,31 @@ Defines the canonical Jido Flow data artifact and compile-time module DSL.
 | `Jido.Flow.to_map/1` | Converts a Flow artifact to its deterministic semantic map. |
 | `Jido.Flow.validate/1` | Validates the exact canonical Flow structure. |
 
+### `Jido.Flow.Builder`
+
+Use ordinary functions to assemble a Flow at run time. See
+[Build a data definition with pipes](../flow-data/authoring-runtime-data.md#build-a-data-definition-with-pipes).
+
+| Function | Summary |
+| --- | --- |
+| `Jido.Flow.Builder.new/2` | Starts a named definition with optional schemas and description. |
+| `Jido.Flow.Builder.step/4` | Calls an Action with the input or preceding result. |
+| `Jido.Flow.Builder.subflow/4` | Calls a child Flow module. |
+| `Jido.Flow.Builder.map/4` | Applies an Action to each item and keeps the results in order. |
+| `Jido.Flow.Builder.reduce/4` | Passes an accumulator through the items in order. |
+| `Jido.Flow.Builder.parallel/3` | Runs named Actions in parallel. |
+| `Jido.Flow.Builder.choice/3` | Selects the first matching Action or the fallback. |
+| `Jido.Flow.Builder.scope/3` | Runs nested Flows until one succeeds. |
+| `Jido.Flow.Builder.iterate/3` | Repeats an Action or Flow within a limit. |
+| `Jido.Flow.Builder.invoke/3` | Selects work to continue in the current execution. |
+| `Jido.Flow.Builder.handoff/3` | Ends the Flow with a successor Instruction. |
+| `Jido.Flow.Builder.timer/3` | Waits for a delay. |
+| `Jido.Flow.Builder.await/3` | Waits for a matching event. |
+| `Jido.Flow.Builder.selection/3` | Waits for the first matching event or timer. |
+| `Jido.Flow.Builder.output/2` | Selects the final output expression. |
+| `Jido.Flow.Builder.build/2` | Returns a validated Flow or its validation error. |
+| `Jido.Flow.Builder.build!/2` | Returns a validated Flow or raises its validation error. |
+
 ### `Jido.Flow.Ref`
 
 A portable reference in a canonical Flow expression.

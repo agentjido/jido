@@ -58,7 +58,7 @@ modules:
 
 ## Purpose
 
-Check focused facets of the [reviewed public promises](../../../guides/public-api-contract-review.md). The module reference defines the supported API. Passing tags are evidence for these facets, not complete branch or acceptance-matrix coverage.
+Check selected behaviors in the [public Flow API](../../../guides/reference/public-api-reference.md#flows-and-expressions). The module reference defines the supported API. Passing tags are evidence for these facets, not complete branch or acceptance-matrix coverage.
 
 ### jido.flow.I7 — Authoring forms preserve one Flow meaning
 - **scope:** `Jido.Flow.new/1, Jido.Flow.__using__/1, Jido.Flow.Codec`
