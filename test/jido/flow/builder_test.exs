@@ -1,6 +1,6 @@
 defmodule Jido.Flow.BuilderTest do
-  use Covenant.Case, component: "jido.flow", async: true
-  @moduletag obligation: "jido.flow.I16"
+  use Covenant.Case, component: "jido.flow.builder", async: true
+  @moduletag obligation: "jido.flow.builder.I1"
 
   alias Jido.Flow.Builder, as: Flow
   alias Jido.Flow.Ref
