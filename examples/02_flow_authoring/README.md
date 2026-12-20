@@ -13,6 +13,7 @@ canonical Flow data and a shallow dependency graph.
 | [Validation](02_06_validation/README.md) | Reject invalid references and cycles. |
 | [Inputs and Output](02_07_inputs_and_output/README.md) | Validate input and explicit output. |
 | [Compiled Program](02_08_compiled_program/README.md) | Keep compound components shallow. |
+| [Functional Builder](02_09_functional_builder/README.md) | Build one round of jury deliberation with pipes. |
 
 Run the group with:
 

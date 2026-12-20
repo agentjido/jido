@@ -10,7 +10,7 @@ Jido has three ways to author a Flow. Each one produces the same canonical `Jido
 | Form | Use it when | Entry point |
 | --- | --- | --- |
 | Flow module DSL | You know the definition at compile time. | `use Jido.Flow` |
-| Data definition | Your code assembles the definition at run time. | `Jido.Flow.new/1` |
+| Data definition | Your code assembles the definition at run time. | `Jido.Flow.new/1` or `Jido.Flow.Builder` |
 | Stored document | You load a saved definition. | `Jido.Codec.decode_json/2` |
 
 Start with the DSL when you can. It supports inline Step bodies and compile-time extensions, which the other two forms do not. See [Flows](../flows/flows.md).
@@ -94,6 +94,74 @@ end
 ```
 
 Each Step reads the previous Step through a result reference. The reference creates the dependency, so the order of the `components` list does not matter. See [Flow Data Definitions](flow-data.md) for every component kind.
+
+## Build a data definition with pipes
+
+Use `Jido.Flow.Builder` to assemble steps in Elixir. For example, reuse the
+discount step above for two price quotes. The first quote applies only the
+discount. The second adds tax to the discounted total.
+
+```elixir
+alias Jido.Flow.Builder, as: Flow
+alias Jido.Flow.Ref
+
+base =
+  Flow.new("quote")
+  |> Flow.step(:discount, InvoicePipeline.ApplyDiscount,
+    params: %{total_cents: Ref.input(:total_cents), percent: 10}
+  )
+
+{:ok, discounted} = Flow.build(base)
+
+{:ok, taxed} =
+  base
+  |> Flow.step(:tax, InvoicePipeline.AddTax,
+    params: %{total_cents: Ref.result(:discount, :total_cents), percent: 20}
+  )
+  |> Flow.build()
+
+{:ok, %{total_cents: 9_000}} = Jido.Exec.run(discounted, %{total_cents: 10_000})
+{:ok, %{total_cents: 10_800}} = Jido.Exec.run(taxed, %{total_cents: 10_000})
+```
+
+Each Step defaults to the preceding result, or to the whole input for the
+first Step. Explicit `params:` replace this default. References and `needs:`
+determine order. Two steps that read only the input can run independently.
+Use `needs: [:discount]` to wait for the discount without reading its result.
+
+### Pass a collection between Actions
+
+A design jury can share findings, update each juror's beliefs and then vote.
+The application supplies the four named Actions.
+
+```elixir
+alias Jido.Flow.Builder, as: Flow
+
+Flow.new("deliberation")
+|> Flow.reduce(:discussion, Converse, over: :jurors)
+|> Flow.map(:beliefs, UpdateBeliefs, over: :jurors)
+|> Flow.map(:votes, CastVerdict)
+|> Flow.step(:consensus, EvaluateConsensus)
+|> Flow.build()
+```
+
+| Action | Default parameters |
+| --- | --- |
+| `Converse` | `%{item: juror, acc: discussion_so_far}`. The first accumulator is `%{}`. |
+| `UpdateBeliefs` | `%{item: juror, shared: discussion}` |
+| `CastVerdict` | `%{item: updated_juror}` |
+| `EvaluateConsensus` | `%{votes: votes}` |
+
+After Map or Parallel, omit `:over` to consume its list. Repeating the same
+input key immediately after Map also uses its updated items. Use
+`over: Ref.input(:jurors)` for the original list or
+`over: Ref.result(:beliefs)` to name the producer explicitly.
+
+By default, the Flow returns the last result. A final Map or Parallel
+returns a map keyed by the component name. End with
+`Flow.output(%{votes: Ref.result(:votes)})` before `Flow.build()` to choose
+a different output. Use the module DSL for inline code and extensions.
+See `Jido.Flow.Builder` for branches, loops, waits and other components.
 
 ## Keep run data out of the definition
 
