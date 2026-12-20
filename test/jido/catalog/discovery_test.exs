@@ -305,6 +305,7 @@ defmodule Jido.Catalog.DiscoveryTest do
     expected = [
       Jido.AI.Agent.Plugin,
       Jido.Plugin.Timer,
+      Jido.Plugin.Regulator,
       Jido.Plugin.SensorManager,
       Jido.Plugin.Statechart,
       Jido.Plugin.Bus.Manager,

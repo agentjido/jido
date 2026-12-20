@@ -1,0 +1,115 @@
+defmodule Jido.Regulator.Evaluation do
+  @moduledoc false
+  alias Jido.{Exec, Joi}
+  alias Jido.Agent.Schema
+
+  @attempt_limit 3
+  @window_ms :timer.minutes(1)
+  @deadline_ms 1_500
+
+  @reading Joi.object(
+             %{
+               compliant: Joi.boolean(),
+               evidence: Joi.map() |> Joi.refine({__MODULE__, :validate_evidence, []}) |> Joi.optional(),
+               guidance: Joi.string() |> Joi.optional()
+             },
+             unrecognized_keys: :error
+           )
+
+  def check_schema, do: @reading
+
+  def validate_options(controls, opts) do
+    allow = Keyword.get(opts, :allow, [])
+    context = Keyword.get(opts, :context, %{})
+
+    if Keyword.keyword?(allow) and Enum.uniq(Keyword.keys(allow)) == Keyword.keys(allow) and
+         Enum.all?(allow, fn {name, fix} ->
+           not is_nil(fix) and Enum.any?(controls, &(&1.name == name and &1.fix == fix))
+         end) and is_map(context) and not is_struct(context) do
+      :ok
+    else
+      Schema.authoring_error("Expected a host context map and named, declared fix targets")
+    end
+  end
+
+  def initial, do: %{last: nil, last_attempt: nil, attempts: 0, repairs: 0, paused: false, recent: []}
+
+  def run(config, previous, opts) do
+    context = Keyword.get(opts, :context, %{})
+    allow = Keyword.get(opts, :allow, [])
+
+    Map.new(config.controls, fn item ->
+      state = Map.get(previous, item.name, initial())
+      authorized = config.mode == :enforce and item.fix != nil and allow[item.name] == item.fix
+      {item.name, evaluate(item, state, context, authorized)}
+    end)
+  end
+
+  defp evaluate(item, state, context, authorized) do
+    reading = read(item, context)
+    minute = System.system_time(:millisecond) - @window_ms
+    recent = Enum.filter(state.recent, &(&1 > minute))
+    state = %{state | last: reading, recent: recent}
+
+    cond do
+      reading.status == :met and is_map_key(reading, :evidence) -> %{state | paused: false}
+      reading.status != :drift or not authorized or state.paused -> state
+      not Map.has_key?(reading, :evidence) -> state
+      length(recent) >= @attempt_limit -> %{state | last: Map.put(reading, :limited, true)}
+      true -> repair(item, state, context)
+    end
+  end
+
+  defp read(item, context) do
+    with {:ok, %{compliant: verdict} = result} when is_boolean(verdict) <-
+           execute(item.check, item.params, context),
+         :ok <- Joi.validate(@reading, result) do
+      Map.put(result, :status, if(verdict, do: :met, else: :drift))
+    else
+      _invalid -> %{status: :unknown}
+    end
+  end
+
+  def validate_evidence(evidence, _opts) do
+    if is_map(evidence) and not is_struct(evidence) and map_size(evidence) > 0 and
+         Jido.Codec.Term.valid?(evidence) and
+         Enum.all?(evidence, fn {key, value} -> key != nil and value not in [nil, :unknown] end) do
+      :ok
+    else
+      {:error, "Expected a nonempty map of known, portable observations"}
+    end
+  end
+
+  defp repair(item, state, context) do
+    observation = Map.delete(state.last, :status)
+    now = System.system_time(:millisecond)
+    response = execute(item.fix, item.params, Map.put(context, :regulator, observation))
+
+    verification =
+      case read(item, context) do
+        %{evidence: _} = verified -> verified
+        _ -> %{status: :unknown}
+      end
+
+    status = outcome(response, verification.status)
+
+    %{
+      state
+      | last: %{status: status, observation: observation, verification: verification},
+        last_attempt: status,
+        attempts: state.attempts + 1,
+        repairs: state.repairs + if(status == :repaired, do: 1, else: 0),
+        paused: verification.status != :met,
+        recent: [now | state.recent]
+    }
+  end
+
+  defp outcome(_response, :unknown), do: :unverified
+  defp outcome({:error, %{details: %{reason: :conflict}}}, _), do: :conflict
+  defp outcome({:ok, _}, :met), do: :repaired
+  defp outcome(_response, _status), do: :failed
+
+  defp execute(target, params, context) do
+    Exec.run(target, params, context, deadline_ms: @deadline_ms)
+  end
+end
