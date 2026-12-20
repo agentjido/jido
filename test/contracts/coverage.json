@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 155,
+      "active": 156,
       "coverage": 1.0,
-      "covered": 155
+      "covered": 156
     },
     "jido.action": {
       "active": 8,
@@ -4839,10 +4839,10 @@
       }
     },
     "jido.flow": {
-      "active": 9,
+      "active": 10,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 9,
+      "covered": 10,
       "form": "light",
       "obligations": {
         "jido.flow.I10": {
@@ -4970,6 +4970,27 @@
             "test the encoder reports a missing trusted action inside a Choice option",
             "test unknown module text is never resolved without a Registry entry",
             "test version one documents reject with an explicit Dispatch migration error"
+          ]
+        },
+        "jido.flow.I16": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 12,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Jido can stop on an item failure or return individual errors",
+            "test a bounded loop can stop early or fail at its limit",
+            "test a repeated key, an omitted source and a result reference all use the updated items",
+            "test builder option errors point to the offending operation",
+            "test explicit inputs bypass the previous map and different keys stay independent",
+            "test explicit parameters replace defaults and preserve control edges",
+            "test invalid conditions, waits, cycles, targets and terminal edges stay visible",
+            "test native validation handles empty graphs, duplicate names and unknown references",
+            "test one definition can branch at authoring time and end in either a list or a fold",
+            "test option validation happens before defaults can hide duplicate keys",
+            "test output, metadata, item references and a literal list",
+            "test steps accept the whole input and forward the previous result"
           ]
         },
         "jido.flow.I7": {
@@ -7839,8 +7860,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 323,
+    "active": 324,
     "coverage": 1.0,
-    "covered": 323
+    "covered": 324
   }
 }
