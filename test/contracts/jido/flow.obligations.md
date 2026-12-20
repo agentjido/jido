@@ -1,6 +1,7 @@
 ---
 modules:
   - Jido.Flow
+  - Jido.Flow.Builder
   - Jido.Flow.Codec
   - Jido.Flow.Codec.Limits
   - Jido.Flow.Codec.Paths
@@ -111,4 +112,10 @@ Check focused facets of the [reviewed public promises](../../../guides/public-ap
 - **scope:** `Jido.Codec.decode/2, Jido.Flow.Codec`
 - **must:** Reject malformed fields, unknown keys, invalid UTF-8, unsupported tags, and documents over the stated depth, width, or total-node limits. Safety checks precede envelope checks. Decode returns the first error; diagnosis returns errors from the current phase with useful JSON paths and the same semantic field order as data definitions. Never return a partial Flow.
 - **kind:** security
+- **status:** active
+
+### jido.flow.I16 — Builder defaults produce ordinary Flow data
+- **scope:** `Jido.Flow.Builder`
+- **must:** Turn a pipeline into the same validated Flow as the equivalent data definition. Preserve explicit parameters, collection references, dependencies and output. Pass updated items to the next Map over the same key. Reject unknown builder options. Return graph validation errors from build and raise them from build!.
+- **kind:** functional
 - **status:** active

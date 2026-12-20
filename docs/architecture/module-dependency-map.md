@@ -659,6 +659,7 @@ Disposition terms:
 | Current module | Disposition | Target or reason |
 |---|---|---|
 | `Jido.Flow` | Keep | Canonical declarative graph artifact and authoring API |
+| `Jido.Flow.Builder` | Keep | Assemble data definitions for `Jido.Flow.new/1` with ordinary functions |
 | `Jido.Flow.Codec` | Keep | Flow-owned encoding behavior, if current production use requires it |
 | `Jido.Flow.Component` | Keep | Canonical component union and validation |
 | `Jido.Flow.DSL` | Keep | Compile-time DSL boundary |
