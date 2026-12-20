@@ -1,7 +1,7 @@
 defmodule Jido.Regulator.Evaluation do
   @moduledoc false
-  alias Jido.{Exec, Joi}
   alias Jido.Agent.Schema
+  alias Jido.{Exec, Joi}
 
   @attempt_limit 3
   @window_ms :timer.minutes(1)
@@ -71,14 +71,18 @@ defmodule Jido.Regulator.Evaluation do
   end
 
   def validate_evidence(evidence, _opts) do
-    if is_map(evidence) and not is_struct(evidence) and map_size(evidence) > 0 and
-         Jido.Codec.Term.valid?(evidence) and
-         Enum.all?(evidence, fn {key, value} -> key != nil and value not in [nil, :unknown] end) do
+    if is_map(evidence) and map_size(evidence) > 0 and Jido.Codec.Term.valid?(evidence) and known?(evidence) do
       :ok
     else
       {:error, "Expected a nonempty map of known, portable observations"}
     end
   end
+
+  defp known?(value) when is_struct(value), do: false
+  defp known?(value) when is_map(value), do: Enum.all?(value, fn {key, item} -> known?(key) and known?(item) end)
+  defp known?(value) when is_list(value), do: Enum.all?(value, &known?/1)
+  defp known?(value) when is_tuple(value), do: known?(Tuple.to_list(value))
+  defp known?(value), do: value not in [nil, :unknown]
 
   defp repair(item, state, context) do
     observation = Map.delete(state.last, :status)

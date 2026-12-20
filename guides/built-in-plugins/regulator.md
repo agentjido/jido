@@ -139,7 +139,8 @@ cannot prevent I/O inside application code. It discards returned effects
 and handoffs. It treats a check that returns them as unknown.
 
 Return an explicit boolean `:compliant`. You can include a nonempty
-`:evidence` map and a `:guidance` string. Keep credentials out of
+`:evidence` map and a `:guidance` string. The map must contain portable
+data with no structs, `nil` or `:unknown`, even in nested values. Keep credentials out of
 params and results. Validate domain fields in the check. Include a version
 or observed value that the fix can compare atomically. A false verdict
 without evidence reports drift and permits no write. A failed check or

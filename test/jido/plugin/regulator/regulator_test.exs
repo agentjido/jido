@@ -192,6 +192,8 @@ defmodule Jido.Plugin.RegulatorTest do
       {:ok, %{compliant: false, evidence: %{}}},
       {:ok, %{compliant: false, evidence: %{actual: nil}}},
       {:ok, %{compliant: false, evidence: %{actual: :unknown}}},
+      {:ok, %{compliant: false, evidence: %{observations: [%{actual: :unknown}]}}},
+      {:ok, %{compliant: false, evidence: %{range: {1, nil}}}},
       {:ok, %{compliant: false, evidence: %{owner: self()}}},
       {:ok, %{compliant: false, evidence: %{actual: 12}, guidance: 5}},
       {:ok, %{compliant: false, evidence: %{actual: 12}}, [Jido.Plugin.Timer.cancel(:heartbeat)]}

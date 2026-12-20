@@ -19,10 +19,12 @@ defmodule Jido.Plugin.Regulator do
   targets, parameters, results, services, or write authority.
   """
   alias Jido.Agent.Schema
+  alias Jido.AgentServer
+  alias Jido.Joi
   alias Jido.Plugin.Regulator.{Command, Update}
   alias Jido.Plugin.Timer
   alias Jido.Regulator.{DSL, Evaluation}
-  alias Jido.{AgentServer, Joi, Signal}
+  alias Jido.Signal
 
   @section %Spark.Dsl.Section{name: :__regulation__, schema: [definition: [type: :any]]}
   use Jido.Plugin,
