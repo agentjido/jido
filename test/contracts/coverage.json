@@ -3395,7 +3395,7 @@
         "jido.ai.structured_calls.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 6,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3404,7 +3404,9 @@
             "test one operation receives a closed schema and returns typed values and reported usage",
             "test only accepts typed object schemas before inference",
             "test rejects extra keys, ambiguous names and wrong wire types at any depth",
-            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
+            "test tagged alternatives and intersections accept only declared keys",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint",
+            "test union answers keep the wire type regardless of branch order"
           ]
         }
       }
