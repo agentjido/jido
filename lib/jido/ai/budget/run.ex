@@ -20,6 +20,7 @@ defmodule Jido.AI.Budget.Run do
       result = fun.(%{jido_ai_budget: owner})
       {result, Agent.get(owner, &report/1)}
     after
+      Process.unlink(owner)
       Agent.stop(owner)
     end
   end
@@ -58,7 +59,7 @@ defmodule Jido.AI.Budget.Run do
     Map.merge(limits, %{
       model_calls: 0,
       started_at_ms: now(),
-      in_flight: 0,
+      callers: [],
       usage: Usage.zero(),
       stop_reason: nil,
       unpriced_calls: 0,
@@ -66,23 +67,24 @@ defmodule Jido.AI.Budget.Run do
     })
   end
 
-  defp reserve(owner) when is_pid(owner) do
-    Agent.get_and_update(owner, &admit/1)
+  defp reserve(owner) when is_pid(owner) and node(owner) == node() do
+    caller = self()
+    Agent.get_and_update(owner, &admit(settle_exits(&1), caller))
   catch
     :exit, _ -> {:error, {:budget, :closed}}
   end
 
   defp reserve(_), do: {:error, {:budget, :closed}}
 
-  defp admit(%{stop_reason: reason} = state) when not is_nil(reason),
+  defp admit(%{stop_reason: reason} = state, _caller) when not is_nil(reason),
     do: {{:error, {:budget, reason}}, state}
 
-  defp admit(state) do
+  defp admit(state, caller) do
     time = now()
 
     case Budget.before_model(state, time) do
       :ok ->
-        next = %{state | model_calls: state.model_calls + 1, in_flight: state.in_flight + 1}
+        next = %{state | model_calls: state.model_calls + 1, callers: [caller | state.callers]}
         {{:ok, Budget.remaining_elapsed_ms(state, time)}, next}
 
       {:error, reason, _message} ->
@@ -107,12 +109,14 @@ defmodule Jido.AI.Budget.Run do
     normalized = Usage.normalize(raw)
     priced = counter?(normalized[:total_cost])
 
+    caller = self()
+
     Agent.update(owner, fn state ->
       metered = metered?(state, raw, normalized)
 
       %{
         state
-        | in_flight: state.in_flight - 1,
+        | callers: List.delete(state.callers, caller),
           usage: Usage.add(state.usage, normalized),
           unpriced_calls: state.unpriced_calls + if(priced, do: 0, else: 1),
           unmetered_calls: state.unmetered_calls + if(metered, do: 0, else: 1),
@@ -151,8 +155,30 @@ defmodule Jido.AI.Budget.Run do
 
   defp missing(_state, _, _), do: nil
 
+  # A killed local task cannot run the completion handler. Count each
+  # abandoned attempt before granting more work or returning the totals.
+  defp settle_exits(state) do
+    live = Enum.filter(state.callers, &Process.alive?/1)
+    lost = length(state.callers) - length(live)
+
+    if lost > 0 do
+      %{
+        state
+        | callers: live,
+          unmetered_calls: state.unmetered_calls + lost,
+          unpriced_calls: state.unpriced_calls + lost,
+          stop_reason: state.stop_reason || missing(state, false, false)
+      }
+    else
+      state
+    end
+  end
+
   defp report(state) do
+    state = settle_exits(state)
+
     state
+    |> Map.put(:in_flight, length(state.callers))
     |> Map.take([:model_calls, :usage, :in_flight, :stop_reason, :unpriced_calls, :unmetered_calls])
     |> Map.merge(Budget.summary(state, now()))
   end

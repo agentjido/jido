@@ -95,11 +95,47 @@ defmodule Jido.AI.StructuredOutput do
     end
   end
 
+  # Decode field names only. Coercing values can select the wrong union branch.
+  defp declared_keys(data, schemas) when is_map(data) do
+    branches = Enum.flat_map(schemas, &alternatives/1)
+    fields = branches |> Enum.flat_map(&object_fields/1) |> Enum.group_by(fn {key, _} -> to_string(key) end)
+    values = for branch <- branches, {:ok, _, value} <- [Schema.map_types(branch)], not is_nil(value), do: value
+
+    Map.new(data, fn {key, value} ->
+      case Map.get(fields, key) do
+        nil -> {key, declared_keys(value, values)}
+        [{name, _} | _] = matches -> {name, declared_keys(value, Enum.map(matches, &elem(&1, 1)))}
+      end
+    end)
+  end
+
+  defp declared_keys(data, schemas) when is_list(data) do
+    items = for schema <- schemas, branch <- alternatives(schema), {:ok, item} <- [Schema.inner(branch)], do: item
+    Enum.map(data, &declared_keys(&1, items))
+  end
+
+  defp declared_keys(data, _), do: data
+
+  defp alternatives(schema) do
+    case Schema.branches(schema) do
+      {:ok, branches} when is_map(branches) -> Enum.flat_map(Map.values(branches), &alternatives/1)
+      {:ok, branches} -> Enum.flat_map(branches, &alternatives/1)
+      :error -> [schema]
+    end
+  end
+
+  defp object_fields(schema) do
+    case Schema.fields(schema) do
+      {:ok, fields} when is_list(fields) -> fields
+      _ -> []
+    end
+  end
+
   defp parse(schema, wire, object) do
-    # The wire check prevents key coercion from also accepting stringified numbers.
+    # Check the original wire value independently of the parsed Joi result.
     with {:ok, encoded} <- Jason.encode(object, maps: :strict),
          {:ok, data} <- Jason.decode(encoded),
-         {:ok, value} <- Joi.parse(Schema.close(schema), data, coerce: true),
+         {:ok, value} <- Joi.parse(Schema.close(schema), declared_keys(data, [schema])),
          {:ok, _} <- ReqLLM.Schema.validate(data, wire) do
       {:ok, value}
     else

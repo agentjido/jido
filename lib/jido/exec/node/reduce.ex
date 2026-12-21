@@ -100,6 +100,9 @@ defmodule Jido.Exec.Node.Reduce do
       {:ok, _value, _effects} = success ->
         success
 
+      {:error, %{details: %{item_index: _, item_id: _}}} = nested when not is_nil(node.child_workflow) ->
+        nested
+
       {:error, error} ->
         {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
     end

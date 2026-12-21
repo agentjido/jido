@@ -37,6 +37,15 @@ defmodule Jido.Exec.LoopFlowTest do
     assert details.item_index == 1
   end
 
+  test "a nested reduce keeps the failing cell position" do
+    row = Flow.new("row") |> Flow.reduce(:cells, Speak, over: Ref.input(:item), initial: %{}) |> Flow.build!()
+    grid = Flow.new("grid") |> Flow.reduce(:rows, row, over: :rows, initial: %{}) |> Flow.build!()
+
+    assert {:error, %{details: details}} = Jido.Exec.run(grid, %{rows: [[:pass, :fail]]})
+    assert details.node_path == ["rows", "cells"]
+    assert details.item_index == 1
+  end
+
   test "inspection and identity include the steps in both bodies" do
     trial = trial(turn())
     assert {:ok, %{bodies: %{"cycles" => cycle}}} = Jido.Flow.explain(trial)

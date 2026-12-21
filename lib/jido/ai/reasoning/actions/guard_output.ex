@@ -71,8 +71,15 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
     Guards.check({:ok, decision(reason)}, :output, params, context)
   end
 
-  defp invalid_object?(%{output_schema: schema}, output) when is_map(schema),
-    do: match?({:error, _}, ReqLLM.Schema.validate(output, schema))
+  defp invalid_object?(%{output_schema: schema}, output) when is_map(schema) do
+    with {:ok, encoded} <- Jason.encode(output, maps: :strict),
+         {:ok, data} <- Jason.decode(encoded),
+         {:ok, _} <- ReqLLM.Schema.validate(data, schema) do
+      false
+    else
+      _ -> true
+    end
+  end
 
   defp invalid_object?(_turn, _output), do: false
 
