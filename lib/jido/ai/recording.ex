@@ -7,7 +7,7 @@ defmodule Jido.AI.Recording do
   before the callback returns. Calls can finish in any order.
 
   A recording contains digests of the request and IDs, response objects
-  and selected usage counters and flags. It can contain private data. Use synthetic inputs and
+  and selected usage counters, tool names, units and flags. It can contain private data. Use synthetic inputs and
   answers for shared fixtures. The caller controls storage. Nothing is
   written automatically.
 
@@ -23,7 +23,10 @@ defmodule Jido.AI.Recording do
   @errors ~w(timeout rate_limit rate_limited overload overloaded unavailable closed provider_error invalid_object_response)a
   @error_codes Map.new(@errors, &{Atom.to_string(&1), &1})
   @usage ~w(input output input_tokens output_tokens prompt_tokens completion_tokens total_tokens
-            cache_read_tokens cache_write_tokens reasoning
+            cache_read_tokens cache_write_tokens cached_tokens cache_creation_tokens
+            cache_read_input_tokens cache_creation_input_tokens cached_input cache_creation
+            cacheReadInputTokens cacheWriteInputTokens cacheReadInputTokenCount cacheWriteInputTokenCount
+            cache_write_input_tokens reasoning
             reasoning_tokens tool_use_input_tokens compute_units input_cost output_cost reasoning_cost total_cost)
   @flags ~w(input_includes_cached billing_usage_complete add_reasoning_to_cost)
   @reported ~w(input output cache_read cache_write)
@@ -168,6 +171,46 @@ defmodule Jido.AI.Recording do
 
   defp keep_usage({key, value}, acc) when key in @usage and is_number(value), do: Map.put(acc, key, value)
   defp keep_usage({key, value}, acc) when key in @flags and is_boolean(value), do: Map.put(acc, key, value)
+
+  defp keep_usage({key, groups}, acc) when key in ["cache_write_tokens_by_ttl", "cache_creation"] and is_map(groups) do
+    counts =
+      for {ttl, count} <- groups,
+          is_atom(ttl) or is_binary(ttl),
+          is_integer(count) and count >= 0,
+          into: %{},
+          do: {to_string(ttl), count}
+
+    Map.put(acc, key, counts)
+  end
+
+  defp keep_usage({key, details}, acc)
+       when key in ["prompt_tokens_details", "input_tokens_details"] and is_map(details) do
+    case Map.get(details, :cached_tokens, details["cached_tokens"]) do
+      count when is_integer(count) and count >= 0 -> Map.put(acc, key, %{"cached_tokens" => count})
+      _ -> acc
+    end
+  end
+
+  defp keep_usage({"tool_usage", tools}, acc) when is_map(tools) do
+    counts =
+      for {tool, entry} <- tools,
+          is_map(entry),
+          is_atom(tool) or is_binary(tool),
+          count = Map.get(entry, :count, entry["count"]),
+          is_number(count) and count >= 0,
+          into: %{} do
+        unit = Map.get(entry, :unit, entry["unit"])
+        fields = %{"count" => count}
+
+        if is_binary(unit) or (is_atom(unit) and not is_nil(unit)) do
+          {to_string(tool), Map.put(fields, "unit", to_string(unit))}
+        else
+          {to_string(tool), fields}
+        end
+      end
+
+    Map.put(acc, "tool_usage", counts)
+  end
 
   # A normalized zero can mean that the provider never reported the counter.
   defp keep_usage({"usage_reported", flags}, acc) when is_map(flags) do

@@ -48,6 +48,40 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
     end
   end
 
+  test "cache hits, writes and tool counts survive a JSON round trip" do
+    for usage <- [
+          %{
+            input_tokens: 10,
+            output_tokens: 2,
+            cached_tokens: 80,
+            cache_read_input_tokens: 80,
+            cache_creation_input_tokens: 9,
+            cache_creation: %{ephemeral_5m_input_tokens: 9}
+          },
+          %{
+            prompt_tokens: 100,
+            completion_tokens: 7,
+            prompt_tokens_details: %{cached_tokens: 85, debug: "provider-secret"}
+          },
+          %{
+            input_tokens: 50,
+            output_tokens: 1,
+            cache_read_tokens: 10,
+            cache_write_tokens: 4,
+            cache_write_tokens_by_ttl: %{"5m" => 4},
+            tool_usage: %{"search" => %{"count" => 2, "unit" => "call"}}
+          }
+        ] do
+      client = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "yes"}, usage: usage}} end
+      {:ok, result, tape} = Recording.record(&vote(&1, @key, client))
+      assert {:ok, %{usage: %{cache_read_tokens: count}}} = result
+      assert count > 0
+      refute Jason.encode!(tape) =~ "provider-secret"
+      saved = tape |> Jason.encode!() |> Jason.decode!()
+      assert {:ok, ^result} = Recording.replay(saved, &vote(&1, @key))
+    end
+  end
+
   test "changing only the prompt, model, options or schema fails without leaking the changed value" do
     {:ok, _, recording} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
 
