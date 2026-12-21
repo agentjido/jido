@@ -156,6 +156,10 @@ defmodule Jido.Joi.Schema do
 
   def close(schema), do: rewrite_unknown_keys(schema, :error)
 
+  # Resolve JSON field names in the branch that parses them. Global coercion
+  # also converts scalar values and can select the wrong union alternative.
+  def close_json(schema), do: rewrite_unknown_keys(schema, :json)
+
   @doc false
   def validate_closed_fields(value, allowed, _opts) when is_map(value) do
     case Map.keys(value) -- allowed do
@@ -236,21 +240,34 @@ defmodule Jido.Joi.Schema do
   defp validate_stored_list(_improper, path, index),
     do: stored_error("stored schemas cannot contain improper lists", path ++ [index])
 
-  defp rewrite_unknown_keys(%Zoi.Types.Intersection{schemas: schemas} = intersection, :error) do
+  defp rewrite_unknown_keys(%Zoi.Types.Lazy{} = lazy, :json) do
+    %{lazy | fun: fn -> lazy |> resolve_lazy() |> close_json() end}
+  end
+
+  defp rewrite_unknown_keys(%Zoi.Types.Intersection{schemas: schemas} = intersection, mode) do
     if Enum.all?(schemas, &field_map?/1) do
       allowed = schemas |> Enum.flat_map(&field_keys/1) |> Enum.uniq()
 
       schemas =
         Enum.map(schemas, fn schema ->
-          schema = rewrite_unknown_keys(schema, :error)
-          %{schema | unrecognized_keys: :preserve}
+          schema = rewrite_unknown_keys(schema, mode)
+          branch = %{schema | unrecognized_keys: :preserve}
+
+          # Each branch preserves its siblings' keys. Remove the raw JSON
+          # copies of atom fields before merging the parsed branches.
+          if mode == :json do
+            aliases = for key <- allowed, is_atom(key), do: Atom.to_string(key)
+            Zoi.transform(branch, fn value -> {:ok, Map.drop(value, aliases)} end)
+          else
+            branch
+          end
         end)
 
       effect = {:refine, {__MODULE__, :validate_closed_fields, [allowed]}}
       meta = %{intersection.meta | effects: intersection.meta.effects ++ [effect]}
       %{intersection | schemas: schemas, meta: meta}
     else
-      rewrite_struct_unknown_keys(intersection, :error)
+      rewrite_struct_unknown_keys(intersection, mode)
     end
   end
 
@@ -282,6 +299,15 @@ defmodule Jido.Joi.Schema do
     |> then(&struct!(&1.__struct__, fields))
     |> put_unknown_keys_if_supported(mode)
   end
+
+  defp put_unknown_keys_if_supported(%Zoi.Types.DiscriminatedUnion{} = schema, :json),
+    do: %{schema | coerce: true}
+
+  defp put_unknown_keys_if_supported(%type{fields: fields} = schema, :json)
+       when type in [Zoi.Types.Map, Zoi.Types.Struct] and is_list(fields),
+       do: %{schema | unrecognized_keys: :error, coerce: true}
+
+  defp put_unknown_keys_if_supported(schema, :json), do: put_unknown_keys_if_supported(schema, :error)
 
   defp put_unknown_keys_if_supported(%Zoi.Types.Map{} = schema, mode),
     do: %{schema | unrecognized_keys: mode}
