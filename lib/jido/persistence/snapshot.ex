@@ -195,6 +195,8 @@ defmodule Jido.Persistence.Snapshot do
 
   # Flow calls and executable schema refinements are declared code references.
   # Arbitrary imports inside a function remain part of the retained code release.
+  defp executable_modules(%Jido.Flow{} = flow, :flow, seen), do: flow_modules(flow, seen)
+
   defp executable_modules(module, kind, seen) do
     if module in seen do
       []

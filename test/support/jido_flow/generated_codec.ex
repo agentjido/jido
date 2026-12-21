@@ -45,12 +45,7 @@ defmodule Jido.Test.Flow.GeneratedCodec do
     do: Codec.decode_json(json, catalog: registry, codec: Jido.Flow.Codec)
 
   defp entries(flow) do
-    values =
-      empty_values()
-      |> add(:schema, flow.schema)
-      |> add(:schema, flow.output_schema)
-      |> collect_components(flow.components)
-      |> collect_expression(flow.output)
+    values = collect_flow(flow, empty_values())
 
     @kinds
     |> Enum.flat_map(fn kind ->
@@ -71,13 +66,25 @@ defmodule Jido.Test.Flow.GeneratedCodec do
   defp sort_key(kind, value) when kind in [:action, :flow, :atom], do: Atom.to_string(value)
   defp sort_key(:schema, value), do: :erlang.term_to_binary(value)
 
+  defp collect_flow(flow, values) do
+    values
+    |> add(:schema, flow.schema)
+    |> add(:schema, flow.output_schema)
+    |> collect_components(flow.components)
+    |> collect_expression(flow.output)
+  end
+
   defp collect_components(values, components) do
     Enum.reduce(components, values, fn {_name, node}, acc ->
       acc =
         Enum.reduce(Component.calls(node), acc, fn {_role, instruction, _params}, inner ->
-          add(inner, instruction.kind, instruction.target)
+          case instruction.target do
+            %Flow{} = body -> collect_flow(body, inner)
+            target -> add(inner, instruction.kind, target)
+          end
         end)
 
+      acc = Enum.reduce(Component.inline_flows(node), acc, &collect_flow/2)
       acc = Enum.reduce(Component.values(node), acc, &collect_expression(&2, &1))
       acc = collect_expression(acc, node.meta)
 

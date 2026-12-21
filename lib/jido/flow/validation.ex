@@ -91,7 +91,7 @@ defmodule Jido.Flow.Validation do
          children,
          prepare_child
        )
-       when kind in [:call, :iterate] do
+       when kind in [:call, :iterate, :reduce] do
     with {:ok, instruction} <- resolve_target(call, :flow, name),
          :ok <- reject_recursive_flow(instruction.target, module_stack),
          {:ok, children} <- prepare_child.(instruction.target, module_stack, children) do
