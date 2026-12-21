@@ -74,6 +74,31 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
              end)
   end
 
+  test "a live AgentServer takes both bindings from each command" do
+    instance = __MODULE__.ReviewInstance
+    start_supervised!({Jido, name: instance})
+    assert {:ok, server} = Jido.start_agent(instance, RecordedReviewer, id: "live-reviewer")
+    assert :ok = Jido.AgentServer.await_ready(server)
+
+    assert {:ok, {:completed, %{model_calls: 2}}, %{"entries" => [_, _]}} =
+             InferenceRecording.record(fn session ->
+               InferenceBudget.with_run([model_calls: 2], fn budget ->
+                 context =
+                   budget
+                   |> InferenceRecording.bind(session, "live")
+                   |> Map.put(:jido_ai_inference_client, ScriptedInferenceClient)
+
+                 signal = RecordedReviewer.request_signal!(%{input: "Review"})
+                 assert {:ok, %{reply: reply}} = Jido.AgentServer.call(server, signal, context: context)
+                 reply.data.status
+               end)
+             end)
+
+    signal = RecordedReviewer.request_signal!(%{input: "Again"})
+    assert {:ok, %{reply: reply}} = Jido.AgentServer.call(server, signal)
+    assert %{status: :blocked, model_calls: 0} = reply.data
+  end
+
   defp run_review(session, limit, client) do
     InferenceBudget.with_run([model_calls: limit], fn budget ->
       context = budget |> InferenceRecording.bind(session, "case/ada") |> Map.put(:jido_ai_inference_client, client)
