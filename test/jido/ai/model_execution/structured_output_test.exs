@@ -93,7 +93,34 @@ defmodule Jido.AI.StructuredOutputTest do
     Req.Test.verify!(__MODULE__)
   end
 
-  defp answer(value) do
-    AI.generate_object("fixture:review", "Vote", @vote, generate_object: fn _, _, _, _ -> {:ok, %{object: value}} end)
+  test "union answers keep the wire type regardless of branch order" do
+    for {first, second, value} <- [
+          {Joi.string(), Joi.integer(), 5},
+          {Joi.boolean(), Joi.string(), "true"},
+          {Joi.integer(), Joi.string(), "5"}
+        ] do
+      schema = Joi.object(%{answer: Joi.union([first, second])})
+      assert {:ok, %{object: %{answer: ^value}}} = answer(%{"answer" => value}, schema)
+    end
+  end
+
+  test "tagged alternatives and intersections accept only declared keys" do
+    tag =
+      Joi.discriminated_union(:kind, [
+        Joi.object(%{kind: Joi.literal("x"), v: Joi.integer()}),
+        Joi.object(%{kind: Joi.literal("y"), name: Joi.string()})
+      ])
+
+    pair = Joi.intersection([Joi.object(%{left: Joi.integer()}), Joi.object(%{right: Joi.integer()})])
+    schema = Joi.object(%{items: Joi.list(tag), pair: pair})
+    data = %{"items" => [%{"kind" => "x", "v" => 1}], "pair" => %{"left" => 1, "right" => 2}}
+    assert {:ok, %{object: %{items: [%{kind: "x", v: 1}], pair: %{left: 1, right: 2}}}} = answer(data, schema)
+    assert {:error, _} = answer(put_in(data, ["pair", "extra"], 3), schema)
+  end
+
+  defp answer(value), do: answer(value, @vote)
+
+  defp answer(value, schema) do
+    AI.generate_object("fixture:review", "Vote", schema, generate_object: fn _, _, _, _ -> {:ok, %{object: value}} end)
   end
 end

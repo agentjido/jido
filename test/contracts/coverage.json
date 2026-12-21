@@ -3398,7 +3398,7 @@
         "jido.ai.structured_calls.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 6,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3407,7 +3407,9 @@
             "test one operation receives a closed schema and returns typed values and reported usage",
             "test only accepts typed object schemas before inference",
             "test rejects extra keys, ambiguous names and wrong wire types at any depth",
-            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
+            "test tagged alternatives and intersections accept only declared keys",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint",
+            "test union answers keep the wire type regardless of branch order"
           ]
         },
         "jido.ai.structured_calls.I2": {
@@ -4582,7 +4584,7 @@
         "jido.execution.action_boundary.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 21,
+          "passing": 22,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4590,6 +4592,7 @@
             "test Flow Instructions compile to a Runic Workflow",
             "test Flow parameters read input, prior results, and runtime context",
             "test a nested Flow waits for every parent dependency",
+            "test a nested reduce keeps the failing cell position",
             "test a rebuilt Flow rejects changed Action code and keeps its Flow location",
             "test a rebuilt Flow returns structured target_unavailable error when an Action or Flow module is purged",
             "test a rebuilt parent Flow rejects changed child Flow code",
@@ -4677,10 +4680,11 @@
         "jido.execution.action_boundary.I9": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a nested reduce keeps the failing cell position",
             "test each speaker sees the last state and a pass leaves the accumulator intact",
             "test failures retain the nested step, iteration and item",
             "test inline bodies cannot suspend or hide a malformed definition",
