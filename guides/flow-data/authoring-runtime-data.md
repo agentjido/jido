@@ -169,6 +169,44 @@ returns a map keyed by the component name. End with
 a different output. Use the module DSL for inline code and extensions.
 See `Jido.Flow.Builder` for branches, loops, waits and other components.
 
+### Inspect a loop inside another loop
+
+Build each body once. The first step in `turn` receives the current item
+and accumulator. Its result becomes the accumulator for the next item.
+The last result in `cycle` supplies the state for the next iteration.
+
+```elixir
+alias Jido.Flow.Builder, as: Flow
+alias Jido.Flow.Ref
+
+turn = Flow.new("turn") |> Flow.step(:speak, Speak) |> Flow.build!()
+
+cycle =
+  Flow.new("cycle")
+  |> Flow.reduce(:discussion, turn, over: :jurors, initial: Ref.input([]))
+  |> Flow.build!()
+
+trial =
+  Flow.new("trial")
+  |> Flow.iterate(:cycles, flow: cycle, while: Ref.state(:open), max_iterations: 2)
+  |> Flow.build!()
+
+{:ok, report} = Jido.Flow.explain(trial)
+report.bodies["cycles"].bodies["discussion"].components
+```
+
+`Speak` returns the whole state, including `:jurors` and `:open`. For a
+pass it returns the accumulator unchanged. A closed initial state skips
+all cycles. If the last cycle leaves the state open, execution returns
+an `:iterate_exhaustion` error. A failed statement has the path
+`["cycles", "discussion", "speak"]` and zero-based iteration and item
+indices. See the [offline test](../../test/jido/exec/loop_flow_test.exs)
+for the Action and inputs.
+
+The same nested execution rules apply to module and built bodies. A
+nested body cannot suspend or hand off the root. When you store a built
+body, register the Actions, schemas and atoms that it uses in the catalog.
+
 ## Keep run data out of the definition
 
 A Flow definition describes work. It does not hold the values for one run. Pass those values as input or context, and read them with `Jido.Flow.Ref.input/1` and `Jido.Flow.Ref.context/1`.

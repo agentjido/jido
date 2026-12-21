@@ -4538,7 +4538,7 @@
         "jido.execution.action_boundary.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 16,
+          "passing": 21,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4552,12 +4552,17 @@
             "test an Invoke rebuilds and runs its dynamic Flow target",
             "test caller Instruction metadata does not select Flow execution behavior",
             "test compile/2 lowers an Action to its canonical one-step Flow",
+            "test each speaker sees the last state and a pass leaves the accumulator intact",
             "test every component kind rebuilds from its build log and returns the same result",
+            "test failures retain the nested step, iteration and item",
             "test independent branches join through Runic readiness",
+            "test inline bodies cannot suspend or hide a malformed definition",
+            "test inspection and identity include the steps in both bodies",
             "test root Action and Flow result ports rebuild from component logs",
             "test run/4 executes Actions after Joi projects their schemas",
             "test run/4 executes a bound Instruction through the same path",
-            "test run/4 executes an Action module through Runic"
+            "test run/4 executes an Action module through Runic",
+            "test the catalog codec and the Runic log preserve both bodies"
           ]
         },
         "jido.execution.action_boundary.I6": {
@@ -4628,13 +4633,18 @@
         "jido.execution.action_boundary.I9": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
+            "test each speaker sees the last state and a pass leaves the accumulator intact",
+            "test failures retain the nested step, iteration and item",
+            "test inline bodies cannot suspend or hide a malformed definition",
+            "test inspection and identity include the steps in both bodies",
             "test loop failures Iterate rejects invalid State and exhausted limits",
             "test loop failures Reduce rejects invalid collections and initial values",
-            "test loop failures loop body failures report their item or iteration position"
+            "test loop failures loop body failures report their item or iteration position",
+            "test the catalog codec and the Runic log preserve both bodies"
           ]
         }
       }

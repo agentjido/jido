@@ -26,7 +26,7 @@ defmodule Jido.Flow.Component do
     reduce: [
       collection: {:value, :reduce_collection},
       initial: {:value, :reduce_initial},
-      call: {:call, [:action], :reduce_params}
+      call: {:call, [:action, :flow], :reduce_params}
     ],
     iterate: [
       call: {:call, [:action, :flow], :iterate_params},
@@ -43,7 +43,7 @@ defmodule Jido.Flow.Component do
   @state [schema: :schema, initial: {:value, :iterate_initial}, update: {:value, :iterate_update}]
   @maximum_iterations 10_000
 
-  @type call :: %{kind: Jido.Instruction.kind(), target: module(), params: Value.t()}
+  @type call :: %{kind: Jido.Instruction.kind(), target: module() | Jido.Flow.t(), params: Value.t()}
   @type target :: %{kind: Jido.Instruction.kind(), target: module()}
   @type component_node :: map()
   @type mode :: :authoring | :lowered | :canonical
@@ -263,6 +263,8 @@ defmodule Jido.Flow.Component do
       _ -> field_error([Error.validation_error("iterate requires exactly one of action or flow")])
     end
   end
+
+  def authoring(%{kind: :reduce, flow: _} = attrs), do: authoring_call(attrs, :flow)
 
   def authoring(%{kind: kind} = attrs) when kind in [:map, :reduce] do
     authoring_call(attrs)
@@ -494,6 +496,10 @@ defmodule Jido.Flow.Component do
     do: failure("condition must be a Boolean, Flow reference, or Jido.Expr")
 
   defp validate({:target, kinds}, value, mode), do: target_record(value, kinds, mode)
+
+  defp validate({:call, kinds, scope}, %{kind: :flow, target: target} = value, mode)
+       when scope in [:reduce_params, :iterate_params] and is_struct(target, Jido.Flow) and not is_struct(value),
+       do: record(value, [kind: {:kind, kinds}, target: :inline_flow, params: {:params, scope}], mode)
 
   defp validate({:call, kinds, scope}, %{} = value, mode) when not is_struct(value),
     do: record(value, [kind: {:kind, kinds}, target: :module, params: {:params, scope}], mode)

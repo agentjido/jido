@@ -4,14 +4,14 @@ defmodule Jido.Exec.Node.Reduce do
   use Runic.Workflow.SingleOutput, batch_parent: false
 
   alias Jido.Error
-  alias Jido.Exec.{ActionBoundary, ValueResolver}
-  alias Jido.Exec.Node.{CollectionSupport, Lifecycle, Targets}
+  alias Jido.Exec.ValueResolver
+  alias Jido.Exec.Node.{CollectionSupport, FlowTarget, Lifecycle, Targets}
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
   @derive {Inspect, only: [:id, :name, :node_path]}
   @enforce_keys [:id, :name, :hash, :definition, :target_versions, :node_path]
-  defstruct [:id, :name, :hash, :definition, :target_versions, :node_path, :location]
+  defstruct [:id, :name, :hash, :definition, :target_versions, :node_path, :location, :child_workflow]
 
   @type t :: %__MODULE__{}
 
@@ -24,6 +24,7 @@ defmodule Jido.Exec.Node.Reduce do
         :name,
         :definition,
         :location,
+        :child_workflow,
         :node_path,
         :target_versions
       ])
@@ -44,6 +45,7 @@ defmodule Jido.Exec.Node.Reduce do
       definition: definition,
       target_versions: Keyword.get_lazy(opts, :target_versions, fn -> Targets.versions(definition) end),
       location: Keyword.get(opts, :location),
+      child_workflow: Keyword.get(opts, :child_workflow),
       node_path: Keyword.get(opts, :node_path, [name])
     }
   end
@@ -91,7 +93,7 @@ defmodule Jido.Exec.Node.Reduce do
 
     result =
       with {:ok, params} <- ValueResolver.resolve(node.definition.call.params, resolver) do
-        ActionBoundary.call(node.definition.call, params, node, context, {:reduce, index})
+        FlowTarget.call_body(node, params, context, index)
       end
 
     case result do
@@ -145,6 +147,7 @@ defimpl Runic.Component, for: Jido.Exec.Node.Reduce do
         name: unquote(node.name),
         definition: unquote(Macro.escape(node.definition)),
         target_versions: unquote(Macro.escape(node.target_versions)),
+        child_workflow: unquote(Macro.escape(node.child_workflow)),
         location: unquote(Macro.escape(node.location)),
         node_path: unquote(Macro.escape(node.node_path))
       )

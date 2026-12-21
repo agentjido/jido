@@ -80,8 +80,8 @@ defmodule Jido.Flow.Builder do
     collection(builder, :map, name, action, opts, [:on_error, :shared])
   end
 
-  @doc "Fold items from `:over` in order. The accumulator starts at `:initial`, which defaults to `%{}`."
-  @spec reduce(t(), name(), module(), keyword()) :: t()
+  @doc "Fold items with an Action or a built Flow from `:over` in order. The accumulator starts at `:initial`, which defaults to `%{}`."
+  @spec reduce(t(), name(), module() | Jido.Flow.t(), keyword()) :: t()
   def reduce(builder, name, action, opts \\ []) do
     collection(builder, :reduce, name, action, opts, initial: %{})
   end
@@ -129,7 +129,8 @@ defmodule Jido.Flow.Builder do
   end
 
   @doc """
-  Loop with :action or :flow. The initial state defaults to the previous output,
+  Loop with :action or :flow. A Flow can be a module or a built value.
+  The initial state defaults to the previous output,
   the body receives that state and its result replaces it. Override using
   :state (a map with :initial, :schema and :update) and :params.
 
@@ -279,7 +280,8 @@ defmodule Jido.Flow.Builder do
       end
 
     params = if kind == :reduce, do: Map.put(params, :acc, Ref.accumulator()), else: params
-    fields = Map.merge(%{collection: source, action: action, params: params}, bind_shared(opts))
+    target = if kind == :reduce and is_struct(action, Jido.Flow), do: :flow, else: :action
+    fields = Map.merge(%{target => action, collection: source, params: params}, bind_shared(opts))
     append(builder, name, kind, fields, key)
   end
 
