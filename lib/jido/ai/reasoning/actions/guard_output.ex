@@ -54,6 +54,9 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
           not is_nil(Map.get(turn, :output_schema)) and is_nil(output) ->
             "model output is missing required structured data"
 
+          invalid_object?(turn, output) ->
+            "model output does not match the required schema"
+
           String.trim(content) == "" ->
             "model output is empty"
 
@@ -67,6 +70,11 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
 
     Guards.check({:ok, decision(reason)}, :output, params, context)
   end
+
+  defp invalid_object?(%{output_schema: schema}, output) when is_map(schema),
+    do: match?({:error, _}, ReqLLM.Schema.validate(output, schema))
+
+  defp invalid_object?(_turn, _output), do: false
 
   defp tool_call_reason([], _turn, _outcome, _context),
     do: "model requested a tool round without tool calls"

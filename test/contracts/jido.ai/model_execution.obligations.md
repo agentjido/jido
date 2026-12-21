@@ -4,6 +4,7 @@ modules:
   - Jido.AI.StructuredOutput
   - Jido.AI.Actions.Embed
   - Jido.AI.Budget
+  - Jido.AI.Budget.Run
   - Jido.AI.Context
   - Jido.AI.Context.Snapshot
   - Jido.AI.ModelOptions
@@ -30,7 +31,7 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I2 — Budgets stop new provider work
 
 - **scope:** `Jido.AI.Budget`, model-call admission
-- **must:** Check elapsed time, model calls, tokens, reported cost, tool rounds, and tool calls at their declared boundaries. Stop new work with a stable limit reason when a maximum is reached.
+- **must:** Check elapsed time, model calls, tokens, reported cost, tool rounds, and tool calls at their declared boundaries. Stop new work with a stable limit reason when a maximum is reached. An optional shared limit reserves each call before inference across concurrent participants, retries and repairs. Account for all completed usage and stop if a required measurement is missing.
 - **kind:** functional
 - **status:** active
 

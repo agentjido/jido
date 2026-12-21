@@ -20,14 +20,14 @@ helpers. It does not own model execution, tool execution, or AgentServer work.
 ### jido.ai.agent_authoring.I1 — Canonical AI declaration
 
 - **scope:** `use Jido.AI.Agent`, the `ai`, `reasoning`, and `tools` declarations
-- **must:** Normalize one reasoning declaration and one ordered static tool list into one `jido.ai.request` Flow route and one Agent Plugin contribution.
+- **must:** Normalize one reasoning declaration and one ordered static tool list into one `jido.ai.request` Flow route and one Agent Plugin contribution. Accept static object schema attributes and literals. Use the same JSON keys and constraints for preflight, overrides, model options and validation.
 - **kind:** functional
 - **status:** active
 
 ### jido.ai.agent_authoring.I2 — Invalid authoring input is rejected
 
 - **scope:** `Jido.AI.Agent.Plugin`
-- **must:** Reject missing or repeated reasoning declarations, repeated tools blocks, tools that are not Actions or Flows, unknown reasoning fields, and configuration that fails the selected Flow schema.
+- **must:** Reject missing or repeated reasoning declarations, repeated tools blocks, tools that are not Actions or Flows, unknown reasoning fields, dynamic expressions, invalid output schemas, and configuration that fails the selected Flow schema.
 - **kind:** functional
 - **status:** active
 

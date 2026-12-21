@@ -1,15 +1,14 @@
 defmodule Jido.Examples.AI.StructuredOutput.Agent do
   @moduledoc "An AI Agent with a strict structured response contract."
 
-  @answer_schema %{
-    "type" => "object",
-    "properties" => %{
-      "answer" => %{"type" => "string"},
-      "confidence" => %{"type" => "number", "minimum" => 0, "maximum" => 1}
-    },
-    "required" => ["answer", "confidence"],
-    "additionalProperties" => false
-  }
+  alias Jido.Joi
+
+  @answer_schema Joi.to_json_schema(
+                   Joi.object(
+                     %{answer: Joi.string(), confidence: Joi.number() |> Joi.min(0) |> Joi.max(1)},
+                     unrecognized_keys: :error
+                   )
+                 )
 
   use Jido.AI.Agent, name: "structured_output_example"
 
@@ -18,18 +17,10 @@ defmodule Jido.Examples.AI.StructuredOutput.Agent do
       model "openai:gpt-4o-mini"
       instructions "Return a concise assessment."
 
-      output_schema(%{
-        "type" => "object",
-        "properties" => %{
-          "answer" => %{"type" => "string"},
-          "confidence" => %{"type" => "number", "minimum" => 0, "maximum" => 1}
-        },
-        "required" => ["answer", "confidence"],
-        "additionalProperties" => false
-      })
+      output_schema(@answer_schema)
     end
   end
 
   @doc "Returns the JSON Schema supplied to the model and output validator."
-  def answer_schema, do: @answer_schema
+  def answer_schema, do: explain().defaults.output_schema
 end

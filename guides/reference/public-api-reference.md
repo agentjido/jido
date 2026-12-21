@@ -935,6 +935,7 @@ Checks portable request budgets before Jido AI starts more work.
 
 | Function | Summary |
 | --- | --- |
+| `Jido.AI.Budget.with_run/2` | Shares model call, elapsed time, token and cost limits in one local callback. Returns the result and usage report. |
 | `Jido.AI.Budget.before_model/2` | Checks all budgets before a model call starts. |
 | `Jido.AI.Budget.remaining_elapsed_ms/2` | Returns the remaining request time in milliseconds. |
 | `Jido.AI.Budget.resources/2` | Checks time, token, and cost budgets before another graph phase starts. |

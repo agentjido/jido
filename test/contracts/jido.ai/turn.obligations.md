@@ -59,7 +59,7 @@ model attempt. It does not own strategy-specific routing.
 ### jido.ai.turn.I6 — Output limits are configurable and observable
 
 - **scope:** `Jido.AI.Reasoning.Actions.GuardOutput`, `limits.output_chars`
-- **must:** Reject a final answer longer than `limits.output_chars`, name the limit in the rejection reason, and emit `[:jido, :ai, :limit, :exceeded]` without model output.
+- **must:** Reject a structured answer that violates the requested object schema. Reject a final answer longer than `limits.output_chars`, name the limit in the rejection reason, and emit `[:jido, :ai, :limit, :exceeded]` without model output.
 - **kind:** functional
 - **status:** active
 

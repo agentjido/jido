@@ -1,0 +1,159 @@
+defmodule Jido.AI.Budget.Run do
+  @moduledoc false
+
+  alias Jido.AI.{Budget, Usage}
+
+  @limits %{
+    model_calls: :max_model_calls,
+    elapsed_ms: :max_elapsed_ms,
+    input_tokens: :max_input_tokens,
+    output_tokens: :max_output_tokens,
+    total_tokens: :max_total_tokens,
+    total_cost: :max_total_cost
+  }
+
+  def with_run(limits, fun) when is_function(fun, 1) do
+    limits = validate!(limits)
+    {:ok, owner} = Agent.start_link(fn -> initial(limits) end)
+
+    try do
+      result = fun.(%{jido_ai_budget: owner})
+      {result, Agent.get(owner, &report/1)}
+    after
+      Agent.stop(owner)
+    end
+  end
+
+  def call(%{jido_ai_budget: owner}, options, fun) do
+    with {:ok, remaining} <- reserve(owner) do
+      # A provider can block. Only admission and accounting run in the owner.
+      try do
+        result = fun.(bound(options, remaining))
+        complete(owner, usage(result))
+        result
+      catch
+        kind, error ->
+          complete(owner, nil)
+          :erlang.raise(kind, error, __STACKTRACE__)
+      end
+    end
+  end
+
+  def call(_context, options, fun), do: fun.(options)
+
+  defp validate!(limits) do
+    unless Keyword.keyword?(limits) and length(limits) == map_size(Map.new(limits)) and
+             Enum.all?(limits, &limit?/1) do
+      raise ArgumentError, "expected unique non-negative run limits"
+    end
+
+    Map.new(limits, fn {key, value} -> {Map.fetch!(@limits, key), value} end)
+  end
+
+  defp limit?({:total_cost, value}), do: is_number(value) and value >= 0
+  defp limit?({:elapsed_ms, value}), do: is_integer(value) and value > 0
+  defp limit?({key, value}), do: is_map_key(@limits, key) and is_integer(value) and value >= 0
+
+  defp initial(limits) do
+    Map.merge(limits, %{
+      model_calls: 0,
+      started_at_ms: now(),
+      in_flight: 0,
+      usage: Usage.zero(),
+      stop_reason: nil,
+      unpriced_calls: 0,
+      unmetered_calls: 0
+    })
+  end
+
+  defp reserve(owner) when is_pid(owner) do
+    Agent.get_and_update(owner, &admit/1)
+  catch
+    :exit, _ -> {:error, {:budget, :closed}}
+  end
+
+  defp reserve(_), do: {:error, {:budget, :closed}}
+
+  defp admit(%{stop_reason: reason} = state) when not is_nil(reason),
+    do: {{:error, {:budget, reason}}, state}
+
+  defp admit(state) do
+    time = now()
+
+    case Budget.before_model(state, time) do
+      :ok ->
+        next = %{state | model_calls: state.model_calls + 1, in_flight: state.in_flight + 1}
+        {{:ok, Budget.remaining_elapsed_ms(state, time)}, next}
+
+      {:error, reason, _message} ->
+        {{:error, {:budget, reason}}, %{state | stop_reason: reason}}
+    end
+  end
+
+  defp bound(options, remaining) do
+    options = Keyword.put(options, :max_retries, 0)
+
+    if remaining do
+      Keyword.update(options, :total_timeout, remaining, &min(&1, remaining))
+    else
+      options
+    end
+  end
+
+  defp usage({:ok, %{usage: usage}}), do: usage
+  defp usage(_result), do: nil
+
+  defp complete(owner, raw) do
+    normalized = Usage.normalize(raw)
+    priced = counter?(normalized[:total_cost])
+
+    Agent.update(owner, fn state ->
+      metered = metered?(state, raw, normalized)
+
+      %{
+        state
+        | in_flight: state.in_flight - 1,
+          usage: Usage.add(state.usage, normalized),
+          unpriced_calls: state.unpriced_calls + if(priced, do: 0, else: 1),
+          unmetered_calls: state.unmetered_calls + if(metered, do: 0, else: 1),
+          stop_reason: state.stop_reason || missing(state, priced, metered)
+      }
+    end)
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp metered?(state, raw, usage) do
+    flags = Map.get(usage, :usage_reported, %{})
+    input = flags[:input] == true and counter?(usage[:input_tokens])
+    output = flags[:output] == true and counter?(usage[:output_tokens])
+    total = (input and output) or reported_total?(raw)
+
+    Usage.reported?(raw, usage) and
+      (not Map.has_key?(state, :max_input_tokens) or input) and
+      (not Map.has_key?(state, :max_output_tokens) or output) and
+      (not Map.has_key?(state, :max_total_tokens) or total)
+  end
+
+  defp reported_total?(%{total_tokens: total}), do: counter?(total)
+  defp reported_total?(%{"total_tokens" => total}), do: counter?(total)
+  defp reported_total?(_), do: false
+  defp counter?(value), do: is_number(value) and value >= 0
+
+  defp missing(%{max_total_cost: _}, false, _), do: :cost_unavailable
+
+  defp missing(state, _, false) do
+    if Enum.any?([:max_input_tokens, :max_output_tokens, :max_total_tokens], &Map.has_key?(state, &1)),
+      do: :usage_unavailable
+  end
+
+  defp missing(_state, _, _), do: nil
+
+  defp report(state) do
+    state
+    |> Map.take([:model_calls, :usage, :in_flight, :stop_reason, :unpriced_calls, :unmetered_calls])
+    |> Map.merge(Budget.summary(state, now()))
+  end
+
+  defp now, do: System.monotonic_time(:millisecond)
+end

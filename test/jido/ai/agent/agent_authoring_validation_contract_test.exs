@@ -73,6 +73,72 @@ defmodule Jido.AI.Agent.AuthoringValidationContractTest do
     """)
   end
 
+  @tag obligation: ["jido.ai.agent_authoring.I1", "jido.ai.agent_authoring.I4"]
+  test "a closed Joi object can be declared once and overridden for a request" do
+    module = Module.concat(__MODULE__, "Schema#{System.unique_integer([:positive])}")
+
+    Code.compile_string("""
+    defmodule #{inspect(module)} do
+      alias Jido.Joi
+      @answer Joi.to_json_schema(Joi.object(%{answer: Joi.string()}, unrecognized_keys: :error))
+      use Jido.AI.Agent, name: "schema_from_attribute"
+      ai do
+        reasoning Jido.AI.Reasoning.ReAct do
+          model "offline:review"
+          output_schema(@answer)
+        end
+      end
+    end
+    """)
+
+    assert {:ok, %{params: %{output_schema: schema}}} = module.preflight(%{input: "Review"})
+    assert schema["required"] == ["answer"]
+    assert schema["additionalProperties"] == false
+    assert schema["properties"]["answer"]["type"] == "string"
+    assert {:ok, _} = ReqLLM.Schema.validate(%{"answer" => "yes"}, schema)
+    assert {:error, _} = ReqLLM.Schema.validate(%{}, schema)
+    assert {:error, _} = ReqLLM.Schema.validate(%{"answer" => "yes", "extra" => false}, schema)
+
+    override = %{"type" => "object", "properties" => %{"decision" => %{"type" => "boolean"}}}
+    assert {:ok, %{params: %{output_schema: ^override}}} = module.preflight(%{input: "Check", output_schema: override})
+    assert {:error, _} = module.preflight(%{input: "Bad", output_schema: %{"type" => "bogus"}})
+  end
+
+  @tag obligation: "jido.ai.agent_authoring.I2"
+  test "output_schema accepts only static object schemas" do
+    assert_compile_error(~r/output_schema/, """
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        output_schema(%{"type" => "bogus"})
+      end
+    end
+    """)
+
+    for value <- [
+          "fn -> :secret end",
+          "%{type: :bogus}",
+          "%{type: :object, properties: 42}",
+          "%{type: :object, properties: %{answer: %{type: :invented}}}"
+        ] do
+      assert_compile_error(~r/output_schema/, """
+      @bad #{value}
+      ai do
+        reasoning Jido.AI.Reasoning.ReAct do
+          output_schema(@bad)
+        end
+      end
+      """)
+    end
+
+    assert_compile_error(~r/requires a compile-time literal/, """
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        output_schema(System.get_env("JIDO_SCHEMA"))
+      end
+    end
+    """)
+  end
+
   defp assert_compile_error(pattern, body) do
     module = Module.concat(__MODULE__, "Invalid#{System.unique_integer([:positive])}")
 
