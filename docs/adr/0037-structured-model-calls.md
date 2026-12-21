@@ -17,6 +17,11 @@ Use the existing inference client, Context preparation, Joi conversion
 and Usage accounting. Accept a per-operation function for offline tests.
 Reject inference bindings until a callback can honor the binding.
 
+A reasoning Agent can reuse a static JSON Schema module attribute with
+`output_schema`. Normalize the keys once for preflight, request overrides,
+the provider and the final output check. See the
+[structured output example](../../examples/15_ai_agents/15_03_structured_output/README.md).
+
 ## Consequences
 
 Flow and Agent execution gain no provider dependencies. A typed result
