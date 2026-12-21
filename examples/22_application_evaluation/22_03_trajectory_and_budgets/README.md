@@ -42,3 +42,5 @@ application evaluation. Scale and latency claims require separate measured
 benchmarks. Jido core does not need an Eval API for these checks.
 
 [Previous: Offline model judge](../22_02_offline_model_judge/README.md)
+
+Next lesson [Behavioral experiments](../22_04_behavioral_experiments/README.md)

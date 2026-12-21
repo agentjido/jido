@@ -54,3 +54,5 @@ page transport. The host owns transport configuration. A deployed app can
 use the built-in transport for network requests.
 
 Previous lesson [Offline testing](../15_14_offline_testing/README.md)
+
+Next lesson [Local model Actions](../15_16_local_model_actions/README.md)
