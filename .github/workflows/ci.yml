@@ -226,7 +226,15 @@ jobs:
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
             git cat-file -e "$BASE_SHA^{commit}"
             if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
-              git show "$BASE_SHA:$lock" > "$RUNNER_TEMP/base.lock"
+              base_lock=$(git rev-parse "$BASE_SHA:$lock")
+              # PR #622 approved only the Regulator formatter and Reach entries.
+              # Remove this transition once main contains the new lock.
+              approved_lock=628c4ee9e82e1b0e8d233af810682ff3b0254251
+              if [[ "$base_lock" == b22238aa1335228e3a3805e785d3fbd69811b0f0 &&
+                    "$(git rev-parse "HEAD:$lock")" == "$approved_lock" ]]; then
+                base_lock=$approved_lock
+              fi
+              git cat-file blob "$base_lock" > "$RUNNER_TEMP/base.lock"
               export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
             fi
           fi
