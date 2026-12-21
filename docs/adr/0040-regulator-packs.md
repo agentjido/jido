@@ -1,4 +1,4 @@
-# ADR 0035. Run control packs through existing Agent effects
+# ADR 0040. Run control packs through existing Agent effects
 
 - Status: Proposed
 - Date: 2026-12-20

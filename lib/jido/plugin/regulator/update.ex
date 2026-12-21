@@ -11,6 +11,9 @@ defmodule Jido.Plugin.Regulator.Command do
 
   @impl true
   def run(_params, %{plugin_inputs: inputs}) do
-    {:ok, %{}, [%Regulator.Update{completed: get_in(inputs, [Regulator, Access.key(:runtime)])}]}
+    case get_in(inputs, [Regulator, Access.key(:runtime)]) do
+      :skip -> {:ok, %{}}
+      completed -> {:ok, %{}, [%Regulator.Update{completed: completed}]}
+    end
   end
 end

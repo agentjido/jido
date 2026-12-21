@@ -6665,10 +6665,13 @@
         "jido.plugin.regulator.I4": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 5,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a backward clock step does not suppress the next scheduled check",
+            "test a short batch cannot start a fix without time for verification",
+            "test a slow check retains earlier results and skips ticks queued during the batch",
             "test direct commands and failed commits never run the targets",
             "test live unknown reads and lost verification prevent repeated writes",
             "test missing evidence and effects from live checks do not authorize writes or cancel the Timer",

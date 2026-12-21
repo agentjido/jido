@@ -126,7 +126,7 @@ See [ADR 0021](../adr/0021-shared-blackboard-ownership.md).
 `Jido.Regulator` and `Jido.Plugin.Regulator` belong to capabilities.
 The pack uses Spark and Exec. The Plugin uses Timer, AgentServer admission
 and committed Directive dispatch. See
-[ADR 0035](../adr/0035-regulator-packs.md).
+[ADR 0040](../adr/0040-regulator-packs.md).
 
 ### Covenant ownership rule
 

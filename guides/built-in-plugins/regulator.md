@@ -175,6 +175,13 @@ reading with evidence. A lost batch pauses all controls. Keep fixes
 idempotent. A crash after a write can lose its result. A fresh Agent
 starts with new counters. Use a single owner for each condition.
 
-Targets run sequentially with a 1,500 ms deadline per invocation. Allow
+The live Plugin skips Timer ticks scheduled before the previous batch
+finished. A manual Signal without a schedule still requests a check.
+
+Targets run sequentially with a 1,500 ms deadline per invocation.
+The Plugin reserves 100 ms of the directive deadline to publish the batch.
+Checks with no time left return `:unknown`. A repair needs 3,000 ms
+remaining for the fix and the verification. Otherwise the observation
+reports `limited: true` and the Plugin skips the write. Allow
 enough AgentServer `:directive_timeout` for the entire pack, including
 fixes and verification. A timeout cannot undo an external write.

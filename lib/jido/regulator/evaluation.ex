@@ -34,19 +34,21 @@ defmodule Jido.Regulator.Evaluation do
 
   def initial, do: %{last: nil, last_attempt: nil, attempts: 0, repairs: 0, paused: false, recent: []}
 
-  def run(config, previous, opts) do
+  def run(config, previous, opts), do: run(config, previous, opts, nil)
+
+  def run(config, previous, opts, deadline) do
     context = Keyword.get(opts, :context, %{})
     allow = Keyword.get(opts, :allow, [])
 
     Map.new(config.controls, fn item ->
       state = Map.get(previous, item.name, initial())
       authorized = config.mode == :enforce and item.fix != nil and allow[item.name] == item.fix
-      {item.name, evaluate(item, state, context, authorized)}
+      {item.name, evaluate(item, state, context, authorized, deadline)}
     end)
   end
 
-  defp evaluate(item, state, context, authorized) do
-    reading = read(item, context)
+  defp evaluate(item, state, context, authorized, deadline) do
+    reading = read(item, context, deadline)
     minute = System.system_time(:millisecond) - @window_ms
     recent = Enum.filter(state.recent, &(&1 > minute))
     state = %{state | last: reading, recent: recent}
@@ -56,13 +58,14 @@ defmodule Jido.Regulator.Evaluation do
       reading.status != :drift or not authorized or state.paused -> state
       not Map.has_key?(reading, :evidence) -> state
       length(recent) >= @attempt_limit -> %{state | last: Map.put(reading, :limited, true)}
-      true -> repair(item, state, context)
+      remaining(deadline) < 2 * @deadline_ms -> %{state | last: Map.put(reading, :limited, true)}
+      true -> repair(item, state, context, deadline)
     end
   end
 
-  defp read(item, context) do
+  defp read(item, context, deadline) do
     with {:ok, %{compliant: verdict} = result} when is_boolean(verdict) <-
-           execute(item.check, item.params, context),
+           execute(item.check, item.params, context, deadline),
          :ok <- Joi.validate(@reading, result) do
       Map.put(result, :status, if(verdict, do: :met, else: :drift))
     else
@@ -84,13 +87,13 @@ defmodule Jido.Regulator.Evaluation do
   defp known?(value) when is_tuple(value), do: known?(Tuple.to_list(value))
   defp known?(value), do: value not in [nil, :unknown]
 
-  defp repair(item, state, context) do
+  defp repair(item, state, context, deadline) do
     observation = Map.delete(state.last, :status)
     now = System.system_time(:millisecond)
-    response = execute(item.fix, item.params, Map.put(context, :regulator, observation))
+    response = execute(item.fix, item.params, Map.put(context, :regulator, observation), deadline)
 
     verification =
-      case read(item, context) do
+      case read(item, context, deadline) do
         %{evidence: _} = verified -> verified
         _ -> %{status: :unknown}
       end
@@ -113,7 +116,14 @@ defmodule Jido.Regulator.Evaluation do
   defp outcome({:ok, _}, :met), do: :repaired
   defp outcome(_response, _status), do: :failed
 
-  defp execute(target, params, context) do
-    Exec.run(target, params, context, deadline_ms: @deadline_ms)
+  # Reserve time to publish the completed observations before the server ends dispatch.
+  defp remaining(nil), do: :infinity
+  defp remaining(deadline), do: deadline - System.monotonic_time(:millisecond) - 100
+
+  defp execute(target, params, context, deadline) do
+    case min(@deadline_ms, remaining(deadline)) do
+      ms when ms > 0 -> Exec.run(target, params, context, deadline_ms: ms)
+      _ -> {:error, :batch_deadline}
+    end
   end
 end

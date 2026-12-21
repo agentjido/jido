@@ -99,16 +99,33 @@ defmodule Jido.Plugin.Regulator do
   end
 
   @impl true
-  def admit(runtime, %{signal: %{type: type}, plugin_state: state}, _opts) when type in [@tick, @report] do
+  def admit(runtime, %{signal: %{type: type} = signal, plugin_state: state}, _opts) when type in [@tick, @report] do
     completed = Agent.get(runtime, &elem(&1, 1))
 
     case completed do
-      {tick, results} when state.pending and tick == state.ticks -> {:ok, results}
-      _ -> {:ok, nil}
+      {tick, results, finished} ->
+        cond do
+          type == @tick and stale?(signal, finished) -> {:ok, :skip}
+          state.pending and tick == state.ticks -> {:ok, results}
+          true -> {:ok, nil}
+        end
+
+      nil ->
+        {:ok, nil}
     end
   end
 
   def admit(_runtime, _admission, _opts), do: {:ok, nil}
+
+  defp stale?(signal, finished) do
+    with {:ok, occurrence} <- Timer.Occurrence.from_signal(signal),
+         {:ok, scheduled, _} <- DateTime.from_iso8601(occurrence.scheduled_at) do
+      # A clock correction can put the previous completion in the future.
+      DateTime.compare(finished, DateTime.utc_now()) != :gt and DateTime.compare(scheduled, finished) != :gt
+    else
+      _ -> false
+    end
+  end
 
   @impl true
   def directives(_opts), do: [Update]
@@ -145,9 +162,10 @@ defmodule Jido.Plugin.Regulator do
   defp previous(%{controls: controls}), do: controls
 
   @impl true
-  def dispatch(runtime, %Update{}, %{effective_signal: %{type: @tick}, plugin_state: state}, opts) do
-    results = Evaluation.run(Map.new(opts), state.controls, opts)
-    server = Agent.get_and_update(runtime, fn {server, _} -> {server, {server, {state.ticks, results}}} end)
+  def dispatch(runtime, %Update{}, %{effective_signal: %{type: @tick}, plugin_state: state} = context, opts) do
+    results = Evaluation.run(Map.new(opts), state.controls, opts, context.effect_deadline)
+    finished = DateTime.utc_now()
+    server = Agent.get_and_update(runtime, fn {server, _} -> {server, {server, {state.ticks, results, finished}}} end)
     AgentServer.cast(server, Signal.new!(@report, %{}, source: @source))
   end
 

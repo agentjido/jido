@@ -114,6 +114,32 @@ defmodule Jido.Plugin.RegulatorTest do
     end
   end
 
+  defmodule SlowRead do
+    use Jido.Action, name: "slow_regulator_read"
+    @impl true
+    def run(_, %{observer: observer}) do
+      send(observer, :checking)
+      Process.sleep(:infinity)
+    end
+  end
+
+  defmodule SlowPack do
+    use Jido.Agent, name: "slow_pack", plugins: [Plugin]
+
+    regulate do
+      every 60_000
+
+      control :limit do
+        check Read
+        params limit: 8
+      end
+
+      control :slow do
+        check SlowRead
+      end
+    end
+  end
+
   defmodule Once do
     use Jido.Regulator
     mode :enforce
@@ -143,6 +169,56 @@ defmodule Jido.Plugin.RegulatorTest do
   setup do
     store = start_supervised!({Agent, fn -> %{value: 14, reads: 0, writes: 0, behavior: :apply, observed: nil} end})
     %{store: store}
+  end
+
+  @tag obligation: "jido.plugin.regulator.I4"
+  test "a backward clock step does not suppress the next scheduled check" do
+    now = DateTime.utc_now()
+    tick = Signal.new!("jido.regulator.tick", %{}, source: "/jido/regulator")
+    {:ok, signal} = Jido.Plugin.Timer.occurrence_signal(tick, "slow", :heartbeat, 0, now)
+
+    runtime =
+      start_supervised!(
+        Supervisor.child_spec({Agent, fn -> {nil, {1, %{}, DateTime.add(now, 3600)}} end}, id: :runtime)
+      )
+
+    admission = %{signal: signal, plugin_state: %{pending: false, ticks: 1}}
+    assert {:ok, nil} = Plugin.admit(runtime, admission, [])
+  end
+
+  @tag obligation: "jido.plugin.regulator.I4"
+  test "a short batch cannot start a fix without time for verification", %{store: store} do
+    config = Once.__regulator__()
+    opts = [context: %{store: store}, allow: [limit: Write]]
+    deadline = System.monotonic_time(:millisecond) + 2_500
+
+    assert %{limit: %{last: %{status: :drift, limited: true}, attempts: 0}} =
+             Jido.Regulator.Evaluation.run(config, %{}, opts, deadline)
+
+    assert data(store).writes == 0
+  end
+
+  @tag obligation: "jido.plugin.regulator.I4"
+  test "a slow check retains earlier results and skips ticks queued during the batch", %{store: store} do
+    start_supervised!({Jido, name: SlowPack})
+
+    {:ok, server} =
+      Jido.start_agent(SlowPack, SlowPack,
+        id: "slow",
+        directive_timeout: 800,
+        plugin_runtime_options: [{Plugin, context: %{store: store, observer: self()}}]
+      )
+
+    :ok = AgentServer.await_ready(server)
+    tick = Signal.new!("jido.regulator.tick", %{}, source: "/jido/regulator")
+    assert :ok = AgentServer.cast(server, tick)
+    assert_receive :checking, 5000
+    {:ok, stale} = Jido.Plugin.Timer.occurrence_signal(tick, "slow", :heartbeat, 0, DateTime.utc_now())
+    assert {:ok, _} = AgentServer.call(server, stale)
+    await(server, &(&1.last.status == :drift))
+    assert status(server).controls.slow.last.status == :unknown
+    assert status(server).ticks == 1
+    assert data(store).reads == 1
   end
 
   @tag obligation: "jido.plugin.regulator.I1"
