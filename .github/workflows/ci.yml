@@ -209,6 +209,12 @@ jobs:
         with:
           otp-version: "29"
           elixir-version: "1.20.5"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            deps
+            _build
+          key: plumbline-${{ runner.os }}-otp29-elixir1.20.5-${{ hashFiles('mix.lock') }}
       - run: mix deps.get --check-locked
       - name: Enforce the approved quality floor
         env:
@@ -224,4 +230,8 @@ jobs:
               export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
             fi
           fi
-          mix plumbline.ci
+          # Unit and Covenant runs the suite even when coverage is advisory.
+          case "$GITHUB_EVENT_NAME" in
+            pull_request|merge_group) mix plumbline.ci --required ;;
+            *) mix plumbline.ci ;;
+          esac

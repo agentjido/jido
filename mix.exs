@@ -382,10 +382,10 @@ defmodule Jido.MixProject do
       # Development and test tools
       {:covenant, "~> 0.2.0", only: [:dev, :test], runtime: false},
       {:credence, "~> 0.8.1", only: [:dev, :test], runtime: false},
-      # Includes support for separate Covenant proof paths and retired-only archives.
+      # Use the same Plumbline revision for full and required-only CI.
       {:plumbline,
        github: "agentjido/plumbline",
-       ref: "318d591b1b1f293580f90aae8ab292575a7db68d",
+       ref: "0bf2c484f1c608a85fc547763d8e55b5b3e2af49",
        only: plumbline_envs(),
        runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
