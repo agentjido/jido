@@ -7,7 +7,7 @@ defmodule Jido.AI.Recording do
   before the callback returns. Calls can finish in any order.
 
   A recording contains digests of the request and IDs, response objects
-  and numeric usage. It can contain private data. Use synthetic inputs and
+  and selected usage counters and flags. It can contain private data. Use synthetic inputs and
   answers for shared fixtures. The caller controls storage. Nothing is
   written automatically.
 
@@ -22,8 +22,11 @@ defmodule Jido.AI.Recording do
   @fields [:model, :messages, :schema, :options]
   @errors ~w(timeout rate_limit rate_limited overload overloaded unavailable closed provider_error invalid_object_response)a
   @error_codes Map.new(@errors, &{Atom.to_string(&1), &1})
-  @usage ~w(input output input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens
+  @usage ~w(input output input_tokens output_tokens prompt_tokens completion_tokens total_tokens
+            cache_read_tokens cache_write_tokens reasoning
             reasoning_tokens tool_use_input_tokens compute_units input_cost output_cost reasoning_cost total_cost)
+  @flags ~w(input_includes_cached billing_usage_complete add_reasoning_to_cost)
+  @reported ~w(input output cache_read cache_write)
   @opaque session :: pid()
   @type fixture :: map()
 
@@ -158,16 +161,28 @@ defmodule Jido.AI.Recording do
   defp capture({:error, _}), do: %{"error" => "provider_error"}
   defp capture(_), do: %{"error" => "invalid_object_response"}
 
-  defp usage(value) when is_map(value) do
-    for {key, number} <- value,
-        is_number(number),
-        is_atom(key) or is_binary(key),
-        to_string(key) in @usage,
-        into: %{},
-        do: {to_string(key), number}
+  defp usage(value) when is_map(value), do: Enum.reduce(value, %{}, &keep_usage/2)
+  defp usage(_), do: nil
+
+  defp keep_usage({key, value}, acc) when is_atom(key), do: keep_usage({Atom.to_string(key), value}, acc)
+
+  defp keep_usage({key, value}, acc) when key in @usage and is_number(value), do: Map.put(acc, key, value)
+  defp keep_usage({key, value}, acc) when key in @flags and is_boolean(value), do: Map.put(acc, key, value)
+
+  # A normalized zero can mean that the provider never reported the counter.
+  defp keep_usage({"usage_reported", flags}, acc) when is_map(flags) do
+    reported =
+      for {key, flag} <- flags,
+          is_boolean(flag),
+          is_atom(key) or is_binary(key),
+          to_string(key) in @reported,
+          into: %{},
+          do: {to_string(key), flag}
+
+    Map.put(acc, "usage_reported", reported)
   end
 
-  defp usage(_), do: nil
+  defp keep_usage(_field, acc), do: acc
 
   defp restore(%{"error" => error}), do: {:error, Map.fetch!(@error_codes, error)}
   defp restore(%{"object" => object, "usage" => usage}), do: {:ok, %{object: object, usage: usage}}

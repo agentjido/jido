@@ -1,6 +1,6 @@
 defmodule Jido.AI.ModelExecution.RecordingTest do
-  use Covenant.Case, component: "jido.ai.model_execution", async: true
-  @moduletag obligation: "jido.ai.model_execution.I8"
+  use Covenant.Case, component: "jido.ai.structured_calls", async: true
+  @moduletag obligation: "jido.ai.structured_calls.I4"
 
   alias Jido.AI
   alias Jido.AI.Recording
@@ -35,6 +35,17 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
       end)
 
     assert {:ok, ^original} = Recording.replay(tape, &vote(&1, @key))
+
+    # Some adapters return normalized zeroes even when they never saw an input count.
+    for usage <- [
+          %{input_tokens: 0, output_tokens: 3, usage_reported: %{input: false, output: true}},
+          %{prompt_tokens: 7, completion_tokens: 2, input_includes_cached: false, billing_usage_complete: false}
+        ] do
+      client = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "defer"}, usage: usage}} end
+      {:ok, result, tape} = Recording.record(&vote(&1, @key, client))
+      saved = tape |> Jason.encode!() |> Jason.decode!()
+      assert {:ok, ^result} = Recording.replay(saved, &vote(&1, @key))
+    end
   end
 
   test "changing only the prompt, model, options or schema fails without leaking the changed value" do

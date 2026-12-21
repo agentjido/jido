@@ -49,13 +49,9 @@ defmodule Jido.AI.Context.Composition do
   # Rebuild the message so tool calls, private metadata and reasoning never ride along.
   defp project(messages, roles, reason) do
     Enum.reduce_while(messages, {:ok, []}, fn message, {:ok, acc} ->
-      case message do
-        %Message{role: role, content: [%ContentPart{type: :text, text: text}], tool_calls: calls}
-        when is_binary(text) and calls in [nil, []] ->
-          if role in roles, do: {:cont, {:ok, [plain_text(role, text) | acc]}}, else: {:halt, {:error, reason}}
-
-        _ ->
-          {:halt, {:error, reason}}
+      case project_text(message, roles) do
+        {:ok, public} -> {:cont, {:ok, [public | acc]}}
+        :error -> {:halt, {:error, reason}}
       end
     end)
     |> case do
@@ -63,6 +59,13 @@ defmodule Jido.AI.Context.Composition do
       error -> error
     end
   end
+
+  defp project_text(%Message{role: role, content: [%ContentPart{type: :text, text: text}], tool_calls: calls}, roles)
+       when is_binary(text) and calls in [nil, []] do
+    if role in roles, do: {:ok, plain_text(role, text)}, else: :error
+  end
+
+  defp project_text(_, _), do: :error
 
   defp plain_text(:user, text), do: Messages.user(text)
   defp plain_text(:assistant, text), do: Messages.assistant(text)

@@ -5,8 +5,8 @@ defmodule Jido.Exec.Node.Iterate do
 
   alias Jido.Action.Validation, as: ActionValidation
   alias Jido.Error
-  alias Jido.Exec.ValueResolver
   alias Jido.Exec.Node.{FlowTarget, Lifecycle, Targets}
+  alias Jido.Exec.ValueResolver
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 

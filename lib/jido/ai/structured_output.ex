@@ -1,7 +1,7 @@
 defmodule Jido.AI.StructuredOutput do
   @moduledoc false
-  alias Jido.AI.{Context, Recording, Usage}
   alias Jido.AI.Budget.Run
+  alias Jido.AI.{Context, Recording, Usage}
   alias Jido.AI.InferenceClient.Selection
   alias Jido.Joi
   alias Jido.Joi.Schema

@@ -1,6 +1,6 @@
 defmodule Jido.AI.ModelExecution.ParticipantContextTest do
-  use Covenant.Case, component: "jido.ai.model_execution", async: true
-  @moduletag obligation: "jido.ai.model_execution.I5"
+  use Covenant.Case, component: "jido.ai.structured_calls", async: true
+  @moduletag obligation: "jido.ai.structured_calls.I3"
 
   alias Jido.AI
   alias Jido.AI.Context
