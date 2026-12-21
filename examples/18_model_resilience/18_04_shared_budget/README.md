@@ -39,3 +39,5 @@ bounded elapsed time. The [run budget](../../../guides/ai/budgets-and-usage.md)
 reserves the last call across the Map. Token and cost totals can still
 cross a threshold when requests finish together. See
 [EX-018](../../core_gaps.md#ex-018-shared-inference-limits).
+
+[Previous lesson, failure matrix](../18_03_failure_matrix/README.md)

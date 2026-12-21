@@ -66,7 +66,7 @@ end
 Preflight, the client and the output guard use the same JSON keys. An
 explicit request schema replaces the default. A schema with
 `additionalProperties: false` rejects extra fields. See
-[15_03 Structured output](../../examples/15_ai_agents/15_03_structured_output/README.md)
+[15_03 Structured output](https://github.com/agentjido/jido/blob/main/examples/15_ai_agents/15_03_structured_output/README.md)
 for an offline test.
 
 ## Change a default on one request

@@ -316,3 +316,7 @@ was part of this review.
 - [TRM](../../lib/jido/ai/reasoning/trm.ex)
 - [Strategy obligations](../../test/contracts/jido.ai/strategies.obligations.md)
 - [ReAct obligations](../../test/contracts/jido.ai/react.obligations.md)
+
+The [structured call contract](../../test/contracts/jido.ai/structured_calls.obligations.md)
+covers the model boundary for application Actions. The tests use the
+same inference client selection as the Agent.

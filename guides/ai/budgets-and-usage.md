@@ -19,7 +19,7 @@ alias Jido.AI.Budget
 ```
 
 Forward `:jido_ai_budget` in execution context when an Action calls
-`Agent.cmd/3` or `Jido.AI.generate_object/4`. Keep the context out of
+`Jido.Agent.cmd/3` or `Jido.AI.generate_object/4`. Keep the context out of
 Agent state, Signals and stored definitions. Join all tasks before the
 callback returns. The owner closes the limit when the callback ends.
 
@@ -41,7 +41,7 @@ callback returns. The owner closes the limit when the callback ends.
 
 This scope covers one local run. It does not persist across restart,
 coordinate hosts or cover calls that bypass Jido AI. See
-[18_04 Shared inference budget](../../examples/18_model_resilience/18_04_shared_budget/README.md).
+[18_04 Shared inference budget](https://github.com/agentjido/jido/blob/main/examples/18_model_resilience/18_04_shared_budget/README.md).
 
 ## When limits are checked
 
