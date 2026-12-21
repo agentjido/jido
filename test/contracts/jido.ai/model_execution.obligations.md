@@ -1,7 +1,5 @@
 ---
 modules:
-  - Jido.AI
-  - Jido.AI.StructuredOutput
   - Jido.AI.Actions.Embed
   - Jido.AI.Budget
   - Jido.AI.Budget.Run
@@ -67,12 +65,5 @@ requests. It does not own reasoning strategy routing.
 
 - **scope:** `Jido.AI.Reasoning.Actions.CallModel`, ReqLLM telemetry, model outcomes
 - **must:** Assign each admitted model attempt a fresh portable identifier. Carry it through attempt and context preparation telemetry, ReqLLM options, and the normalized outcome. Resolve the ReqLLM request identifier by attempt, including for attempts that share a conversation.
-- **kind:** functional
-- **status:** active
-
-### jido.ai.model_execution.I8 — Structured calls from Actions
-
-- **scope:** `Jido.AI.generate_object/4`, `Jido.AI.StructuredOutput`
-- **must:** Use the configured inference client or an explicit operation fixture. Check model output against the closed wire schema and the original Joi constraints. Preserve declared keys, defaults, valid answers, usage and provider errors. Reject malformed output without exposing response data.
 - **kind:** functional
 - **status:** active

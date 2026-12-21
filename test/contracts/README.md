@@ -169,6 +169,7 @@ test/contracts/
     observability.obligations.md
     react.obligations.md
     strategies.obligations.md
+    structured_calls.obligations.md
     tools.obligations.md
     turn.obligations.md
   jido.catalog/
