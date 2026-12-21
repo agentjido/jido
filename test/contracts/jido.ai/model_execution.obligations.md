@@ -1,14 +1,9 @@
 ---
 modules:
-  - Jido.AI
-  - Jido.AI.StructuredOutput
   - Jido.AI.Actions.Embed
   - Jido.AI.Budget
-  - Jido.AI.Budget.Run
   - Jido.AI.Context
-  - Jido.AI.Context.Composition
   - Jido.AI.Context.Snapshot
-  - Jido.AI.Recording
   - Jido.AI.ModelOptions
   - Jido.AI.Reasoning.Actions.CallModel
   - Jido.AI.Usage
@@ -33,7 +28,7 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I2 — Budgets stop new provider work
 
 - **scope:** `Jido.AI.Budget`, model-call admission
-- **must:** Check elapsed time, model calls, tokens, reported cost, tool rounds, and tool calls at their declared boundaries. Stop new work with a stable limit reason when a maximum is reached. An optional shared limit reserves each call before inference across concurrent participants, retries and repairs. Account for all completed usage and stop if a required measurement is missing.
+- **must:** Check elapsed time, model calls, tokens, reported cost, tool rounds, and tool calls at their declared boundaries. Stop new work with a stable limit reason when a maximum is reached.
 - **kind:** functional
 - **status:** active
 
@@ -54,7 +49,7 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I5 — Portable model errors and contexts
 
 - **scope:** `Jido.AI.Context`, `Jido.AI.Context.Snapshot`, model outcomes
-- **must:** Start a composed task with a fresh system profile, an explicitly authorized projection and selected public text. Reject denied reads. Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
+- **must:** Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
 - **kind:** security
 - **status:** active
 
@@ -69,12 +64,5 @@ requests. It does not own reasoning strategy routing.
 
 - **scope:** `Jido.AI.Reasoning.Actions.CallModel`, ReqLLM telemetry, model outcomes
 - **must:** Assign each admitted model attempt a fresh portable identifier. Carry it through attempt and context preparation telemetry, ReqLLM options, and the normalized outcome. Resolve the ReqLLM request identifier by attempt, including for attempts that share a conversation.
-- **kind:** functional
-- **status:** active
-
-### jido.ai.model_execution.I8 — Structured calls from Actions
-
-- **scope:** `Jido.AI.generate_object/4`, `Jido.AI.StructuredOutput`
-- **must:** Use the configured inference client or an explicit operation fixture. Check model output against the closed wire schema and the original Joi constraints. Preserve declared keys, defaults, valid answers, usage and provider errors. Reject malformed output without exposing response data. An opt-in recording matches each ID once against the prepared request and wire schema. Replay cannot start live inference. Report mismatches without disclosing prompts or replies.
 - **kind:** functional
 - **status:** active
