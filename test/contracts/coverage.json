@@ -3448,7 +3448,7 @@
         "jido.ai.structured_calls.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 7,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3458,6 +3458,7 @@
             "test missing, unused and duplicate IDs fail even if a caller ignores the result",
             "test overlapping calls can finish and replay in the opposite order",
             "test replay after a JSON round trip still runs context, strict parsing and usage accounting",
+            "test the Plugin rejects an ambiguous binding and a stream without contacting a provider",
             "test unknown provider failures have a safe offline representation and a closed session cannot go live"
           ]
         }
