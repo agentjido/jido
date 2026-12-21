@@ -2619,13 +2619,16 @@
         "jido.ai.model_execution.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 20,
+          "passing": 24,
           "status": "active",
           "testable": true,
           "tests": [
             "test Context enforces an idempotent open, prepared, and completed lifecycle",
             "test ReAct returns a provider-validated structured object",
+            "test a projection cannot substitute an old lifecycle or mark the task as already sent",
+            "test a task alone never reads an Agent or imports an earlier ballot",
             "test applies a generic transformation once and sends the exact ReqLLM request",
+            "test denied reads stop the call and a profile cannot smuggle in a private transcript",
             "test model errors keep stable categories, retryability, and safe messages",
             "test multimodal input reaches ReqLLM as content parts",
             "test multimodal input validates existing content part structs",
@@ -2642,6 +2645,7 @@
             "test the output guard applies the size limit to structured objects",
             "test thread projection preserves ReqLLM tool-call metadata",
             "test thread projection restores rich content and reasoning details",
+            "test two profiles share the transcript while each call selects its own granted projection",
             "test wraps an existing ReqLLM context without thread or reasoning dependencies"
           ]
         },

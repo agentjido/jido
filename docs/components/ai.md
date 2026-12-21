@@ -146,6 +146,8 @@ The AI namespace exposes these operations:
 - `Jido.AI.generate_object/4` checks one structured response from the
   configured inference client. Use it inside an Action without a reasoning loop.
 
+- `Jido.AI.Context.compose/2` builds a fresh task from selected messages.
+  A caller can supply a granted projection and a system-only profile.
 - `Jido.AI.Agent` adds one `jido.ai.request` route and the AI Plugin to a
   normal Agent.
 - `Jido.AI.Reasoning` inspects and compiles the root reasoning Flow.

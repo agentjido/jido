@@ -42,6 +42,54 @@ In an Action, pass `context: context` to honor client selection. Supply
 a bound inference request because the object callback cannot receive its
 binding. For a complete reasoning Turn, use a reasoning Flow.
 
+## Give each participant a private view
+
+Build a fresh request for each task. Select only the public statements
+before building the message list. Do not put a private vote in that list.
+
+```elixir
+alias Jido.AI.Context
+
+history = [ReqLLM.Context.user("The build passed")]
+{:ok, prompt} = Context.compose("Cast a vote", history: history, history_limit: 6)
+```
+
+This works with Jido alone. For a profile and a private record, keep
+the same call and add the two optional inputs. In this example the
+trusted Action receives `context` from its root Flow.
+
+```elixir
+alias Jido.Memory.Actions.RecallForModel
+
+recall = fn open ->
+  Jido.Exec.run(RecallForModel, %{
+    context: open,
+    grant: :latest_position,
+    max_evidence_bytes: 512
+  }, context)
+end
+
+{:ok, prompt} =
+  Context.compose("Cast a vote",
+    profile: Jido.Character.to_context(context.agent_state.character),
+    recall: recall,
+    history: history,
+    history_limit: 6
+  )
+```
+
+Pass `prompt` to `Jido.AI.generate_object/4`. Only system text can
+supply the profile. Each public message has one user or assistant text
+part. Jido rebuilds those messages without metadata. The limit keeps
+the last messages in the supplied order. The task comes last.
+
+The [consumer test](../../test/consumers/participant_context.exs)
+binds a read to the voting Flow. It selects `:beliefs`, exposes only
+`:position` and limits the result to one record. The evidence byte
+limit can omit a large record. A denied read stops composition. Use a
+trusted projection function. Passing a full Agent or recalling directly
+from Agent state would bypass the model grant.
+
 ## How a client is selected
 
 `Jido.AI.InferenceClient.Selection.client!/1` picks a client for each operation in this order:

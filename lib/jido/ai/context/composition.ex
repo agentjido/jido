@@ -1,0 +1,91 @@
+defmodule Jido.AI.Context.Composition do
+  @moduledoc false
+
+  alias Jido.AI.Context
+  alias ReqLLM.Context, as: Messages
+  alias ReqLLM.Message
+  alias ReqLLM.Message.ContentPart
+
+  @task_operation "public-history-and-task"
+
+  def compose(task, options) when is_binary(task) and task != "" and is_list(options) do
+    with {:ok, opts} <- options(options),
+         {:ok, profile} <- profile(opts[:profile]),
+         {:ok, history} <- history(opts[:history], opts[:history_limit]),
+         {:ok, context} <- Context.new(Messages.new(profile)),
+         {:ok, enriched} <- recall(context, opts[:recall]) do
+      Context.transform(enriched, @task_operation, fn messages ->
+        messages |> Messages.append(history) |> Messages.append(Messages.user(task))
+      end)
+    end
+  end
+
+  def compose(_, _), do: {:error, :invalid_task}
+
+  defp options(opts) do
+    with true <- Keyword.keyword?(opts) and length(opts) == map_size(Map.new(opts)),
+         {:ok, valid} <- Keyword.validate(opts, [:profile, :recall, :history_limit, history: []]) do
+      {:ok, valid}
+    else
+      _ -> {:error, :invalid_context_options}
+    end
+  end
+
+  defp profile(nil), do: {:ok, []}
+
+  defp profile(%Messages{messages: messages}) when is_list(messages),
+    do: project(messages, [:system], :invalid_profile)
+
+  defp profile(_), do: {:error, :invalid_profile}
+
+  defp history(messages, nil) when is_list(messages), do: project(messages, [:user, :assistant], :invalid_history)
+
+  defp history(messages, limit) when is_list(messages) and is_integer(limit) and limit >= 0,
+    do: history(Enum.take(messages, -limit), nil)
+
+  defp history(messages, _) when is_list(messages), do: {:error, :invalid_history_limit}
+  defp history(_, _), do: {:error, :invalid_history}
+
+  # Rebuild the message so tool calls, private metadata and reasoning never ride along.
+  defp project(messages, roles, reason) do
+    Enum.reduce_while(messages, {:ok, []}, fn message, {:ok, acc} ->
+      case message do
+        %Message{role: role, content: [%ContentPart{type: :text, text: text}], tool_calls: calls}
+        when is_binary(text) and calls in [nil, []] ->
+          if role in roles, do: {:cont, {:ok, [plain_text(role, text) | acc]}}, else: {:halt, {:error, reason}}
+
+        _ ->
+          {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
+      error -> error
+    end
+  end
+
+  defp plain_text(:user, text), do: Messages.user(text)
+  defp plain_text(:assistant, text), do: Messages.assistant(text)
+  defp plain_text(:system, text), do: Messages.system(text)
+
+  defp recall(context, nil), do: {:ok, context}
+
+  defp recall(%Context{id: id} = context, fun) when is_function(fun, 1) do
+    case fun.(context) do
+      {:ok, %{context: %Context{id: ^id, stage: :open} = updated, recall: %{decision: :allowed}}}
+      when not is_map_key(updated.operations, @task_operation) ->
+        Context.validate(updated)
+
+      {:ok, %{recall: %{decision: reason}}} when is_atom(reason) and reason != :allowed ->
+        {:error, {:recall, reason}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :invalid_recall}
+    end
+  end
+
+  defp recall(_, _), do: {:error, :invalid_recall}
+end
