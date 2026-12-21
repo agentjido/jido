@@ -941,6 +941,15 @@ Checks portable request budgets before Jido AI starts more work.
 | `Jido.AI.Budget.resources/2` | Checks time, token, and cost budgets before another graph phase starts. |
 | `Jido.AI.Budget.summary/2` | Returns a portable summary of used and configured budgets. |
 
+### `Jido.AI.Recording`
+
+[Inference clients](../ai/inference-clients.md#record-a-synthetic-call-and-replay-it)
+
+| Function | Purpose |
+| --- | --- |
+| `Jido.AI.Recording.record/1` | Collects selected structured replies in an application-owned fixture. |
+| `Jido.AI.Recording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
+
 ### `Jido.AI.Usage`
 
 Aggregates normalized usage across all model calls in one request.

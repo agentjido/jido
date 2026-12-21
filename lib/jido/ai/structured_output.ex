@@ -1,20 +1,20 @@
 defmodule Jido.AI.StructuredOutput do
   @moduledoc false
-  alias Jido.AI.{Context, Usage}
+  alias Jido.AI.{Context, Recording, Usage}
   alias Jido.AI.Budget.Run
   alias Jido.AI.InferenceClient.Selection
   alias Jido.Joi
   alias Jido.Joi.Schema
 
   def generate_object(model, messages, schema, opts) do
-    {local, options} = Keyword.split(opts, [:context, :generate_object])
+    {local, options} = Keyword.split(opts, [:context, :generate_object, :recording])
     options = Keyword.put(options, :output_validation, :strict)
 
     with {:ok, wire} <- json_schema(schema),
          {:ok, context} <- normalize(messages),
          {:ok, prepared} <- Context.prepare(context, model: model, options: options),
          {:ok, generate} <- operation(local),
-         {:ok, response} <- invoke(generate, prepared.request, wire, local[:context]),
+         {:ok, response} <- invoke(generate, prepared.request, wire, local),
          {:ok, object} <- parse(schema, wire, response.object) do
       {:ok, %{object: object, usage: Usage.normalize(Map.get(response, :usage))}}
     end
@@ -82,10 +82,12 @@ defmodule Jido.AI.StructuredOutput do
     end
   end
 
-  defp invoke(generate, request, wire, context) do
+  defp invoke(generate, request, wire, local) do
     result =
-      Run.call(context, request.options, fn options ->
-        generate.(request.model, request.context, wire, options)
+      Run.call(local[:context], request.options, fn options ->
+        Recording.invoke(local, request, wire, fn ->
+          generate.(request.model, request.context, wire, options)
+        end)
       end)
 
     case result do

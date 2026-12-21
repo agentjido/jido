@@ -8,6 +8,7 @@ modules:
   - Jido.AI.Context
   - Jido.AI.Context.Composition
   - Jido.AI.Context.Snapshot
+  - Jido.AI.Recording
   - Jido.AI.ModelOptions
   - Jido.AI.Reasoning.Actions.CallModel
   - Jido.AI.Usage
@@ -74,6 +75,6 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I8 — Structured calls from Actions
 
 - **scope:** `Jido.AI.generate_object/4`, `Jido.AI.StructuredOutput`
-- **must:** Use the configured inference client or an explicit operation fixture. Check model output against the closed wire schema and the original Joi constraints. Preserve declared keys, defaults, valid answers, usage and provider errors. Reject malformed output without exposing response data.
+- **must:** Use the configured inference client or an explicit operation fixture. Check model output against the closed wire schema and the original Joi constraints. Preserve declared keys, defaults, valid answers, usage and provider errors. Reject malformed output without exposing response data. An opt-in recording matches each ID once against the prepared request and wire schema. Replay cannot start live inference. Report mismatches without disclosing prompts or replies.
 - **kind:** functional
 - **status:** active

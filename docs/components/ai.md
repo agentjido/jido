@@ -150,6 +150,8 @@ The AI namespace exposes these operations:
   A caller can supply a granted projection and a system-only profile.
 - `Jido.AI.Agent` adds one `jido.ai.request` route and the AI Plugin to a
   normal Agent.
+- `Jido.AI.Recording` records selected structured calls and checks prepared
+  requests during offline replay. Applications own fixture storage.
 - `Jido.AI.Reasoning` inspects and compiles the root reasoning Flow.
 - `Jido.AI.InferenceClient` defines the model-operation adapter contract.
 - Context, Budget, Usage, RequestPolicy, Toolset, ToolSource, Skill, and
