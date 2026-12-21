@@ -3430,11 +3430,12 @@
         "jido.ai.structured_calls.I3": {
           "failing": 0,
           "kind": "security",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a projection cannot substitute an old lifecycle or mark the task as already sent",
+            "test a replacement Session receives only completed public exchanges and sends each once",
             "test a task alone never reads an Agent or imports an earlier ballot",
             "test denied reads stop the call and a profile cannot smuggle in a private transcript",
             "test two profiles share the transcript while each call selects its own granted projection"

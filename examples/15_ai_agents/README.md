@@ -1,7 +1,8 @@
 # 15 AI Agents
 
 These lessons add one model-backed feature at a time to the normal Agent
-contract. All inference is deterministic and offline.
+contract. All tests use deterministic offline inference. Lesson 15_16 also
+has an optional local Ollama command.
 
 1. [Basic Agent](15_01_basic_agent/README.md)
 2. [Action and Flow tools](15_02_tool_flow/README.md)
@@ -19,6 +20,7 @@ contract. All inference is deterministic and offline.
     the offline MCP boundary.
 14. [Offline testing](15_14_offline_testing/README.md)
 15. [Read a release note with an AI Agent](15_15_browser_release_notes/README.md)
+16. [Local model Actions](15_16_local_model_actions/README.md).
 
 To run a request offline in your own code, start with the client in
 [Basic Agent](15_01_basic_agent/README.md). Tests 15_02 through 15_07
