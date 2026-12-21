@@ -10,13 +10,18 @@ the next ordered step. Neither reserves a call for concurrent Map items
 or observes the repair attempts inside a request.
 
 ```elixir
-alias Jido.AI.Budget
+alias Jido.Plugin.InferenceBudget, as: Budget
 
 {result, report} =
   Budget.with_run([model_calls: 10, total_tokens: 8000, elapsed_ms: 20_000], fn context ->
     Jido.Exec.run(panel, input, context, deadline_ms: 25_000)
   end)
 ```
+
+Declare `plugins: [Jido.Plugin.InferenceBudget]` on an Agent to require
+a shared allowance. Without a run context, that Agent stops before inference.
+For a standalone Flow, pass the context from `with_run/2` as shown above.
+Agents without the declaration can also accept a run context.
 
 Forward `:jido_ai_budget` in execution context when an Action calls
 `Jido.Agent.cmd/3` or `Jido.AI.generate_object/4`. Keep the context out of

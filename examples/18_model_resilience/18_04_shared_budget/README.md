@@ -18,7 +18,8 @@ The blocked participant has a limit reason. It has no vote.
 The [tests](example_test.exs) build a list of requests with stable IDs.
 [SharedBudget.run/2](example.ex) starts one budget and executes the batch.
 The Map gives each request to `Ask`. It forwards the budget in execution
-context to the [ReAct Agent](../support/resilient_agent.ex). The
+context to the [ReAct Agent](example.ex). The Agent declares
+`Jido.Plugin.InferenceBudget`. A missing allowance blocks its first call. The
 [scripted client](../support/scripted_inference_client.ex) supplies a
 normal response, a rate limit or a truncated answer. It delegates unused
 operations to the [offline client](../../support/offline_inference_client.ex).

@@ -1,6 +1,7 @@
 ---
 modules:
-  - Jido.AI.Budget.Run
+  - Jido.AI.InferenceAttempt
+  - Jido.Plugin.InferenceBudget
   - Jido.AI.StructuredOutput
 ---
 
@@ -18,9 +19,9 @@ existing model execution component owns the configured provider client.
 - **kind:** functional
 - **status:** active
 
-### jido.ai.structured_calls.I2 — Shared limits and schema agreement
+### jido.ai.structured_calls.I2 — Shared attempt limits
 
-- **scope:** Jido.AI.Budget.Run, structured calls and Agent requests
-- **must:** Reserve each call before inference across concurrent participants, retries and repairs. Respect tighter request limits and count completed usage. Stop before further calls if a required measurement is missing. Use the same closed schema for preflight, the provider and the final guard when a static definition or a request override supplies it.
+- **scope:** Jido.Plugin.InferenceBudget, structured calls and Agent requests
+- **must:** Reserve each call before inference across concurrent participants, retries and repairs. Respect tighter request limits and count completed usage. Stop before further calls if a required measurement is missing.
 - **kind:** functional
 - **status:** active
