@@ -993,6 +993,7 @@ The lifecycle boundary for one ReqLLM call.
 | Function | Summary |
 | --- | --- |
 | `Jido.AI.Context.complete/3` | Attaches the exact ReqLLM result without changing the request. |
+| `Jido.AI.Context.compose/2` | Combines one task with optional profile, granted evidence and selected public text. |
 | `Jido.AI.Context.new/2` | Builds an open lifecycle around an existing ReqLLM context. |
 | `Jido.AI.Context.prepare/2` | Freezes the exact ReqLLM model, context, and options for one call. |
 | `Jido.AI.Context.schema/0` | Returns the Joi schema for a model-call context. |

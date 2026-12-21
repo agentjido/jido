@@ -851,6 +851,7 @@ Disposition terms:
 | `Jido.AI.Budget.Run` | Added internal | Reserve model calls and add completed usage for one local run |
 | `Jido.AI.ContentPartCodec` | Internal | Shares the portable ReqLLM attachment format between Thread projection and tool results |
 | `Jido.AI.Context` | Keep | One model-call lifecycle value |
+| `Jido.AI.Context.Composition` | Added internal | Compose one task with a system profile, a granted projection and selected public messages |
 | `Jido.AI.Context.Identity` | Added internal | Owns deterministic request identity, portable conversion, redaction, and digests |
 | `Jido.AI.Context.Projectable` | Added internal | Owns Runic identity projection for AI Context without a reverse Context dependency |
 | `Jido.AI.Context.Snapshot` | Keep | Owns portable lifecycle inspection records, encoding, and snapshot comparison |

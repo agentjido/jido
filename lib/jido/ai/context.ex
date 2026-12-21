@@ -55,6 +55,21 @@ defmodule Jido.AI.Context do
   @spec schema() :: Joi.schema()
   def schema, do: @schema
 
+  @doc """
+  Compose one task from a fresh profile, an optional granted projection and public text.
+
+  Pass the system-only ReqLLM context from a profile in `:profile`. Select
+  public user and assistant messages with `:history`. Set `:history_limit`
+  to keep only the last N. The task always comes last. No previous conversation,
+  private record or tool definition enters the request by default.
+
+  An optional `:recall` function receives the fresh open context. It must
+  return `{:ok, %{context: updated, recall: %{decision: :allowed}}}` from
+  a granted projection or an error. A denied read stops composition.
+  """
+  @spec compose(String.t(), keyword()) :: {:ok, t()} | {:error, term()}
+  defdelegate compose(task, options \\ []), to: Jido.AI.Context.Composition
+
   @doc "Builds an open lifecycle around an existing ReqLLM context."
   @spec new(ReqLLM.Context.t(), keyword() | map()) :: {:ok, t()} | {:error, term()}
   def new(req_llm_context, opts \\ [])
