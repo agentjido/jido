@@ -279,13 +279,16 @@ defmodule TestingAIGuide.ServerTest do
     {:ok, server} = Jido.start_agent(instance, SupportAgent, id: "support-1")
     :ok = Jido.AgentServer.await_ready(server)
 
-    assert {:ok, agent, [%{signal: reply}]} =
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: reply}} =
              Jido.AgentServer.call(server, SupportAgent.request_signal!(%{input: "Hi"}),
                context: %{jido_ai_inference_client: ScriptedModel}
              )
 
-    assert reply.data.output == "Hello from the server."
-    assert Jido.AgentServer.snapshot(server).agent.state.session == agent.state.session
+    assert %{status: :completed, output: "Hello from the server."} = reply.data
+
+    thread = Jido.AgentServer.snapshot(server).agent.state.session.thread
+    messages = Jido.Thread.filter_by_kind(thread, :ai_message)
+    assert Enum.map(messages, & &1.payload["role"]) == ["user", "assistant"]
   end
 end
 
