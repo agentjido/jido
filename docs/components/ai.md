@@ -41,7 +41,8 @@ The issues below record impact and acceptance checks.
   and resolves tools. A host supplies dynamic tools through
   `:jido_ai_tool_sources`. `ToolResult` projects bounded model content
   from a local outcome. `Skill` is a filesystem-backed tool source.
-  `Budget` checks limits before more work starts. `Usage` normalizes and
+  `Budget` checks limits before more work starts. An optional local
+  `Budget.Run` reserves model calls across requests. `Usage` normalizes and
   adds attempt usage. The caller context carries the optional Session,
   stream dispatch, and review dispatch.
 

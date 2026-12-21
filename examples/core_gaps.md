@@ -290,3 +290,17 @@ Joi.extend(base, %{"status" => Joi.string()})
 Add fields to the map with `Map.put/3` before you call `Joi.object/1`.
 This is a candidate Jido core change. Decide whether `Joi.extend/2` should
 accept the same string keys as `Joi.object/1` or document the restriction.
+
+## Model calls
+
+### EX-018 Shared inference limits
+
+- Example [18_04 Shared inference budget](18_model_resilience/18_04_shared_budget/README.md).
+- Before [#619](https://github.com/agentjido/jido/issues/619), two Map
+  participants with a request limit of one each completed one model call.
+  A Flow deadline stopped elapsed work. An accumulator could count
+  ordered steps but could not reserve the last call across participants.
+- The run budget now reserves calls before each attempt. The caller must
+  forward its context. A provider reports token and cost data after the call.
+  In-flight calls can cross a token or cost limit. A hard prepaid bound
+  needs provider-side control or a reservation based on a known upper bound.

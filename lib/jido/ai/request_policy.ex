@@ -45,6 +45,21 @@ defmodule Jido.AI.RequestPolicy do
     end
   end
 
+  @doc false
+  @spec prepare_request(module(), map(), map(), map()) :: {:ok, map()} | {:error, term()}
+  def prepare_request(flow, params, defaults, request) do
+    flow |> prepare(params, defaults, request) |> normalize_output_schema()
+  end
+
+  defp normalize_output_schema(%{output_schema: schema} = params) when not is_nil(schema) do
+    case Jido.AI.StructuredOutput.normalize_schema(schema) do
+      {:ok, wire} -> {:ok, %{params | output_schema: wire}}
+      {:error, code} -> Jido.Error.validation_result(code, [:output_schema], "Invalid output_schema object")
+    end
+  end
+
+  defp normalize_output_schema(params), do: {:ok, params}
+
   defp apply_policy(schema, params, policy, request) do
     fields =
       case Joi.Schema.fields(schema) do

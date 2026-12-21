@@ -45,7 +45,7 @@ defmodule Jido.AI.Reasoning do
 
     with {:ok, input} <- input_map(input),
          {:ok, params} <- Jido.Agent.Route.params(route, input),
-         params = Jido.AI.RequestPolicy.prepare(reasoning, params, route.defaults, input),
+         {:ok, params} <- Jido.AI.RequestPolicy.prepare_request(reasoning, params, route.defaults, input),
          {:ok, params} <- reasoning.validate_params(params),
          :ok <- Jido.AI.Toolset.validate(actions),
          {:ok, instruction} <- Jido.Instruction.resolve(reasoning, params, %{}),

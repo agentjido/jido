@@ -4,7 +4,7 @@ This guide shows how to set a reasoning Flow's model, instructions, options, and
 
 ## Set defaults on the Agent
 
-A `reasoning` block sets defaults for the selected Flow. The block accepts named literal values and nested blocks. It is checked against the Flow's input schema at compile time, so a bad value or unknown field fails the build.
+A `reasoning` block sets defaults for the selected Flow. The block accepts named literal values and nested blocks. For `output_schema`, it also accepts a module attribute that contains static JSON Schema data. It is checked against the Flow's input schema at compile time, so a bad value or unknown field fails the build.
 
 ```elixir
 defmodule ReasoningSetup.SupportAgent do
@@ -38,6 +38,36 @@ defaults = ReasoningSetup.SupportAgent.explain().defaults
 Partial nested blocks are filled from the schema. The Agent above sets three limits, and `tool_calls` still has its default of 8.
 
 `input` cannot be a default. The compiler rejects it because each request supplies its own input.
+
+## Declare the answer once
+
+Build the schema above the `ai` block. Give the DSL the attribute name.
+Elixir resolves the attribute when the module compiles. The DSL rejects
+expressions such as a call to a function inside `output_schema(...)`.
+
+```elixir
+defmodule ReleaseReview.Voter do
+  alias Jido.Joi
+  @answer Joi.to_json_schema(
+            Joi.object(%{vote: Joi.enum(["approve", "defer"])}, unrecognized_keys: :error)
+          )
+
+  use Jido.AI.Agent, name: "release_voter"
+
+  ai do
+    reasoning Jido.AI.Reasoning.ReAct do
+      model "offline:vote"
+      output_schema(@answer)
+    end
+  end
+end
+```
+
+Preflight, the client and the output guard use the same JSON keys. An
+explicit request schema replaces the default. A schema with
+`additionalProperties: false` rejects extra fields. See
+[15_03 Structured output](../../examples/15_ai_agents/15_03_structured_output/README.md)
+for an offline test.
 
 ## Change a default on one request
 

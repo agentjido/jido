@@ -3,6 +3,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   @moduledoc "Calls one model and returns success or failure as graph data."
 
   alias Jido.AI.{Budget, ModelOptions, Toolset, Usage}
+  alias Jido.AI.Budget.Run
   alias Jido.AI.Context, as: AIContext
   alias Jido.AI.Context.Snapshot
   alias Jido.AI.InferenceClient.Selection
@@ -52,20 +53,26 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
       {result, req_llm_request_id} =
         with_request_id(request, fn request ->
-          call_with_telemetry(request, turn, correlation, context, params)
+          Run.call(context, request.options, fn options ->
+            call_with_telemetry(%{request | options: options}, turn, correlation, context, params)
+          end)
         end)
 
-      completed_at = System.system_time(:millisecond)
+      case result do
+        {:error, {:budget, reason}} ->
+          budget_outcome(turn, model_context, reason, "shared run limit: #{reason}")
 
-      normalize(
-        result,
-        turn,
-        attempt,
-        started_at,
-        completed_at,
-        prepared_context,
-        req_llm_request_id
-      )
+        _ ->
+          normalize(
+            result,
+            turn,
+            attempt,
+            started_at,
+            System.system_time(:millisecond),
+            prepared_context,
+            req_llm_request_id
+          )
+      end
     end
   end
 
