@@ -2,6 +2,9 @@
 
 `Jido.AI.InferenceClient` is the boundary between Jido AI and whatever serves model calls. This guide shows how a client is selected and how to write your own, for tests, a gateway, or a provider ReqLLM does not reach.
 
+For a complete example, [run a release review](release-review.md).
+It uses a typed vote, an offline client and an optional local model.
+
 ## Ask for one object
 
 For an Action that needs one answer, use `Jido.AI.generate_object/4`.

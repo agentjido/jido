@@ -2,6 +2,27 @@
 
 Use `map` to run one Action for each list item and `reduce` to fold a list through an Action. This guide also covers `parallel`, which runs different Actions at the same point in a Flow.
 
+## Give every reviewer the same discussion
+
+Run [peer deliberation](https://github.com/agentjido/jido/blob/main/examples/23_collaborative_agent_systems/23_07_peer_deliberation/README.md)
+to see a Reduce followed by a Map. Reduce speaks in seat order. Each
+vote reads the completed discussion. The tally associates successful
+results with their reviewer IDs and checks for missing votes before
+deciding whether to [run another round](flow-iterate-state.md).
+
+When a statement must change the next speaker's beliefs, use a
+[built Flow for each turn](https://github.com/agentjido/jido/blob/main/examples/23_collaborative_agent_systems/23_07_peer_deliberation/between_speakers.ex).
+Reduce enumerates the original order. Give it IDs and look up the
+current speaker in the accumulator. Map the new statement over the
+current Agents with `shared: Ref.result(:speak, :statement)`. Merge the
+updated Agents by ID before the next turn. A pass has no recipients.
+The [reverse completion test](https://github.com/agentjido/jido/blob/main/examples/23_collaborative_agent_systems/23_07_peer_deliberation/between_speakers_test.exs)
+runs two ballot workers and lets the second finish first.
+
+Use [Parallel](#run-different-actions-with-parallel) for different
+checks. See [Run a Release Review](../ai/release-review.md) for a
+typed model decision and a trace of one attempt.
+
 ## Map then Reduce
 
 ```elixir
@@ -89,6 +110,11 @@ Use `item_index()` for position. Do not use `item_id()` as an execution or busin
 - An item whose Action returns effects adds them to the Flow's effects in item order.
 
 ## Reduce rules
+
+The field table describes the module DSL. With `Jido.Flow.Builder`,
+`reduce/4` also accepts a built Flow as its body. Pass the collection
+with `:over`. Its default inputs are `:item` and `:acc` for the first
+component. See [runtime definitions](../flow-data/authoring-runtime-data.md).
 
 - Each call's result becomes the next accumulator, and the result of the component is the last accumulator.
 - An empty collection returns `initial` and calls no Action.

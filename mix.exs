@@ -283,6 +283,7 @@ defmodule Jido.MixProject do
          {"Thread Projection", "guides/ai/thread-projection.md"},
          {"Long-Running Conversations", "guides/ai/long-running-conversations.livemd"},
          {"Inference Clients", "guides/ai/inference-clients.md"},
+         {"Run a Release Review", "guides/ai/release-review.md"},
          {"Configure ReqLLM", "guides/ai/req-llm-configuration.livemd"},
          {"Model Capabilities", "guides/ai/model-capabilities.md"},
          {"Tools and Toolsets", "guides/ai/tools-skills-and-toolsets.livemd"},
