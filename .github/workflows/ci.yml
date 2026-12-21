@@ -4,8 +4,17 @@
 name: CI
 
 on:
-  push:
+  # PRs cover feature branches, including PRs that target another feature branch.
   pull_request:
+  merge_group:
+  push:
+    branches:
+      - main
+      - v1.x
+      - v2.x
+      - "release/**"
+    tags:
+      - "**"
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
