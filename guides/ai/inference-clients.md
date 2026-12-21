@@ -2,6 +2,46 @@
 
 `Jido.AI.InferenceClient` is the boundary between Jido AI and whatever serves model calls. This guide shows how a client is selected and how to write your own, for tests, a gateway, or a provider ReqLLM does not reach.
 
+## Ask for one object
+
+For an Action that needs one answer, use `Jido.AI.generate_object/4`.
+Declare a field-based `Jido.Joi` object. Jido sends a closed JSON Schema
+to the configured client and checks the reply against the wire types and
+the Joi constraints. A missing field and an invalid enum are errors. A
+valid `"undecided"` is an answer.
+
+```elixir
+schema = Jido.Joi.object(%{verdict: Jido.Joi.enum(["yes", "no", "undecided"])})
+vote = fn model, options ->
+  Jido.AI.generate_object(model, "Approve this change?", schema, options)
+end
+
+offline = fn _, _, _, _ ->
+  {:ok, %{object: %{"verdict" => "undecided"}, usage: %{output_tokens: 4}}}
+end
+
+{:ok, %{object: %{verdict: "undecided"}, usage: %{output_tokens: 4}}} =
+  vote.("fixture:review", generate_object: offline)
+```
+
+To switch the same function to a local server, select a tag from
+`ollama list` that supports structured output. This example uses
+an installed model and a loopback endpoint.
+
+<!-- partial -->
+```elixir
+vote.(%{provider: :ollama, id: "lfm3:latest"},
+  base_url: "http://127.0.0.1:11434/v1",
+  max_retries: 0,
+  receive_timeout: 90_000
+)
+```
+
+In an Action, pass `context: context` to honor client selection. Supply
+`:generate_object` only as a trusted operation override. Jido rejects
+a bound inference request because the object callback cannot receive its
+binding. For a complete reasoning Turn, use a reasoning Flow.
+
 ## How a client is selected
 
 `Jido.AI.InferenceClient.Selection.client!/1` picks a client for each operation in this order:

@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 50,
+      "active": 51,
       "coverage": 1.0,
-      "covered": 50
+      "covered": 51
     },
     "jido.catalog": {
       "active": 1,
@@ -2504,10 +2504,10 @@
       }
     },
     "jido.ai.model_execution": {
-      "active": 7,
+      "active": 8,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 7,
+      "covered": 8,
       "form": "light",
       "obligations": {
         "jido.ai.model_execution.I1": {
@@ -2651,6 +2651,21 @@
           "testable": true,
           "tests": [
             "test one attempt ID links model boundaries, ReqLLM and the normalized outcome"
+          ]
+        },
+        "jido.ai.model_execution.I8": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 6,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test an inference binding cannot fall through to an unbound operation",
+            "test model errors, invalid replies and indecision have separate results",
+            "test one operation receives a closed schema and returns typed values and reported usage",
+            "test only accepts typed object schemas before inference",
+            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
           ]
         }
       }
@@ -7881,8 +7896,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 324,
+    "active": 325,
     "coverage": 1.0,
-    "covered": 324
+    "covered": 325
   }
 }

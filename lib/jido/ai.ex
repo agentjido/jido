@@ -35,4 +35,29 @@ defmodule Jido.AI do
   The parsed steps are result data. The full model response enters the
   conversation as the assistant message.
   """
+
+  @doc """
+  Ask for one object from an Action or ordinary Elixir code.
+
+  Supply a field-based Joi object. The returned object uses the keys and
+  defaults you declared. Validation rejects extra fields and invalid values.
+  The result also contains normalized usage. Provider errors pass through.
+
+      schema = Jido.Joi.object(%{verdict: Jido.Joi.enum(["yes", "no", "undecided"])})
+      Jido.AI.generate_object(model, "Vote on the change", schema, context: context)
+
+  Pass the Action context in `:context` to use its configured inference client.
+  For an offline test, supply only `:generate_object`, a function of model,
+  normalized ReqLLM context, JSON Schema and options. Return
+  `{:ok, %{object: object, usage: usage}}` or `{:error, reason}`.
+  Other options pass to the client with strict output validation.
+  """
+  @spec generate_object(
+          ReqLLM.generation_model_input(),
+          ReqLLM.Context.prompt() | Jido.AI.Context.t(),
+          Jido.Joi.schema(),
+          keyword()
+        ) ::
+          {:ok, %{object: map(), usage: map()}} | {:error, term()}
+  defdelegate generate_object(model, messages, schema, opts \\ []), to: Jido.AI.StructuredOutput
 end
