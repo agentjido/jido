@@ -15,7 +15,8 @@ The [test](structured_output_test.exs) calls `preflight/1` with “Assess OTP”
 Compare the returned schema with [`answer_schema/0`](agent.ex).
 The tests use [AIModel](../../../test/support/jido_examples/ai_model.ex) to supply a structured response.
 Look for the same answer and confidence of 0.95 in `reply.data.output`.
-One request replaces that schema with a required boolean field, `ready`.
+The test also reads a literal default from a second Agent. It uses this
+schema with the required boolean field `ready` for one request.
 The test checks preflight and the outgoing request. The final guard accepts
 `false` and rejects a reply that fits only the default schema.
 The next request still uses the default.

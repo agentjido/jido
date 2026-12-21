@@ -21,14 +21,28 @@ defmodule Jido.Examples.AI.StructuredOutputTest do
     assert {:error, _} = ReqLLM.Schema.validate(%{"answer" => "yes", "confidence" => 2}, schema)
   end
 
-  test "a request override controls preflight, the outgoing schema and the final guard" do
-    override = %{
-      "type" => "object",
-      "required" => ["ready"],
-      "properties" => %{"ready" => %{"type" => "boolean"}},
-      "additionalProperties" => false
-    }
+  defmodule LiteralDefaults do
+    use Jido.AI.Agent, name: "literal_output_example"
 
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        model "offline:review"
+
+        output_schema(%{
+          "type" => "object",
+          "required" => ["ready"],
+          "properties" => %{"ready" => %{"type" => "boolean"}},
+          "additionalProperties" => false
+        })
+      end
+    end
+  end
+
+  test "a literal default can override another Agent's schema for one request" do
+    assert {:ok, %{params: %{output_schema: override}}} = LiteralDefaults.preflight(%{input: "Check"})
+    assert override["required"] == ["ready"]
+    assert override["properties"]["ready"]["type"] == "boolean"
+    assert override["additionalProperties"] == false
     params = %{input: "Assess OTP", output_schema: override, limits: %{retries: 0}}
     assert {:ok, %{params: %{output_schema: ^override}}} = Agent.preflight(params)
 
