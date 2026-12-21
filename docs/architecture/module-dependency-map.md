@@ -867,6 +867,7 @@ Disposition terms:
 | `Jido.AI.Toolset` | Keep | Owns selected tool validation, policy, model definitions, and call resolution; it does not read Plugin storage |
 | `Jido.AI.Browser.*` | Add | Owns opt-in web search, fetch, destination policy, and HTTP transport in the AI tools capability |
 | `Jido.AI.Usage` | Keep | Normalized model usage aggregation |
+| `Jido.AI.Recording` | Added public | Opt-in structured call recording, request checks and offline replay |
 | `Jido.AI.ModelOptions` | Internal | Normalizes option keys at the model execution boundary |
 
 ## Target namespace summary

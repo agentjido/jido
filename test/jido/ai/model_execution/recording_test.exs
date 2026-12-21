@@ -1,0 +1,137 @@
+defmodule Jido.AI.ModelExecution.RecordingTest do
+  use Covenant.Case, component: "jido.ai.model_execution", async: true
+  @moduletag obligation: "jido.ai.model_execution.I8"
+
+  alias Jido.AI
+  alias Jido.AI.Recording
+  alias Jido.Joi
+
+  @schema Joi.object(%{vote: Joi.enum(["yes", "defer"])})
+  @prompt "Check the private canary before the ballot."
+  @model "offline:private-model"
+  @key "private-juror-id"
+
+  test "replay after a JSON round trip still runs context, strict parsing and usage accounting" do
+    assert {:ok, result, recording} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+    assert {:ok, %{object: %{vote: "yes"}, usage: %{total_tokens: 5}}} = result
+    encoded = Jason.encode!(recording)
+    refute encoded =~ @prompt
+    refute encoded =~ @model
+    refute encoded =~ @key
+    refute encoded =~ "provider-secret"
+    assert {:ok, ^result} = Recording.replay(Jason.decode!(encoded), &vote(&1, @key))
+
+    [entry] = recording["entries"]
+    corrupt = put_in(entry, ["response", "object", "vote"], "unknown")
+
+    assert {:ok, {:error, {:invalid_object, _}}} =
+             Recording.replay(%{recording | "entries" => [corrupt]}, &vote(&1, @key))
+  end
+
+  test "a provider that did not report usage stays unmetered" do
+    {:ok, original, tape} =
+      Recording.record(fn session ->
+        vote(session, @key, fn _, _, _, _ -> {:ok, %{object: %{"vote" => "defer"}}} end)
+      end)
+
+    assert {:ok, ^original} = Recording.replay(tape, &vote(&1, @key))
+  end
+
+  test "changing only the prompt, model, options or schema fails without leaking the changed value" do
+    {:ok, _, recording} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+
+    for {field, override} <- [
+          messages: [prompt: "Different private canary, same vote."],
+          model: [model: "offline:other"],
+          schema: [schema: Joi.object(%{vote: Joi.string()})],
+          options: [temperature: 0.8]
+        ] do
+      assert {:error, {:request_mismatch, [^field]}} =
+               error =
+               Recording.replay(recording, fn session -> vote(session, @key, &never/4, override) end)
+
+      refute inspect(error) =~ "canary"
+      refute inspect(error) =~ @key
+    end
+  end
+
+  test "overlapping calls can finish and replay in the opposite order" do
+    parent = self()
+
+    {:ok, results, recording} =
+      Recording.record(fn session ->
+        slow =
+          Task.async(fn ->
+            vote(session, "a", fn model, messages, schema, options ->
+              send(parent, {:started, self()})
+              assert_receive :continue, 5_000
+              answer(model, messages, schema, options)
+            end)
+          end)
+
+        assert_receive {:started, pid}, 5_000
+        fast = vote(session, "b", fn _, _, _, _ -> {:error, :timeout} end)
+        send(pid, :continue)
+        [Task.await(slow), fast]
+      end)
+
+    assert [{:ok, _}, {:error, :timeout}] = results
+
+    assert {:ok, ^results} =
+             Recording.replay(recording, fn session ->
+               first = vote(session, "a")
+               [first, vote(session, "b")]
+             end)
+  end
+
+  test "missing, unused and duplicate IDs fail even if a caller ignores the result" do
+    {:ok, _, tape} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+    assert {:error, :missing_entry} = Recording.replay(tape, &vote(&1, "absent"))
+    assert {:error, {:unused_entries, 1}} = Recording.replay(tape, fn _ -> :ok end)
+
+    assert {:error, :duplicate_entry} =
+             Recording.replay(tape, fn session ->
+               vote(session, @key)
+               vote(session, @key)
+               :ignored
+             end)
+
+    assert {:error, :duplicate_entry} =
+             Recording.record(fn session ->
+               vote(session, @key, &answer/4)
+               vote(session, @key)
+             end)
+
+    duplicate = Map.update!(tape, "entries", &(&1 ++ &1))
+    assert {:error, :duplicate_entry} = Recording.replay(duplicate, fn _ -> flunk("invalid recording") end)
+  end
+
+  test "unknown provider failures have a safe offline representation and a closed session cannot go live" do
+    {:ok, handle, tape} =
+      Recording.record(fn session ->
+        vote(session, @key, fn _, _, _, _ -> {:error, %{body: "provider-secret"}} end)
+        session
+      end)
+
+    refute Jason.encode!(tape) =~ "provider-secret"
+    assert {:ok, {:error, :provider_error}} = Recording.replay(tape, &vote(&1, @key))
+    assert {:error, :recording_closed} = vote(handle, @key)
+    assert {:error, :invalid_recording} = Recording.replay(%{}, fn _ -> :ok end)
+  end
+
+  defp vote(session, id, operation \\ &never/4, opts \\ []) do
+    AI.generate_object(opts[:model] || @model, opts[:prompt] || @prompt, opts[:schema] || @schema,
+      recording: {session, id},
+      temperature: opts[:temperature] || 0,
+      generate_object: operation
+    )
+  end
+
+  defp never(_, _, _, _), do: flunk("replay reached the provider")
+
+  defp answer(@model, %ReqLLM.Context{}, schema, options) do
+    refute Keyword.has_key?(options, :recording)
+    assert schema["required"] == ["vote"]
+    {:ok, %{object: %{"vote" => "yes"}, usage: %{total_tokens: 5}, private: "provider-secret"}}
+  end
+end

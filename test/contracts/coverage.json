@@ -2679,16 +2679,22 @@
         "jido.ai.model_execution.I8": {
           "failing": 0,
           "kind": "functional",
-          "passing": 6,
+          "passing": 12,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a provider that did not report usage stays unmetered",
             "test an inference binding cannot fall through to an unbound operation",
+            "test changing only the prompt, model, options or schema fails without leaking the changed value",
+            "test missing, unused and duplicate IDs fail even if a caller ignores the result",
             "test model errors, invalid replies and indecision have separate results",
             "test one operation receives a closed schema and returns typed values and reported usage",
             "test only accepts typed object schemas before inference",
+            "test overlapping calls can finish and replay in the opposite order",
             "test rejects extra keys, ambiguous names and wrong wire types at any depth",
-            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
+            "test replay after a JSON round trip still runs context, strict parsing and usage accounting",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint",
+            "test unknown provider failures have a safe offline representation and a closed session cannot go live"
           ]
         }
       }

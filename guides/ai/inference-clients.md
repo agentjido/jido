@@ -113,6 +113,51 @@ MyApp.SupportAgent.cmd(agent, request, context: %{jido_ai_inference_client: MyAp
 Jido.AgentServer.call(server, request, timeout: 30_000, context: %{jido_ai_inference_client: MyApp.LocalModel})
 ```
 
+## Record a synthetic call and replay it
+
+Use a unique ID for each logical attempt. Include the round, participant,
+operation and attempt number. Give all workers the session through
+execution context. Join them before the callback returns.
+
+```elixir
+alias Jido.AI
+alias Jido.AI.Recording
+alias Jido.Joi
+
+schema = Joi.object(%{vote: Joi.enum(["approve", "defer"])})
+fixture = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "defer"}}} end
+
+call = fn run, question, options ->
+  AI.generate_object("offline:vote", question, schema,
+    Keyword.put(options, :recording, {run, "1/ada/vote/1"}))
+end
+
+{:ok, answer, tape} =
+  Recording.record(fn run ->
+    call.(run, "Approve this build?", generate_object: fixture)
+  end)
+
+saved = tape |> Jason.encode!() |> Jason.decode!()
+{:ok, ^answer} = Recording.replay(saved, &call.(&1, "Approve this build?", []))
+{:error, {:request_mismatch, [:messages]}} =
+  Recording.replay(saved, &call.(&1, "Approve another build?", []))
+```
+
+The same context preparation and schema conversion run in both modes.
+A different request fails before inference. The diagnostic names changed
+fields. A repeated or missing ID fails the session even if an Action ignores
+the error. Unused entries fail the final check. Replayed replies still
+pass through output validation. Common errors such as `:timeout` keep their
+category. Unknown provider errors become `:provider_error`.
+
+**Keep recordings private.** The recording includes response objects and
+usage. Responses can repeat private input. Request and ID digests can also
+reveal guesses about short inputs. Keep real recordings outside source
+control, use restricted storage and delete them when the check is complete.
+Create a public fixture with synthetic prompts, profiles and replies, and
+inspect the serialized fixture before sharing it. No files are written by
+Jido. Only calls that explicitly pass `:recording` participate.
+
 ## Bind text inference to an account
 
 A trusted host can pass `jido_ai_inference_binding: {"work", 2}` in the

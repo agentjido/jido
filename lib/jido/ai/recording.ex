@@ -1,0 +1,198 @@
+defmodule Jido.AI.Recording do
+  @moduledoc """
+  Capture and replay structured inference calls in one local callback.
+
+  Pass `recording: {session, id}` to each `Jido.AI.generate_object/4` call.
+  Use a stable, unique string for each attempt. Join concurrent tasks
+  before the callback returns. Calls can finish in any order.
+
+  A recording contains digests of the request and IDs, response objects
+  and numeric usage. It can contain private data. Use synthetic inputs and
+  answers for shared fixtures. The caller controls storage. Nothing is
+  written automatically.
+
+  Replay validates every request, never falls back to a live call and
+  reports only the names of mismatched fields. An unknown provider error
+  replays as `:provider_error`. Errors from the recorded operation remain
+  part of the callback result. Errors matching the fixture fail the session.
+  """
+
+  alias Jido.AI.Context.Identity
+
+  @fields [:model, :messages, :schema, :options]
+  @errors ~w(timeout rate_limit rate_limited overload overloaded unavailable closed provider_error invalid_object_response)a
+  @error_codes Map.new(@errors, &{Atom.to_string(&1), &1})
+  @usage ~w(input output input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens
+            reasoning_tokens tool_use_input_tokens compute_units input_cost output_cost reasoning_cost total_cost)
+  @opaque session :: pid()
+  @type fixture :: map()
+
+  @doc "Record selected calls. Returns the callback result and a JSON-compatible fixture."
+  @spec record((session() -> result)) :: {:ok, result, fixture()} | {:error, term()} when result: term()
+  def record(fun), do: with_session(:record, %{}, fun)
+
+  @doc "Replay selected calls. Require each recorded ID exactly once."
+  @spec replay(fixture(), (session() -> result)) :: {:ok, result} | {:error, term()} when result: term()
+  def replay(%{"version" => 1, "entries" => entries}, fun) when is_list(entries) do
+    with {:ok, indexed} <- index(entries) do
+      with_session(:replay, indexed, fun)
+    end
+  end
+
+  def replay(_, _), do: {:error, :invalid_recording}
+
+  @doc false
+  def invoke(options, request, schema, generate) do
+    case Keyword.fetch(options, :recording) do
+      :error ->
+        generate.()
+
+      {:ok, {owner, id}} when is_pid(owner) and is_binary(id) and id != "" ->
+        call(owner, Identity.term_digest(id), fingerprint(request, schema), generate)
+
+      _ ->
+        {:error, :invalid_recording}
+    end
+  end
+
+  defp with_session(mode, entries, fun) do
+    state = %{mode: mode, entries: entries, seen: MapSet.new(), error: nil}
+    {:ok, owner} = Agent.start_link(fn -> state end)
+
+    try do
+      result = fun.(owner)
+      finish(Agent.get(owner, & &1), result)
+    after
+      Agent.stop(owner)
+    end
+  end
+
+  defp finish(%{error: error}, _) when not is_nil(error), do: {:error, error}
+
+  defp finish(%{mode: :record, entries: entries, seen: seen}, result) do
+    if map_size(entries) == MapSet.size(seen) do
+      ordered = entries |> Map.values() |> Enum.sort_by(& &1["id"])
+      {:ok, result, %{"version" => 1, "entries" => ordered}}
+    else
+      {:error, :unfinished_recording}
+    end
+  end
+
+  defp finish(%{mode: :replay, entries: entries, seen: seen}, result) do
+    case map_size(entries) - MapSet.size(seen) do
+      0 -> {:ok, result}
+      count -> {:error, {:unused_entries, count}}
+    end
+  end
+
+  defp fingerprint(request, schema) do
+    normalized = Identity.request(request)
+
+    %{
+      "model" => Identity.term_digest(normalized.model),
+      "messages" => Identity.term_digest(normalized.context),
+      "options" => Identity.term_digest(normalized.options),
+      "schema" => Identity.term_digest(schema)
+    }
+  end
+
+  defp call(owner, id, fields, generate) do
+    case reserve(owner, id, fields) do
+      :record ->
+        response = generate.()
+        entry = %{"id" => id, "request" => fields, "response" => capture(response)}
+        Agent.update(owner, &put_in(&1, [:entries, id], entry))
+        response
+
+      {:replay, response} ->
+        restore(response)
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp reserve(owner, id, fields) do
+    Agent.get_and_update(owner, fn state ->
+      case select(state, id, fields) do
+        {:error, reason} = error -> {error, %{state | error: reason}}
+        selected -> {selected, %{state | seen: MapSet.put(state.seen, id)}}
+      end
+    end)
+  catch
+    :exit, _ -> {:error, :recording_closed}
+  end
+
+  defp select(%{error: reason}, _, _) when not is_nil(reason), do: {:error, reason}
+
+  defp select(state, id, fields) do
+    cond do
+      MapSet.member?(state.seen, id) -> {:error, :duplicate_entry}
+      state.mode == :record -> :record
+      Map.has_key?(state.entries, id) -> compare(state.entries[id], fields)
+      true -> {:error, :missing_entry}
+    end
+  end
+
+  defp compare(%{"request" => expected, "response" => response}, fields) do
+    case Enum.filter(@fields, fn key ->
+           field = Atom.to_string(key)
+           expected[field] != fields[field]
+         end) do
+      [] -> {:replay, response}
+      mismatches -> {:error, {:request_mismatch, mismatches}}
+    end
+  end
+
+  defp capture({:ok, %{object: object} = response}) when is_map(object) and not is_struct(object) do
+    with {:ok, encoded} <- Jason.encode(object, maps: :strict),
+         {:ok, data} <- Jason.decode(encoded) do
+      %{"object" => data, "usage" => usage(Map.get(response, :usage))}
+    else
+      _ -> %{"error" => "invalid_object_response"}
+    end
+  end
+
+  defp capture({:error, reason}) when reason in @errors, do: %{"error" => Atom.to_string(reason)}
+  defp capture({:error, %ReqLLM.Error.API.Timeout{}}), do: %{"error" => "timeout"}
+  defp capture({:error, _}), do: %{"error" => "provider_error"}
+  defp capture(_), do: %{"error" => "invalid_object_response"}
+
+  defp usage(value) when is_map(value) do
+    for {key, number} <- value,
+        is_number(number),
+        is_atom(key) or is_binary(key),
+        to_string(key) in @usage,
+        into: %{},
+        do: {to_string(key), number}
+  end
+
+  defp usage(_), do: nil
+
+  defp restore(%{"error" => error}), do: {:error, Map.fetch!(@error_codes, error)}
+  defp restore(%{"object" => object, "usage" => usage}), do: {:ok, %{object: object, usage: usage}}
+
+  defp index(entries) do
+    Enum.reduce_while(entries, {:ok, %{}}, fn entry, {:ok, acc} ->
+      cond do
+        not valid?(entry) -> {:halt, {:error, :invalid_recording}}
+        Map.has_key?(acc, entry["id"]) -> {:halt, {:error, :duplicate_entry}}
+        true -> {:cont, {:ok, Map.put(acc, entry["id"], entry)}}
+      end
+    end)
+  end
+
+  defp valid?(%{"id" => id, "request" => fields, "response" => response})
+       when is_binary(id) and is_map(fields) do
+    Enum.all?(@fields, &is_binary(fields[Atom.to_string(&1)])) and valid_response?(response)
+  end
+
+  defp valid?(_), do: false
+
+  defp valid_response?(%{"error" => code} = response) when map_size(response) == 1, do: is_map_key(@error_codes, code)
+
+  defp valid_response?(%{"object" => object, "usage" => usage} = response) when map_size(response) == 2,
+    do: is_map(object) and (is_nil(usage) or (is_map(usage) and usage(usage) == usage))
+
+  defp valid_response?(_), do: false
+end
