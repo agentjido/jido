@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Jido v3 includes Action, Signal and AI. Adjacent v2 repos are references only.
+cd "$(dirname "$0")/.."
+grep -Eq '@version "3\.' mix.exs || { echo 'Expected Jido v3' >&2; exit 1; }
+
+if ! command -v mix >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq build-essential curl unzip ca-certificates
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  fetch() {
+    curl -fsSL --retry 3 "https://builds.hex.pm/builds/$1" -o "$tmp/$2"
+    echo "$3  $tmp/$2" | sha256sum -c -
+  }
+  fetch otp/ubuntu-22.04/OTP-29.0.3.tar.gz otp f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73
+  fetch elixir/v1.20.2-otp-29.zip ex a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394
+  sudo mkdir -p /opt/erlang /opt/elixir/1.20.2
+  sudo tar -xzf "$tmp/otp" -C /opt/erlang
+  otp=/opt/erlang/OTP-29.0.3
+  sudo "$otp/Install" -minimal "$otp"
+  sudo unzip -qo "$tmp/ex" -d /opt/elixir/1.20.2
+  sudo ln -sfn "$otp"/bin/{erl,erlc,epmd,escript,dialyzer} /opt/elixir/1.20.2/bin/{elixir,elixirc,iex,mix} /usr/local/bin/
+fi
+
+mix local.hex --force
+mix local.rebar --force
+mix deps.get --check-locked
