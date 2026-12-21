@@ -2507,10 +2507,10 @@
       }
     },
     "jido.ai.model_execution": {
-      "active": 8,
+      "active": 7,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 8,
+      "covered": 7,
       "form": "light",
       "obligations": {
         "jido.ai.model_execution.I1": {
@@ -2670,21 +2670,6 @@
           "testable": true,
           "tests": [
             "test one attempt ID links model boundaries, ReqLLM and the normalized outcome"
-          ]
-        },
-        "jido.ai.model_execution.I8": {
-          "failing": 0,
-          "kind": "functional",
-          "passing": 6,
-          "status": "active",
-          "testable": true,
-          "tests": [
-            "test an inference binding cannot fall through to an unbound operation",
-            "test model errors, invalid replies and indecision have separate results",
-            "test one operation receives a closed schema and returns typed values and reported usage",
-            "test only accepts typed object schemas before inference",
-            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
-            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
           ]
         }
       }
@@ -3415,6 +3400,30 @@
             "test the Agent exposes one explicit Chain of Thought graph",
             "test the Agent round-trips through the shared Agent authoring codec",
             "test the V2 reasoning set is represented by normal Flow graphs"
+          ]
+        }
+      }
+    },
+    "jido.ai.structured_calls": {
+      "active": 1,
+      "app": "jido.ai",
+      "coverage": 1.0,
+      "covered": 1,
+      "form": "light",
+      "obligations": {
+        "jido.ai.structured_calls.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 6,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test an inference binding cannot fall through to an unbound operation",
+            "test model errors, invalid replies and indecision have separate results",
+            "test one operation receives a closed schema and returns typed values and reported usage",
+            "test only accepts typed object schemas before inference",
+            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
           ]
         }
       }
