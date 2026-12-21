@@ -61,7 +61,7 @@ callers. This does not establish complete Flow contract coverage.
 
 ### jido.execution.action_boundary.I9 — Loop calls retain position and reject invalid state
 - **scope:** `Jido.Exec.Node.Reduce`, `Jido.Exec.Node.Iterate`
-- **must:** Reduce Action and Flow body failures retain node and item position, including item IDs and state revisions. Iterate Action and Flow body failures retain the iteration position and state revision. A child Flow failure retains its node path. Reduce and Iterate accept built Flow bodies and preserve their steps during inspection, serialization and reconstruction. Reject non-enumerable Reduce input and unsupported initial values. Iterate rejects invalid initial State, failed State schemas and exhausted limits. These failures expose no executable effects.
+- **must:** Reduce Action failures retain node and item position, including item IDs and state revisions. Iterate Action and Flow body failures retain the iteration position and state revision. A child Flow failure retains its node path. Reject non-enumerable Reduce input and unsupported initial values. Iterate rejects invalid initial State, failed State schemas and exhausted limits. These failures expose no executable effects.
 - **kind:** functional
 - **status:** active
 
