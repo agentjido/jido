@@ -57,10 +57,13 @@ defmodule Jido.Regulator.Evaluation do
       reading.status == :met and is_map_key(reading, :evidence) -> %{state | paused: false}
       reading.status != :drift or not authorized or state.paused -> state
       not Map.has_key?(reading, :evidence) -> state
-      length(recent) >= @attempt_limit -> %{state | last: Map.put(reading, :limited, true)}
-      remaining(deadline) < 2 * @deadline_ms -> %{state | last: Map.put(reading, :limited, true)}
+      repair_limited?(recent, deadline) -> %{state | last: Map.put(reading, :limited, true)}
       true -> repair(item, state, context, deadline)
     end
+  end
+
+  defp repair_limited?(recent, deadline) do
+    length(recent) >= @attempt_limit or remaining(deadline) < 2 * @deadline_ms
   end
 
   defp read(item, context, deadline) do
