@@ -25,6 +25,13 @@ operations to the [offline client](../../support/offline_inference_client.ex).
 Check the result for each ID and compare the run report with each
 request's attempt count.
 
+The retry test uses the [scripted object operation](../../support/scripted_object.ex).
+A timeout consumes the first permit. Ada starts a retry and holds the
+last permit while Ben asks to vote. Ben receives a budget error. Compare
+the two calls captured by the script with the report. Neither call
+reported usage. The [decision trace](../../15_ai_agents/15_16_local_model_actions/README.md)
+shows how to display that uncertainty.
+
 ## Limits
 
 This is a cost comparison for a fixed plan. The calls are independent.

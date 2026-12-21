@@ -2,6 +2,9 @@
 
 `Jido.AI.InferenceClient` is the boundary between Jido AI and whatever serves model calls. This guide shows how a client is selected and how to write your own, for tests, a gateway, or a provider ReqLLM does not reach.
 
+For a complete example, [run a release review](release-review.md).
+It uses a typed vote, an offline client and an optional local model.
+
 ## Ask for one object
 
 For an Action that needs one answer, use `Jido.AI.generate_object/4`.
@@ -89,6 +92,26 @@ binds a read to the voting Flow. It selects `:beliefs`, exposes only
 limit can omit a large record. A denied read stops composition. Use a
 trusted projection function. Passing a full Agent or recalling directly
 from Agent state would bypass the model grant.
+
+### Replace a Session without repeating history
+
+Keep a separate audit Thread. In the [panel fixture](https://github.com/agentjido/jido/blob/main/test/consumers/participant_history.exs),
+the application assigns visibility to each exchange. It adds only completed
+public exchanges to the live panel Session. A failed attempt and its reason
+remain available to an authorized auditor. A completed private ballot also
+stays out of the panel Session. Completion alone cannot establish visibility.
+
+For a new Session, pass those same authorized exchanges in newest-first
+order to `Jido.AI.Thread.Projection.window/2`. For a reused Session, skip
+that step. In both cases take the messages from
+[`Projection.context/1`](thread-projection.md) once and pass them as
+`:history` to `Context.compose/2`. Never append a second transcript.
+Recheck record access on each call. The voting Action selects only visible
+records before it takes the latest position. Do not store a previous
+model request as public history.
+
+This example uses a Jido Session and an offline object call. A provider
+that retains its own history needs a separate reset when access changes.
 
 ## How a client is selected
 
