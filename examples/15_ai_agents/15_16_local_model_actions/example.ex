@@ -15,6 +15,8 @@ defmodule Jido.Examples.ReleaseReview.LocalVote do
     @impl true
     def run(%{task: task}, %{model: model, options: options} = context) do
       with {:ok, prompt} <- AI.Context.compose(task),
+           :ok <-
+             :telemetry.execute([:release_review, :context, :composed], %{count: 1}, %{agent_id: context[:agent_id]}),
            {:ok, answer} <- AI.generate_object(model, prompt, @decision, Keyword.put(options, :context, context)) do
         {:ok, %{vote: answer.object.vote, usage: answer.usage}}
       else
