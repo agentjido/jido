@@ -25,7 +25,9 @@ defmodule TestingAIGuide.LookupTicket do
 
   @impl true
   def run(%{ticket_id: "T-404"}, _context), do: {:error, Jido.Error.execution_error("ticket not found")}
-  def run(%{ticket_id: ticket_id}, _context), do: {:ok, %{ticket_id: ticket_id, state: "open"}}
+  def run(%{ticket_id: ticket_id}, context) do
+    {:ok, %{ticket_id: ticket_id, state: "open", call_id: context[:jido_tool_call_id]}}
+  end
 end
 
 defmodule TestingAIGuide.SupportAgent do
@@ -206,7 +208,11 @@ defmodule TestingAIGuide.RequestTest do
     [first, second] = ScriptedModel.calls()
     assert Enum.map(first.options[:tools], & &1.name) == ["lookup_ticket"]
     assert Enum.map(second.messages, & &1.role) == [:system, :user, :assistant, :tool]
-    assert List.last(second.messages).metadata.tool_output == %{"ticket_id" => "T-1", "state" => "open"}
+    assert List.last(second.messages).metadata.tool_output == %{
+             "ticket_id" => "T-1",
+             "state" => "open",
+             "call_id" => "call-1"
+           }
   end
 
   test "a tool error reaches the model and the request still completes" do
