@@ -248,20 +248,7 @@ defmodule Jido.Joi.Schema do
     if Enum.all?(schemas, &field_map?/1) do
       allowed = schemas |> Enum.flat_map(&field_keys/1) |> Enum.uniq()
 
-      schemas =
-        Enum.map(schemas, fn schema ->
-          schema = rewrite_unknown_keys(schema, mode)
-          branch = %{schema | unrecognized_keys: :preserve}
-
-          # Each branch preserves its siblings' keys. Remove the raw JSON
-          # copies of atom fields before merging the parsed branches.
-          if mode == :json do
-            aliases = for key <- allowed, is_atom(key), do: Atom.to_string(key)
-            Zoi.transform(branch, fn value -> {:ok, Map.drop(value, aliases)} end)
-          else
-            branch
-          end
-        end)
+      schemas = Enum.map(schemas, &intersection_branch(&1, mode, allowed))
 
       effect = {:refine, {__MODULE__, :validate_closed_fields, [allowed]}}
       meta = %{intersection.meta | effects: intersection.meta.effects ++ [effect]}
@@ -288,6 +275,19 @@ defmodule Jido.Joi.Schema do
   end
 
   defp rewrite_unknown_keys(value, _mode), do: value
+
+  defp intersection_branch(schema, mode, allowed) do
+    branch = %{rewrite_unknown_keys(schema, mode) | unrecognized_keys: :preserve}
+
+    # Each branch preserves its siblings' keys. Remove the raw JSON
+    # copies of atom fields before merging the parsed branches.
+    if mode == :json do
+      aliases = for key <- allowed, is_atom(key), do: Atom.to_string(key)
+      Zoi.transform(branch, fn value -> {:ok, Map.drop(value, aliases)} end)
+    else
+      branch
+    end
+  end
 
   defp rewrite_struct_unknown_keys(value, mode) do
     fields =
