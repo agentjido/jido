@@ -21,15 +21,36 @@ defmodule Jido.AI.StructuredOutput do
 
   def json_schema(schema) do
     with :map <- Schema.kind(schema),
-         {:ok, [_ | _]} <- Schema.fields(schema),
-         json = schema |> Schema.close() |> Joi.to_json_schema() |> Map.delete(:"$schema"),
-         {:ok, encoded} <- Jason.encode(json, maps: :strict) do
-      {:ok, Jason.decode!(encoded)}
+         {:ok, [_ | _]} <- Schema.fields(schema) do
+      schema |> Schema.close() |> Joi.to_json_schema() |> Map.delete(:"$schema") |> normalize_schema()
     else
       _ -> {:error, :invalid_object_schema}
     end
   rescue
     _error in [ArgumentError, Protocol.UndefinedError, FunctionClauseError] -> {:error, :invalid_object_schema}
+  end
+
+  def normalize_schema(value) when is_map(value) and not is_struct(value) do
+    with {:ok, encoded} <- Jason.encode(value, maps: :strict),
+         {:ok, %{"type" => "object"} = wire} <- Jason.decode(encoded),
+         true <- is_map(Map.get(wire, "properties", %{})),
+         {:ok, _} <- check_schema(wire) do
+      {:ok, wire}
+    else
+      _ -> {:error, :invalid_object_schema}
+    end
+  rescue
+    _error in [ArgumentError, Protocol.UndefinedError, FunctionClauseError] -> {:error, :invalid_object_schema}
+  end
+
+  def normalize_schema(_), do: {:error, :invalid_object_schema}
+
+  # A required property can invalidate the empty sample even for a valid schema.
+  defp check_schema(schema) do
+    case ReqLLM.Schema.validate(%{}, schema) do
+      {:error, %{tag: :json_schema_validation_failed}} -> {:ok, schema}
+      result -> result
+    end
   end
 
   defp normalize(%Context{} = context), do: Context.validate(context)
