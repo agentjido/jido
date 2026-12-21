@@ -9,6 +9,40 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
   @vote Joi.object(%{vote: Joi.enum(["approve", "defer"])})
   @usage %{input_tokens: 3, output_tokens: 2, total_tokens: 5, total_cost: 0.01}
 
+  test "a killed participant leaves unknown spend and releases its permit" do
+    parent = self()
+
+    for {limit, reason} <- [{:total_tokens, :usage_unavailable}, {:total_cost, :cost_unavailable}],
+        next_call? <- [true, false] do
+      {_, report} =
+        Budget.with_run([{limit, 10}], fn context ->
+          task =
+            Task.async(fn ->
+              vote(context, fn _ ->
+                send(parent, :started)
+                Process.sleep(:infinity)
+              end)
+            end)
+
+          assert_receive :started, 5000
+          Task.shutdown(task, :brutal_kill)
+          if next_call?, do: assert({:error, {:budget, ^reason}} = vote(context, &blocked/1))
+        end)
+
+      assert report.stop_reason == reason
+      assert report.in_flight == 0
+      assert report.model_calls == 1
+      assert report.unpriced_calls == 1
+      assert report.unmetered_calls == 1
+    end
+  end
+
+  test "closing a scope does not send an EXIT to a trapping host" do
+    Process.flag(:trap_exit, true)
+    {owner, _} = Budget.with_run([], & &1.jido_ai_budget)
+    refute_receive {:EXIT, ^owner, _}
+  end
+
   test "one concurrent caller can claim the last attempt and no client runs under the lock" do
     parent = self()
 

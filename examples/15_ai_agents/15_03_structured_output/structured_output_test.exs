@@ -80,6 +80,20 @@ defmodule Jido.Examples.AI.StructuredOutputTest do
     refute reply.data[:output] == object
   end
 
+  test "custom clients can return an atom-keyed object" do
+    object = %{answer: "OK", confidence: 1}
+
+    expect(ReqLLM, :generate_text, fn model, context, _ ->
+      {:ok, AIModel.text_response(model, context, JSON.encode!(object), "custom", object)}
+    end)
+
+    agent = Agent.instantiate!(id: unique_id("custom-ai"))
+    request = Agent.request_signal!(%{input: "Assess OTP", limits: %{retries: 0}})
+    assert {:ok, _, [%Jido.Agent.Directive.Reply{signal: reply}]} = Agent.cmd(agent, request)
+    assert reply.data.status == :completed
+    assert reply.data.output == object
+  end
+
   test "the structured model object is the completed output" do
     object = %{"answer" => "OTP isolates failure.", "confidence" => 0.95}
 
