@@ -136,26 +136,32 @@ The application supplies the four named Actions.
 
 ```elixir
 alias Jido.Flow.Builder, as: Flow
+alias Jido.Flow.Ref
 
 Flow.new("deliberation")
 |> Flow.reduce(:discussion, Converse, over: :jurors)
 |> Flow.map(:beliefs, UpdateBeliefs, over: :jurors)
-|> Flow.map(:votes, CastVerdict)
+|> Flow.map(:votes, CastVerdict, shared: Ref.result(:discussion))
 |> Flow.step(:consensus, EvaluateConsensus)
 |> Flow.build()
 ```
 
-| Action | Default parameters |
+| Action | Parameters in this example |
 | --- | --- |
 | `Converse` | `%{item: juror, acc: discussion_so_far}`. The first accumulator is `%{}`. |
 | `UpdateBeliefs` | `%{item: juror, shared: discussion}` |
-| `CastVerdict` | `%{item: updated_juror}` |
+| `CastVerdict` | `%{item: updated_juror, shared: discussion}` |
 | `EvaluateConsensus` | `%{votes: votes}` |
 
 After Map or Parallel, omit `:over` to consume its list. Repeating the same
 input key immediately after Map also uses its updated items. Use
 `over: Ref.input(:jurors)` for the original list or
 `over: Ref.result(:beliefs)` to name the producer explicitly.
+
+Use `:shared` to give each vote the discussion and keep its updated item.
+Without this option, a Map after a Map receives only `%{item: updated_juror}`.
+To replace all bindings, use `:params` alone. Supplying both options raises
+`ArgumentError`.
 
 By default, the Flow returns the last result. A final Map or Parallel
 returns a map keyed by the component name. End with
