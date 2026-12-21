@@ -11,6 +11,9 @@ defmodule Jido.Exec.LoopFlowTest do
     use Jido.Action, name: "speak"
 
     @impl true
+    def run(%{item: :custom}, _),
+      do: {:error, Jido.Error.validation_error("speaker", %{item_index: 100, item_id: "fake"})}
+
     def run(%{item: :pass, acc: state}, _), do: {:ok, state}
     def run(%{item: :fail}, _), do: {:error, Jido.Error.validation_error("missing speaker")}
 
@@ -42,6 +45,8 @@ defmodule Jido.Exec.LoopFlowTest do
     grid = Flow.new("grid") |> Flow.reduce(:rows, row, over: :rows, initial: %{}) |> Flow.build!()
 
     assert {:error, %{details: details}} = Jido.Exec.run(grid, %{rows: [[:pass, :fail]]})
+    flat = Flow.new("flat") |> Flow.reduce(:rows, turn(), over: :rows, initial: %{}) |> Flow.build!()
+    assert {:error, %{details: %{item_index: 0}}} = Jido.Exec.run(flat, %{rows: [:custom]})
     assert details.node_path == ["rows", "cells"]
     assert details.item_index == 1
   end
