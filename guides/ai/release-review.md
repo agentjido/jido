@@ -95,8 +95,8 @@ Follow the [trace code](https://github.com/agentjido/jido/blob/main/examples/15_
 1. The Agent receives `release.decide`. Its route selects the vote Flow.
 2. The handler selects `[:jido, :action, :start]` and the matching
    `:stop` by Agent and Action. Match the attempt ID and the `vote`
-   node path. In this Action one attempt makes one model call. This ID
-   identifies the Action attempt. A provider can have its own request ID.
+   node path. This ID identifies the Action attempt. The budget can
+   stop the attempt before the client receives a request.
 3. On success the returned Agent holds the vote and usage. The runner
    reads total tokens from that state. The span contains neither the
    prompt nor the ballot.
@@ -106,6 +106,31 @@ Follow the [trace code](https://github.com/agentjido/jido/blob/main/examples/15_
 
 The example detaches the handler and deletes the temporary event table.
 Keep a production handler short. Export only the fields you need.
+
+### Why three preparations produce two calls
+
+Run the same vote for three reviewers with a shared limit of two calls.
+
+```sh
+mix run examples/15_ai_agents/15_16_local_model_actions/demo.exs --trace-budget
+```
+
+| Trace field | Value | What it counts |
+| --- | --- | --- |
+| `preparations` | 3 | Each Vote Action emits the application event `[:release_review, :context, :composed]` after it composes the task. |
+| `provider_attempts` | 2 | The [budget](budgets-and-usage.md) admits two requests. The [scripted client](https://github.com/agentjido/jido/blob/main/examples/support/scripted_object.ex) checks the actual count. |
+| `outcomes` | `[:voted, :voted, :budget]` | The third reviewer has no ballot. |
+| `stop_reason` | `:model_calls` | Both permits were already in use or spent. Keeping any work from the stopped request does not change that outcome. |
+
+The first run has no usage report. The second reports zero input tokens,
+zero output tokens and zero cost. Check for `:unknown` in the first
+summary and `0` in the second. This example displays a token total only
+when every answer reports both counts. It checks cost separately. Never
+infer a measurement from a zero in the normalized counters alone.
+
+The application event contains a count and Agent ID. The trace omits
+prompts and answers. Only the test fixture captures requests in memory.
+Use synthetic messages when you [record and replay](inference-clients.md).
 
 ## Run the panel
 
