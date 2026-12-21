@@ -41,6 +41,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0034](0034-direct-execution-inspection.md) | Proposed | Use committed component boundaries for direct Flow debugging |
 | [0035](0035-flow-builder.md) | Proposed | Build Flow data with ordinary functions |
 | [0036](0036-built-loop-bodies.md) | Proposed | Compile built Flow values as loop bodies |
+| [0037](0037-structured-model-calls.md) | Proposed | Make one typed model call from an Action |
 
 ## Backlog
 
