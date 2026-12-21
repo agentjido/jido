@@ -124,13 +124,14 @@ Calls one Action for each collection item. See [Map and Reduce](../flows/flow-co
 
 ### Reduce
 
-Calls one Action for each item and threads an accumulator.
+Calls one Action or Flow for each item and threads an accumulator. Supply exactly one of `:action` or `:flow`.
 
 | Field | Required | Rule |
 | --- | --- | --- |
 | `:collection` | Yes | A Flow value. |
 | `:initial` | Yes | A Flow value. |
-| `:action` | Yes | An Action module. |
+| `:action` | One target field | An Action module. |
+| `:flow` | One target field | A Flow module or a built `Jido.Flow`. |
 | `:params` | No | A Flow value. It can use item and accumulator references. |
 
 ### Parallel
@@ -162,7 +163,7 @@ Repeats an Action or Flow and updates the state after each call. Supply exactly 
 | Field | Required | Rule |
 | --- | --- | --- |
 | `:action` | One target field | An Action module. |
-| `:flow` | One target field | A Flow module. |
+| `:flow` | One target field | A Flow module or a built `Jido.Flow`. |
 | `:params` | No | A Flow value. |
 | `:state` | Yes | A map with required `:initial`. An Action body also requires `:update`. A Flow body defaults `:update` to the complete body result. The optional `:schema` defaults to `Jido.Joi.map()`. |
 | `:completion` | Yes | A condition. |
