@@ -28,6 +28,25 @@ votes before checking agreement and returns the next roster. The
 second round reads the votes from the new Agents. Compare the first
 reviewer's initial and final vote lists.
 
+### Update the roster between speakers
+
+The [one-round variant](between_speakers.ex) uses the same Agents
+and tally. Follow the [ordered turn test](between_speakers_test.exs).
+Operations requests a rollback check. Build sees the request and
+confirms it. Reading the initial Agent twice would produce two
+requests.
+
+- The input order contains stable reviewer IDs. The Reduce reads
+  each current Agent from the accumulator's roster by ID.
+- The child Flow publishes a statement, maps a hearing Signal over all
+  reviewers, then replaces each Agent by ID before the next turn.
+  A pass supplies an empty list. The speaker can still hear later turns.
+- The transcript contains only speakers and public rollback status.
+  Private state and votes stay with the roster and tally.
+- The ballot Map can run two calls at once. The test holds the first
+  worker until the second exits. Only that test puts an observer in
+  execution context. The roster contains no worker or observer IDs.
+
 ## Limits
 
 The panel accepts one to twelve distinct seats and one to five rounds.

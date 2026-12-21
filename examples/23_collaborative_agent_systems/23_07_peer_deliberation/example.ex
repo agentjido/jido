@@ -10,6 +10,8 @@ defmodule Jido.Examples.ReleaseReview.Panel do
     state do
       schema Joi.object(%{
                approve_after: Joi.integer() |> Joi.min(1) |> Joi.default(1),
+               pass: Joi.boolean() |> Joi.default(false),
+               rollback: Joi.enum([:unknown, :requested, :confirmed]) |> Joi.default(:unknown),
                available: Joi.boolean() |> Joi.default(true),
                votes: Joi.list(Joi.enum([:approve, :defer])) |> Joi.default([]),
                heard: Joi.integer() |> Joi.default(0)
@@ -18,6 +20,14 @@ defmodule Jido.Examples.ReleaseReview.Panel do
 
     routes do
       signal_source "/examples/release/panel"
+
+      route "release.panel.hear", as: :hear do
+        action %{rollback: status},
+          schema: Joi.object(%{rollback: Joi.enum([:requested, :confirmed])}),
+          context: context do
+          {:ok, %{context.agent_state | rollback: status}}
+        end
+      end
 
       route "release.panel.vote", as: :vote do
         action %{statements: statements},
@@ -79,47 +89,56 @@ defmodule Jido.Examples.ReleaseReview.Panel do
         on_error: :collect_errors
 
       step "tally", [board <- result("discussion"), results <- result("votes")] do
-        votes = for %{status: :ok, value: vote} <- results, do: vote
-        ballots = Map.new(votes, &{&1.id, &1.choice})
-        roster = Map.merge(board.roster, Map.new(votes, &{&1.id, &1.agent}))
-        missing = board.order -- Map.keys(ballots)
-        round = board.round + 1
-        choices = ballots |> Map.values() |> Enum.uniq()
-
-        outcome =
-          cond do
-            missing != [] -> :incomplete
-            length(choices) == 1 -> {:agreed, hd(choices)}
-            round == board.limit -> :no_consensus
-            true -> :continue
-          end
-
-        {:ok,
-         Map.merge(board, %{
-           round: round,
-           roster: roster,
-           ballots: ballots,
-           missing: missing,
-           open: outcome == :continue,
-           outcome: outcome
-         })}
+        Jido.Examples.ReleaseReview.Panel.tally(board, results)
       end
 
       output result("tally")
     end
   end
 
+  def tally(board, results) do
+    votes = for %{status: :ok, value: vote} <- results, do: vote
+    ballots = Map.new(votes, &{&1.id, &1.choice})
+    roster = Map.merge(board.roster, Map.new(votes, &{&1.id, &1.agent}))
+    missing = board.order -- Map.keys(ballots)
+    round = board.round + 1
+    choices = ballots |> Map.values() |> Enum.uniq()
+
+    outcome =
+      cond do
+        missing != [] -> :incomplete
+        length(choices) == 1 -> {:agreed, hd(choices)}
+        round == board.limit -> :no_consensus
+        true -> :continue
+      end
+
+    {:ok,
+     Map.merge(board, %{
+       round: round,
+       roster: roster,
+       ballots: ballots,
+       missing: missing,
+       open: outcome == :continue,
+       outcome: outcome
+     })}
+  end
+
   def seat(id, opts \\ []), do: Reviewer.instantiate!(id: id, state: Map.new(opts))
 
   def run(agents, limit \\ 3) do
+    with {:ok, input} <- prepare(agents, limit) do
+      Jido.Exec.run(deliberation(), input, %{}, deadline_ms: 10_000)
+    end
+  end
+
+  def prepare(agents, limit) do
     order = Enum.map(agents, & &1.id)
     roster = Map.new(agents, &{&1.id, &1})
 
     if length(order) not in 1..12 or map_size(roster) != length(order) or limit not in 1..5 do
       {:error, :invalid_panel}
     else
-      input = %{round: 0, order: order, roster: roster, statements: [], open: true, limit: limit}
-      Jido.Exec.run(deliberation(), input, %{}, deadline_ms: 10_000)
+      {:ok, %{round: 0, order: order, roster: roster, statements: [], open: true, limit: limit}}
     end
   end
 

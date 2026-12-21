@@ -21,6 +21,51 @@ defmodule Jido.Examples.AI.StructuredOutputTest do
     assert {:error, _} = ReqLLM.Schema.validate(%{"answer" => "yes", "confidence" => 2}, schema)
   end
 
+  defmodule LiteralDefaults do
+    use Jido.AI.Agent, name: "literal_output_example"
+
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        model "offline:review"
+
+        output_schema(%{
+          "type" => "object",
+          "required" => ["ready"],
+          "properties" => %{"ready" => %{"type" => "boolean"}},
+          "additionalProperties" => false
+        })
+      end
+    end
+  end
+
+  test "a literal default can override another Agent's schema for one request" do
+    assert {:ok, %{params: %{output_schema: override}}} = LiteralDefaults.preflight(%{input: "Check"})
+    assert override["required"] == ["ready"]
+    assert override["properties"]["ready"]["type"] == "boolean"
+    assert override["additionalProperties"] == false
+    params = %{input: "Assess OTP", output_schema: override, limits: %{retries: 0}}
+    assert {:ok, %{params: %{output_schema: ^override}}} = Agent.preflight(params)
+
+    for {object, status} <- [
+          {%{"ready" => false}, :completed},
+          {%{"answer" => "OK", "confidence" => 1}, :blocked}
+        ] do
+      expect(ReqLLM, :generate_text, fn model, context, options ->
+        assert options[:output].schema == override
+        assert options[:output_validation] == :strict
+        {:ok, AIModel.text_response(model, context, JSON.encode!(object), "override", object)}
+      end)
+
+      agent = Agent.instantiate!(id: unique_id("override"))
+      assert {:ok, _, [%Jido.Agent.Directive.Reply{signal: reply}]} = Agent.cmd(agent, Agent.request_signal!(params))
+      assert reply.data.status == status
+      if status == :completed, do: assert(reply.data.output == object)
+    end
+
+    assert {:ok, %{params: %{output_schema: schema}}} = Agent.preflight(%{input: "Assess OTP"})
+    assert schema == Agent.answer_schema()
+  end
+
   test "a client cannot bypass the schema by returning an extra field" do
     object = %{"answer" => "OK", "confidence" => 1, "extra" => true}
 

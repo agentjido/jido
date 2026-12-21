@@ -1,3 +1,5 @@
+Code.require_file("../../../consumers/participant_history.exs", __DIR__)
+
 defmodule Jido.AI.ModelExecution.ParticipantContextTest do
   use Covenant.Case, component: "jido.ai.structured_calls", async: true
   @moduletag obligation: "jido.ai.structured_calls.I3"
@@ -5,6 +7,7 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
   alias Jido.AI
   alias Jido.AI.Context
   alias Jido.Joi
+  alias ReleaseReview.ParticipantHistory, as: History
   alias ReqLLM.Context, as: Messages
 
   test "a task alone never reads an Agent or imports an earlier ballot" do
@@ -30,6 +33,37 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
       assert text_sent(context) == [system: name, user: latest, user: "Build passed", user: "Vote"]
       refute inspect(context) =~ "ballot"
       refute inspect(context) =~ "never send"
+    end
+  end
+
+  test "a replacement Session receives only completed public exchanges and sends each once" do
+    {audit, reused} = History.open() |> History.continue()
+    {seed, fresh} = History.replace(audit)
+    refute reused.id == fresh.id
+
+    assert Enum.map(seed, fn batch -> Enum.map(batch, & &1.refs.run_id) end) ==
+             [["tests", "tests", "tests"], ["build", "build", "build"]]
+
+    assert [_, _, %{payload: %{"reason" => "timeout"}}] =
+             Enum.filter(Jido.Thread.to_list(audit.thread), &(&1.refs.run_id == "failure"))
+
+    assert Enum.any?(Jido.Thread.to_list(audit.thread), &(&1.payload["content"] == "Reject"))
+    assert {:ok, %{decisions: decisions}} = AI.Thread.Projection.explain(audit, %{})
+
+    assert [%{reason: :request_not_completed}, %{reason: :request_not_completed}] =
+             Enum.filter(decisions, &(&1.refs.run_id == "failure"))
+
+    for session <- [reused, fresh] do
+      history = History.messages(session)
+      assert {:ok, context} = Context.compose("Vote", history: history)
+
+      assert text_sent(context) == [
+               user: "Build status?",
+               assistant: "The build passed",
+               user: "Test status?",
+               assistant: "Tests passed",
+               user: "Vote"
+             ]
     end
   end
 
