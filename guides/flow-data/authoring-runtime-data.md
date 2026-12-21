@@ -200,7 +200,7 @@ pass it returns the accumulator unchanged. A closed initial state skips
 all cycles. If the last cycle leaves the state open, execution returns
 an `:iterate_exhaustion` error. A failed statement has the path
 `["cycles", "discussion", "speak"]` and zero-based iteration and item
-indices. See the [offline test](../../test/jido/exec/loop_flow_test.exs)
+indices. See the [offline test](https://github.com/agentjido/jido/blob/main/test/jido/exec/loop_flow_test.exs)
 for the Action and inputs.
 
 The same nested execution rules apply to module and built bodies. A

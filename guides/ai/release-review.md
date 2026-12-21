@@ -159,6 +159,12 @@ the returned Agent for the next turn. Use `Jido.AgentServer` for a
 hosted participant that accepts independent Signals and owns its live
 state. The Flow can still own the discussion order.
 
+When the panel cites evidence, check each quote against the text the
+reviewer received. The [evidence lesson](https://github.com/agentjido/jido/blob/main/examples/20_context_and_memory_flows/20_06_evidence_and_beliefs/README.md)
+shows how to keep a citation for an inference without accepting the
+inference as a fact. For ordered turns inside a round, inspect the
+[nested Flow bodies](../flow-data/authoring-runtime-data.md#inspect-a-loop-inside-another-loop).
+
 Before increasing concurrency, compare
 [update schedules](https://github.com/agentjido/jido/blob/main/examples/18_model_resilience/18_04_shared_budget/README.md).
 A five-person panel can use 35 calls per round with one update per
