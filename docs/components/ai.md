@@ -42,7 +42,8 @@ The issues below record impact and acceptance checks.
   `:jido_ai_tool_sources`. `ToolResult` projects bounded model content
   from a local outcome. `Skill` is a filesystem-backed tool source.
   `Budget` checks limits before more work starts. An optional local
-  `Budget.Run` reserves model calls across requests. `Usage` normalizes and
+  `Jido.Plugin.InferenceBudget` reserves calls across requests.
+  `InferenceAttempt` wraps each prepared call, including a retry. `Usage` normalizes and
   adds attempt usage. The caller context carries the optional Session,
   stream dispatch, and review dispatch.
 
@@ -150,7 +151,7 @@ The AI namespace exposes these operations:
   A caller can supply a granted projection and a system-only profile.
 - `Jido.AI.Agent` adds one `jido.ai.request` route and the AI Plugin to a
   normal Agent.
-- `Jido.AI.Recording` records selected structured calls and checks prepared
+- `Jido.Plugin.InferenceRecording` records selected structured calls and checks prepared
   requests during offline replay. Applications own fixture storage.
 - `Jido.AI.Reasoning` inspects and compiles the root reasoning Flow.
 - `Jido.AI.InferenceClient` defines the model-operation adapter contract.

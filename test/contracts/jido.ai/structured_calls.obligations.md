@@ -1,8 +1,9 @@
 ---
 modules:
-  - Jido.AI.Budget.Run
   - Jido.AI.Context.Composition
-  - Jido.AI.Recording
+  - Jido.AI.InferenceAttempt
+  - Jido.Plugin.InferenceBudget
+  - Jido.Plugin.InferenceRecording
   - Jido.AI.StructuredOutput
 ---
 
@@ -20,10 +21,10 @@ existing model execution component owns the configured provider client.
 - **kind:** functional
 - **status:** active
 
-### jido.ai.structured_calls.I2 — Shared limits and schema agreement
+### jido.ai.structured_calls.I2 — Shared attempt limits
 
-- **scope:** Jido.AI.Budget.Run, structured calls and Agent requests
-- **must:** Reserve each call before inference across concurrent participants, retries and repairs. Respect tighter request limits and count completed usage. Stop before further calls if a required measurement is missing. Use the same closed schema for preflight, the provider and the final guard when a static definition or a request override supplies it.
+- **scope:** Jido.Plugin.InferenceBudget, structured calls and Agent requests
+- **must:** Reserve each call before inference across concurrent participants, retries and repairs. Respect tighter request limits and count completed usage. Stop before further calls if a required measurement is missing.
 - **kind:** functional
 - **status:** active
 
@@ -36,7 +37,7 @@ existing model execution component owns the configured provider client.
 
 ### jido.ai.structured_calls.I4 — Match recorded requests before replay
 
-- **scope:** Jido.AI.Recording and the prepared request
-- **must:** Match each ID once against the prepared model, messages, options and wire schema. Detect duplicate, missing and unused entries. Replay never starts live inference. Report mismatches without disclosing prompts or replies.
+- **scope:** Jido.Plugin.InferenceRecording and the prepared request
+- **must:** Match each ID once against the prepared model, messages, options and wire schema. Detect duplicate, missing and unused entries. Replay never starts live inference. A shared budget must count each replayed attempt, including an Agent repair. Report mismatches without disclosing prompts or replies.
 - **kind:** functional
 - **status:** active

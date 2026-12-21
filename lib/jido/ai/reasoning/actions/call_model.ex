@@ -2,8 +2,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   alias Jido.Joi
   @moduledoc "Calls one model and returns success or failure as graph data."
 
-  alias Jido.AI.{Budget, ModelOptions, Toolset, Usage}
-  alias Jido.AI.Budget.Run
+  alias Jido.AI.{Budget, InferenceAttempt, ModelOptions, Toolset, Usage}
   alias Jido.AI.Context, as: AIContext
   alias Jido.AI.Context.Snapshot
   alias Jido.AI.InferenceClient.Selection
@@ -52,7 +51,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
 
       {result, req_llm_request_id} =
-        with_request_id(request, &call_with_budget(&1, turn, correlation, context, params))
+        with_request_id(request, &call_attempt(&1, turn, correlation, context, params))
 
       case result do
         {:error, {:budget, reason}} ->
@@ -72,8 +71,10 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     end
   end
 
-  defp call_with_budget(request, turn, correlation, context, params) do
-    Run.call(context, request.options, fn options ->
+  defp call_attempt(request, turn, correlation, context, params) do
+    operation = if turn.stream, do: :stream, else: :text
+
+    InferenceAttempt.call(context, {operation, turn.model_calls + 1}, request, fn options ->
       call_with_telemetry(%{request | options: options}, turn, correlation, context, params)
     end)
   end

@@ -1,7 +1,20 @@
-defmodule Jido.AI.Budget.Run do
-  @moduledoc false
+defmodule Jido.Plugin.InferenceBudget do
+  @moduledoc """
+  Share one local allowance across Agent and Flow inference attempts.
+  Declare this Plugin on an Agent to require a run context for every call.
+  A standalone Flow opts in when the host passes the same context.
+  """
+  use Jido.Plugin, id: "jido.plugin/inference-budget"
+  @behaviour Jido.AI.InferenceAttempt
 
   alias Jido.AI.{Budget, Usage}
+
+  @impl Jido.Plugin
+  def prepare(_turn, _options), do: {:ok, :required}
+
+  @impl Jido.Plugin
+  def state_spec([]), do: :none
+  def state_spec(_), do: {:error, "pass limits to with_run/2"}
 
   @limits %{
     model_calls: :max_model_calls,
@@ -12,6 +25,25 @@ defmodule Jido.AI.Budget.Run do
     total_cost: :max_total_cost
   }
 
+  @doc """
+  Share limits across model calls in one local run.
+
+  Pass the context to each Agent or Action that participates in the run.
+  The function returns the callback result and a report. Join all tasks
+  before the callback returns. The context is valid only for this run.
+
+      {result, report} =
+        Jido.Plugin.InferenceBudget.with_run([model_calls: 8, total_tokens: 2000], fn context ->
+          Jido.Exec.run(panel, input, context)
+        end)
+
+  Supported keys are `:model_calls`, `:elapsed_ms`, `:input_tokens`,
+  `:output_tokens`, `:total_tokens` and `:total_cost`. Each attempt reserves
+  a call before it starts. Usage arrives on completion, so concurrent calls
+  can exceed a token or cost limit. Missing data stops later attempts when
+  the corresponding limit is configured. Request limits still apply.
+  """
+  @spec with_run(keyword(), (map() -> result)) :: {result, map()} when result: term()
   def with_run(limits, fun) when is_function(fun, 1) do
     limits = validate!(limits)
     {:ok, owner} = Agent.start_link(fn -> initial(limits) end)
@@ -25,7 +57,8 @@ defmodule Jido.AI.Budget.Run do
     end
   end
 
-  def call(%{jido_ai_budget: owner}, options, fun) do
+  @impl Jido.AI.InferenceAttempt
+  def around(owner, _operation, _request, options, fun) do
     with {:ok, remaining} <- reserve(owner) do
       # A provider can block. Only admission and accounting run in the owner.
       try do
@@ -39,8 +72,6 @@ defmodule Jido.AI.Budget.Run do
       end
     end
   end
-
-  def call(_context, options, fun), do: fun.(options)
 
   defp validate!(limits) do
     unless Keyword.keyword?(limits) and length(limits) == map_size(Map.new(limits)) and

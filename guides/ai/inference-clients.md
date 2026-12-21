@@ -144,7 +144,7 @@ execution context. Join them before the callback returns.
 
 ```elixir
 alias Jido.AI
-alias Jido.AI.Recording
+alias Jido.Plugin.InferenceRecording, as: Recording
 alias Jido.Joi
 
 schema = Joi.object(%{vote: Joi.enum(["approve", "defer"])})
@@ -152,7 +152,7 @@ fixture = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "defer"}}} end
 
 call = fn run, question, options ->
   AI.generate_object("offline:vote", question, schema,
-    Keyword.put(options, :recording, {run, "1/ada/vote/1"}))
+    Keyword.put(options, :context, Recording.bind(%{}, run, "1/ada/vote/1")))
 end
 
 {:ok, answer, tape} =
@@ -179,7 +179,38 @@ reveal guesses about short inputs. Keep real recordings outside source
 control, use restricted storage and delete them when the check is complete.
 Create a public fixture with synthetic prompts, profiles and replies, and
 inspect the serialized fixture before sharing it. No files are written by
-Jido. Only calls that explicitly pass `:recording` participate.
+Jido. Use `Recording.bind/3` to add a session to the execution context.
+For a single structured call, `recording: {session, id}` is also available.
+Use one binding per call.
+
+### Combine both Plugins
+
+Declare `plugins: [Jido.Plugin.InferenceBudget, Jido.Plugin.InferenceRecording]`
+on an Agent to require both bindings. For a standalone Flow, pass the same
+execution context to the Action. A host can also supply bindings to an
+Agent without a declaration. The request limit runs first. The shared
+budget reserves a permit before recording or replay. A blocked call leaves
+the fixture entry unused.
+
+<!-- partial -->
+```elixir
+alias Jido.Plugin.{InferenceBudget, InferenceRecording}
+
+InferenceRecording.record(fn session ->
+  InferenceBudget.with_run([model_calls: 2], fn context ->
+    services = InferenceRecording.bind(context, session, "round-1/ada")
+    Reviewer.cmd(agent, signal, context: services)
+  end)
+end)
+```
+
+Give each ReAct request a unique ID. The Plugin adds the attempt number
+for each text call, including an output repair. Text matching ignores
+telemetry, remaining time and generated Thread entry identifiers.
+The Plugin supports plain text replies with a stop or length finish reason.
+It rejects streams and tool responses. Use a synthetic fixture for tests.
+See the [Agent repair test](https://github.com/agentjido/jido/blob/main/examples/18_model_resilience/18_04_shared_budget/example_test.exs)
+and the [standalone Flow](https://github.com/agentjido/jido/blob/main/examples/22_application_evaluation/22_04_behavioral_experiments/example.ex).
 
 ## Bind text inference to an account
 

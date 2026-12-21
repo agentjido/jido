@@ -22,7 +22,10 @@ Begin with the [control and variants](example_test.exs).
 different order, operations profile or offline model. Each `Ballot`
 builds a prompt and asks for a typed answer. The scorer compares the
 votes with the prior votes and the quoted claims with the trusted
-source text. The shared budget supplies the call count.
+source text. The `Jido.Plugin.InferenceBudget` run supplies the call count.
+The standalone Flow passes the run context to each Action.
+`Jido.Plugin.InferenceRecording.bind/3` adds a session and reviewer ID
+to that context. Both Plugins run for each ballot.
 
 The replay test encodes the recording as JSON and reads it back.
 `Experiment.replay/2` rebuilds the prompts. Reordering the statements

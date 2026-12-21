@@ -1,7 +1,8 @@
 defmodule Jido.Examples.ReleaseReview.Experiment do
   @moduledoc "Change one input to an offline release review. Score the same two ballots."
   alias Jido.{AI, Joi}
-  alias Jido.AI.{Budget, Recording}
+  alias Jido.Plugin.InferenceBudget, as: Budget
+  alias Jido.Plugin.InferenceRecording, as: Recording
 
   use Jido.Flow,
     name: "release_review_experiment",
@@ -20,8 +21,7 @@ defmodule Jido.Examples.ReleaseReview.Experiment do
 
       with {:ok, response} <-
              AI.generate_object(context.model, prompt, @answer,
-               context: context,
-               recording: {context.session, "vote/" <> reviewer.id},
+               context: Recording.bind(context, context.session, "vote/" <> reviewer.id),
                generate_object: context.generate,
                max_retries: 0
              ) do

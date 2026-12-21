@@ -10,7 +10,19 @@ also depends on which concurrent task finishes first.
 
 ## Decision
 
-Opt in at the structured inference call. Match a unique attempt ID and
+Use the optional `Jido.Plugin.InferenceRecording` at the same inference
+boundary as the budget Plugin. The budget wraps the recording operation
+so retries and replay use the same permits as the original attempts.
+Keep the local session in execution context. Require it when the Agent
+declares this Plugin. A standalone Flow can bind the same session directly.
+
+For ReAct text requests, add the model call number to the logical ID.
+Exclude generated Thread references, timestamps, telemetry and remaining
+timeouts from text matching. Preserve message contents and sequence.
+Reject streams and tool responses. Support a truncated answer followed by
+a repair. Structured Actions use an explicit ID for each attempt.
+
+Match a unique attempt ID and
 digests of the prepared request and wire schema. Use the existing
 context identity projection. Reserve an ID once, outside the provider
 call. Reuse ordinary output validation after reading the stored reply.

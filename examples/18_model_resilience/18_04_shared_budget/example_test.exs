@@ -12,6 +12,69 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
   alias Jido.Examples.Support.ScriptedObject
   alias Jido.Joi
 
+  alias Jido.Plugin.{InferenceBudget, InferenceRecording}
+  alias Jido.Examples.ModelResilience.ScriptedInferenceClient
+
+  defmodule RecordedReviewer do
+    use Jido.AI.Agent,
+      name: "recorded_reviewer",
+      plugins: [InferenceRecording, InferenceBudget]
+
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        model "offline:truncated"
+
+        limits do
+          model_calls 3
+          retries 1
+        end
+      end
+    end
+  end
+
+  test "both Plugins see the first Agent answer and its repair, even in reverse declaration order" do
+    assert {:ok, {answer, report}, tape} =
+             InferenceRecording.record(&run_review(&1, 2, ScriptedInferenceClient))
+
+    assert %{status: :completed, model_calls: 2, retries: 1} = answer
+    assert report.model_calls == 2
+    assert report.usage.total_tokens == 24
+    assert length(tape["entries"]) == 2
+
+    saved = Jason.decode!(Jason.encode!(tape))
+    # An invalid client would fail if replay dispatched a provider call.
+    assert {:ok, {^answer, replay}} = InferenceRecording.replay(saved, &run_review(&1, 2, nil))
+    assert replay.usage == report.usage
+    assert replay.model_calls == 2
+
+    assert {:error, {:unused_entries, 1}} =
+             InferenceRecording.replay(saved, fn session ->
+               assert {%{status: :blocked}, %{model_calls: 1, stop_reason: :model_calls}} =
+                        run_review(session, 1, nil)
+             end)
+  end
+
+  defp run_review(session, limit, client) do
+    InferenceBudget.with_run([model_calls: limit], fn budget ->
+      context = budget |> InferenceRecording.bind(session, "case/ada") |> Map.put(:jido_ai_inference_client, client)
+      agent = RecordedReviewer.instantiate!(id: "ada")
+      signal = RecordedReviewer.request_signal!(%{input: "Review"})
+
+      assert {:ok, _, [%Jido.Agent.Directive.Reply{signal: reply}]} =
+               RecordedReviewer.cmd(agent, signal, context: context)
+
+      Map.take(reply.data, [:status, :model_calls, :retries, :output])
+    end)
+  end
+
+  test "an Agent that requires the Plugin cannot run without its allowance" do
+    alias SharedBudget.ResilientAgent
+    agent = ResilientAgent.instantiate!(id: "required")
+    signal = ResilientAgent.request_signal!(%{input: "Vote"})
+    assert {:ok, _, [%Jido.Agent.Directive.Reply{signal: reply}]} = ResilientAgent.cmd(agent, signal)
+    assert %{status: :blocked, reason_code: :limits, model_calls: 0} = reply.data
+  end
+
   test "two independent request limits do not reserve the last shared call" do
     requests = for id <- ["a", "b"], do: %{id: id, request: %{input: "Vote", limits: %{model_calls: 1}}}
     assert {{:ok, %{reviews: reviews}}, report} = SharedBudget.run(requests, model_calls: 1)
@@ -56,7 +119,7 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
 
     {{result, report}, calls} =
       ScriptedObject.run(replies, fn generate ->
-        AI.Budget.with_run([model_calls: 2], fn budget ->
+        Jido.Plugin.InferenceBudget.with_run([model_calls: 2], fn budget ->
           assert {:error, :timeout} = vote("Ada", budget, generate)
 
           retry =

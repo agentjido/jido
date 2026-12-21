@@ -935,20 +935,21 @@ Checks portable request budgets before Jido AI starts more work.
 
 | Function | Summary |
 | --- | --- |
-| `Jido.AI.Budget.with_run/2` | Shares model call, elapsed time, token and cost limits in one local callback. Returns the result and usage report. |
+| `Jido.Plugin.InferenceBudget.with_run/2` | Shares model call, elapsed time, token and cost limits in one local callback. Returns the result and usage report. |
 | `Jido.AI.Budget.before_model/2` | Checks all budgets before a model call starts. |
 | `Jido.AI.Budget.remaining_elapsed_ms/2` | Returns the remaining request time in milliseconds. |
 | `Jido.AI.Budget.resources/2` | Checks time, token, and cost budgets before another graph phase starts. |
 | `Jido.AI.Budget.summary/2` | Returns a portable summary of used and configured budgets. |
 
-### `Jido.AI.Recording`
+### `Jido.Plugin.InferenceRecording`
 
 [Inference clients](../ai/inference-clients.md#record-a-synthetic-call-and-replay-it)
 
 | Function | Purpose |
 | --- | --- |
-| `Jido.AI.Recording.record/1` | Collects selected structured replies in an application-owned fixture. |
-| `Jido.AI.Recording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
+| `Jido.Plugin.InferenceRecording.bind/3` | Adds a session and unique request ID to execution context. |
+| `Jido.Plugin.InferenceRecording.record/1` | Collects structured replies and simple text answers in an application-owned fixture. |
+| `Jido.Plugin.InferenceRecording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
 
 ### `Jido.AI.Usage`
 

@@ -1,8 +1,10 @@
-defmodule Jido.AI.Recording do
+defmodule Jido.Plugin.InferenceRecording do
   @moduledoc """
-  Capture and replay structured inference calls in one local callback.
+  Capture and replay structured calls and simple Agent text replies in one local callback.
 
-  Pass `recording: {session, id}` to each `Jido.AI.generate_object/4` call.
+  Use `bind/3` to pass the session and a stable ID in execution context.
+  Agents that declare this Plugin require a binding. A ReAct request adds
+  the attempt number to the ID. Streams and tool calls are unsupported.
   Use a stable, unique string for each attempt. Join concurrent tasks
   before the callback returns. Calls can finish in any order.
 
@@ -19,7 +21,16 @@ defmodule Jido.AI.Recording do
   part of the callback result. Errors matching the fixture fail the session.
   """
 
+  use Jido.Plugin, id: "jido.plugin/inference-recording"
+  @behaviour Jido.AI.InferenceAttempt
   alias Jido.AI.Context.Identity
+
+  @impl Jido.Plugin
+  def prepare(_turn, _options), do: {:ok, :required}
+
+  @impl Jido.Plugin
+  def state_spec([]), do: :none
+  def state_spec(_), do: {:error, "bind a recording session in the execution context"}
 
   @fields [:model, :messages, :schema, :options]
   @errors ~w(timeout rate_limit rate_limited overload overloaded unavailable closed provider_error invalid_object_response)a
@@ -56,18 +67,37 @@ defmodule Jido.AI.Recording do
 
   def replay(_, _), do: {:error, :invalid_recording}
 
-  @doc false
-  def invoke(options, request, schema, generate) do
-    case Keyword.fetch(options, :recording) do
-      :error ->
-        generate.()
+  @doc "Attach one logical request to a local recording or replay session."
+  @spec bind(map(), session(), String.t()) :: map()
+  def bind(context, session, id) when is_map(context) and is_pid(session) and is_binary(id) and id != "" do
+    Map.put(context, :jido_ai_recording, {session, id})
+  end
 
-      {:ok, {owner, id}} when is_pid(owner) and is_binary(id) and id != "" ->
-        call(owner, Identity.term_digest(id), fingerprint(request, schema), generate)
+  @impl Jido.AI.InferenceAttempt
+  def around({owner, id}, operation, request, options, next)
+      when is_pid(owner) and node(owner) == node() and is_binary(id) and id != "" do
+    case operation do
+      {:object, schema} ->
+        call(owner, Identity.term_digest(id), fingerprint(request, schema), :object, fn -> next.(options) end)
 
-      _ ->
-        {:error, :invalid_recording}
+      {:text, number} ->
+        # Runtime correlation and remaining deadlines differ on replay.
+        stable = %{request | options: Keyword.drop(request.options, [:telemetry, :total_timeout])}
+        fields = fingerprint(stable, :text)
+        call(owner, Identity.term_digest({id, number}), fields, request, fn -> next.(options) end)
+
+      {:stream, _} ->
+        reject(owner, :unsupported_recording)
     end
+  end
+
+  def around(_, _, _, _, _), do: {:error, :invalid_recording}
+
+  defp reject(owner, reason) do
+    Agent.update(owner, &%{&1 | error: reason})
+    {:error, reason}
+  catch
+    :exit, _ -> {:error, :recording_closed}
   end
 
   defp with_session(mode, entries, fun) do
@@ -78,6 +108,7 @@ defmodule Jido.AI.Recording do
       result = fun.(owner)
       finish(Agent.get(owner, & &1), result)
     after
+      Process.unlink(owner)
       Agent.stop(owner)
     end
   end
@@ -100,9 +131,21 @@ defmodule Jido.AI.Recording do
     end
   end
 
-  defp fingerprint(request, schema) do
+  defp fingerprint(request, :text) do
     normalized = Identity.request(request)
+    normalized = update_in(normalized.context.messages, fn messages -> Enum.map(messages, &stable_message/1) end)
+    digests(normalized, :text)
+  end
 
+  defp fingerprint(request, schema), do: digests(Identity.request(request), schema)
+
+  defp stable_message(%{metadata: %{jido: %{source: %{type: :thread_entry}}}} = message) do
+    update_in(message.metadata.jido.source, &Map.drop(&1, [:at, :entry_id, :refs]))
+  end
+
+  defp stable_message(message), do: message
+
+  defp digests(normalized, schema) do
     %{
       "model" => Identity.term_digest(normalized.model),
       "messages" => Identity.term_digest(normalized.context),
@@ -111,20 +154,29 @@ defmodule Jido.AI.Recording do
     }
   end
 
-  defp call(owner, id, fields, generate) do
+  defp call(owner, id, fields, target, generate) do
     case reserve(owner, id, fields) do
       :record ->
         response = generate.()
-        entry = %{"id" => id, "request" => fields, "response" => capture(response)}
-        Agent.update(owner, &put_in(&1, [:entries, id], entry))
-        canonical_tools(response, entry["response"])
+        save(owner, id, fields, response, capture(target, response))
 
       {:replay, response} ->
-        restore(response)
+        case restore(response, target) do
+          :invalid -> reject(owner, :invalid_recording)
+          result -> result
+        end
 
       {:error, _} = error ->
         error
     end
+  end
+
+  defp save(owner, _, _, _, :unsupported), do: reject(owner, :unsupported_recording)
+
+  defp save(owner, id, fields, response, captured) do
+    entry = %{"id" => id, "request" => fields, "response" => captured}
+    Agent.update(owner, &put_in(&1, [:entries, id], entry))
+    canonical_tools(response, captured)
   end
 
   defp reserve(owner, id, fields) do
@@ -167,7 +219,24 @@ defmodule Jido.AI.Recording do
 
   defp canonical_tools(response, _), do: response
 
-  defp capture({:ok, %{object: object} = response}) when is_map(object) and not is_struct(object) do
+  defp capture(%{}, {:ok, %ReqLLM.Response{finish_reason: finish} = response}) when finish in [:stop, :length] do
+    with [] <- ReqLLM.Response.tool_calls(response),
+         text when is_binary(text) <- ReqLLM.Response.text(response),
+         {:ok, encoded} <- Jason.encode(response.object, maps: :strict) do
+      %{
+        "text" => text,
+        "finish" => Atom.to_string(finish),
+        "object" => Jason.decode!(encoded),
+        "usage" => usage(response.usage)
+      }
+    else
+      _ -> :unsupported
+    end
+  end
+
+  defp capture(%{}, {:ok, %ReqLLM.Response{}}), do: :unsupported
+
+  defp capture(:object, {:ok, %{object: object} = response}) when is_map(object) and not is_struct(object) do
     with {:ok, encoded} <- Jason.encode(object, maps: :strict),
          {:ok, data} <- Jason.decode(encoded) do
       %{"object" => data, "usage" => usage(Map.get(response, :usage))}
@@ -176,10 +245,10 @@ defmodule Jido.AI.Recording do
     end
   end
 
-  defp capture({:error, reason}) when reason in @errors, do: %{"error" => Atom.to_string(reason)}
-  defp capture({:error, %ReqLLM.Error.API.Timeout{}}), do: %{"error" => "timeout"}
-  defp capture({:error, _}), do: %{"error" => "provider_error"}
-  defp capture(_), do: %{"error" => "invalid_object_response"}
+  defp capture(_, {:error, reason}) when reason in @errors, do: %{"error" => Atom.to_string(reason)}
+  defp capture(_, {:error, %ReqLLM.Error.API.Timeout{}}), do: %{"error" => "timeout"}
+  defp capture(_, {:error, _}), do: %{"error" => "provider_error"}
+  defp capture(_, _), do: %{"error" => "invalid_object_response"}
 
   defp usage(value) when is_map(value), do: Enum.reduce(value, %{}, &keep_usage/2)
   defp usage(_), do: nil
@@ -248,8 +317,27 @@ defmodule Jido.AI.Recording do
 
   defp keep_usage(_field, acc), do: acc
 
-  defp restore(%{"error" => error}), do: {:error, Map.fetch!(@error_codes, error)}
-  defp restore(%{"object" => object, "usage" => usage}), do: {:ok, %{object: object, usage: usage}}
+  defp restore(%{"text" => text, "finish" => finish, "usage" => usage, "object" => object}, %{} = request) do
+    message = ReqLLM.Context.assistant(text)
+
+    {:ok,
+     %ReqLLM.Response{
+       id: "offline-replay",
+       model: request.model,
+       message: message,
+       context: ReqLLM.Context.append(request.context, message),
+       finish_reason: if(finish == "stop", do: :stop, else: :length),
+       usage: usage,
+       object: object
+     }}
+  end
+
+  defp restore(%{"error" => error}, _), do: {:error, Map.fetch!(@error_codes, error)}
+
+  defp restore(%{"object" => object, "usage" => usage} = data, :object) when map_size(data) == 2,
+    do: {:ok, %{object: object, usage: usage}}
+
+  defp restore(_, _), do: :invalid
 
   defp index(entries) do
     Enum.reduce_while(entries, {:ok, %{}}, fn entry, {:ok, acc} ->
@@ -272,6 +360,10 @@ defmodule Jido.AI.Recording do
 
   defp valid_response?(%{"object" => object, "usage" => usage} = response) when map_size(response) == 2,
     do: is_map(object) and (is_nil(usage) or (is_map(usage) and usage(usage) == usage))
+
+  defp valid_response?(%{"text" => text, "finish" => finish, "object" => object, "usage" => usage} = response)
+       when map_size(response) == 4 and is_binary(text) and finish in ["stop", "length"],
+       do: (is_nil(object) or is_map(object)) and (is_nil(usage) or (is_map(usage) and usage(usage) == usage))
 
   defp valid_response?(_), do: false
 end

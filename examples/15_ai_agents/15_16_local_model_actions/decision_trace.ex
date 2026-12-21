@@ -1,6 +1,6 @@
 defmodule Jido.Examples.ReleaseReview.DecisionTrace do
   @moduledoc "Follow one reviewer Signal to a private candidate ballot."
-  alias Jido.AI.Budget
+  alias Jido.Plugin.InferenceBudget, as: Budget
   alias Jido.Examples.ReleaseReview.LocalVote
   alias Jido.Joi
 

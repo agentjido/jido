@@ -1,12 +1,27 @@
 defmodule Jido.Examples.ModelResilience.SharedBudget do
   @moduledoc "Run one batch of release reviews against the same inference budget."
-  alias Jido.AI.Budget
-  alias Jido.Examples.ModelResilience.{ResilientAgent, ScriptedInferenceClient}
+  alias Jido.Plugin.InferenceBudget, as: Budget
+  alias Jido.Examples.ModelResilience.ScriptedInferenceClient
   alias Jido.Joi
 
   use Jido.Flow,
     name: "release_review_batch",
     schema: Joi.object(%{requests: Joi.list(Joi.map())})
+
+  defmodule ResilientAgent do
+    use Jido.AI.Agent, name: "budgeted_reviewer", plugins: [Jido.Plugin.InferenceBudget]
+
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        model "offline:ok"
+
+        limits do
+          model_calls 4
+          retries 1
+        end
+      end
+    end
+  end
 
   defmodule Ask do
     @moduledoc "Keep an operation ID with each result, including a budget stop."

@@ -5,7 +5,7 @@ defmodule Jido.Examples.ReleaseReview.ReplayTest do
   use ExUnit.Case, async: true
   @moduletag :integration
 
-  alias Jido.AI.Recording
+  alias Jido.Plugin.InferenceRecording, as: Recording
   alias Jido.Examples.ReleaseReview.LocalVote
   alias Jido.Examples.Support.ScriptedObject
 
@@ -82,6 +82,6 @@ defmodule Jido.Examples.ReleaseReview.ReplayTest do
 
   defp review(session, generate, key, task) do
     config = LocalVote.offline(generate)
-    LocalVote.review(task, put_in(config, [:options, :recording], {session, key}))
+    LocalVote.review(task, Recording.bind(config, session, key))
   end
 end

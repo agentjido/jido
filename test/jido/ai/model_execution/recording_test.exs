@@ -3,8 +3,8 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
   @moduletag obligation: "jido.ai.structured_calls.I4"
 
   alias Jido.AI
-  alias Jido.AI.Recording
   alias Jido.Joi
+  alias Jido.Plugin.InferenceRecording, as: Recording
 
   @schema Joi.object(%{vote: Joi.enum(["yes", "defer"])})
   @prompt "Check the private canary before the ballot."
@@ -170,6 +170,22 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
     assert {:ok, {:error, :provider_error}} = Recording.replay(tape, &vote(&1, @key))
     assert {:error, :recording_closed} = vote(handle, @key)
     assert {:error, :invalid_recording} = Recording.replay(%{}, fn _ -> :ok end)
+  end
+
+  test "the Plugin rejects an ambiguous binding and a stream without contacting a provider" do
+    assert {:error, :unsupported_recording} =
+             Recording.record(fn session ->
+               context = Recording.bind(%{}, session, "agent")
+
+               assert {:error, :duplicate_recording} =
+                        AI.generate_object(@model, @prompt, @schema,
+                          context: context,
+                          recording: {session, "second"},
+                          generate_object: &never/4
+                        )
+
+               Jido.AI.InferenceAttempt.call(context, {:stream, 1}, %{options: []}, fn _ -> flunk("live stream") end)
+             end)
   end
 
   defp vote(session, id, operation \\ &never/4, opts \\ []) do
