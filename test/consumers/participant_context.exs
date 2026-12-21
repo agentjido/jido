@@ -6,8 +6,6 @@ Mix.install([
   {:jido_memory, github: "agentjido/jido_memory", ref: "b1ec61127729289e542dd4050d7b101b20aae96d"}
 ])
 
-ExUnit.start()
-
 defmodule ReleaseReview.Vote do
   use Jido.Action,
     name: "compose_release_vote",
@@ -82,13 +80,13 @@ defmodule ReleaseReview.Participant do
   end
 end
 
-defmodule ReleaseReview.ParticipantTest do
-  use ExUnit.Case, async: true
+defmodule ReleaseReview.Consumer do
+  import ExUnit.Assertions
 
   alias Jido.{Character, Memory}
   alias ReleaseReview.Participant
 
-  test "each outgoing request has one profile, the latest permitted field and the same public record" do
+  def verify_participant_isolation! do
     parent = self()
 
     fixture = fn _, request, _, _ ->
@@ -106,7 +104,7 @@ defmodule ReleaseReview.ParticipantTest do
       assert {:ok, _, [%{signal: reply}]} = Participant.cmd(agent, signal, context: %{fixture: fixture})
       assert reply.data.vote == "defer"
 
-      assert_receive {:request, messages}
+      assert_receive {:request, messages}, 1_000
 
       assert [system: profile_text, user: evidence, user: "The build passed", user: "Cast a vote"] =
                Enum.map(messages, &{&1.role, Enum.map_join(&1.content, fn part -> part.text end)})
@@ -119,10 +117,14 @@ defmodule ReleaseReview.ParticipantTest do
     end
   end
 
-  test "the same Action outside the granted root cannot read memory" do
+  def verify_unbound_read! do
     {:ok, open} = Jido.AI.Context.new(ReqLLM.Context.new())
 
     assert {:ok, %{recall: %{decision: :grant_unavailable, records: []}}} =
              Jido.Exec.run(Jido.Memory.Actions.RecallForModel, %{grant: :latest_position, context: open})
   end
 end
+
+ReleaseReview.Consumer.verify_participant_isolation!()
+ReleaseReview.Consumer.verify_unbound_read!()
+IO.puts("Verified participant isolation and denial of unbound memory reads.")

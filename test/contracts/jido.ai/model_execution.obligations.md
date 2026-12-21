@@ -3,7 +3,6 @@ modules:
   - Jido.AI.Actions.Embed
   - Jido.AI.Budget
   - Jido.AI.Context
-  - Jido.AI.Context.Composition
   - Jido.AI.Context.Snapshot
   - Jido.AI.ModelOptions
   - Jido.AI.Reasoning.Actions.CallModel
@@ -50,7 +49,7 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I5 — Portable model errors and contexts
 
 - **scope:** `Jido.AI.Context`, `Jido.AI.Context.Snapshot`, model outcomes
-- **must:** Start a composed task with a fresh system profile, an explicitly authorized projection and selected public text. Reject denied reads. Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
+- **must:** Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
 - **kind:** security
 - **status:** active
 

@@ -1,6 +1,7 @@
 ---
 modules:
   - Jido.AI.Budget.Run
+  - Jido.AI.Context.Composition
   - Jido.AI.StructuredOutput
 ---
 
@@ -23,4 +24,11 @@ existing model execution component owns the configured provider client.
 - **scope:** Jido.AI.Budget.Run, structured calls and Agent requests
 - **must:** Reserve each call before inference across concurrent participants, retries and repairs. Respect tighter request limits and count completed usage. Stop before further calls if a required measurement is missing. Use the same closed schema for preflight, the provider and the final guard when a static definition or a request override supplies it.
 - **kind:** functional
+- **status:** active
+
+### jido.ai.structured_calls.I3 — Authorized task context
+
+- **scope:** Jido.AI.Context.compose/2
+- **must:** Start a fresh context with a system profile, an authorized projection, selected public text and one task. Reject denied reads, stale projections and invalid message types. Keep private metadata out of the prepared request.
+- **kind:** security
 - **status:** active
