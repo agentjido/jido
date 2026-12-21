@@ -591,6 +591,16 @@ Stores bounded domain audit records in portable Agent state.
 | --- | --- |
 | `Jido.Plugin.Audit.record/3` | Creates one domain audit Directive. |
 
+### `Jido.Plugin.InferenceRecording`
+
+[Inference clients](../ai/inference-clients.md#record-a-synthetic-call-and-replay-it)
+
+| Function | Purpose |
+| --- | --- |
+| `Jido.Plugin.InferenceRecording.bind/3` | Adds a session and unique request ID to execution context. |
+| `Jido.Plugin.InferenceRecording.record/1` | Collects structured replies and simple text answers in an application-owned fixture. |
+| `Jido.Plugin.InferenceRecording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
+
 ### `Jido.Blackboard`
 
 Use `Jido.Plugin.Blackboard.Server` to start a named board and
@@ -940,16 +950,6 @@ Checks portable request budgets before Jido AI starts more work.
 | `Jido.AI.Budget.remaining_elapsed_ms/2` | Returns the remaining request time in milliseconds. |
 | `Jido.AI.Budget.resources/2` | Checks time, token, and cost budgets before another graph phase starts. |
 | `Jido.AI.Budget.summary/2` | Returns a portable summary of used and configured budgets. |
-
-### `Jido.Plugin.InferenceRecording`
-
-[Inference clients](../ai/inference-clients.md#record-a-synthetic-call-and-replay-it)
-
-| Function | Purpose |
-| --- | --- |
-| `Jido.Plugin.InferenceRecording.bind/3` | Adds a session and unique request ID to execution context. |
-| `Jido.Plugin.InferenceRecording.record/1` | Collects structured replies and simple text answers in an application-owned fixture. |
-| `Jido.Plugin.InferenceRecording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
 
 ### `Jido.AI.Usage`
 

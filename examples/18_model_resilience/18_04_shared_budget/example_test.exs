@@ -32,6 +32,26 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
     end
   end
 
+  test "a recording session alone can replay an ordinary Agent and detects a changed prompt" do
+    alias Jido.Examples.ModelResilience.ResilientAgent
+
+    review = fn session, client, input ->
+      context = InferenceRecording.bind(%{jido_ai_inference_client: client}, session, "case/ben")
+      agent = ResilientAgent.instantiate!(id: "ben")
+      signal = ResilientAgent.request_signal!(%{input: input})
+
+      assert {:ok, _, [%Jido.Agent.Directive.Reply{signal: reply}]} =
+               ResilientAgent.cmd(agent, signal, context: context)
+
+      reply.data.output
+    end
+
+    assert {:ok, answer, tape} = InferenceRecording.record(&review.(&1, ScriptedInferenceClient, "Review"))
+    assert answer == "Offline answer from offline:ok"
+    assert {:ok, ^answer} = InferenceRecording.replay(tape, &review.(&1, nil, "Review"))
+    assert {:error, {:request_mismatch, [:messages]}} = InferenceRecording.replay(tape, &review.(&1, nil, "Changed"))
+  end
+
   test "both Plugins see the first Agent answer and its repair, even in reverse declaration order" do
     assert {:ok, {answer, report}, tape} =
              InferenceRecording.record(&run_review(&1, 2, ScriptedInferenceClient))
