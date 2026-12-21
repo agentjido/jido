@@ -8,6 +8,14 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
 
   alias Jido.Examples.ModelResilience.SharedBudget
 
+  test "an Agent that requires the Plugin cannot run without its allowance" do
+    alias SharedBudget.ResilientAgent
+    agent = ResilientAgent.instantiate!(id: "required")
+    signal = ResilientAgent.request_signal!(%{input: "Vote"})
+    assert {:ok, _, [%Jido.Agent.Directive.Reply{signal: reply}]} = ResilientAgent.cmd(agent, signal)
+    assert %{status: :blocked, reason_code: :limits, model_calls: 0} = reply.data
+  end
+
   test "two independent request limits do not reserve the last shared call" do
     requests = for id <- ["a", "b"], do: %{id: id, request: %{input: "Vote", limits: %{model_calls: 1}}}
     assert {{:ok, %{reviews: reviews}}, report} = SharedBudget.run(requests, model_calls: 1)

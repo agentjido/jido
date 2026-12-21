@@ -3,8 +3,8 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
   @moduletag obligation: "jido.ai.structured_calls.I2"
 
   alias Jido.AI
-  alias Jido.AI.Budget
   alias Jido.Joi
+  alias Jido.Plugin.InferenceBudget, as: Budget
 
   @vote Joi.object(%{vote: Joi.enum(["approve", "defer"])})
   @usage %{input_tokens: 3, output_tokens: 2, total_tokens: 5, total_cost: 0.01}

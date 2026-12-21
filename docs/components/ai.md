@@ -42,7 +42,8 @@ The issues below record impact and acceptance checks.
   `:jido_ai_tool_sources`. `ToolResult` projects bounded model content
   from a local outcome. `Skill` is a filesystem-backed tool source.
   `Budget` checks limits before more work starts. An optional local
-  `Budget.Run` reserves model calls across requests. `Usage` normalizes and
+  `Jido.Plugin.InferenceBudget` reserves calls across requests.
+  `InferenceAttempt` wraps each prepared call, including a retry. `Usage` normalizes and
   adds attempt usage. The caller context carries the optional Session,
   stream dispatch, and review dispatch.
 

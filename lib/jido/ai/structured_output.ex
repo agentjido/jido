@@ -1,7 +1,6 @@
 defmodule Jido.AI.StructuredOutput do
   @moduledoc false
-  alias Jido.AI.Budget.Run
-  alias Jido.AI.{Context, Usage}
+  alias Jido.AI.{Context, InferenceAttempt, Usage}
   alias Jido.AI.InferenceClient.Selection
   alias Jido.Joi
   alias Jido.Joi.Schema
@@ -84,7 +83,7 @@ defmodule Jido.AI.StructuredOutput do
 
   defp invoke(generate, request, wire, context) do
     result =
-      Run.call(context, request.options, fn options ->
+      InferenceAttempt.call(context, {:object, wire}, request, fn options ->
         generate.(request.model, request.context, wire, options)
       end)
 
