@@ -3415,12 +3415,14 @@
         "jido.ai.structured_calls.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
             "test a failed or malformed attempt counts and does not become a vote",
+            "test a killed participant leaves unknown spend and releases its permit",
             "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
+            "test closing a scope does not send an EXIT to a trapping host",
             "test in-flight calls can cross a token limit and both charges remain visible",
             "test one concurrent caller can claim the last attempt and no client runs under the lock",
             "test the shorter timeout applies and the run deadline prevents a later call",

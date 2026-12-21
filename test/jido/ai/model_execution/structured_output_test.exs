@@ -105,6 +105,24 @@ defmodule Jido.AI.StructuredOutputTest do
   end
 
   test "tagged alternatives and intersections accept only declared keys" do
+    typed = Joi.object(%{type: Joi.literal("a"), data: Joi.object(%{id: Joi.integer()})})
+    open = Joi.object(%{type: Joi.literal("b"), data: Joi.map()})
+    schema = Joi.object(%{answer: Joi.union([typed, open])})
+    data = %{"type" => "b", "data" => %{"id" => 4}}
+    assert {:ok, %{object: %{answer: %{data: %{"id" => 4}}}}} = answer(%{"answer" => data}, schema)
+
+    named = Joi.object(%{kind: Joi.literal("x"), id: Joi.integer()})
+    dynamic = Joi.map(Joi.string(), Joi.string())
+    schema = Joi.object(%{answer: Joi.union([named, dynamic])})
+    assert {:ok, %{object: %{answer: %{"id" => "text"}}}} = answer(%{"answer" => %{"id" => "text"}}, schema)
+
+    schema = Joi.object(%{answer: Joi.lazy(fn -> Joi.object(%{name: Joi.string()}) end)})
+    assert {:ok, %{object: %{answer: %{name: "A"}}}} = answer(%{"answer" => %{"name" => "A"}}, schema)
+
+    schema = Joi.object(%{answer: Joi.map_set(Joi.object(%{name: Joi.string()}), coerce: true)})
+    assert {:ok, %{object: %{answer: names}}} = answer(%{"answer" => [%{"name" => "A"}]}, schema)
+    assert names == MapSet.new([%{name: "A"}])
+
     tag =
       Joi.discriminated_union(:kind, [
         Joi.object(%{kind: Joi.literal("x"), v: Joi.integer()}),
