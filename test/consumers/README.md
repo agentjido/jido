@@ -29,7 +29,7 @@ key or model server is necessary.
 The voting Flow grants one field from the latest record to the model.
 Two participants share a transcript. Each sees only their own profile and
 position. Check the outgoing messages and the denied read outside the
-granted Flow. Run `mix test test/jido/ai/model_execution/participant_context_test.exs`
+granted Flow. Run `mix test test/jido/ai/model_execution/participant_context.exs`
 for the path without either dependency.
 
 ## What `inline_consumer` checks

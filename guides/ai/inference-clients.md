@@ -83,7 +83,7 @@ supply the profile. Each public message has one user or assistant text
 part. Jido rebuilds those messages without metadata. The limit keeps
 the last messages in the supplied order. The task comes last.
 
-The [consumer test](../../test/consumers/participant_context.exs)
+The [consumer test](https://github.com/agentjido/jido/blob/main/test/consumers/participant_context.exs)
 binds a read to the voting Flow. It selects `:beliefs`, exposes only
 `:position` and limits the result to one record. The evidence byte
 limit can omit a large record. A denied read stops composition. Use a
