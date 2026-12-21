@@ -130,10 +130,12 @@ defmodule Jido.AI.Budget.Run do
     total = (input and output) or reported_total?(raw)
 
     Usage.reported?(raw, usage) and
-      (not Map.has_key?(state, :max_input_tokens) or input) and
-      (not Map.has_key?(state, :max_output_tokens) or output) and
-      (not Map.has_key?(state, :max_total_tokens) or total)
+      measured?(state, :max_input_tokens, input) and
+      measured?(state, :max_output_tokens, output) and
+      measured?(state, :max_total_tokens, total)
   end
+
+  defp measured?(state, limit, available?), do: available? or not Map.has_key?(state, limit)
 
   defp reported_total?(%{total_tokens: total}), do: counter?(total)
   defp reported_total?(%{"total_tokens" => total}), do: counter?(total)
