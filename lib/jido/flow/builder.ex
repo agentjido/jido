@@ -70,10 +70,14 @@ defmodule Jido.Flow.Builder do
   reference or an expression. After Map, omit `:over` or repeat the same
   input key to use the last result. Use `on_error: :collect_errors` to
   keep the result of each attempt.
+
+  Set `:shared` to pass a value alongside the default `:item`, for example
+  `shared: Ref.result(:discussion)` after another Map. This replaces any
+  implicit shared value. Use `:params` alone to replace all bindings.
   """
   @spec map(t(), name(), module(), keyword()) :: t()
   def map(builder, name, action, opts \\ []) do
-    collection(builder, :map, name, action, opts, [:on_error])
+    collection(builder, :map, name, action, opts, [:on_error, :shared])
   end
 
   @doc "Fold items from `:over` in order. The accumulator starts at `:initial`, which defaults to `%{}`."
@@ -275,9 +279,17 @@ defmodule Jido.Flow.Builder do
       end
 
     params = if kind == :reduce, do: Map.put(params, :acc, Ref.accumulator()), else: params
-    fields = Map.merge(%{collection: source, action: action, params: params}, opts)
+    fields = Map.merge(%{collection: source, action: action, params: params}, bind_shared(opts))
     append(builder, name, kind, fields, key)
   end
+
+  defp bind_shared(%{shared: _, params: _}),
+    do: raise(ArgumentError, "use :shared with the default item binding or :params to replace all bindings")
+
+  defp bind_shared(%{shared: shared} = opts),
+    do: opts |> Map.delete(:shared) |> Map.put(:params, %{item: Ref.item(), shared: shared})
+
+  defp bind_shared(opts), do: opts
 
   defp source(_, %Ref{} = ref), do: {ref, nil}
   defp source(_, %Jido.Expr.Operation{} = expr), do: {expr, nil}

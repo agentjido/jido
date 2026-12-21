@@ -12,7 +12,7 @@ defmodule Jido.Examples.Deliberation do
     )
     |> Flow.reduce(:discussion, Converse, over: :jurors)
     |> Flow.map(:beliefs, UpdateBeliefs, over: :jurors)
-    |> Flow.map(:votes, CastVerdict, over: :jurors)
+    |> Flow.map(:votes, CastVerdict, shared: Ref.result(:discussion))
     |> Flow.step(:consensus, EvaluateConsensus)
     |> Flow.output(Ref.result(:consensus))
     |> Flow.build()
@@ -59,12 +59,13 @@ defmodule Jido.Examples.Deliberation.CastVerdict do
 
   use Jido.Action,
     name: "jury_cast_verdict",
-    schema: Joi.object(%{item: Deliberation.belief()}),
+    schema: Joi.object(%{item: Deliberation.belief(), shared: Joi.object(%{findings: Joi.list(Joi.string())})}),
     output_schema: Deliberation.vote()
 
   @impl true
-  def run(%{item: belief}, _context) do
-    {:ok, %{id: belief.id, vote: if(belief.satisfied, do: :approve, else: :undecided)}}
+  def run(%{item: belief, shared: discussion}, _context) do
+    approved = belief.satisfied and "blocked" not in discussion.findings
+    {:ok, %{id: belief.id, vote: if(approved, do: :approve, else: :undecided)}}
   end
 end
 

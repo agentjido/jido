@@ -59,6 +59,42 @@ defmodule Jido.Flow.BuilderTest do
     assert {:ok, %{next: [%{item: %{value: 3}}]}} = Jido.Exec.run(repeated, %{numbers: [2]})
   end
 
+  test "shared keeps the latest item binding and creates a dependency on its source" do
+    base =
+      Flow.new("review")
+      |> Flow.step(:discussion, Double, params: %{value: Ref.input(:seed)})
+      |> Flow.map(:beliefs, Increment, over: :jurors)
+
+    flow = base |> Flow.map(:votes, Echo, shared: Ref.result(:discussion)) |> Flow.build!()
+
+    assert {:ok, %{"votes" => %{effective: ["beliefs", "discussion"]}}} = Jido.Flow.dependencies(flow)
+    input = %{seed: 4, jurors: [1, 3]}
+
+    assert {:ok, %{votes: [%{item: %{value: 2}, shared: %{value: 8}}, %{item: %{value: 4}, shared: %{value: 8}}]}} =
+             Jido.Exec.run(flow, input)
+
+    original =
+      base
+      |> Flow.map(:votes, Echo, over: Ref.input(:jurors), shared: Ref.result(:discussion))
+      |> Flow.build!()
+
+    assert {:ok, %{votes: [%{item: 1, shared: %{value: 8}}, %{item: 3, shared: %{value: 8}}]}} =
+             Jido.Exec.run(original, input)
+
+    explicit =
+      base
+      |> Flow.map(:votes, Echo, params: %{item: Ref.item(), shared: Ref.result(:discussion)})
+      |> Flow.build!()
+
+    assert flow === explicit
+  end
+
+  test "a shared binding and replacement parameters are mutually exclusive" do
+    assert_raise ArgumentError, ~r/use :shared .*:params/, fn ->
+      Flow.map(Flow.new("ambiguous"), :row, Echo, over: :values, params: %{}, shared: false)
+    end
+  end
+
   test "explicit inputs bypass the previous map and different keys stay independent" do
     flow =
       Flow.new("independent")

@@ -17,12 +17,18 @@ defmodule Jido.Examples.DeliberationTest do
             %{
               "discussion" => %{effective: []},
               "beliefs" => %{effective: ["discussion"]},
-              "votes" => %{effective: ["beliefs"]},
+              "votes" => %{effective: ["beliefs", "discussion"]},
               "consensus" => %{effective: ["votes"]}
             }} = Jido.Flow.dependencies(flow)
 
     assert {:ok, %{decision: :approved, votes: [%{id: "Lee", vote: :approve}, %{id: "Sam", vote: :approve}]}} =
              Jido.Exec.run(flow, %{jurors: [@lee, @sam]})
+  end
+
+  test "a shared blocker overrides each juror's satisfied requirement", %{flow: flow} do
+    blocker = %{id: "Kim", finding: "blocked", requires: "fast"}
+    assert {:ok, %{decision: :no_consensus, votes: votes}} = Jido.Exec.run(flow, %{jurors: [@lee, @sam, blocker]})
+    assert Enum.map(votes, & &1.vote) == [:undecided, :undecided, :undecided]
   end
 
   test "a missing finding leaves a juror undecided", %{flow: flow} do
