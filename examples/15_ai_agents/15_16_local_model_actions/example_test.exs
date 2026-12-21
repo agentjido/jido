@@ -1,3 +1,4 @@
+Code.require_file("../../support/scripted_object.ex", __DIR__)
 Code.require_file("example.ex", __DIR__)
 
 defmodule Jido.Examples.ReleaseReview.LocalVoteTest do
@@ -5,18 +6,17 @@ defmodule Jido.Examples.ReleaseReview.LocalVoteTest do
   @moduletag :integration
 
   alias Jido.Examples.ReleaseReview.LocalVote
+  alias Jido.Examples.Support.ScriptedObject
+
+  setup do
+    # The only permitted operation is the supplied object function.
+    Mimic.stub(ReqLLM)
+    :ok
+  end
 
   test "a valid undecided vote and token usage survive the Flow" do
-    offline = fn "offline:review", messages, schema, opts ->
-      assert schema["additionalProperties"] == false
-      assert schema["required"] == ["vote"]
-      assert opts[:max_retries] == 0
-      assert [%{role: :user, content: [%{text: "Review the release"}]}] = messages.messages
-      {:ok, %{object: %{"vote" => "undecided"}, usage: %{input_tokens: 4, output_tokens: 2}}}
-    end
-
-    assert {:ok, %{vote: "undecided", usage: %{total_tokens: 6}}} =
-             LocalVote.review("Review the release", LocalVote.offline(offline))
+    response = {:ok, %{object: %{"vote" => "undecided"}, usage: %{input_tokens: 4, output_tokens: 2}}}
+    assert {:ok, %{vote: "undecided", usage: %{total_tokens: 6}}} = review_once(response)
   end
 
   test "a timeout, a missing field, an invalid enum and a malformed reply do not cast votes" do
@@ -26,9 +26,23 @@ defmodule Jido.Examples.ReleaseReview.LocalVoteTest do
           {{:ok, %{object: %{"vote" => "maybe"}}}, :invalid_answer},
           {{:ok, %{text: "approve"}}, :invalid_answer}
         ] do
-      config = LocalVote.offline(fn _, _, _, _ -> response end)
-      assert {:error, %{details: %{reason: ^reason, node_path: ["vote"]}}} = LocalVote.review("Review", config)
+      assert {:error, %{details: %{reason: ^reason, node_path: ["vote"]}}} = review_once(response)
     end
+  end
+
+  defp review_once(response) do
+    {result, [call]} =
+      ScriptedObject.run([response], fn generate ->
+        LocalVote.review("Review the release", LocalVote.offline(generate))
+      end)
+
+    assert call.model == "offline:review"
+    assert call.schema["additionalProperties"] == false
+    assert call.schema["required"] == ["vote"]
+    assert call.schema["properties"]["vote"]["enum"] == ["approve", "defer", "undecided"]
+    assert call.options[:max_retries] == 0
+    assert [%{role: :user, content: [%{text: "Review the release"}]}] = call.messages
+    result
   end
 
   test "the local configuration selects Ollama and bounds inference without starting a server" do

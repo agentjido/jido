@@ -1,3 +1,4 @@
+Code.require_file("../../support/scripted_object.ex", __DIR__)
 Code.require_file("example.ex", __DIR__)
 Code.require_file("decision_trace.ex", __DIR__)
 alias Jido.Examples.ReleaseReview.{DecisionTrace, LocalVote}
@@ -24,6 +25,20 @@ decision =
     ["--trace"] ->
       trace.(offline)
 
+    ["--trace-budget"] ->
+      for {label, reply} <- [
+            {"Missing usage", %{object: %{"vote" => "undecided"}}},
+            {"Measured zero",
+             %{object: %{"vote" => "undecided"}, usage: %{input_tokens: 0, output_tokens: 0, total_cost: 0}}}
+          ] do
+        {summary, _} =
+          Jido.Examples.Support.ScriptedObject.run([{:ok, reply}, {:ok, reply}], &DecisionTrace.budget(task, &1))
+
+        IO.inspect(summary, label: label)
+      end
+
+      :traced
+
     ["--trace-timeout"] ->
       trace.(LocalVote.offline(fn _, _, _, _ -> {:error, :timeout} end))
 
@@ -31,13 +46,16 @@ decision =
       LocalVote.review(task, LocalVote.ollama(model))
 
     _ ->
-      IO.puts(:stderr, "Use no arguments, --trace, --trace-timeout or --ollama MODEL.")
+      IO.puts(:stderr, "Use no arguments, --trace, --trace-budget, --trace-timeout or --ollama MODEL.")
       System.halt(2)
   end
 
 case decision do
+  :traced ->
+    :ok
+
   {:ok, result} ->
-    IO.inspect(%{vote: result.vote, total_tokens: result.usage[:total_tokens]}, label: "Release decision")
+    IO.inspect(%{vote: result.vote, total_tokens: DecisionTrace.token_count(result.usage)}, label: "Release decision")
 
   {:error, error} ->
     reason = if is_atom(error), do: error, else: Map.take(error.details, [:node_path, :reason])

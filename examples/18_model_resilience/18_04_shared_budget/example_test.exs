@@ -1,3 +1,4 @@
+Code.require_file("../../support/scripted_object.ex", __DIR__)
 Code.require_file("../support/scripted_inference_client.ex", __DIR__)
 Code.require_file("../support/resilient_agent.ex", __DIR__)
 Code.require_file("example.ex", __DIR__)
@@ -6,7 +7,10 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
   use ExUnit.Case, async: true
   @moduletag :integration
 
+  alias Jido.AI
   alias Jido.Examples.ModelResilience.SharedBudget
+  alias Jido.Examples.Support.ScriptedObject
+  alias Jido.Joi
 
   test "two independent request limits do not reserve the last shared call" do
     requests = for id <- ["a", "b"], do: %{id: id, request: %{input: "Vote", limits: %{model_calls: 1}}}
@@ -44,6 +48,53 @@ defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
       assert report.stop_reason == :model_calls
       assert report.model_calls == 1
     end
+  end
+
+  test "a retry holds the last permit while another participant asks for it" do
+    parent = self()
+    replies = [{:error, :timeout}, {:ok, %{object: %{"vote" => "defer"}}}]
+
+    {{result, report}, calls} =
+      ScriptedObject.run(replies, fn generate ->
+        AI.Budget.with_run([model_calls: 2], fn budget ->
+          assert {:error, :timeout} = vote("Ada", budget, generate)
+
+          retry =
+            Task.async(fn ->
+              vote("Ada", budget, fn model, context, schema, opts ->
+                reply = generate.(model, context, schema, opts)
+                send(parent, :retry_started)
+                assert_receive :finish, 5_000
+                reply
+              end)
+            end)
+
+          assert_receive :retry_started, 5_000
+          assert {:error, {:budget, :model_calls}} = vote("Ben", budget, generate)
+          send(retry.pid, :finish)
+          Task.await(retry)
+        end)
+      end)
+
+    assert {:ok, %{object: %{vote: "defer"}}} = result
+    assert report.stop_reason == :model_calls
+    assert report.model_calls == 2
+    assert report.model_calls == length(calls)
+    assert report.in_flight == 0
+    assert report.unmetered_calls == 2
+    assert report.unpriced_calls == 2
+    assert Enum.all?(calls, &(&1.options[:max_retries] == 0))
+    assert [first, second] = calls
+    assert first.messages == second.messages
+  end
+
+  defp vote(name, budget, generate) do
+    {:ok, context} = AI.Context.compose("Vote for #{name}")
+
+    AI.generate_object("offline:panel", context, Joi.object(%{vote: Joi.string()}),
+      context: budget,
+      generate_object: generate
+    )
   end
 
   test "a stricter request limit prevents repair before the run runs out" do
