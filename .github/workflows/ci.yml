@@ -56,37 +56,40 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Format
-            command: mix format --check-formatted
-          - name: Compile warnings
-            command: mix compile --warnings-as-errors
+          - name: Quality
+            # Separate Mix processes run both the blocking and advisory Credo checks.
+            command: |
+              mix format --check-formatted
+              mix compile --warnings-as-errors
+              mix credo --strict --min-priority higher
+              mix credo --strict --mute-exit-status
+              mix dialyzer --list-unused-filters
+              mix ex_dna --max-clones 0
+              mix reach.check --arch --smells
+          - name: Unit and Covenant
+            # Keep results outside the cached _build directory. Use only this run.
+            command: |
+              mix jido.covenant.align
+              COVENANT_RESULTS_DIR="$(mktemp -d)"
+              export COVENANT_RESULTS_DIR
+              mix test --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
+              test -s "$COVENANT_RESULTS_DIR/jido.json"
+              mix covenant.check --no-run
+          - name: Public API
+            command: |
+              mix test.authoring --warnings-as-errors
+              mix test.examples --warnings-as-errors
+          - name: Properties and fuzz
+            command: |
+              mix test.property --warnings-as-errors
+              mix test.fuzz --warnings-as-errors
+          - name: Runtime
+            command: |
+              mix test.peer --warnings-as-errors
+              mix test.load --warnings-as-errors
           - name: Docs
             mix_env: dev
             command: mix docs --no-open -f html --warnings-as-errors
-          - name: Unit
-            command: mix test --seed 0 --warnings-as-errors
-          - name: Covenant
-            command: mix jido.covenant.align && mix test.contracts
-          - name: Reach architecture
-            command: mix reach.check --arch --smells
-          - name: Static analysis
-            command: >-
-              mix credo --strict --min-priority higher &&
-              mix credo --strict --mute-exit-status &&
-              mix dialyzer --list-unused-filters &&
-              mix ex_dna --max-clones 0
-          - name: Authoring
-            command: mix test.authoring --warnings-as-errors
-          - name: Examples
-            command: mix test.examples --warnings-as-errors
-          - name: Bounded properties
-            command: mix test.property --warnings-as-errors
-          - name: Bounded fuzz
-            command: mix test.fuzz --warnings-as-errors
-          - name: Load
-            command: mix test.load --warnings-as-errors
-          - name: Peer
-            command: mix test.peer --warnings-as-errors
           - name: Benchmark smoke
             command: mix test.bench --warnings-as-errors
           - name: Minimum supported BEAM (OTP 27.3 / Elixir 1.18.4)
