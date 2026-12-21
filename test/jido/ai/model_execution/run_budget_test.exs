@@ -1,6 +1,6 @@
 defmodule Jido.AI.ModelExecution.RunBudgetTest do
-  use Covenant.Case, component: "jido.ai.model_execution", async: true
-  @moduletag obligation: ["jido.ai.model_execution.I2", "jido.ai.model_execution.I3"]
+  use Covenant.Case, component: "jido.ai.structured_calls", async: true
+  @moduletag obligation: "jido.ai.structured_calls.I2"
 
   alias Jido.AI
   alias Jido.AI.Budget

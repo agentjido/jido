@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 51,
+      "active": 52,
       "coverage": 1.0,
-      "covered": 51
+      "covered": 52
     },
     "jido.catalog": {
       "active": 1,
@@ -2507,10 +2507,10 @@
       }
     },
     "jido.ai.model_execution": {
-      "active": 8,
+      "active": 7,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 8,
+      "covered": 7,
       "form": "light",
       "obligations": {
         "jido.ai.model_execution.I1": {
@@ -2536,48 +2536,32 @@
         "jido.ai.model_execution.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 11,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
-            "test a failed or malformed attempt counts and does not become a vote",
-            "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
             "test budget helpers report each configured limit and remaining request time",
             "test budgets check elapsed time, tokens, and provider-reported cost",
-            "test in-flight calls can cross a token limit and both charges remain visible",
-            "test model admission returns one stable outcome when a request budget is spent",
-            "test one concurrent caller can claim the last attempt and no client runs under the lock",
-            "test the shorter timeout applies and the run deadline prevents a later call",
-            "test token and cost limits use the sum of completed calls and identify the limit",
-            "test unknown cost stops paid work but a reported zero is valid",
-            "test unreported input tokens cannot be treated as a zero charge"
+            "test model admission returns one stable outcome when a request budget is spent"
           ]
         },
         "jido.ai.model_execution.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 21,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
             "test ReAct returns a provider-validated structured object",
-            "test a failed or malformed attempt counts and does not become a vote",
-            "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
             "test budgets check elapsed time, tokens, and provider-reported cost",
-            "test in-flight calls can cross a token limit and both charges remain visible",
             "test multimodal input reaches ReqLLM as content parts",
             "test multimodal input validates existing content part structs",
             "test multimodal support preserves the plain-text input limit",
-            "test one concurrent caller can claim the last attempt and no client runs under the lock",
             "test one embedding Action accepts one value or a batch",
             "test provider cache and timeout options are derived only from the portable turn",
             "test structured objects do not hide actionable agent tool calls",
             "test the embedding Action returns provider errors",
             "test the output guard applies the size limit to structured objects",
-            "test the shorter timeout applies and the run deadline prevents a later call",
-            "test token and cost limits use the sum of completed calls and identify the limit",
-            "test unknown cost stops paid work but a reported zero is valid",
-            "test unreported input tokens cannot be treated as a zero charge",
             "test usage adds tool-use tokens and reasoning cost to an older aggregate",
             "test usage combines cache semantics and records cache write expiry for every TTL form",
             "test usage keeps cache counters and provider-reported cost"
@@ -2674,21 +2658,6 @@
           "testable": true,
           "tests": [
             "test one attempt ID links model boundaries, ReqLLM and the normalized outcome"
-          ]
-        },
-        "jido.ai.model_execution.I8": {
-          "failing": 0,
-          "kind": "functional",
-          "passing": 6,
-          "status": "active",
-          "testable": true,
-          "tests": [
-            "test an inference binding cannot fall through to an unbound operation",
-            "test model errors, invalid replies and indecision have separate results",
-            "test one operation receives a closed schema and returns typed values and reported usage",
-            "test only accepts typed object schemas before inference",
-            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
-            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
           ]
         }
       }
@@ -3419,6 +3388,47 @@
             "test the Agent exposes one explicit Chain of Thought graph",
             "test the Agent round-trips through the shared Agent authoring codec",
             "test the V2 reasoning set is represented by normal Flow graphs"
+          ]
+        }
+      }
+    },
+    "jido.ai.structured_calls": {
+      "active": 2,
+      "app": "jido.ai",
+      "coverage": 1.0,
+      "covered": 2,
+      "form": "light",
+      "obligations": {
+        "jido.ai.structured_calls.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 6,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test an inference binding cannot fall through to an unbound operation",
+            "test model errors, invalid replies and indecision have separate results",
+            "test one operation receives a closed schema and returns typed values and reported usage",
+            "test only accepts typed object schemas before inference",
+            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint"
+          ]
+        },
+        "jido.ai.structured_calls.I2": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a failed or malformed attempt counts and does not become a vote",
+            "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
+            "test in-flight calls can cross a token limit and both charges remain visible",
+            "test one concurrent caller can claim the last attempt and no client runs under the lock",
+            "test the shorter timeout applies and the run deadline prevents a later call",
+            "test token and cost limits use the sum of completed calls and identify the limit",
+            "test unknown cost stops paid work but a reported zero is valid",
+            "test unreported input tokens cannot be treated as a zero charge"
           ]
         }
       }
@@ -7919,8 +7929,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 325,
+    "active": 326,
     "coverage": 1.0,
-    "covered": 325
+    "covered": 326
   }
 }

@@ -53,3 +53,5 @@ fixture. Jido commits no incomplete assistant message. No new Jido core API is
 required.
 
 [Previous: Repair and budgets](../18_02_repair_and_budgets/README.md)
+
+[Next lesson, shared inference budget](../18_04_shared_budget/README.md)
