@@ -3448,11 +3448,12 @@
         "jido.ai.structured_calls.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 6,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
             "test a provider that did not report usage stays unmetered",
+            "test cache hits, writes and tool counts survive a JSON round trip",
             "test changing only the prompt, model, options or schema fails without leaking the changed value",
             "test missing, unused and duplicate IDs fail even if a caller ignores the result",
             "test overlapping calls can finish and replay in the opposite order",
