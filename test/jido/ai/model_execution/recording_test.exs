@@ -61,7 +61,15 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
           %{
             prompt_tokens: 100,
             completion_tokens: 7,
-            prompt_tokens_details: %{cached_tokens: 85, debug: "provider-secret"}
+            prompt_tokens_details: %{cached_tokens: 85, cache_write_tokens: 3, debug: "provider-secret"},
+            completion_tokens_details: %{reasoning_tokens: 1},
+            server_tool_use: %{web_search_requests: 3}
+          },
+          %{
+            input_tokens: 20,
+            output_tokens: 2,
+            cache_read_tokens: 5,
+            tool_usage: %{web_search: %{count: 2, unit: :call}}
           },
           %{
             input_tokens: 50,

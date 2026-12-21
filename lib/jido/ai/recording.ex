@@ -7,7 +7,9 @@ defmodule Jido.AI.Recording do
   before the callback returns. Calls can finish in any order.
 
   A recording contains digests of the request and IDs, response objects
-  and selected usage counters, tool names, units and flags. It can contain private data. Use synthetic inputs and
+  and selected usage counters, tool names, units and flags. Direct tool
+  usage entries use JSON string keys and units during recording and replay.
+  Recordings can contain private data. Use synthetic inputs and
   answers for shared fixtures. The caller controls storage. Nothing is
   written automatically.
 
@@ -26,8 +28,15 @@ defmodule Jido.AI.Recording do
             cache_read_tokens cache_write_tokens cached_tokens cache_creation_tokens
             cache_read_input_tokens cache_creation_input_tokens cached_input cache_creation
             cacheReadInputTokens cacheWriteInputTokens cacheReadInputTokenCount cacheWriteInputTokenCount
-            cache_write_input_tokens reasoning
+            cache_write_input_tokens reasoning reasoning_output_tokens num_sources_used
             reasoning_tokens tool_use_input_tokens compute_units input_cost output_cost reasoning_cost total_cost)
+  @details %{
+    "prompt_tokens_details" => ~w(cached_tokens cache_write_tokens),
+    "input_tokens_details" => ~w(cached_tokens cache_write_tokens),
+    "output_tokens_details" => ~w(reasoning_tokens thinking_tokens),
+    "completion_tokens_details" => ~w(reasoning_tokens),
+    "server_tool_use" => ~w(web_search_requests)
+  }
   @flags ~w(input_includes_cached billing_usage_complete add_reasoning_to_cost)
   @reported ~w(input output cache_read cache_write)
   @opaque session :: pid()
@@ -108,7 +117,7 @@ defmodule Jido.AI.Recording do
         response = generate.()
         entry = %{"id" => id, "request" => fields, "response" => capture(response)}
         Agent.update(owner, &put_in(&1, [:entries, id], entry))
-        response
+        canonical_tools(response, entry["response"])
 
       {:replay, response} ->
         restore(response)
@@ -150,6 +159,14 @@ defmodule Jido.AI.Recording do
     end
   end
 
+  # Use the same JSON representation on both paths without interning provider keys.
+  defp canonical_tools({:ok, response}, %{"usage" => %{"tool_usage" => tools}}) do
+    usage = response.usage |> Map.drop(["tool_usage", :tool_usage]) |> Map.put(:tool_usage, tools)
+    {:ok, %{response | usage: usage}}
+  end
+
+  defp canonical_tools(response, _), do: response
+
   defp capture({:ok, %{object: object} = response}) when is_map(object) and not is_struct(object) do
     with {:ok, encoded} <- Jason.encode(object, maps: :strict),
          {:ok, data} <- Jason.decode(encoded) do
@@ -183,12 +200,16 @@ defmodule Jido.AI.Recording do
     Map.put(acc, key, counts)
   end
 
-  defp keep_usage({key, details}, acc)
-       when key in ["prompt_tokens_details", "input_tokens_details"] and is_map(details) do
-    case Map.get(details, :cached_tokens, details["cached_tokens"]) do
-      count when is_integer(count) and count >= 0 -> Map.put(acc, key, %{"cached_tokens" => count})
-      _ -> acc
-    end
+  defp keep_usage({key, details}, acc) when is_map_key(@details, key) and is_map(details) do
+    counts =
+      for {name, count} <- details,
+          is_atom(name) or is_binary(name),
+          to_string(name) in @details[key],
+          is_integer(count) and count >= 0,
+          into: %{},
+          do: {to_string(name), count}
+
+    Map.put(acc, key, counts)
   end
 
   defp keep_usage({"tool_usage", tools}, acc) when is_map(tools) do
