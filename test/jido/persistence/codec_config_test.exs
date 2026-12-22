@@ -169,6 +169,25 @@ defmodule Jido.Persistence.CodecConfigTest do
            |> Enum.all?(fn line -> match?({:ok, %{"key" => _, "record" => _}}, JSON.decode(line)) end)
   end
 
+  test "JSON names each unsupported value it refuses to encode" do
+    deep = Enum.reduce(1..101, :leaf, fn _level, acc -> [acc] end)
+
+    for {value, reason} <- [
+          {<<1::3>>, {:unsupported_persistence_value, :bitstring}},
+          {make_ref(), {:unsupported_persistence_value, :reference}},
+          {&String.upcase/1, {:unsupported_persistence_value, :function}},
+          {hd(Port.list()), {:unsupported_persistence_value, :port}},
+          {[1 | 2], {:unsupported_persistence_value, :improper_list}},
+          {%{key: self()}, {:unsupported_persistence_value, :pid}},
+          {deep, {:persistence_json_limit, :depth}}
+        ] do
+      assert Codec.JSON.encode(value) == {:error, reason}
+    end
+
+    assert {:ok, bytes} = Codec.JSON.encode(%{ratio: 0.25, nested: [{:ok, [1.5]}]})
+    assert {:ok, %{ratio: 0.25, nested: [{:ok, [1.5]}]}} = Codec.JSON.decode(bytes, [])
+  end
+
   test "JSON names the malformed part of a document it refuses to decode" do
     envelope = fn value -> JSON.encode!(%{"codec" => "jido.json", "codec_version" => 1, "value" => value}) end
     entry = %{"key" => 1, "value" => 2}
