@@ -49,6 +49,9 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert :ok = Telemetry.attach(handler_id, forward, :inventory)
     assert {:error, :already_exists} = Telemetry.attach(handler_id, forward)
 
+    attached = for %{id: ^handler_id, event_name: event} <- :telemetry.list_handlers([]), do: event
+    assert Enum.sort(attached) == Enum.sort(events)
+
     # Emit only events no other handler observes, so the probe cannot disturb them.
     probes =
       Enum.filter(events, fn event ->
