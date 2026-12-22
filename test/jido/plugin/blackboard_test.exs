@@ -128,7 +128,11 @@ defmodule Jido.Plugin.BlackboardTest do
     assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", revision, %{"old" => 2}, ["old"])
     assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", revision, %{}, ["old" | :invalid])
     assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", revision, %{"old" => 2}, [], 4_294_967_296)
+    assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", "", %{"old" => 2})
+    assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", revision, [{"old", 2}])
+    assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", revision, %{}, "old")
     assert {:ok, ^original} = Blackboard.read(jido, "inventory")
+    assert {:ok, ^original} = Blackboard.read({node(), jido}, "inventory")
 
     assert {:ok, %{values: %{"new" => 2}, revision: next} = changed} =
              Blackboard.patch(jido, "inventory", revision, %{"new" => 2}, ["old"])
@@ -226,6 +230,22 @@ defmodule Jido.Plugin.BlackboardTest do
 
     assert {:ok, _replacement} = Assertions.start_agent(instance, DurableOwner)
     assert {:ok, %{values: %{"old" => 1}}} = Blackboard.read(instance, "inventory")
+
+    {:ok, other_partition} = Jido.agent_address(instance, "board", partition: "west")
+    foreign = %{address | namespace: "jido/test/other-namespace"}
+
+    for {target, owner, name} <- [
+          {instance, address, ""},
+          {nil, address, "inventory"},
+          {instance, %{id: "board"}, "inventory"},
+          {__MODULE__.NotStarted, address, "inventory"},
+          {instance, foreign, "inventory"}
+        ] do
+      assert {:error, :invalid_request} = Blackboard.delete(target, owner, name)
+    end
+
+    # The live replacement holds the instance-scoped name, whatever the owner Address.
+    assert {:error, :running} = Blackboard.delete(instance, other_partition, "inventory")
   end
 
   @tag obligation: ["jido.plugin.blackboard.I1", "jido.plugin.blackboard.I5"]
