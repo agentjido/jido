@@ -45,6 +45,17 @@ defmodule Jido.Statechart.ConformanceTest do
       assert %{"item" => 6, "i" => 2, "last" => 2} = session.data
     end
 
+    test "a delayed send schedules its event after the parsed delay" do
+      for {delay, milliseconds} <- [{".5s", 500}, {"1.5s", 1_500}, {"250ms", 250}, {"2s", 2_000}] do
+        {session, directives} = start_actions(~s(<send event="ping" delay="#{delay}"/>))
+
+        assert session.configuration == ["start"]
+
+        assert [%Plugin.Commit{effects: [{:send_event, "actions", %{name: "ping"}, ^milliseconds}]}] = directives,
+               "expected #{delay} to schedule ping after #{milliseconds} ms, got #{inspect(directives)}"
+      end
+    end
+
     test "send stores a generated ID at its idlocation" do
       session = run_actions(~s(<send event="ping" delay="10ms" idlocation="sent"/>))
 
@@ -153,6 +164,11 @@ defmodule Jido.Statechart.ConformanceTest do
   end
 
   defp run_actions(actions) do
+    {session, _directives} = start_actions(actions)
+    session
+  end
+
+  defp start_actions(actions) do
     chart =
       Statechart.compile!("""
       <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="jido">
@@ -176,8 +192,8 @@ defmodule Jido.Statechart.ConformanceTest do
       """)
 
     agent = Plugin.agent_definition("actions", chart, %{}) |> Jido.Agent.instantiate!(id: "actions")
-    assert {:ok, agent, _directives} = Jido.Agent.cmd(agent, Statechart.initialization_signal(%{}))
-    agent.state.statechart.session
+    assert {:ok, agent, directives} = Jido.Agent.cmd(agent, Statechart.initialization_signal(%{}))
+    {agent.state.statechart.session, directives}
   end
 
   test "external events report scxml as their origin type" do
