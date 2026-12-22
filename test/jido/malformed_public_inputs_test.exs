@@ -48,6 +48,19 @@ defmodule Jido.MalformedPublicInputsTest do
       assert {:error, %{__exception__: true}} =
                apply(Persistence, operation, [source, Agent, 123])
     end
+
+    for {result, operation, details} <- [
+          {Persistence.load_agent_address(source, "ns/id"), :load_agent_address, %{agent_address: "ns/id"}},
+          {Persistence.delete_agent_address(source, %{id: "id"}, []), :delete_agent_address,
+           %{agent_address: %{id: "id"}}},
+          {Persistence.upgrade_agent(source, "Agent", "id", :noop), :upgrade_agent,
+           %{agent_module: "Agent", agent_id: "id"}},
+          {Persistence.upgrade_agent(source, Agent, :id, :noop), :upgrade_agent, %{agent_module: Agent, agent_id: :id}}
+        ] do
+      assert {:error, %Jido.Error.ValidationError{message: "Persistence input is invalid", details: actual}} = result
+      assert actual.operation == operation
+      assert Map.take(actual, Map.keys(details)) == details
+    end
   end
 
   test "Address creation rejects wrong ID and unknown options" do
