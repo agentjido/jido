@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 51,
+      "active": 52,
       "coverage": 1.0,
-      "covered": 51
+      "covered": 52
     },
     "jido.catalog": {
       "active": 1,
@@ -3396,10 +3396,10 @@
       }
     },
     "jido.ai.structured_calls": {
-      "active": 1,
+      "active": 2,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 1,
+      "covered": 2,
       "form": "light",
       "obligations": {
         "jido.ai.structured_calls.I1": {
@@ -3417,6 +3417,25 @@
             "test tagged alternatives and intersections accept only declared keys",
             "test the configured ReqLLM client sends the schema to the Ollama endpoint",
             "test union answers keep the wire type regardless of branch order"
+          ]
+        },
+        "jido.ai.structured_calls.I2": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 10,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a failed or malformed attempt counts and does not become a vote",
+            "test a killed participant leaves unknown spend and releases its permit",
+            "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
+            "test closing a scope does not send an EXIT to a trapping host",
+            "test in-flight calls can cross a token limit and both charges remain visible",
+            "test one concurrent caller can claim the last attempt and no client runs under the lock",
+            "test the shorter timeout applies and the run deadline prevents a later call",
+            "test token and cost limits use the sum of completed calls and identify the limit",
+            "test unknown cost stops paid work but a reported zero is valid",
+            "test unreported input tokens cannot be treated as a zero charge"
           ]
         }
       }
@@ -7919,8 +7938,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 325,
+    "active": 326,
     "coverage": 1.0,
-    "covered": 325
+    "covered": 326
   }
 }

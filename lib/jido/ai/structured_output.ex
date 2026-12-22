@@ -1,6 +1,6 @@
 defmodule Jido.AI.StructuredOutput do
   @moduledoc false
-  alias Jido.AI.{Context, Usage}
+  alias Jido.AI.{Context, InferenceAttempt, Usage}
   alias Jido.AI.InferenceClient.Selection
   alias Jido.Joi
   alias Jido.Joi.Schema
@@ -13,7 +13,7 @@ defmodule Jido.AI.StructuredOutput do
          {:ok, context} <- normalize(messages),
          {:ok, prepared} <- Context.prepare(context, model: model, options: options),
          {:ok, generate} <- operation(local),
-         {:ok, response} <- invoke(generate, prepared.request, wire),
+         {:ok, response} <- invoke(generate, prepared.request, wire, local[:context]),
          {:ok, object} <- parse(schema, wire, response.object) do
       {:ok, %{object: object, usage: Usage.normalize(Map.get(response, :usage))}}
     end
@@ -81,8 +81,13 @@ defmodule Jido.AI.StructuredOutput do
     end
   end
 
-  defp invoke(generate, request, wire) do
-    case generate.(request.model, request.context, wire, request.options) do
+  defp invoke(generate, request, wire, context) do
+    result =
+      InferenceAttempt.call(context, {:object, wire}, request, fn options ->
+        generate.(request.model, request.context, wire, options)
+      end)
+
+    case result do
       {:ok, %{object: object} = response} when is_map(object) and not is_struct(object) -> {:ok, response}
       {:error, _} = error -> error
       _ -> {:error, :invalid_object_response}

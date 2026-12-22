@@ -591,6 +591,14 @@ Stores bounded domain audit records in portable Agent state.
 | --- | --- |
 | `Jido.Plugin.Audit.record/3` | Creates one domain audit Directive. |
 
+### `Jido.Plugin.InferenceBudget`
+
+[Share one limit across requests](../ai/budgets-and-usage.md#share-one-limit-across-requests)
+
+| Function | Summary |
+| --- | --- |
+| `Jido.Plugin.InferenceBudget.with_run/2` | Shares model call, elapsed time, token and cost limits in one local callback. Returns the result and usage report. |
+
 ### `Jido.Blackboard`
 
 Use `Jido.Plugin.Blackboard.Server` to start a named board and
