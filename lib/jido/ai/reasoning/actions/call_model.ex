@@ -46,6 +46,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     :ok = Telemetry.record_agent_context(context, correlation)
 
     with {:ok, tools} <- model_tools(turn, Map.get(params, :tools, true)),
+         {:ok, model_context} <- apply_react_context(model_context, turn),
          {:ok, prepared_context, request} <-
            prepare_context(model_context, turn, attempt.model, tools, started_at, correlation) do
       :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
@@ -96,6 +97,21 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
         Telemetry.with_agent_span(context, model_call)
     end
   end
+
+  defp apply_react_context(context, %{react_context: module} = turn) do
+    attempt = %{
+      request_id: turn.request_id,
+      run_id: turn.run_id,
+      model_call: turn.model_calls + 1,
+      model_attempt: turn.model_attempt + 1,
+      tool_rounds: turn.tool_rounds
+    }
+
+    name = "react-context:#{inspect(module)}:#{attempt.model_call}"
+    AIContext.transform(context, name, &module.jido_react_context(&1, attempt))
+  end
+
+  defp apply_react_context(context, _turn), do: {:ok, context}
 
   defp prepare_context(context, turn, model, tools, started_at, correlation) do
     operation_id = "model-request:#{turn.model_calls + 1}"

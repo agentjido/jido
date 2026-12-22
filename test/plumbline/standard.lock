@@ -23,7 +23,7 @@ contract test/contracts/jido.ai/agent_authoring.obligations.md 9CE78D4E5CEC6FB4B
 contract test/contracts/jido.ai/conversation.obligations.md 6D4FBC9758247A87175902787DC7F7CDD5DED1D7609864278077AFCF1DE7D595
 contract test/contracts/jido.ai/model_execution.obligations.md 34C9F68985644DD508A4C985E646337C7A75D7282F8B070B87DFC0B8981C4CB7
 contract test/contracts/jido.ai/observability.obligations.md 690856CF1BFDDADE7341B21CAC990918F79A62A5F172DCFE6036D3A57E81CEA1
-contract test/contracts/jido.ai/react.obligations.md 7EBC6A60523B4918D8C098068D95207758B1A3171973F76DFA3DFE7A002F3718
+contract test/contracts/jido.ai/react.obligations.md 2DBE14F169DFCBFC221265A81782984B22C2164E1FD1F2F1F3322AE3E1ED5483
 contract test/contracts/jido.ai/strategies.obligations.md 2F0C5272C532BF9DBC3BE9FD52735CB768F3C03DE7254C6C913313B4A19ACAFA
 contract test/contracts/jido.ai/tools.obligations.md FCAB2B94D1171A8F2165C27A5C5E392EC645AB374BEFC1BE924A4148BC323B41
 contract test/contracts/jido.ai/turn.obligations.md 2CDC2CD0B2B904712D5EAE5740ABFC5C4739E08356254DE9EE2664E115AC6096
@@ -172,6 +172,7 @@ obligation jido.ai.observability.I5
 obligation jido.ai.react.I1
 obligation jido.ai.react.I10
 obligation jido.ai.react.I11
+obligation jido.ai.react.I12
 obligation jido.ai.react.I2
 obligation jido.ai.react.I3
 obligation jido.ai.react.I4

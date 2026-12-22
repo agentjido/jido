@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 54,
+      "active": 55,
       "coverage": 1.0,
-      "covered": 54
+      "covered": 55
     },
     "jido.catalog": {
       "active": 1,
@@ -2820,16 +2820,16 @@
       }
     },
     "jido.ai.react": {
-      "active": 11,
+      "active": 12,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 11,
+      "covered": 12,
       "form": "light",
       "obligations": {
         "jido.ai.react.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 42,
+          "passing": 43,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2856,6 +2856,7 @@
             "test conversation projection keeps complete recent turns within its configured window",
             "test conversation projection removes an incomplete tool exchange but keeps later messages",
             "test disabled tool policy sends no definitions and forbids provider tool use",
+            "test each Action gets its own model call ID even when the caller supplies a different value",
             "test eight rounds with large tool results retain compact attempt snapshots",
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",
@@ -2880,21 +2881,24 @@
         "jido.ai.react.I10": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test a guarded tool review resumes with the same output policy",
-            "test guarded ReAct sends only approved text after the Session commits"
+            "test guarded ReAct sends only approved text after the Session commits",
+            "test per-attempt context review resumes the Agent context policy and the output guard still blocks text"
           ]
         },
         "jido.ai.react.I11": {
           "failing": 0,
           "kind": "functional",
-          "passing": 7,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test per-attempt context context preparation keeps cycle repair and tool limits",
+            "test per-attempt context only the second request gets the context hint and both tool results stay paired",
             "test recoverable tool rejection a failed result guard stops the turn without replaying the tool",
             "test recoverable tool rejection a mixed batch returns ordered safe errors and a corrected call runs once",
             "test recoverable tool rejection a rejected call counts toward cycle detection and the call budget",
@@ -2904,10 +2908,25 @@
             "test recoverable tool rejection schema and authorization failures still stop a mixed batch before any guard"
           ]
         },
+        "jido.ai.react.I12": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 6,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test per-attempt context a provider retry gets a fresh transform and a single copy of the prompt",
+            "test per-attempt context an invalid context stops before the provider call",
+            "test per-attempt context context preparation keeps cycle repair and tool limits",
+            "test per-attempt context only the second request gets the context hint and both tool results stay paired",
+            "test per-attempt context review resumes the Agent context policy and the output guard still blocks text",
+            "test the fixed loop and public ModelRound produce the same guarded model result"
+          ]
+        },
         "jido.ai.react.I2": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 42,
+          "passing": 43,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2934,6 +2953,7 @@
             "test conversation projection keeps complete recent turns within its configured window",
             "test conversation projection removes an incomplete tool exchange but keeps later messages",
             "test disabled tool policy sends no definitions and forbids provider tool use",
+            "test each Action gets its own model call ID even when the caller supplies a different value",
             "test eight rounds with large tool results retain compact attempt snapshots",
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",
@@ -2958,7 +2978,7 @@
         "jido.ai.react.I3": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 42,
+          "passing": 43,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2989,6 +3009,7 @@
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",
             "test large local Action values become bounded model content",
+            "test per-attempt context review resumes the Agent context policy and the output guard still blocks text",
             "test provider prompt-cache usage remains in the model attempt and aggregate usage",
             "test request tool selection stays below the Agent allowlist",
             "test restart collects an earlier committed execution after a second commit",
@@ -3060,7 +3081,7 @@
         "jido.ai.react.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 41,
+          "passing": 42,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3092,6 +3113,7 @@
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",
             "test large local Action values become bounded model content",
+            "test per-attempt context context preparation keeps cycle repair and tool limits",
             "test provider prompt-cache usage remains in the model attempt and aggregate usage",
             "test request tool selection stays below the Agent allowlist",
             "test restart collects an earlier committed execution after a second commit",
@@ -3160,7 +3182,7 @@
         "jido.ai.react.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 43,
+          "passing": 44,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3193,6 +3215,7 @@
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",
             "test large local Action values become bounded model content",
+            "test per-attempt context context preparation keeps cycle repair and tool limits",
             "test provider prompt-cache usage remains in the model attempt and aggregate usage",
             "test request tool selection stays below the Agent allowlist",
             "test restart collects an earlier committed execution after a second commit",
@@ -8028,8 +8051,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 332,
+    "active": 333,
     "coverage": 1.0,
-    "covered": 332
+    "covered": 333
   }
 }

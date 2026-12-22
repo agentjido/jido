@@ -94,9 +94,17 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
       }
 
       turn = if binding_ref, do: Map.put(turn, :inference_binding, binding_ref), else: turn
+      turn = capture_react_context(turn, context)
       {:ok, if(map_size(guards) == 0, do: turn, else: Map.put(turn, :react_guards, guards))}
     end
   end
+
+  defp capture_react_context(%{flow: %{id: "jido.ai/reasoning/react"}} = turn, %{agent_module: module})
+       when is_atom(module) do
+    if function_exported?(module, :jido_react_context, 2), do: Map.put(turn, :react_context, module), else: turn
+  end
+
+  defp capture_react_context(turn, _context), do: turn
 
   defp inference_binding(%{jido_ai_inference_binding: {id, version} = ref})
        when is_binary(id) and byte_size(id) in 1..255 and is_integer(version) and version > 0,
