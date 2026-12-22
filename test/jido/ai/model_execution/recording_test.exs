@@ -192,6 +192,74 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
              end)
   end
 
+  test "an Agent text reply replays offline across attempt deadlines and thread entry timestamps" do
+    request = fn at, timeout ->
+      source = %{type: :thread_entry, entry_id: "entry-#{at}", at: at, refs: [at], role: :user}
+      message = %{ReqLLM.Context.user("Summarize the ballot.") | metadata: %{jido: %{source: source}}}
+
+      %{
+        model: @model,
+        context: ReqLLM.Context.new([message]),
+        options: [temperature: 0, total_timeout: timeout, telemetry: [request_id: "live-#{at}"]]
+      }
+    end
+
+    reply = fn request ->
+      message = ReqLLM.Context.assistant("The ballot passed.")
+
+      {:ok,
+       %ReqLLM.Response{
+         id: "live",
+         model: @model,
+         message: message,
+         context: ReqLLM.Context.append(request.context, message),
+         finish_reason: :stop,
+         usage: %{input_tokens: 4, output_tokens: 3, debug: "provider-secret"}
+       }}
+    end
+
+    attempt = fn session, request, live ->
+      Jido.AI.InferenceAttempt.call(Recording.bind(%{}, session, "agent-turn"), {:text, 1}, request, fn _ ->
+        live.(request)
+      end)
+    end
+
+    recorded = request.(1, 30_000)
+    assert {:ok, {:ok, live}, tape} = Recording.record(&attempt.(&1, recorded, reply))
+    tape = tape |> Jason.encode!() |> Jason.decode!()
+    refute Jason.encode!(tape) =~ "provider-secret"
+
+    replayed = request.(2, 5_000)
+    offline_only = fn _request -> flunk("replay reached the provider") end
+
+    assert {:ok, {:ok, %ReqLLM.Response{id: "offline-replay", finish_reason: :stop} = offline}} =
+             Recording.replay(tape, &attempt.(&1, replayed, offline_only))
+
+    assert ReqLLM.Response.text(offline) == ReqLLM.Response.text(live)
+    assert offline.usage == %{"input_tokens" => 4, "output_tokens" => 3}
+    assert offline.context.messages == ReqLLM.Context.append(replayed.context, offline.message).messages
+
+    changed = %{replayed | context: ReqLLM.Context.new([ReqLLM.Context.user("Summarize the vote.")])}
+
+    assert {:error, {:request_mismatch, [:messages]}} =
+             Recording.replay(tape, &attempt.(&1, changed, offline_only))
+
+    timeout = fn _request -> {:error, %ReqLLM.Error.API.Timeout{}} end
+
+    assert {:ok, {:error, %ReqLLM.Error.API.Timeout{}}, timeout_tape} =
+             Recording.record(&attempt.(&1, recorded, timeout))
+
+    assert {:ok, {:error, :timeout}} = Recording.replay(timeout_tape, &attempt.(&1, replayed, offline_only))
+
+    tool_call = fn request ->
+      {:ok, response} = reply.(request)
+      call = ReqLLM.ToolCall.new("call-1", "search", ~s({"q":"ballot"}))
+      {:ok, %{response | message: %{response.message | tool_calls: [call]}}}
+    end
+
+    assert {:error, :unsupported_recording} = Recording.record(&attempt.(&1, recorded, tool_call))
+  end
+
   defp vote(session, id, operation \\ &never/4, opts \\ []) do
     AI.generate_object(opts[:model] || @model, opts[:prompt] || @prompt, opts[:schema] || @schema,
       recording: {session, id},
