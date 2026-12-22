@@ -22,7 +22,7 @@ Use these major components and target Covenant IDs:
 |---|---|
 | `primitives` | Identity (`jido.id`), validation (`jido.joi`), expressions (`jido.expr`), errors (`jido.error`), trace data (`jido.trace`), and base codecs (`jido.codec.compiler`, `jido.codec.term`) |
 | `value_model` | Signals (`jido.signal`), Catalog (`jido.catalog`), Session (`jido.conversation`) and Thread (`jido.thread`) values, and portable values and references (`jido.codec`) |
-| `definitions` | Actions (`jido.action`, `jido.action.inline`, `jido.action.output`, `jido.action.validation`), Flows (`jido.flow`, `jido.flow.inline`), Instructions (`jido.instruction`), Plugin definitions (`jido.plugin.definition`), and Signal routing (`jido.signal.routing`) |
+| `definitions` | Actions (`jido.action`, `jido.action.inline`, `jido.action.output`, `jido.action.validation`), Flows (`jido.flow`, `jido.flow.builder`, `jido.flow.inline`), Instructions (`jido.instruction`), Plugin definitions (`jido.plugin.definition`), and Signal routing (`jido.signal.routing`) |
 | `execution` | Flow execution (`jido.execution`), the Action execution boundary (`jido.execution.action_boundary`), Trace context propagation (`jido.trace.context`), and optional OpenTelemetry mapping (`jido.telemetry.open_telemetry`) |
 | `agent_domain` | Agent data and authoring (`jido.agent`), pure evaluation (`jido.agent_evaluation`), addresses (`jido.agent_reference`), and the generic Plugin SDK (`jido.plugin`) |
 | `live_runtime` | AgentServer (`jido.agent_server.*`), Instance (`jido.instance`), Persistence (`jido.persistence`), Signal delivery (`jido.signal.delivery`), and Telemetry (`jido.telemetry`) |

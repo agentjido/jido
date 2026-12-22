@@ -41,7 +41,9 @@ The issues below record impact and acceptance checks.
   and resolves tools. A host supplies dynamic tools through
   `:jido_ai_tool_sources`. `ToolResult` projects bounded model content
   from a local outcome. `Skill` is a filesystem-backed tool source.
-  `Budget` checks limits before more work starts. `Usage` normalizes and
+  `Budget` checks limits before more work starts. An optional local
+  `Jido.Plugin.InferenceBudget` reserves calls across requests.
+  `InferenceAttempt` wraps each prepared call, including a retry. `Usage` normalizes and
   adds attempt usage. The caller context carries the optional Session,
   stream dispatch, and review dispatch.
 
@@ -140,11 +142,17 @@ reduction opportunities.
 
 ## Parent public contract
 
-The parent has no `Jido.AI` facade module. It is a parent namespace with these
-public entries:
+The AI namespace exposes these operations:
 
+- `Jido.AI.generate_object/4` checks one structured response from the
+  configured inference client. Use it inside an Action without a reasoning loop.
+
+- `Jido.AI.Context.compose/2` builds a fresh task from selected messages.
+  A caller can supply a granted projection and a system-only profile.
 - `Jido.AI.Agent` adds one `jido.ai.request` route and the AI Plugin to a
   normal Agent.
+- `Jido.Plugin.InferenceRecording` records structured calls and simple text answers. It checks prepared
+  requests during offline replay. Applications own fixture storage.
 - `Jido.AI.Reasoning` inspects and compiles the root reasoning Flow.
 - `Jido.AI.InferenceClient` defines the model-operation adapter contract.
 - Context, Budget, Usage, RequestPolicy, Toolset, ToolSource, Skill, and
@@ -311,3 +319,7 @@ was part of this review.
 - [TRM](../../lib/jido/ai/reasoning/trm.ex)
 - [Strategy obligations](../../test/contracts/jido.ai/strategies.obligations.md)
 - [ReAct obligations](../../test/contracts/jido.ai/react.obligations.md)
+
+The [structured call contract](../../test/contracts/jido.ai/structured_calls.obligations.md)
+covers the model boundary for application Actions. The tests use the
+same inference client selection as the Agent.

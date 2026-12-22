@@ -41,6 +41,7 @@ tests with its obligation tags.
 | `jido.action.validation` | Action parameter/output validation, defaults, and shape preservation | `test/contracts/jido.action/validation.*` |
 | `jido.instruction` | Portable Action/Flow invocation structs, templates, and shared compile-time config | `test/contracts/jido/instruction.*` |
 | `jido.flow` | Portable Flow graphs, DSL/Map authoring, codecs, defaults, refs, and preparation | `test/contracts/jido/flow.*` |
+| `jido.flow.builder` | Pipe defaults and assembly of Flow data | `test/contracts/jido.flow/builder.*` |
 | `jido.flow.inline` | Embedded inline Flow host compilation, clean lexical scope, and inert owner lookup | `test/contracts/jido.flow/inline.*` |
 | `jido.execution` | Flow compilation to Runic, in-memory execution, waits, handoffs, and result projection | `test/contracts/jido/execution.*` |
 | `jido.execution.action_boundary` | Action execution boundary, callback containment, and shared input/output validation | `test/contracts/jido.execution/action_boundary.*` |
@@ -62,6 +63,7 @@ tests with its obligation tags.
 | `jido.plugin.bus` | Bundled Bus Plugin behavior | `test/contracts/jido.plugin/bus.*` |
 | `jido.plugin.blackboard` | Shared board ownership, revisions, and Plugin effects | `test/contracts/jido.plugin/blackboard.*` |
 | `jido.plugin.fsm` | Bundled FSM authoring, route control, and state | `test/contracts/jido.plugin/fsm.*` |
+| `jido.plugin.regulator` | Control packs, trusted repairs and recurring verification | `test/contracts/jido.plugin/regulator.*` |
 | `jido.plugin.open_workflow` | OWS compilation and Agent Flow routes | `test/contracts/jido.plugin/open_workflow.*` |
 | `jido.plugin.statechart` | SCXML compilation and Agent chart sessions | `test/contracts/jido.plugin/statechart.*` |
 | `jido.plugin.ecto_state` | Optional Ecto row state for Agents | `test/contracts/jido.plugin/ecto_state.*` |
@@ -149,6 +151,7 @@ test/contracts/
     definition.obligations.md
     ecto_state.obligations.md
     fsm.obligations.md
+    regulator.obligations.md
     sensor_manager.obligations.md
     statechart.obligations.md
     timer.obligations.md
@@ -168,6 +171,7 @@ test/contracts/
     observability.obligations.md
     react.obligations.md
     strategies.obligations.md
+    structured_calls.obligations.md
     tools.obligations.md
     turn.obligations.md
   jido.catalog/
@@ -178,6 +182,7 @@ test/contracts/
   jido.execution/
     action_boundary.obligations.md
   jido.flow/
+    builder.obligations.md
     inline.obligations.md
   jido.signal/
     delivery.obligations.md
@@ -244,6 +249,7 @@ and `Jido.Instruction.Compiler` support in `definitions`.
 
 `jido.flow` owns portable `Jido.Flow` work graphs, DSL and Map authoring,
 value codecs, defaults, refs, and static preparation in `definitions`.
+`jido.flow.builder` owns pipeline defaults and assembly of Flow data in `definitions`.
 `jido.flow.inline` owns embedded inline Flow compilation and inert owner
 lookup in `definitions`.
 

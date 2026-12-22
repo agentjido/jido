@@ -22,6 +22,7 @@ defmodule Jido.AI.Agent.Plugin do
   """
 
   alias Jido.Agent.Schema
+  alias Jido.AI.StructuredOutput
   alias Jido.Codec.{Issue, Reference}
   alias Jido.Error
   alias Jido.Joi
@@ -239,7 +240,7 @@ defmodule Jido.AI.Agent.Plugin do
         options
       ) do
     if Keyword.get(options, :reasoning) == flow do
-      {:ok, Jido.AI.RequestPolicy.prepare(flow, params, route.defaults, request)}
+      Jido.AI.RequestPolicy.prepare_request(flow, params, route.defaults, request)
     else
       {:ok, params}
     end
@@ -464,11 +465,11 @@ defmodule Jido.AI.Agent.Plugin do
         caller
       )
 
-    defaults = if is_nil(body), do: %{}, else: parse_defaults!(body, target, caller)
+    defaults = if is_nil(body), do: Macro.escape(%{}), else: defaults_ast(body, target, caller)
 
     quote line: caller.line do
       require unquote(@reasoning_entity)
-      unquote(@reasoning_entity).__reasoning__(unquote(target), defaults: unquote(Macro.escape(defaults)))
+      unquote(@reasoning_entity).__reasoning__(unquote(target), defaults: unquote(defaults))
     end
   end
 
@@ -495,9 +496,42 @@ defmodule Jido.AI.Agent.Plugin do
     end
   end
 
-  defp parse_defaults!(body, target, caller) do
-    defaults = block!(body, "reasoning", caller)
+  defp defaults_ast(body, target, caller) do
+    {schemas, rest} = Enum.split_with(expressions(body), &match?({:output_schema, _, _}, &1))
 
+    case schemas do
+      [{:output_schema, _, [{:@, _, [{attr, _, scope}]} = read]}] when is_atom(attr) and is_atom(scope) ->
+        # Emit only an attribute read. Elixir resolves it in source order.
+        defaults = block!({:__block__, [], rest}, "reasoning", caller)
+
+        quote do
+          unquote(__MODULE__).__schema_defaults__!(
+            unquote(Macro.escape(defaults)),
+            unquote(read),
+            unquote(target),
+            __ENV__
+          )
+        end
+
+      _ ->
+        defaults = block!(body, "reasoning", caller)
+
+        case Map.pop(defaults, :output_schema) do
+          {nil, _} -> Macro.escape(validate_defaults!(defaults, target, caller))
+          {schema, rest} -> Macro.escape(__schema_defaults__!(rest, schema, target, caller))
+        end
+    end
+  end
+
+  @doc false
+  def __schema_defaults__!(defaults, schema, target, caller) do
+    case StructuredOutput.normalize_schema(schema) do
+      {:ok, wire} -> validate_defaults!(Map.put(defaults, :output_schema, wire), target, caller)
+      {:error, _} -> compile_error!(caller, caller.line, "output_schema requires a static JSON object schema")
+    end
+  end
+
+  defp validate_defaults!(defaults, target, caller) do
     case Jido.Flow.normalize_defaults(defaults, target) do
       {:ok, defaults} ->
         if Map.has_key?(defaults, :input) do

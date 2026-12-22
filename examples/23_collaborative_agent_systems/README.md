@@ -11,6 +11,8 @@ complete one mission without a second orchestration runtime.
 4. [Research and publishing team](23_04_research_publishing_team/README.md).
 5. [Service-operations team](23_05_service_operations_team/README.md).
 6. [Nested organization](23_06_nested_organization/README.md).
+7. [Peer deliberation](23_07_peer_deliberation/README.md).
+8. [Moderated discussion](23_08_moderated_discussion/README.md).
 
 The examples use deterministic local behavior. The research team is the
 CrewAI-style comparison: roles remain normal Jido Agents, the coordinator owns

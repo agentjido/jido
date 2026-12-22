@@ -56,7 +56,7 @@ defmodule Jido.AgentServer.Plugin do
     %Init{
       agent_server:
         if(data.activation,
-          do: Jido.AgentServer.ActivationHandle.via(data.activation),
+          do: Jido.AgentServer.ActivationHandle.via(data.activation_state),
           else: owner
         ),
       agent_id: data.agent.id,
@@ -122,6 +122,7 @@ defmodule Jido.AgentServer.Plugin do
       owner ->
         context = %Jido.Plugin.Context{
           phase: :directive,
+          effect_deadline: Map.get(active, :effect_deadline),
           turn_id: active.turn_id,
           agent_id: data.agent.id,
           source_signal: active.source_signal,

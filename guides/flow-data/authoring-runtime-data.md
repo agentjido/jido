@@ -10,7 +10,7 @@ Jido has three ways to author a Flow. Each one produces the same canonical `Jido
 | Form | Use it when | Entry point |
 | --- | --- | --- |
 | Flow module DSL | You know the definition at compile time. | `use Jido.Flow` |
-| Data definition | Your code assembles the definition at run time. | `Jido.Flow.new/1` |
+| Data definition | Your code assembles the definition at run time. | `Jido.Flow.new/1` or `Jido.Flow.Builder` |
 | Stored document | You load a saved definition. | `Jido.Codec.decode_json/2` |
 
 Start with the DSL when you can. It supports inline Step bodies and compile-time extensions, which the other two forms do not. See [Flows](../flows/flows.md).
@@ -94,6 +94,118 @@ end
 ```
 
 Each Step reads the previous Step through a result reference. The reference creates the dependency, so the order of the `components` list does not matter. See [Flow Data Definitions](flow-data.md) for every component kind.
+
+## Build a data definition with pipes
+
+Use `Jido.Flow.Builder` to assemble steps in Elixir. For example, reuse the
+discount step above for two price quotes. The first quote applies only the
+discount. The second adds tax to the discounted total.
+
+```elixir
+alias Jido.Flow.Builder, as: Flow
+alias Jido.Flow.Ref
+
+base =
+  Flow.new("quote")
+  |> Flow.step(:discount, InvoicePipeline.ApplyDiscount,
+    params: %{total_cents: Ref.input(:total_cents), percent: 10}
+  )
+
+{:ok, discounted} = Flow.build(base)
+
+{:ok, taxed} =
+  base
+  |> Flow.step(:tax, InvoicePipeline.AddTax,
+    params: %{total_cents: Ref.result(:discount, :total_cents), percent: 20}
+  )
+  |> Flow.build()
+
+{:ok, %{total_cents: 9_000}} = Jido.Exec.run(discounted, %{total_cents: 10_000})
+{:ok, %{total_cents: 10_800}} = Jido.Exec.run(taxed, %{total_cents: 10_000})
+```
+
+Each Step defaults to the preceding result, or to the whole input for the
+first Step. Explicit `params:` replace this default. References and `needs:`
+determine order. Two steps that read only the input can run independently.
+Use `needs: [:discount]` to wait for the discount without reading its result.
+
+### Pass a collection between Actions
+
+A design jury can share findings, update each juror's beliefs and then vote.
+The application supplies the four named Actions.
+
+```elixir
+alias Jido.Flow.Builder, as: Flow
+alias Jido.Flow.Ref
+
+Flow.new("deliberation")
+|> Flow.reduce(:discussion, Converse, over: :jurors)
+|> Flow.map(:beliefs, UpdateBeliefs, over: :jurors)
+|> Flow.map(:votes, CastVerdict, shared: Ref.result(:discussion))
+|> Flow.step(:consensus, EvaluateConsensus)
+|> Flow.build()
+```
+
+| Action | Parameters in this example |
+| --- | --- |
+| `Converse` | `%{item: juror, acc: discussion_so_far}`. The first accumulator is `%{}`. |
+| `UpdateBeliefs` | `%{item: juror, shared: discussion}` |
+| `CastVerdict` | `%{item: updated_juror, shared: discussion}` |
+| `EvaluateConsensus` | `%{votes: votes}` |
+
+After Map or Parallel, omit `:over` to consume its list. Repeating the same
+input key immediately after Map also uses its updated items. Use
+`over: Ref.input(:jurors)` for the original list or
+`over: Ref.result(:beliefs)` to name the producer explicitly.
+
+Use `:shared` to give each vote the discussion and keep its updated item.
+Without this option, a Map after a Map receives only `%{item: updated_juror}`.
+To replace all bindings, use `:params` alone. Supplying both options raises
+`ArgumentError`.
+
+By default, the Flow returns the last result. A final Map or Parallel
+returns a map keyed by the component name. End with
+`Flow.output(%{votes: Ref.result(:votes)})` before `Flow.build()` to choose
+a different output. Use the module DSL for inline code and extensions.
+See `Jido.Flow.Builder` for branches, loops, waits and other components.
+
+### Inspect a loop inside another loop
+
+Build each body once. The first step in `turn` receives the current item
+and accumulator. Its result becomes the accumulator for the next item.
+The last result in `cycle` supplies the state for the next iteration.
+
+```elixir
+alias Jido.Flow.Builder, as: Flow
+alias Jido.Flow.Ref
+
+turn = Flow.new("turn") |> Flow.step(:speak, Speak) |> Flow.build!()
+
+cycle =
+  Flow.new("cycle")
+  |> Flow.reduce(:discussion, turn, over: :jurors, initial: Ref.input([]))
+  |> Flow.build!()
+
+trial =
+  Flow.new("trial")
+  |> Flow.iterate(:cycles, flow: cycle, while: Ref.state(:open), max_iterations: 2)
+  |> Flow.build!()
+
+{:ok, report} = Jido.Flow.explain(trial)
+report.bodies["cycles"].bodies["discussion"].components
+```
+
+`Speak` returns the whole state, including `:jurors` and `:open`. For a
+pass it returns the accumulator unchanged. A closed initial state skips
+all cycles. If the last cycle leaves the state open, execution returns
+an `:iterate_exhaustion` error. A failed statement has the path
+`["cycles", "discussion", "speak"]` and zero-based iteration and item
+indices. See the [offline test](https://github.com/agentjido/jido/blob/main/test/jido/exec/loop_flow_test.exs)
+for the Action and inputs.
+
+The same nested execution rules apply to module and built bodies. A
+nested body cannot suspend or hand off the root. When you store a built
+body, register the Actions, schemas and atoms that it uses in the catalog.
 
 ## Keep run data out of the definition
 

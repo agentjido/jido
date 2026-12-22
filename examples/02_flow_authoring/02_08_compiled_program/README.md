@@ -30,4 +30,4 @@ Authoring inspection preserves component identity before Runic compilation.
 This lesson does not prove Map concurrency or Choice branch execution.
 
 [Previous: Inputs and Output](../02_07_inputs_and_output/README.md) |
-[Next: Flow Execution](../../03_flow_execution/README.md)
+[Next: Functional Builder](../02_09_functional_builder/README.md)

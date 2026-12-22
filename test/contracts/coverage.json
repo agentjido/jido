@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 50,
+      "active": 54,
       "coverage": 1.0,
-      "covered": 50
+      "covered": 54
     },
     "jido.catalog": {
       "active": 1,
@@ -41,9 +41,9 @@
       "covered": 10
     },
     "jido.flow": {
-      "active": 3,
+      "active": 4,
       "coverage": 1.0,
-      "covered": 3
+      "covered": 4
     },
     "jido.joi": {
       "active": 1,
@@ -56,9 +56,9 @@
       "covered": 5
     },
     "jido.plugin": {
-      "active": 54,
+      "active": 58,
       "coverage": 1.0,
-      "covered": 54
+      "covered": 58
     },
     "jido.signal": {
       "active": 8,
@@ -1051,11 +1051,13 @@
         "jido.agent_server.I103": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test Address delivery activates, stays warm, passivates, and restores",
+            "test a per-Agent timeout cannot shorten the default instance residency",
+            "test a short instance timeout hibernates the worker and retains the saved Agent",
             "test cancel and a failed idle save leave the same activation available for resume"
           ]
         },
@@ -1408,11 +1410,12 @@
         "jido.agent_server.I95": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test Address delivery activates, stays warm, passivates, and restores",
+            "test a short instance timeout hibernates the worker and retains the saved Agent",
             "test delete uses only the Address and a tombstone prevents reactivation"
           ]
         },
@@ -1433,10 +1436,11 @@
         "jido.agent_server.I97": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a Plugin can resolve its handle while the activation waits for Plugin shutdown",
             "test a worker restart keeps healthy Plugin runtime and its stable activation handle",
             "test worker recovery keeps the activation identity"
           ]
@@ -2268,7 +2272,7 @@
         "jido.ai.agent_authoring.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 31,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2277,6 +2281,7 @@
             "test Agent reasoning helpers inspect and compile the root graph",
             "test Flow tools round-trip through Agent authoring data",
             "test Invoke decisions contain portable intent and allow repair metadata",
+            "test a closed Joi object can be declared once and overridden for a request",
             "test a configured Agent runs the canonical ReAct graph",
             "test a configured reasoning block lowers to root Flow input defaults",
             "test a custom reasoning Flow defines new DSL and JSON fields through its schema",
@@ -2308,7 +2313,7 @@
         "jido.ai.agent_authoring.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 30,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2328,6 +2333,7 @@
             "test an invalid model tool request starts an output repair round",
             "test configured reasoning defaults round-trip through Jido Authoring",
             "test one model round executes multiple tool calls in one Parallel component",
+            "test output_schema accepts only static object schemas",
             "test reasoning configuration accepts only its explicit data DSL",
             "test reasoning configuration is checked against the selected Flow schema",
             "test the AI Agent requires an ai block",
@@ -2385,7 +2391,7 @@
         "jido.ai.agent_authoring.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 32,
+          "passing": 33,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2395,6 +2401,7 @@
             "test Flow tools round-trip through Agent authoring data",
             "test Invoke decisions contain portable intent and allow repair metadata",
             "test Plugin authoring data round-trips and returns located codec errors",
+            "test a closed Joi object can be declared once and overridden for a request",
             "test a configured Agent runs the canonical ReAct graph",
             "test a configured reasoning block lowers to root Flow input defaults",
             "test a custom reasoning Flow defines new DSL and JSON fields through its schema",
@@ -2435,11 +2442,12 @@
         "jido.ai.conversation.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
             "test a parallel tool exchange cannot cross a reply boundary",
+            "test a saved tool exchange restores typed reasoning details for the next provider request",
             "test a small window keeps the latest complete exchange in a long Thread",
             "test builtin tool calls and simple tool outputs restore to ReqLLM values",
             "test projection completes multi-call exchanges and preserves tool-call metadata",
@@ -2478,13 +2486,15 @@
         "jido.ai.conversation.I4": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 5,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
             "test ReAct tool content parts and metadata survive execution and context restoration",
+            "test a saved tool exchange restores typed reasoning details for the next provider request",
             "test builtin tool calls and simple tool outputs restore to ReqLLM values",
             "test file references take precedence over inline data in saved messages",
+            "test invalid portable reasoning fails projection without creating provider atoms",
             "test projection completes multi-call exchanges and preserves tool-call metadata",
             "test projection restores rich content, reasoning, and thread source metadata"
           ]
@@ -3381,6 +3391,82 @@
             "test the Agent exposes one explicit Chain of Thought graph",
             "test the Agent round-trips through the shared Agent authoring codec",
             "test the V2 reasoning set is represented by normal Flow graphs"
+          ]
+        }
+      }
+    },
+    "jido.ai.structured_calls": {
+      "active": 4,
+      "app": "jido.ai",
+      "coverage": 1.0,
+      "covered": 4,
+      "form": "light",
+      "obligations": {
+        "jido.ai.structured_calls.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test an inference binding cannot fall through to an unbound operation",
+            "test model errors, invalid replies and indecision have separate results",
+            "test one operation receives a closed schema and returns typed values and reported usage",
+            "test only accepts typed object schemas before inference",
+            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
+            "test tagged alternatives and intersections accept only declared keys",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint",
+            "test union answers keep the wire type regardless of branch order"
+          ]
+        },
+        "jido.ai.structured_calls.I2": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 10,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a failed or malformed attempt counts and does not become a vote",
+            "test a killed participant leaves unknown spend and releases its permit",
+            "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
+            "test closing a scope does not send an EXIT to a trapping host",
+            "test in-flight calls can cross a token limit and both charges remain visible",
+            "test one concurrent caller can claim the last attempt and no client runs under the lock",
+            "test the shorter timeout applies and the run deadline prevents a later call",
+            "test token and cost limits use the sum of completed calls and identify the limit",
+            "test unknown cost stops paid work but a reported zero is valid",
+            "test unreported input tokens cannot be treated as a zero charge"
+          ]
+        },
+        "jido.ai.structured_calls.I3": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 5,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a projection cannot substitute an old lifecycle or mark the task as already sent",
+            "test a replacement Session receives only completed public exchanges and sends each once",
+            "test a task alone never reads an Agent or imports an earlier ballot",
+            "test denied reads stop the call and a profile cannot smuggle in a private transcript",
+            "test two profiles share the transcript while each call selects its own granted projection"
+          ]
+        },
+        "jido.ai.structured_calls.I4": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a provider that did not report usage stays unmetered",
+            "test cache hits, writes and tool counts survive a JSON round trip",
+            "test changing only the prompt, model, options or schema fails without leaking the changed value",
+            "test missing, unused and duplicate IDs fail even if a caller ignores the result",
+            "test overlapping calls can finish and replay in the opposite order",
+            "test replay after a JSON round trip still runs context, strict parsing and usage accounting",
+            "test the Plugin rejects an ambiguous binding and a stream without contacting a provider",
+            "test unknown provider failures have a safe offline representation and a closed session cannot go live"
           ]
         }
       }
@@ -4538,7 +4624,7 @@
         "jido.execution.action_boundary.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 16,
+          "passing": 22,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4546,18 +4632,24 @@
             "test Flow Instructions compile to a Runic Workflow",
             "test Flow parameters read input, prior results, and runtime context",
             "test a nested Flow waits for every parent dependency",
+            "test a nested reduce keeps the failing cell position",
             "test a rebuilt Flow rejects changed Action code and keeps its Flow location",
             "test a rebuilt Flow returns structured target_unavailable error when an Action or Flow module is purged",
             "test a rebuilt parent Flow rejects changed child Flow code",
             "test an Invoke rebuilds and runs its dynamic Flow target",
             "test caller Instruction metadata does not select Flow execution behavior",
             "test compile/2 lowers an Action to its canonical one-step Flow",
+            "test each speaker sees the last state and a pass leaves the accumulator intact",
             "test every component kind rebuilds from its build log and returns the same result",
+            "test failures retain the nested step, iteration and item",
             "test independent branches join through Runic readiness",
+            "test inline bodies cannot suspend or hide a malformed definition",
+            "test inspection and identity include the steps in both bodies",
             "test root Action and Flow result ports rebuild from component logs",
             "test run/4 executes Actions after Joi projects their schemas",
             "test run/4 executes a bound Instruction through the same path",
-            "test run/4 executes an Action module through Runic"
+            "test run/4 executes an Action module through Runic",
+            "test the catalog codec and the Runic log preserve both bodies"
           ]
         },
         "jido.execution.action_boundary.I6": {
@@ -4628,13 +4720,19 @@
         "jido.execution.action_boundary.I9": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a nested reduce keeps the failing cell position",
+            "test each speaker sees the last state and a pass leaves the accumulator intact",
+            "test failures retain the nested step, iteration and item",
+            "test inline bodies cannot suspend or hide a malformed definition",
+            "test inspection and identity include the steps in both bodies",
             "test loop failures Iterate rejects invalid State and exhausted limits",
             "test loop failures Reduce rejects invalid collections and initial values",
-            "test loop failures loop body failures report their item or iteration position"
+            "test loop failures loop body failures report their item or iteration position",
+            "test the catalog codec and the Runic log preserve both bodies"
           ]
         }
       }
@@ -5075,6 +5173,38 @@
             "test every result use retains both paths and control dependencies stay separate",
             "test inspection allows explicit Action output envelope fields",
             "test validation, inspection, and compilation do not run Action work"
+          ]
+        }
+      }
+    },
+    "jido.flow.builder": {
+      "active": 1,
+      "app": "jido.flow",
+      "coverage": 1.0,
+      "covered": 1,
+      "form": "light",
+      "obligations": {
+        "jido.flow.builder.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 14,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Jido can stop on an item failure or return individual errors",
+            "test a bounded loop can stop early or fail at its limit",
+            "test a repeated key, an omitted source and a result reference all use the updated items",
+            "test a shared binding and replacement parameters are mutually exclusive",
+            "test builder option errors point to the offending operation",
+            "test explicit inputs bypass the previous map and different keys stay independent",
+            "test explicit parameters replace defaults and preserve control edges",
+            "test invalid conditions, waits, cycles, targets and terminal edges stay visible",
+            "test native validation handles empty graphs, duplicate names and unknown references",
+            "test one definition can branch at authoring time and end in either a list or a fold",
+            "test option validation happens before defaults can hide duplicate keys",
+            "test output, metadata, item references and a literal list",
+            "test shared keeps the latest item binding and creates a dependency on its source",
+            "test steps accept the whole input and forward the previous result"
           ]
         }
       }
@@ -6622,6 +6752,65 @@
         }
       }
     },
+    "jido.plugin.regulator": {
+      "active": 4,
+      "app": "jido.plugin",
+      "coverage": 1.0,
+      "covered": 4,
+      "form": "light",
+      "obligations": {
+        "jido.plugin.regulator.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a separate Timer declaration fails before activation",
+            "test pack and inline declarations lower to plain data and exactly one Timer"
+          ]
+        },
+        "jido.plugin.regulator.I2": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test missing, malformed, uncertain or effectful evidence cannot trigger a fix",
+            "test no fix or no host authority is read-only"
+          ]
+        },
+        "jido.plugin.regulator.I3": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a repair receives the observation, then a new read verifies the result",
+            "test a write result alone never proves correction"
+          ]
+        },
+        "jido.plugin.regulator.I4": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a backward clock step does not suppress the next scheduled check",
+            "test a short batch cannot start a fix without time for verification",
+            "test a slow check retains earlier results and skips ticks queued during the batch",
+            "test direct commands and failed commits never run the targets",
+            "test live unknown reads and lost verification prevent repeated writes",
+            "test missing evidence and effects from live checks do not authorize writes or cancel the Timer",
+            "test observe and missing authority stay read-only despite caller context",
+            "test real Timer ticks repair two regressions through Flow targets and bound further writes"
+          ]
+        }
+      }
+    },
     "jido.plugin.sensor_manager": {
       "active": 8,
       "app": "jido.plugin",
@@ -7839,8 +8028,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 323,
+    "active": 332,
     "coverage": 1.0,
-    "covered": 323
+    "covered": 332
   }
 }

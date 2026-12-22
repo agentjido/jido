@@ -58,3 +58,5 @@ that survive root replacement must use a new static definition or separately
 owned dynamic Agents.
 
 [Previous: Service operations](../23_05_service_operations_team/README.md)
+
+Next lesson [Peer deliberation](../23_07_peer_deliberation/README.md)
