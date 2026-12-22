@@ -13,6 +13,11 @@ mix test.examples examples/18_model_resilience/18_04_shared_budget --warnings-as
 The offline tests compare both schedules and stop a retry and a repair.
 The blocked participant has a limit reason. It has no vote.
 
+The `RecordedReviewer` test declares both `Jido.Plugin.InferenceRecording`
+and `Jido.Plugin.InferenceBudget`. The first answer is incomplete.
+The repair uses a second permit. Replay returns the same answer and usage
+without a live client. With one permit, the repair stays unused.
+
 ## Read the code
 
 The [tests](example_test.exs) build a list of requests with stable IDs.
@@ -27,6 +32,13 @@ normal response, a rate limit or a truncated answer. It delegates unused
 operations to the [offline client](../../support/offline_inference_client.ex).
 Check the result for each ID and compare the run report with each
 request's attempt count.
+
+The retry test uses the [scripted object operation](../../support/scripted_object.ex).
+A timeout consumes the first permit. Ada starts a retry and holds the
+last permit while Ben asks to vote. Ben receives a budget error. Compare
+the two calls captured by the script with the report. Neither call
+reported usage. The [decision trace](../../15_ai_agents/15_16_local_model_actions/README.md)
+shows how to display that uncertainty.
 
 ## Limits
 

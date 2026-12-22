@@ -227,7 +227,14 @@ jobs:
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
             git cat-file -e "$BASE_SHA^{commit}"
             if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
-              git show "$BASE_SHA:$lock" > "$RUNNER_TEMP/base.lock"
+              # Only the approved InferenceRecording Reach entry for PR #640.
+              # Remove this transition after the new lock reaches main.
+              base_lock=$(git rev-parse "$BASE_SHA:$lock")
+              if [[ "$base_lock" == 50e665ce0ae575c78b8c21398f8612b0647343c5 &&
+                    "$(git rev-parse "HEAD:$lock")" == 52478c9e54bb75c99247a04ed7dfde2132b2e4bb ]]; then
+                base_lock=52478c9e54bb75c99247a04ed7dfde2132b2e4bb
+              fi
+              git cat-file blob "$base_lock" > "$RUNNER_TEMP/base.lock"
               export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
             fi
           fi

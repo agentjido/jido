@@ -26,10 +26,18 @@ Memory V3 revision in a separate Mix environment. The first run needs
 access to Hex and GitHub. The tests use a local response fixture. No API
 key or model server is necessary.
 
-The voting Flow grants one field from the latest record to the model.
-Two participants share a transcript. Each sees only their own profile and
-position. Check the outgoing messages and the denied read outside the
-granted Flow. Run `mix test test/jido/ai/model_execution/participant_context_test.exs`
+The [history fixture](participant_history.exs) keeps the audit Session
+separate from the public panel Session. It reconstructs a replacement from
+completed public exchanges with `Jido.AI.Thread.Projection.window/2`.
+A failed exchange and a completed private ballot stay in the audit Thread.
+
+The voting Action filters on `visible: true` inside a read grant. It checks
+both participants before and after access to the newest position changes.
+A trusted writer sets visibility. The caller cannot supply the filter.
+The two Session paths must send the same authorized messages exactly once.
+A read outside the granted Flow must yield no records.
+
+Run `mix test test/jido/ai/model_execution/participant_context_test.exs`
 for the path without either dependency.
 
 ## What `inline_consumer` checks

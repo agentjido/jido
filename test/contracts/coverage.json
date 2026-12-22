@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 53,
+      "active": 54,
       "coverage": 1.0,
-      "covered": 53
+      "covered": 54
     },
     "jido.catalog": {
       "active": 1,
@@ -3396,10 +3396,10 @@
       }
     },
     "jido.ai.structured_calls": {
-      "active": 3,
+      "active": 4,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 3,
+      "covered": 4,
       "form": "light",
       "obligations": {
         "jido.ai.structured_calls.I1": {
@@ -3441,14 +3441,32 @@
         "jido.ai.structured_calls.I3": {
           "failing": 0,
           "kind": "security",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a projection cannot substitute an old lifecycle or mark the task as already sent",
+            "test a replacement Session receives only completed public exchanges and sends each once",
             "test a task alone never reads an Agent or imports an earlier ballot",
             "test denied reads stop the call and a profile cannot smuggle in a private transcript",
             "test two profiles share the transcript while each call selects its own granted projection"
+          ]
+        },
+        "jido.ai.structured_calls.I4": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a provider that did not report usage stays unmetered",
+            "test cache hits, writes and tool counts survive a JSON round trip",
+            "test changing only the prompt, model, options or schema fails without leaking the changed value",
+            "test missing, unused and duplicate IDs fail even if a caller ignores the result",
+            "test overlapping calls can finish and replay in the opposite order",
+            "test replay after a JSON round trip still runs context, strict parsing and usage accounting",
+            "test the Plugin rejects an ambiguous binding and a stream without contacting a provider",
+            "test unknown provider failures have a safe offline representation and a closed session cannot go live"
           ]
         }
       }
@@ -7951,8 +7969,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 327,
+    "active": 328,
     "coverage": 1.0,
-    "covered": 327
+    "covered": 328
   }
 }

@@ -599,6 +599,16 @@ Stores bounded domain audit records in portable Agent state.
 | --- | --- |
 | `Jido.Plugin.InferenceBudget.with_run/2` | Shares model call, elapsed time, token and cost limits in one local callback. Returns the result and usage report. |
 
+### `Jido.Plugin.InferenceRecording`
+
+[Inference clients](../ai/inference-clients.md#record-a-synthetic-call-and-replay-it)
+
+| Function | Purpose |
+| --- | --- |
+| `Jido.Plugin.InferenceRecording.bind/3` | Adds a session and unique request ID to execution context. |
+| `Jido.Plugin.InferenceRecording.record/1` | Collects structured replies and simple text answers in an application-owned fixture. |
+| `Jido.Plugin.InferenceRecording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
+
 ### `Jido.Blackboard`
 
 Use `Jido.Plugin.Blackboard.Server` to start a named board and

@@ -44,6 +44,12 @@ callback returns. The owner closes the limit when the callback ends.
   `:blocked` with reason code `:limits`. A direct object call returns
   `{:error, {:budget, reason}}`. Keep both separate from an undecided vote.
 
+A context can be ready before the run checks for a permit. Follow the
+[offline trace](release-review.md#why-three-preparations-produce-two-calls)
+to compare three preparations with two actual attempts. Use the missing
+usage counters before displaying an aggregate. A zero in a counter alone
+cannot distinguish a missing report from a measured zero.
+
 This scope covers one local run. It does not persist across restart,
 coordinate hosts or cover calls that bypass Jido AI. See
 [18_04 Shared inference budget](https://github.com/agentjido/jido/blob/main/examples/18_model_resilience/18_04_shared_budget/README.md).
@@ -337,7 +343,7 @@ true = abs(total_cost - 0.004) < 1.0e-9
 reply.usage |> Map.keys() |> Enum.sort()
 ```
 
-Token values are what the provider reported through ReqLLM. Cost fields are zero unless the response reports them. A failed call adds no tokens. ReqLLM calculates cost where it has pricing data, and its cost is an estimate, not an invoice.
+Token values come from provider reports through ReqLLM. A missing cost can appear as zero in normalized totals. A failed call can leave its usage unknown. ReqLLM calculates cost where it has pricing data, and its cost is an estimate, not an invoice.
 
 `input_includes_cached` is `true` or `false` when every call agrees, and `:mixed` when calls differ. Use it before you subtract cached tokens from input tokens.
 

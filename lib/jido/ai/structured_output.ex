@@ -6,14 +6,15 @@ defmodule Jido.AI.StructuredOutput do
   alias Jido.Joi.Schema
 
   def generate_object(model, messages, schema, opts) do
-    {local, options} = Keyword.split(opts, [:context, :generate_object])
+    {local, options} = Keyword.split(opts, [:context, :generate_object, :recording])
     options = Keyword.put(options, :output_validation, :strict)
 
     with {:ok, wire} <- json_schema(schema),
          {:ok, context} <- normalize(messages),
          {:ok, prepared} <- Context.prepare(context, model: model, options: options),
          {:ok, generate} <- operation(local),
-         {:ok, response} <- invoke(generate, prepared.request, wire, local[:context]),
+         {:ok, services} <- services(local),
+         {:ok, response} <- invoke(generate, prepared.request, wire, services),
          {:ok, object} <- parse(schema, wire, response.object) do
       {:ok, %{object: object, usage: Usage.normalize(Map.get(response, :usage))}}
     end
@@ -78,6 +79,16 @@ defmodule Jido.AI.StructuredOutput do
       true ->
         client = Selection.client!(context)
         {:ok, &client.generate_object/4}
+    end
+  end
+
+  defp services(local) do
+    context = Keyword.get(local, :context, %{})
+
+    case Keyword.fetch(local, :recording) do
+      :error -> {:ok, context}
+      {:ok, _} when is_map_key(context, :jido_ai_recording) -> {:error, :duplicate_recording}
+      {:ok, binding} -> {:ok, Map.put(context, :jido_ai_recording, binding)}
     end
   end
 

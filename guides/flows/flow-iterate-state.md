@@ -9,6 +9,22 @@ An Iterate works like this:
 3. `update` builds the next State from the call's result.
 4. `repeat` or `while` decides when the loop stops.
 
+## Repeat a review round
+
+In [peer deliberation](https://github.com/agentjido/jido/blob/main/examples/23_collaborative_agent_systems/23_07_peer_deliberation/example.ex),
+`Panel.deliberation/0` puts the round Flow inside Iterate. Its state
+contains the roster, ordered IDs, transcript, round number and stop
+rule. Each round returns the updated Agents. An old roster would
+discard the votes that change a later decision.
+
+Use [Map and Reduce](flow-collections.md) inside the child. Its tally
+sets `:open` to false on agreement, incomplete voting or a final split.
+This returns a domain outcome. If the condition still asks for work
+after `max_iterations`, execution fails with `:iterate_exhaustion`.
+The builder accepts a Flow module or a built Flow as the `:flow`
+option. Use a built Flow when the application selects the steps at
+runtime.
+
 ## Repeat a fixed count
 
 ```elixir

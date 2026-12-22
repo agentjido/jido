@@ -119,6 +119,7 @@
       "Jido.Blackboard.*",
       "Jido.Plugin.Blackboard.*",
       "Jido.Plugin.InferenceBudget",
+      "Jido.Plugin.InferenceRecording",
       "Jido.Plugin.Audit*",
       "Jido.Plugin.BehaviorTree*",
       "Jido.Plugin.Bus.*",

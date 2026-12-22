@@ -50,7 +50,9 @@ defmodule Jido.AI do
   For an offline test, supply only `:generate_object`, a function of model,
   normalized ReqLLM context, JSON Schema and options. Return
   `{:ok, %{object: object, usage: usage}}` or `{:error, reason}`.
-  Other options pass to the client with strict output validation.
+  For an explicit recording or offline replay, pass `recording: {session, id}`
+  from `Jido.Plugin.InferenceRecording`. Other options pass to the client with strict
+  output validation.
   """
   @spec generate_object(
           ReqLLM.generation_model_input(),

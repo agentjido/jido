@@ -205,3 +205,5 @@ Turns pending for inspection.
   See the [adoption and rollback guide](../../../guides/ai/thread-projection.md#adoption-and-rollback).
 
 [Previous example](../20_04_session_rollover/README.md)
+
+Next lesson [Evidence and evolving beliefs](../20_06_evidence_and_beliefs/README.md)

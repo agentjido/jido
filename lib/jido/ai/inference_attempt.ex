@@ -5,7 +5,8 @@ defmodule Jido.AI.InferenceAttempt do
   # client change as each Plugin wraps the next operation.
   @callback around(term(), term(), map(), keyword(), (keyword() -> term())) :: term()
 
-  @plugins [{Jido.Plugin.InferenceBudget, :jido_ai_budget}]
+  # Admission wraps replay so each replayed attempt also uses a permit.
+  @plugins [{Jido.Plugin.InferenceBudget, :jido_ai_budget}, {Jido.Plugin.InferenceRecording, :jido_ai_recording}]
 
   def call(context, operation, request, invoke) do
     context = context || %{}

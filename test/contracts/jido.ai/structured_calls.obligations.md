@@ -3,6 +3,7 @@ modules:
   - Jido.AI.Context.Composition
   - Jido.AI.InferenceAttempt
   - Jido.Plugin.InferenceBudget
+  - Jido.Plugin.InferenceRecording
   - Jido.AI.StructuredOutput
 ---
 
@@ -32,4 +33,11 @@ existing model execution component owns the configured provider client.
 - **scope:** Jido.AI.Context.compose/2
 - **must:** Start a fresh context with a system profile, an authorized projection, selected public text and one task. Reject denied reads, stale projections and invalid message types. Keep private metadata out of the prepared request.
 - **kind:** security
+- **status:** active
+
+### jido.ai.structured_calls.I4 — Match recorded requests before replay
+
+- **scope:** Jido.Plugin.InferenceRecording and the prepared request
+- **must:** Match each ID once against the prepared model, messages, options and wire schema. Detect duplicate, missing and unused entries. Replay never starts live inference. A shared budget must count each replayed attempt, including an Agent repair. Report mismatches without disclosing prompts or replies.
+- **kind:** functional
 - **status:** active

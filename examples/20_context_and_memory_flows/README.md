@@ -11,6 +11,7 @@ Memory or Retriever API.
 3. [Working memory and recall](20_03_working_memory_and_recall/README.md).
 4. [Session rollover](20_04_session_rollover/README.md).
 5. [Long-running ReAct Agent](20_05_long_running_agent/README.md) with manual compaction, disk recall and prompt cache observations.
+6. [Evidence and evolving beliefs](20_06_evidence_and_beliefs/README.md).
 
 All model and embedding operations use deterministic offline inference. The
 examples name the owner and provenance of every context layer.
