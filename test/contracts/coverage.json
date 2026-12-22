@@ -41,9 +41,9 @@
       "covered": 10
     },
     "jido.flow": {
-      "active": 3,
+      "active": 4,
       "coverage": 1.0,
-      "covered": 3
+      "covered": 4
     },
     "jido.joi": {
       "active": 1,
@@ -5086,6 +5086,36 @@
         }
       }
     },
+    "jido.flow.builder": {
+      "active": 1,
+      "app": "jido.flow",
+      "coverage": 1.0,
+      "covered": 1,
+      "form": "light",
+      "obligations": {
+        "jido.flow.builder.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 12,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Jido can stop on an item failure or return individual errors",
+            "test a bounded loop can stop early or fail at its limit",
+            "test a repeated key, an omitted source and a result reference all use the updated items",
+            "test builder option errors point to the offending operation",
+            "test explicit inputs bypass the previous map and different keys stay independent",
+            "test explicit parameters replace defaults and preserve control edges",
+            "test invalid conditions, waits, cycles, targets and terminal edges stay visible",
+            "test native validation handles empty graphs, duplicate names and unknown references",
+            "test one definition can branch at authoring time and end in either a list or a fold",
+            "test option validation happens before defaults can hide duplicate keys",
+            "test output, metadata, item references and a literal list",
+            "test steps accept the whole input and forward the previous result"
+          ]
+        }
+      }
+    },
     "jido.flow.inline": {
       "active": 3,
       "app": "jido.flow",
@@ -7846,8 +7876,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 323,
+    "active": 324,
     "coverage": 1.0,
-    "covered": 323
+    "covered": 324
   }
 }

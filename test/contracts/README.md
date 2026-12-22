@@ -41,6 +41,7 @@ tests with its obligation tags.
 | `jido.action.validation` | Action parameter/output validation, defaults, and shape preservation | `test/contracts/jido.action/validation.*` |
 | `jido.instruction` | Portable Action/Flow invocation structs, templates, and shared compile-time config | `test/contracts/jido/instruction.*` |
 | `jido.flow` | Portable Flow graphs, DSL/Map authoring, codecs, defaults, refs, and preparation | `test/contracts/jido/flow.*` |
+| `jido.flow.builder` | Pipe defaults and assembly of Flow data | `test/contracts/jido.flow/builder.*` |
 | `jido.flow.inline` | Embedded inline Flow host compilation, clean lexical scope, and inert owner lookup | `test/contracts/jido.flow/inline.*` |
 | `jido.execution` | Flow compilation to Runic, in-memory execution, waits, handoffs, and result projection | `test/contracts/jido/execution.*` |
 | `jido.execution.action_boundary` | Action execution boundary, callback containment, and shared input/output validation | `test/contracts/jido.execution/action_boundary.*` |
@@ -178,6 +179,7 @@ test/contracts/
   jido.execution/
     action_boundary.obligations.md
   jido.flow/
+    builder.obligations.md
     inline.obligations.md
   jido.signal/
     delivery.obligations.md
@@ -244,6 +246,7 @@ and `Jido.Instruction.Compiler` support in `definitions`.
 
 `jido.flow` owns portable `Jido.Flow` work graphs, DSL and Map authoring,
 value codecs, defaults, refs, and static preparation in `definitions`.
+`jido.flow.builder` owns pipeline defaults and assembly of Flow data in `definitions`.
 `jido.flow.inline` owns embedded inline Flow compilation and inert owner
 lookup in `definitions`.
 

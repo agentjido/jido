@@ -30,7 +30,7 @@ defmodule Jido.Flow do
   Flow has three supported authoring inputs:
 
   * the compile-time Flow module DSL;
-  * map-based data definitions through `new/1`; and
+  * data definitions through `new/1` or the pipe API in `Jido.Flow.Builder`; and
   * versioned stored JSON documents through `Jido.Codec`.
 
   Use the Flow module DSL as the primary developer authoring surface:
