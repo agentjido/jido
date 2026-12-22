@@ -40,6 +40,27 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert [:jido, :ai, :model, :cache_read_tokens] in names
     assert [:jido, :ai, :telemetry, :correlation, :expired] in names
     assert [:jido, :ai, :telemetry, :correlation, :size] in names
+
+    handler_id = {__MODULE__, make_ref()}
+    test_pid = self()
+    forward = fn event, _measurements, metadata, config -> send(test_pid, {event, metadata, config}) end
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    assert :ok = Telemetry.attach(handler_id, forward, :inventory)
+    assert {:error, :already_exists} = Telemetry.attach(handler_id, forward)
+
+    # Emit only events no other handler observes, so the probe cannot disturb them.
+    probes =
+      Enum.filter(events, fn event ->
+        for(%{event_name: ^event, id: id} <- :telemetry.list_handlers(event), do: id) == [handler_id]
+      end)
+
+    assert [_, _ | _] = probes
+
+    for event <- Enum.take(probes, 2) do
+      :telemetry.execute(event, %{}, %{probe: event})
+      assert_receive {^event, %{probe: ^event}, :inventory}
+    end
   end
 
   test "one AgentServer request correlates telemetry with a long tool call ID" do
