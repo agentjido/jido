@@ -33,17 +33,21 @@ defmodule Jido.AI.Context.Composition do
 
   defp profile(nil), do: {:ok, []}
 
-  defp profile(%Messages{messages: messages}) when is_list(messages),
-    do: project(messages, [:system], :invalid_profile)
+  defp profile(%Messages{messages: messages}) when is_list(messages) do
+    if List.improper?(messages), do: {:error, :invalid_profile}, else: project(messages, [:system], :invalid_profile)
+  end
 
   defp profile(_), do: {:error, :invalid_profile}
 
-  defp history(messages, nil) when is_list(messages), do: project(messages, [:user, :assistant], :invalid_history)
+  defp history(messages, limit) when is_list(messages) do
+    cond do
+      List.improper?(messages) -> {:error, :invalid_history}
+      is_nil(limit) -> project(messages, [:user, :assistant], :invalid_history)
+      is_integer(limit) and limit >= 0 -> project(Enum.take(messages, -limit), [:user, :assistant], :invalid_history)
+      true -> {:error, :invalid_history_limit}
+    end
+  end
 
-  defp history(messages, limit) when is_list(messages) and is_integer(limit) and limit >= 0,
-    do: history(Enum.take(messages, -limit), nil)
-
-  defp history(messages, _) when is_list(messages), do: {:error, :invalid_history_limit}
   defp history(_, _), do: {:error, :invalid_history}
 
   # Rebuild the message so tool calls, private metadata and reasoning never ride along.
