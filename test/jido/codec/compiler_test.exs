@@ -188,6 +188,42 @@ defmodule Jido.Codec.CompilerTest do
     end
   end
 
+  test "rejects invalid codec declarations at compile time" do
+    object = "Jido.Joi.object(%{name: Jido.Joi.string(), label: Jido.Joi.string()})"
+
+    cases = [
+      {{":bad", ""}, "codec options must be a keyword list"},
+      {{"schema: #{object}, strict: true", ""}, "unknown codec options: [:strict]"},
+      {{"schema: #{object}", "codec(123)"}, "codec field must be an atom or string"},
+      {{"schema: #{object}", "codec(:name, :bad)"}, "codec options must be a keyword list"},
+      {{"schema: #{object}", "codec(:name, rename: \"n\")"}, "unknown codec options: [:rename]"},
+      {{"schema: #{object}", "codec(:name, as: \"\")"}, "codec :name :as must be a nonempty string"},
+      {{"schema: #{object}", "codec(:name, decode: \"trim\")"}, "codec :name :decode must be a function name or MFA"},
+      {{"schema: #{object}", "codec(:name, omit: true)"}, "codec :name :omit must be false or :nil"},
+      {{"schema: 5", ""}, "schema must be a Joi schema, got: 5"},
+      {{"schema: Jido.Joi.string()", ""}, "codec schema must describe a struct or map"},
+      {{"schema: #{object}", "codec(:missing)"}, "codec options name unknown fields: [:missing]"},
+      {{"schema: #{object}", "codec(:name, as: \"label\")"}, "codec fields must have unique JSON names"},
+      {{"schema: #{object}", "codec(:name)\ncodec(:name)"}, "each codec field can be declared only once"},
+      {{"schema: Jido.Joi.map(Jido.Joi.string(), Jido.Joi.integer())", "codec(:name)"},
+       "codec field options require a field-based schema"},
+      {{"schema: Jido.Test.Codec.Fixtures.Address.schema()", ""},
+       "struct codec schema belongs to Jido.Test.Codec.Fixtures.Address"}
+    ]
+
+    for {{{use_opts, body}, message}, index} <- Enum.with_index(cases) do
+      source = """
+      defmodule Jido.Codec.CompilerTest.Invalid#{index} do
+        use Jido.Codec, #{use_opts}
+        #{body}
+      end
+      """
+
+      error = assert_raise CompileError, fn -> Code.compile_string(source) end
+      assert Exception.message(error) =~ message
+    end
+  end
+
   test "compiles the JSON Schema from Joi" do
     assert get_in(Person.json_schema(), [:properties, :state, :enum]) == [:active, :disabled]
   end
