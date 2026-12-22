@@ -131,6 +131,40 @@ defmodule Jido.Persistence.CodecConfigTest do
 
     refute inspect(elem(Inspector.read(config, key), 1)) =~ "VISIBLE"
     assert {:ok, ^events} = Inspector.read(config, key, full: true)
+
+    shapes_key = "jido:execution:v3:test:batches:2"
+
+    shaped = [
+      %URI{host: "secret.example"},
+      {:secret, 1},
+      [1, 2, 3],
+      "VISIBLE",
+      :secret,
+      42,
+      4.2,
+      self(),
+      %{1 => "VISIBLE"}
+    ]
+
+    {:ok, bytes} = Config.encode(config, shaped)
+    assert :ok = Store.compare_and_swap(store, shapes_key, :not_found, bytes)
+
+    assert {:ok, %{kind: "execution_batch", event_count: 9, events: projected}} = Inspector.read(config, shapes_key)
+
+    assert [
+             %{kind: "struct", type: "Elixir.URI", fields: uri_fields},
+             %{kind: "tuple", size: 2},
+             %{kind: "list", size: 3},
+             %{kind: "binary", bytes: 7},
+             %{kind: "atom"},
+             %{kind: "integer"},
+             %{kind: "float"},
+             %{kind: "other"},
+             %{kind: "map", fields: ["[non-string-key]"]}
+           ] = projected
+
+    assert "host" in uri_fields
+    refute inspect(projected) =~ "VISIBLE"
   end
 
   test "inspection rejects invalid and old record formats", %{store: store} do
@@ -144,6 +178,19 @@ defmodule Jido.Persistence.CodecConfigTest do
     {:ok, old_bytes} = Config.encode(config, %{format: 2})
     assert :ok = Store.compare_and_swap(store, old_key, :not_found, old_bytes)
     assert {:error, :unsupported_persistence_record} = Inspector.read(config, old_key)
+
+    manifest_key = "jido:namespace:v3:invalid"
+    {:ok, manifest_bytes} = Codec.JSON.encode(%{format: 2, namespace: "invalid"})
+    assert :ok = Store.compare_and_swap(store, manifest_key, :not_found, manifest_bytes)
+    assert {:error, :invalid_persistence_namespace_manifest} = Inspector.read(config, manifest_key)
+
+    wake_key = "jido:wake:v3:invalid"
+    {:ok, wake_bytes} = Config.encode(config, %{format: 3, buckets: []})
+    assert :ok = Store.compare_and_swap(store, wake_key, :not_found, wake_bytes)
+    assert {:error, :invalid_wake_record} = Inspector.read(config, wake_key)
+
+    {:ok, io} = StringIO.open("")
+    assert {:error, :invalid_wake_record} = Inspector.export_jsonl(config, "jido:wake:", io)
   end
 
   test "File with JSON stores parseable documents and supports JSONL export" do
