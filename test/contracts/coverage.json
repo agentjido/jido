@@ -56,9 +56,9 @@
       "covered": 5
     },
     "jido.plugin": {
-      "active": 54,
+      "active": 58,
       "coverage": 1.0,
-      "covered": 54
+      "covered": 58
     },
     "jido.signal": {
       "active": 8,
@@ -6752,6 +6752,65 @@
         }
       }
     },
+    "jido.plugin.regulator": {
+      "active": 4,
+      "app": "jido.plugin",
+      "coverage": 1.0,
+      "covered": 4,
+      "form": "light",
+      "obligations": {
+        "jido.plugin.regulator.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a separate Timer declaration fails before activation",
+            "test pack and inline declarations lower to plain data and exactly one Timer"
+          ]
+        },
+        "jido.plugin.regulator.I2": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test missing, malformed, uncertain or effectful evidence cannot trigger a fix",
+            "test no fix or no host authority is read-only"
+          ]
+        },
+        "jido.plugin.regulator.I3": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a repair receives the observation, then a new read verifies the result",
+            "test a write result alone never proves correction"
+          ]
+        },
+        "jido.plugin.regulator.I4": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a backward clock step does not suppress the next scheduled check",
+            "test a short batch cannot start a fix without time for verification",
+            "test a slow check retains earlier results and skips ticks queued during the batch",
+            "test direct commands and failed commits never run the targets",
+            "test live unknown reads and lost verification prevent repeated writes",
+            "test missing evidence and effects from live checks do not authorize writes or cancel the Timer",
+            "test observe and missing authority stay read-only despite caller context",
+            "test real Timer ticks repair two regressions through Flow targets and bound further writes"
+          ]
+        }
+      }
+    },
     "jido.plugin.sensor_manager": {
       "active": 8,
       "app": "jido.plugin",
@@ -7969,8 +8028,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 328,
+    "active": 332,
     "coverage": 1.0,
-    "covered": 328
+    "covered": 332
   }
 }

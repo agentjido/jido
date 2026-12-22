@@ -25,7 +25,7 @@ defmodule Jido.Plugin.ContextTest do
     assert {:ok, %Context{phase: :signal} = context} =
              Jido.Joi.parse(Context.schema(:signal), attrs)
 
-    assert Map.from_struct(context) == attrs
+    assert Map.from_struct(context) == Map.put(attrs, :effect_deadline, nil)
 
     assert {:error, _reason} =
              Jido.Joi.parse(Context.schema(:signal), Map.put(attrs, :extra, true))
@@ -108,6 +108,7 @@ defmodule Jido.Plugin.ContextTest do
 
     attrs = %{
       phase: :directive,
+      effect_deadline: System.monotonic_time(:millisecond) + 5000,
       turn_id: "turn-1",
       agent_id: "agent-1",
       source_signal: source,
@@ -127,7 +128,7 @@ defmodule Jido.Plugin.ContextTest do
     assert {:ok, %Context{phase: :directive, turn_context: %{}}} =
              Jido.Joi.parse(
                Context.schema(:directive),
-               Map.drop(attrs, [:turn_context, :jido, :partition])
+               Map.drop(attrs, [:turn_context, :jido, :partition, :effect_deadline])
              )
 
     for key <- [

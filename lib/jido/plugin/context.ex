@@ -7,6 +7,8 @@ defmodule Jido.Plugin.Context do
   `:signal` contexts prepare one outbound Signal and include its `target`.
   `:directive` contexts dispatch one post-commit Directive. Both phases keep
   the admitted caller context transient and separate from Agent state.
+  During directive dispatch, `:effect_deadline` is the shared local deadline
+  in monotonic milliseconds. It is absent outside that dispatch.
   """
 
   @common_fields %{
@@ -16,6 +18,10 @@ defmodule Jido.Plugin.Context do
     effective_signal: Joi.struct(Jido.Signal, description: "Signal used for the Agent Turn"),
     state_version: Joi.integer(description: "Committed Agent state version") |> Joi.min(0),
     plugin_state: Joi.any(description: "Committed value from the Plugin-owned Agent field"),
+    effect_deadline:
+      Joi.integer(description: "Local monotonic deadline in milliseconds for the directive batch")
+      |> Joi.nullable()
+      |> Joi.optional(),
     turn_context: Joi.map(description: "Admitted transient Turn context") |> Joi.default(%{}),
     jido: Joi.atom(description: "Optional Jido instance") |> Joi.optional(),
     partition: Joi.any(description: "Optional Agent partition") |> Joi.optional()
@@ -47,6 +53,7 @@ defmodule Jido.Plugin.Context do
           effective_signal: Jido.Signal.t(),
           state_version: non_neg_integer(),
           plugin_state: term(),
+          effect_deadline: integer() | nil,
           turn_context: map(),
           target: term() | nil,
           jido: atom() | nil,
@@ -64,7 +71,7 @@ defmodule Jido.Plugin.Context do
     :state_version,
     :plugin_state
   ]
-  defstruct @enforce_keys ++ [turn_context: %{}, target: nil, jido: nil, partition: nil]
+  defstruct @enforce_keys ++ [effect_deadline: nil, turn_context: %{}, target: nil, jido: nil, partition: nil]
 
   @doc "Returns the schema for one Plugin callback phase."
   @spec schema(phase()) :: Joi.schema()

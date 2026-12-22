@@ -101,7 +101,7 @@ defmodule Jido.MixProject do
       "Agents and Agent Servers": ~r/^Jido\.(?:Agent|AgentOwnership|AgentServer)(?:\.|$)/,
       "Actions and Flows": ~r/^Jido\.(?:Action|Exec|Flow|Instruction)(?:\.|$)/,
       Signals: ~r/^Jido\.Signal(?:\.|$)/,
-      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|Plugin|Statechart)(?:\.|$)/,
+      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|Plugin|Regulator|Statechart)(?:\.|$)/,
       "AI Agents": ~r/^Jido\.AI(?:\.|$)/,
       "Persistence and Durability": ~r/^Jido\.(?:Durable|Persistence)(?:\.|$)/,
       "Data and Contracts": ~r/^Jido\.(?:Catalog|Codec|Error|Expr|Id|Joi|Session|Thread)(?:\.|$)/,
@@ -246,6 +246,7 @@ defmodule Jido.MixProject do
          {"Statecharts", "guides/built-in-plugins/statecharts.md"},
          {"Open Workflow", "guides/built-in-plugins/open-workflow.md"},
          {"Timers", "guides/built-in-plugins/timers.livemd"},
+         {"Regulator", "guides/built-in-plugins/regulator.md"},
          {"Periodic Timer Signals", "guides/built-in-plugins/heartbeats.livemd"},
          {"Managed Sensors", "guides/built-in-plugins/managed-sensors.livemd"}
        ]},

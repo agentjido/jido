@@ -123,6 +123,11 @@ retirement claims. Each board belongs to its owning activation and owns its
 saved record and revision.
 See [ADR 0021](../adr/0021-shared-blackboard-ownership.md).
 
+`Jido.Regulator` and `Jido.Plugin.Regulator` belong to capabilities.
+The pack uses Spark and Exec. The Plugin uses Timer, AgentServer admission
+and committed Directive dispatch. See
+[ADR 0040](../adr/0040-regulator-packs.md).
+
 ### Covenant ownership rule
 
 Each Covenant component owns modules from one Reach layer. The `modules:` list

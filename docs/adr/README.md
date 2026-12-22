@@ -44,6 +44,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0037](0037-structured-model-calls.md) | Proposed | Make one typed model call from an Action |
 | [0038](0038-share-local-inference-limits.md) | Proposed | Reserve model attempts for one local run |
 | [0039](0039-structured-call-replay.md) | Proposed | Check prepared structured requests on replay |
+| [0040](0040-regulator-packs.md) | Proposed | Run control packs through existing Agent effects |
 
 ## Backlog
 
