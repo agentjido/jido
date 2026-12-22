@@ -214,6 +214,20 @@ defmodule Jido.Catalog.DiscoveryTest do
     assert {:error, {:invalid_discovery_options, [:unknown]}} =
              Discovery.refresh(applications: [], unknown: true)
 
+    for {opts, error} <- [
+          {:bad, {:invalid_discovery_options, :bad}},
+          {[:bad], {:invalid_discovery_options, [:bad]}},
+          {[applications: [:jido, nil]], {:invalid_applications, [:jido, nil]}},
+          {[applications: [:jido_test_no_such_application]], {:application_not_loaded, :jido_test_no_such_application}},
+          {[applications: [], modules: [{AlphaAction, nil}]], {:invalid_modules, [{AlphaAction, nil}]}},
+          {[applications: [], modules: [missing]], {:module_not_loaded, :nofile}},
+          {[applications: [], modules: [AlphaAction]], {:module_application_not_found, AlphaAction}}
+        ] do
+      assert Discovery.refresh(opts) == {:error, error}, "expected #{inspect(error)} for #{inspect(opts)}"
+    end
+
+    refute Discovery.ready?()
+
     Application.put_env(:jido, Jido.Catalog.Discovery, :bad)
     assert {:error, {:invalid_discovery_config, :bad}} = Discovery.refresh()
 
