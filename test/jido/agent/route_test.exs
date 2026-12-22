@@ -215,6 +215,52 @@ defmodule Jido.Agent.RouteTest do
     end
   end
 
+  test "normalization names the code and path of each invalid handler, helper, and default" do
+    route = fn handler -> %{path: "work.run", handler: handler} end
+    forward_parent = %{kind: :forward, target: %{kind: :parent}}
+
+    for {value, code, path} <- [
+          {route.(%{kind: :bogus}), :invalid_handler, [:handler]},
+          {route.(%{kind: :flow, target: NestedOutput}), :executable_kind, [:handler]},
+          {route.(%{kind: :action, target: String}), :invalid_executable, [:handler]},
+          {route.(%{kind: :transform, target: {__MODULE__, :missing, 1}}), :unresolved_transform, [:handler]},
+          {route.(%{kind: :transform, target: {__MODULE__, :pass}}), :invalid_transform, [:handler]},
+          {route.(%{kind: :forward, target: %{kind: :agent, name: :root}}), :self_forward, [:handler]},
+          {route.(%{kind: :forward, target: %{kind: :sibling}}), :invalid_forward_target, [:handler]},
+          {Map.put(route.(forward_parent), :defaults, %{limit: 1}), :invalid_defaults, [:defaults]},
+          {Map.put(route.(forward_parent), :as, :Work), :invalid_helper_name, [:as]},
+          {Map.merge(route.(%{kind: :action, target: RootOutput}), %{state: %{source: :output, path: ["value"]}}),
+           :unsupported_output_path, [:state, :path, 0]}
+        ] do
+      assert {:error, %Jido.Error.ValidationError{code: ^code, path: ^path}} = Route.normalize(value),
+             "expected #{inspect(code)} for #{inspect(value)}"
+    end
+  end
+
+  test "references resolve one route by path or alias and reject missing or ambiguous ones" do
+    {:ok, first} = Route.normalize(%{path: "work.run", as: :first, handler: %{kind: :action, target: RootOutput}})
+    {:ok, second} = Route.normalize(%{path: "work.run", as: :second, handler: %{kind: :action, target: RootOutput}})
+    {:ok, forward} = Route.normalize(%{path: "work.forward", handler: %{kind: :forward, target: %{kind: :parent}}})
+    routes = [first, second, forward]
+
+    assert {:ok, ^second} = Route.resolve(routes, {"work.run", :second})
+    assert {:ok, 1} = Route.index(routes, {"work.run", :second})
+    assert {:ok, 2} = Route.index(routes, {"work.forward", nil})
+    assert {:ok, ^forward} = Route.resolve(routes, "work.forward")
+
+    assert {:error, %Jido.Error.ValidationError{code: :ambiguous_route_reference}} =
+             Route.resolve(routes, "work.run")
+
+    assert {:error, %Jido.Error.ValidationError{code: :route_not_found, details: %{reference: {"work.run", :third}}}} =
+             Route.resolve(routes, {"work.run", :third})
+
+    assert {:error, %Jido.Error.ValidationError{code: :invalid_route_reference}} = Route.resolve(routes, :work)
+    assert {:error, %Jido.Error.ValidationError{}} = Route.validate_reference({"work.run", "first"})
+
+    assert {:ok, %{limit: 2}} = Route.params(%{first | defaults: %{limit: 1}}, %{limit: 2})
+    assert {:error, %Jido.Error.ValidationError{code: :invalid_handler}} = Route.params(forward, %{})
+  end
+
   test "a reply route requires a nonempty Agent signal source" do
     definition = %{
       name: "reply_source_contract",
