@@ -18,6 +18,20 @@ compiled dependency paths and a separate build directory. The consumer's
 `mix.exs` therefore has no dependency declarations. Run it through the tests
 above, rather than as a standalone project.
 
+## Participant context with optional packages
+
+Run `elixir test/consumers/participant_context.exs` from the Jido root.
+The [consumer](participant_context.exs) installs Character and a pinned
+Memory V3 revision in a separate Mix environment. The first run needs
+access to Hex and GitHub. The tests use a local response fixture. No API
+key or model server is necessary.
+
+The voting Flow grants one field from the latest record to the model.
+Two participants share a transcript. Each sees only their own profile and
+position. Check the outgoing messages and the denied read outside the
+granted Flow. Run `mix test test/jido/ai/model_execution/participant_context_test.exs`
+for the path without either dependency.
+
 ## What `inline_consumer` checks
 
 - Generated inline Actions and inline Flows are included in the consumer's

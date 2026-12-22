@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 52,
+      "active": 53,
       "coverage": 1.0,
-      "covered": 52
+      "covered": 53
     },
     "jido.catalog": {
       "active": 1,
@@ -3396,10 +3396,10 @@
       }
     },
     "jido.ai.structured_calls": {
-      "active": 2,
+      "active": 3,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 2,
+      "covered": 3,
       "form": "light",
       "obligations": {
         "jido.ai.structured_calls.I1": {
@@ -3436,6 +3436,19 @@
             "test token and cost limits use the sum of completed calls and identify the limit",
             "test unknown cost stops paid work but a reported zero is valid",
             "test unreported input tokens cannot be treated as a zero charge"
+          ]
+        },
+        "jido.ai.structured_calls.I3": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a projection cannot substitute an old lifecycle or mark the task as already sent",
+            "test a task alone never reads an Agent or imports an earlier ballot",
+            "test denied reads stop the call and a profile cannot smuggle in a private transcript",
+            "test two profiles share the transcript while each call selects its own granted projection"
           ]
         }
       }
@@ -7938,8 +7951,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 326,
+    "active": 327,
     "coverage": 1.0,
-    "covered": 326
+    "covered": 327
   }
 }
