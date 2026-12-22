@@ -841,14 +841,9 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     assert_receive {:DOWN, ^monitor, :process, ^collector, _reason}
     assert {:ok, [_ | _], nil} = Jido.Persistence.Store.scan(file, "jido:execution:", limit: 256)
 
-    start_supervised!({Jido, name: instance, namespace: address.namespace, persistence: persistence}, id: instance)
-    assert {:ok, restored} = Jido.activate_agent(instance, address)
-    assert :ok = Server.await_ready(restored)
+    {_restored, retry} = restart_with_pending_cleanup(instance, address, persistence)
     assert {:ok, ^result} = Jido.turn_result(instance, address, result.turn_id)
-
-    Jido.Test.Eventually.eventually(fn ->
-      Jido.Persistence.Store.scan(file, "jido:execution:", limit: 256) == {:ok, [], nil}
-    end)
+    assert_cleanup_finishes(retry, file)
   end
 
   @tag :tmp_dir
@@ -893,19 +888,10 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     assert :ok = stop_supervised(instance)
     assert_receive {:DOWN, ^monitor, :process, ^collector, _reason}
 
-    assert :ok = Probe.configure(:execution_fact_delete)
-    start_supervised!({Jido, name: instance, namespace: address.namespace, persistence: persistence}, id: instance)
-    assert {:ok, restored} = Jido.activate_agent(instance, address)
-    assert_receive {:durable_barrier, :execution_fact_delete, retry}, 5_000
-    monitor = Process.monitor(retry)
-
-    assert :ok = Server.await_ready(restored)
+    {restored, retry} = restart_with_pending_cleanup(instance, address, persistence)
     assert %{server_turn: %{id: restored_turn_id, status: :completed}} = stored_agent_record(file, address)
     assert restored_turn_id == result.turn_id
-
-    assert :ok = Probe.release()
-    assert_receive {:DOWN, ^monitor, :process, ^retry, :normal}, 5_000
-    assert {:ok, [], nil} = Jido.Persistence.Store.scan(file, "jido:execution:", limit: 256)
+    assert_cleanup_finishes(retry, file)
 
     third = Server.submit(restored, LargeOutputAgent.request_signal!(%{input: "Keep going"}))
     assert {:ok, %{status: :committed}} = Server.await(third, 10_000)
@@ -1230,6 +1216,23 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     after
       10 -> signals
     end
+  end
+
+  # The Agent can be ready while its collector still has work to do.
+  defp restart_with_pending_cleanup(instance, address, persistence) do
+    assert :ok = Probe.configure(:execution_fact_delete)
+    start_supervised!({Jido, name: instance, namespace: address.namespace, persistence: persistence}, id: instance)
+    assert {:ok, restored} = Jido.activate_agent(instance, address)
+    assert_receive {:durable_barrier, :execution_fact_delete, retry}, 5_000
+    monitor = Process.monitor(retry)
+    assert :ok = Server.await_ready(restored)
+    {restored, {retry, monitor}}
+  end
+
+  defp assert_cleanup_finishes({retry, monitor}, file) do
+    assert :ok = Probe.release()
+    assert_receive {:DOWN, ^monitor, :process, ^retry, :normal}, 5_000
+    assert {:ok, [], nil} = Jido.Persistence.Store.scan(file, "jido:execution:", limit: 256)
   end
 
   defp stored_agent_record(store, address) do
