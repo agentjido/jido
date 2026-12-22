@@ -39,6 +39,14 @@ defmodule Jido.Codec.RuntimeCodecTest do
       do: {:error, [Issue.new(:codec_issue, ["field"], "codec issue")]}
   end
 
+  defmodule RaisingCodec do
+    @behaviour Jido.Codec.Contract
+    def type, do: "tests.raising"
+    def version, do: 1
+    def target, do: nil
+    def decode(_document, _registry), do: raise(ArgumentError, "decode bug")
+  end
+
   defmodule Captured do
     defstruct [:value]
   end
@@ -99,6 +107,7 @@ defmodule Jido.Codec.RuntimeCodecTest do
           {ExternalCodec, :jido},
           {InvalidSuccessCodec, :jido},
           {IssueCodec, :jido},
+          {RaisingCodec, :jido},
           {Echo, :jido},
           {Jido.Flow.Codec, :jido}
         ]
@@ -345,6 +354,42 @@ defmodule Jido.Codec.RuntimeCodecTest do
 
     for {validate, code} <- cases do
       assert {:error, [%Issue{code: ^code}]} = validate.()
+    end
+  end
+
+  test "names the path and supported versions of each unroutable document", %{catalog: catalog} do
+    for {document, opts, code, path, supported} <- [
+          {%{"type" => 7, "vsn" => 1}, [], :invalid_document_type, ["type"], nil},
+          {%{"type" => 7}, [], :invalid_document_type, ["type"], nil},
+          {%{"type" => "tests.unknown", "vsn" => 1}, [], :unsupported_document, ["type"], []},
+          {%{"type" => "jido.flow", "vsn" => 9}, [], :unsupported_document, ["vsn"], [2]},
+          {%{"type" => "tests.external", "vsn" => 2}, [codec: ExternalCodec], :unsupported_document, ["vsn"], [1]},
+          {%{"type" => "tests.other", "vsn" => 1}, [codec: ExternalCodec], :unsupported_document, ["type"], []},
+          {%{"type" => "tests.other"}, [codec: ExternalCodec], :missing_document_vsn, ["vsn"], []}
+        ] do
+      assert {:error, [%Issue{code: ^code, path: ^path, details: details}]} =
+               Jido.Codec.decode(document, [catalog: catalog] ++ opts)
+
+      if supported, do: assert(details.supported_vsns == supported)
+    end
+
+    assert {:error, [%Issue{code: :codec_failure, details: %{failure_kind: :error, reason: "decode bug"}}]} =
+             Jido.Codec.decode(%{"type" => "tests.raising", "vsn" => 1}, catalog: catalog)
+
+    assert {:ok, %ExternalValue{value: 3}} =
+             Jido.Codec.decode(%{"type" => "tests.external", "vsn" => 1, "value" => 3},
+               catalog: catalog,
+               codec: ExternalCodec
+             )
+  end
+
+  test "rejects malformed codec options before reading the document", %{catalog: catalog} do
+    assert_raise ArgumentError, "codec options must be a keyword list, got: %{}", fn ->
+      Jido.Codec.decode(%{"type" => "jido.flow", "vsn" => 2}, %{})
+    end
+
+    assert_raise ArgumentError, "maximum_json_bytes must be a positive integer", fn ->
+      Jido.Codec.decode(%{"type" => "jido.flow", "vsn" => 2}, catalog: catalog, maximum_json_bytes: 0)
     end
   end
 
