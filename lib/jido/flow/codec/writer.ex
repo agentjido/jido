@@ -117,6 +117,12 @@ defmodule Jido.Flow.Codec.Writer do
     end
   end
 
+  defp target(%{kind: :flow, target: flow}, registry) when is_struct(flow, Jido.Flow) do
+    with {:ok, document} <- Codec.encode(flow, registry) do
+      {:ok, %{"kind" => "flow", "target" => document}}
+    end
+  end
+
   defp target(target, registry) do
     with {:ok, reference} <- reference(registry, target.target) do
       {:ok, %{"kind" => Atom.to_string(target.kind), "target" => reference}}

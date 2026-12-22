@@ -436,6 +436,7 @@ defmodule Jido.Flow do
   @doc """
   Returns the versioned canonical inspection data for a Flow.
 
+  Lists built Reduce and Iterate bodies under `:bodies`, keyed by component name.
   Reports requirements for authored components and advisory reference checks
   based on available producer schemas. Dynamic targets can add requirements
   at runtime. Exec still checks the actual values and the selected host.
@@ -455,8 +456,19 @@ defmodule Jido.Flow do
          requirements: Inspection.requirements(analysis.ordered),
          advisories: Inspection.advisories(attrs.output, analysis.ordered),
          identity: Identity.for_flow(attrs, analysis.ordered)
-       })}
+       })
+       |> explain_bodies(analysis.ordered)}
     end
+  end
+
+  defp explain_bodies(report, ordered) do
+    bodies =
+      for {name, %{call: %{kind: :flow, target: %__MODULE__{} = body}}} <- ordered, into: %{} do
+        {:ok, child} = explain(body)
+        {name, child}
+      end
+
+    if map_size(bodies) == 0, do: report, else: Map.put(report, :bodies, bodies)
   end
 
   @doc """
@@ -475,7 +487,7 @@ defmodule Jido.Flow do
 
   This function checks schemas, components, expressions, references,
   dependencies, and graph cycles. It applies the same checks to each Flow
-  that a Scope contains. It is inert: it does not load or check Action
+  that a Scope, Reduce or Iterate contains. It is inert: it does not load or check Action
   targets. `Jido.Exec.compile/2` checks executable target contracts.
 
   In an error path, a component is identified by its name.

@@ -186,6 +186,14 @@ defmodule Jido.Exec.Compiler do
   defp runtime_component(%{kind: :map} = definition, opts, _terminal?, _children),
     do: MapNode.new(opts ++ [definition: definition])
 
+  defp runtime_component(
+         %{kind: :reduce, call: %{kind: :flow, target: target}} = definition,
+         opts,
+         _terminal?,
+         children
+       ),
+       do: Reduce.new(opts ++ [definition: definition, child_workflow: Map.fetch!(children, target)])
+
   defp runtime_component(%{kind: :reduce} = definition, opts, _terminal?, _children),
     do: Reduce.new(opts ++ [definition: definition])
 

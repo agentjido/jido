@@ -227,13 +227,21 @@ defmodule Jido.Flow.Definition do
     targets = Enum.with_index(node.branches, &{&1, [:branches, &2]})
     targets = if node.on_failure, do: targets ++ [{node.on_failure, [:on_failure]}], else: targets
 
+    validate_inline_flows(component, targets, cache)
+  end
+
+  defp with_inline_flows({:ok, {_name, %{call: %{kind: :flow, target: flow}}}} = component, cache)
+       when is_struct(flow, Jido.Flow),
+       do: validate_inline_flows(component, [{flow, [:call, :target]}], cache)
+
+  defp with_inline_flows(result, cache), do: {result, cache}
+
+  defp validate_inline_flows(component, targets, cache) do
     case Enum.flat_map_reduce(targets, cache, &inline_flow_errors/2) do
       {[], cache} -> {component, cache}
       {errors, cache} -> {{:error, errors}, cache}
     end
   end
-
-  defp with_inline_flows(result, cache), do: {result, cache}
 
   defp inline_flow_errors({flow, path}, cache) do
     {issues, cache} = inline_flow_issues(flow, cache)

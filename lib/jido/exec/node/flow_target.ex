@@ -2,9 +2,19 @@ defmodule Jido.Exec.Node.FlowTarget do
   @moduledoc false
 
   alias Jido.Error
-  alias Jido.Exec.{Compiler, Runtime}
+  alias Jido.Exec.{ActionBoundary, Compiler, Runtime}
   alias Jido.Instruction
   alias Runic.Workflow
+
+  @doc false
+  def call_body(%{definition: %{call: %{kind: :flow} = call}} = node, params, context, _index) do
+    with {:ok, instruction} <- Instruction.resolve(call.target, params) do
+      run(instruction, context.runtime, node, node.child_workflow)
+    end
+  end
+
+  def call_body(node, params, context, index),
+    do: ActionBoundary.call(node.definition.call, params, node, context, {node.definition.kind, index})
 
   @doc false
   @spec run(Instruction.t(), map(), struct(), Workflow.t() | nil) ::

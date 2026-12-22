@@ -28,6 +28,7 @@ defmodule Jido.Exec.Node.CollectionSupport do
 
   @spec position_error(error, struct(), map()) :: error when error: term()
   def position_error(%{details: details} = error, node, extra) when is_map(details) do
+    extra = if Map.has_key?(extra, :item_index), do: Map.put(extra, :item_node_path, node.node_path), else: extra
     %{error | details: details |> Map.merge(extra) |> Map.put_new(:node, node.name)}
   end
 
