@@ -5096,13 +5096,14 @@
         "jido.flow.builder.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 14,
           "status": "active",
           "testable": true,
           "tests": [
             "test Jido can stop on an item failure or return individual errors",
             "test a bounded loop can stop early or fail at its limit",
             "test a repeated key, an omitted source and a result reference all use the updated items",
+            "test a shared binding and replacement parameters are mutually exclusive",
             "test builder option errors point to the offending operation",
             "test explicit inputs bypass the previous map and different keys stay independent",
             "test explicit parameters replace defaults and preserve control edges",
@@ -5111,6 +5112,7 @@
             "test one definition can branch at authoring time and end in either a list or a fold",
             "test option validation happens before defaults can hide duplicate keys",
             "test output, metadata, item references and a literal list",
+            "test shared keeps the latest item binding and creates a dependency on its source",
             "test steps accept the whole input and forward the previous result"
           ]
         }

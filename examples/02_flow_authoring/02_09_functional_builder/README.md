@@ -23,8 +23,10 @@ once for each case. It passes the resulting Flow and juror records to
 
 1. `reduce` gives each juror the findings so far in `:acc`.
 2. The first `map` passes the complete discussion as `:shared` with each original juror.
-3. The next `map` uses the updated beliefs because it repeats the same `:jurors` key.
-   You can also omit `over: :jurors` here. Use `over: Ref.input(:jurors)` for the original list.
+3. The next `map` takes each updated belief as `:item`. The option
+   `shared: Ref.result(:discussion)` also supplies all findings. If anyone
+   reports `"blocked"`, everyone votes `:undecided`. To select the original
+   list, use `over: Ref.input(:jurors)`. Use `:params` alone for custom bindings.
 4. The last `step` receives `%{votes: votes}` and returns the decision and votes.
 
 The test checks the dependency graph before execution. All four stages use
