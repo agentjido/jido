@@ -286,6 +286,32 @@ defmodule Jido.Flow.CodecTest do
              Jido.Codec.decode(version_one, catalog: registry, codec: Jido.Flow.Codec)
   end
 
+  test "the codec contract reports each invalid document as an Issue with its path" do
+    registry = CodecRegistry.mixed()
+    flow = FlowAuthoring.mixed_flow!()
+    assert {:ok, document} = Jido.Flow.Codec.encode(flow, registry)
+    [step | rest] = document["components"]
+    unknown = %{document | "components" => [put_in(step, ["call", "target", "id"], "tests/missing") | rest]}
+
+    for {invalid, catalog, path, message} <- [
+          {unknown, registry, ["components", 0, "call", "target", "id"], "unknown flow catalog reference"},
+          {document, :not_a_catalog, [], "flow codec catalog must be a Jido.Catalog"},
+          {Map.put(document, "output", %{"$ref" => "result"}), registry, ["output"],
+           "stored Flow data has an invalid tagged value"}
+        ] do
+      assert {:error, [%Jido.Codec.Issue{code: :invalid_definition, path: ^path, message: ^message}]} =
+               Jido.Flow.Codec.decode(invalid, catalog)
+    end
+
+    assert {:ok, ^flow} = Jido.Flow.Codec.decode(document, registry)
+
+    assert {:error, %ValidationError{message: "expected a Jido.Flow artifact"}} =
+             Jido.Flow.Codec.encode(:not_a_flow, registry)
+
+    assert {:error, %ValidationError{message: "flow codec catalog must be a Jido.Catalog"}} =
+             Jido.Flow.Codec.encode(flow, :not_a_catalog)
+  end
+
   test "current version preserves diagnostics for nested structs" do
     registry = CodecRegistry.mixed()
     assert {:ok, document} = Codec.encode(FlowAuthoring.mixed_flow!(), registry)
