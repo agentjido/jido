@@ -38,10 +38,13 @@ after projection and before it sets the tools. The function receives a
 
 Keep tool requests with their results. Do not repeat the user input.
 Use a deterministic function without side effects. The named transform
-runs once on each open context. Recovery can create another context.
-Its changes stay out of the source Thread. The loop still owns budgets,
-approval, output checks and repeated-call detection. Omit the function
-to keep the standard projection.
+runs once on each open context. Its changes stay out of the source
+Thread. A retry or recovery can create a new context. A shared inference
+budget can stop a prepared request before the provider call. Count
+provider calls at the inference boundary.
+
+The loop still owns budgets, approval, output checks and repeated-call
+detection. Omit the function to keep the standard projection.
 
 ## Walk through a call
 

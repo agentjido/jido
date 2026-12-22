@@ -185,7 +185,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
-  @tag obligation: "jido.ai.react.I9"
+  @tag obligation: ["jido.ai.react.I9", "jido.ai.react.I12"]
   test "the fixed loop and public ModelRound produce the same guarded model result" do
     expect(ReqLLM, :generate_text, 2, fn model, context, _options ->
       assert model == "openai:gpt-4o-mini"
@@ -208,6 +208,8 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
                },
                %{}
              )
+
+    refute Map.has_key?(turn, :react_context)
 
     assert {:ok, %{done: true, decision: %{kind: :complete, output: outcome}}} =
              Jido.Exec.run(ReAct.Actions.Advance, %{state: %{done: false, turn: turn}})
@@ -399,6 +401,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     assert attempt.context.format == "jido.ai.context.snapshot+json"
     before_context = Jido.AI.Context.Snapshot.decode!(attempt.context.before)
     after_context = Jido.AI.Context.Snapshot.decode!(attempt.context.after)
+    refute Enum.any?(Map.keys(before_context["operations"]), &String.starts_with?(&1, "react-context:"))
     assert before_context["stage"] == "prepared"
     assert before_context["response"] == nil
     assert after_context["stage"] == "completed"
@@ -936,13 +939,10 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     refute Jason.encode!(tool_entry.payload) =~ "local-only-local-only"
   end
 
-  describe "recoverable tool rejection" do
-    setup do
-      Process.register(self(), Ticket)
-      :ok
-    end
+  describe "per-attempt context" do
+    setup :register_ticket
 
-    @tag obligation: "jido.ai.react.I11"
+    @tag obligation: ["jido.ai.react.I11", "jido.ai.react.I12"]
     test "only the second request gets the context hint and both tool results stay paired" do
       expect(ReqLLM, :generate_text, 3, fn model, context, _ ->
         assert for(%{role: :user} = msg <- context.messages, do: message_text(msg)) == ["Use the reference"]
@@ -986,7 +986,33 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       assert Enum.map(messages, & &1.role) == [:user, :assistant, :tool, :assistant, :tool, :assistant]
     end
 
-    @tag obligation: "jido.ai.react.I10"
+    @tag obligation: "jido.ai.react.I12"
+    test "a provider retry gets a fresh transform and a single copy of the prompt" do
+      calls = :atomics.new(1, [])
+
+      expect(ReqLLM, :generate_text, 2, fn model, context, _ ->
+        call = :atomics.add_get(calls, 1, 1)
+        assert for(%{role: :user} = msg <- context.messages, do: message_text(msg)) == ["Retry"]
+        assert Enum.count(context.messages, &(message_text(&1) == "Use exact case.")) == call - 1
+
+        case call do
+          1 -> {:error, :timeout}
+          2 -> {:ok, response(model, context, "Done", "retry-complete")}
+        end
+      end)
+
+      agent = ContextAgent.instantiate!(id: "context-retry")
+      assert {:ok, reply, saved} = run_as(ContextAgent, agent, %{input: "Retry", limits: %{retries: 1}})
+      assert %{status: :completed, model_calls: 2, retries: 1, tool_calls: 0} = reply
+      assert_received {:prepared, 1}
+      assert_received {:prepared, 2}
+      refute_received {:prepared, _}
+
+      assert {:ok, [%{role: :user, content: "Retry"}, %{role: :assistant, content: "Done"}]} =
+               Projection.messages(saved.state.session)
+    end
+
+    @tag obligation: "jido.ai.react.I12"
     test "an invalid context stops before the provider call" do
       reject(&ReqLLM.generate_text/3)
       agent = ContextAgent.instantiate!(id: "invalid-context")
@@ -994,7 +1020,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       assert_received {:prepared, 1}
     end
 
-    @tag obligation: "jido.ai.react.I11"
+    @tag obligation: ["jido.ai.react.I5", "jido.ai.react.I7", "jido.ai.react.I11", "jido.ai.react.I12"]
     test "context preparation keeps cycle repair and tool limits" do
       expect(ReqLLM, :generate_text, 3, fn model, context, _ ->
         round = Enum.count(context.messages, &(&1.role == :tool))
@@ -1010,7 +1036,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     end
 
     @tag :tmp_dir
-    @tag obligation: ["jido.ai.react.I3", "jido.ai.react.I10"]
+    @tag obligation: ["jido.ai.react.I3", "jido.ai.react.I10", "jido.ai.react.I12"]
     test "review resumes the Agent context policy and the output guard still blocks text", c do
       {_, server, _, _} = start_persisted_agent(c.tmp_dir, "context-review", [], ContextAgent)
 
@@ -1039,6 +1065,10 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       assert_received {:checked_answer, "Do not show"}
       refute_received {:prepared, _}
     end
+  end
+
+  describe "recoverable tool rejection" do
+    setup :register_ticket
 
     @tag obligation: "jido.ai.react.I11"
     test "a mixed batch returns ordered safe errors and a corrected call runs once" do
@@ -1252,6 +1282,11 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
         refute_received {:checked_call, "invalid-input"}
       end
     end
+  end
+
+  defp register_ticket(_context) do
+    Process.register(self(), Ticket)
+    :ok
   end
 
   defp ticket(id, ref), do: ReqLLM.ToolCall.new(id, "ticket", JSON.encode!(%{ref: ref}))

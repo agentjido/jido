@@ -102,3 +102,10 @@ model-execution, conversation, and tools components.
 - **must:** Run optional tool guards after validation and approval. A call rejection skips execution. A result rejection preserves effects and withholds the output before storage. Return one bounded error at the original position with the current call ID. Record the stage and execution status. Reuse confirmed decisions across restart. Apply cycle checks and budgets. Stop the Turn on guard failure.
 - **kind:** functional
 - **status:** active
+
+### jido.ai.react.I12 — Prepare one open context per attempt
+
+- **scope:** The optional Agent function `jido_react_context/2` in standard ReAct
+- **must:** Apply the named transform once to each new projection before inference. Keep its changes out of the source Thread. Reject invalid results before calling the provider. Retain the Agent's policy through review. Preserve tool guards, model and tool limits, cycle checks and the default path without a transform.
+- **kind:** functional
+- **status:** active
