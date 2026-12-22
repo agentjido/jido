@@ -96,6 +96,77 @@ defmodule Jido.Codec.CompilerTest do
              %{"label" => "declared", "typed" => %{"name" => 1}}
   end
 
+  defmodule Shelf do
+    alias Jido.Joi
+
+    use Jido.Codec,
+      schema:
+        Joi.object(%{
+          counts: Joi.map(Joi.enum([:cold, :warm]), Joi.array(Joi.integer())),
+          kind: Joi.literal(:box),
+          label: Joi.string(),
+          home: Address.schema()
+        })
+
+    codec(:label, decode: {String, :upcase}, encode: {String, :replace, ["-", "_"]})
+  end
+
+  test "decodes and dumps enum keys, literals, nested codecs, and MFA callbacks" do
+    wire = %{
+      "counts" => %{"cold" => [1, 2], "warm" => []},
+      "kind" => "box",
+      "label" => "a-b",
+      "home" => %{"street" => "Main", "postalCode" => "60601"}
+    }
+
+    assert {:ok, shelf} = Shelf.from_map(wire)
+
+    assert shelf == %{
+             counts: %{cold: [1, 2], warm: []},
+             kind: :box,
+             label: "A-B",
+             home: %Address{street: "Main", postal_code: "60601"}
+           }
+
+    assert Shelf.dump(shelf) == %{wire | "label" => "A_B"}
+
+    nested_error = put_in(wire, ["home", "postalCode"], 60_601)
+    assert {:error, [%{path: ["home" | _field]}]} = Shelf.from_map(nested_error)
+
+    array_error = put_in(wire, ["counts", "cold"], [1, "two"])
+    assert {:error, [%{path: [:counts, :cold, 1]}]} = Shelf.from_map(array_error)
+  end
+
+  test "passes literal MFA arguments as values and rejects arguments that are not literals" do
+    object = "Jido.Joi.object(%{label: Jido.Joi.string()})"
+
+    [{probe, _bytecode}] =
+      Code.compile_string("""
+      defmodule Jido.Codec.CompilerTest.LiteralArgs do
+        use Jido.Codec, schema: #{object}
+
+        codec(:label, decode: {__MODULE__, :tag, [%{k: 1}, {:a, :b, :c}]})
+
+        def tag(value, %{k: k}, {:a, :b, last}), do: "\#{value}:\#{k}:\#{last}"
+      end
+      """)
+
+    assert probe.from_map(%{"label" => "x"}) == {:ok, %{label: "x:1:c"}}
+
+    for {args, index} <- Enum.with_index([~S|[%{k: Map.new()}]|, ~S|[String.upcase("a")]|, "[@extra]"]) do
+      source = """
+      defmodule Jido.Codec.CompilerTest.NonLiteralArgs#{index} do
+        use Jido.Codec, schema: #{object}
+        @extra "-"
+        codec(:label, encode: {String, :replace, #{args}})
+      end
+      """
+
+      error = assert_raise CompileError, fn -> Code.compile_string(source) end
+      assert Exception.message(error) =~ "codec :label :encode must be a function name or MFA"
+    end
+  end
+
   test "compiles the JSON Schema from Joi" do
     assert get_in(Person.json_schema(), [:properties, :state, :enum]) == [:active, :disabled]
   end

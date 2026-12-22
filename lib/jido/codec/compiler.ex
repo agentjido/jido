@@ -43,7 +43,7 @@ defmodule Jido.Codec.Compiler do
       {:error, keys} -> compile_error!(caller, "unknown codec field options: #{inspect(keys)}")
     end
 
-    quote bind_quoted: [field: field, opts: opts] do
+    quote bind_quoted: [field: field, opts: Macro.escape(opts)] do
       @jido_codec_fields {field, opts}
     end
   end
@@ -220,6 +220,18 @@ defmodule Jido.Codec.Compiler do
   defp expand_value({:@, _meta, [{name, _name_meta, _context}]}, env),
     do: Module.get_attribute(env.module, name)
 
+  # Expand aliases inside `{module, function}` and `{module, function, args}` callbacks.
+  # Arguments must be literals; any other expression stays quoted and fails validation.
+  defp expand_value({:{}, _meta, [module, function, args]} = value, env) do
+    if is_list(args) and Macro.quoted_literal?(args) do
+      {args, _binding} = Code.eval_quoted(args)
+      {Macro.expand(module, env), Macro.expand(function, env), args}
+    else
+      value
+    end
+  end
+
+  defp expand_value({module, function}, env), do: {Macro.expand(module, env), Macro.expand(function, env)}
   defp expand_value(value, env), do: Macro.expand(value, env)
 
   defp validate_schema!(schema, env) do
