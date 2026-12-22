@@ -913,6 +913,12 @@ Unified error handling for the Jido ecosystem using Splode.
 
 Guides: [Graph-First AI Agents](../ai/graph-first-ai-agents.livemd), [Reasoning Matrix](reasoning-strategy-matrix.md).
 
+### `Jido.AI`
+
+| Operation | Purpose |
+| --- | --- |
+| `Jido.AI.generate_object/4` | Makes one [typed call](../ai/inference-clients.md#ask-for-one-object) with a Joi object schema and returns the checked object and usage. |
+
 ### `Jido.AI.Reasoning`
 
 Small inspection helpers for a graph-first AI Agent.

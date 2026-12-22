@@ -843,6 +843,7 @@ Disposition terms:
 | Current module | Disposition | Target or reason |
 |---|---|---|
 | `Jido.AI` | Keep | Unique top-level first-party Plugin capability and AI public entry point |
+| `Jido.AI.StructuredOutput` | Added internal | Prepares one typed object request, selects an inference client and validates its result |
 | `Jido.AI.Agent` | Keep | Owns the AI Agent `use` contract, installs the AI Plugin, and imports only its explicit authoring macros |
 | `Jido.AI.Agent.DSL` | Removed | Its parsing and validation policy now belongs directly to `Jido.AI.Agent.Plugin`; no forwarding DSL module remains |
 | `Jido.AI.Agent.Plugin` | Keep | Owns AI declarations, normalized authoring data, static prepared tools, the request route, and authoring codecs |

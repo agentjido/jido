@@ -140,8 +140,10 @@ reduction opportunities.
 
 ## Parent public contract
 
-The parent has no `Jido.AI` facade module. It is a parent namespace with these
-public entries:
+The AI namespace exposes these operations:
+
+- `Jido.AI.generate_object/4` checks one structured response from the
+  configured inference client. Use it inside an Action without a reasoning loop.
 
 - `Jido.AI.Agent` adds one `jido.ai.request` route and the AI Plugin to a
   normal Agent.
@@ -311,3 +313,7 @@ was part of this review.
 - [TRM](../../lib/jido/ai/reasoning/trm.ex)
 - [Strategy obligations](../../test/contracts/jido.ai/strategies.obligations.md)
 - [ReAct obligations](../../test/contracts/jido.ai/react.obligations.md)
+
+The [structured call contract](../../test/contracts/jido.ai/structured_calls.obligations.md)
+covers the model boundary for application Actions. The tests use the
+same inference client selection as the Agent.

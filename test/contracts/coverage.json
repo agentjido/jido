@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 50,
+      "active": 51,
       "coverage": 1.0,
-      "covered": 50
+      "covered": 51
     },
     "jido.catalog": {
       "active": 1,
@@ -2272,7 +2272,7 @@
         "jido.ai.agent_authoring.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 31,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2281,6 +2281,7 @@
             "test Agent reasoning helpers inspect and compile the root graph",
             "test Flow tools round-trip through Agent authoring data",
             "test Invoke decisions contain portable intent and allow repair metadata",
+            "test a closed Joi object can be declared once and overridden for a request",
             "test a configured Agent runs the canonical ReAct graph",
             "test a configured reasoning block lowers to root Flow input defaults",
             "test a custom reasoning Flow defines new DSL and JSON fields through its schema",
@@ -2312,7 +2313,7 @@
         "jido.ai.agent_authoring.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 30,
+          "passing": 31,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2332,6 +2333,7 @@
             "test an invalid model tool request starts an output repair round",
             "test configured reasoning defaults round-trip through Jido Authoring",
             "test one model round executes multiple tool calls in one Parallel component",
+            "test output_schema accepts only static object schemas",
             "test reasoning configuration accepts only its explicit data DSL",
             "test reasoning configuration is checked against the selected Flow schema",
             "test the AI Agent requires an ai block",
@@ -2389,7 +2391,7 @@
         "jido.ai.agent_authoring.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 32,
+          "passing": 33,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2399,6 +2401,7 @@
             "test Flow tools round-trip through Agent authoring data",
             "test Invoke decisions contain portable intent and allow repair metadata",
             "test Plugin authoring data round-trips and returns located codec errors",
+            "test a closed Joi object can be declared once and overridden for a request",
             "test a configured Agent runs the canonical ReAct graph",
             "test a configured reasoning block lowers to root Flow input defaults",
             "test a custom reasoning Flow defines new DSL and JSON fields through its schema",
@@ -3388,6 +3391,32 @@
             "test the Agent exposes one explicit Chain of Thought graph",
             "test the Agent round-trips through the shared Agent authoring codec",
             "test the V2 reasoning set is represented by normal Flow graphs"
+          ]
+        }
+      }
+    },
+    "jido.ai.structured_calls": {
+      "active": 1,
+      "app": "jido.ai",
+      "coverage": 1.0,
+      "covered": 1,
+      "form": "light",
+      "obligations": {
+        "jido.ai.structured_calls.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 8,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test an inference binding cannot fall through to an unbound operation",
+            "test model errors, invalid replies and indecision have separate results",
+            "test one operation receives a closed schema and returns typed values and reported usage",
+            "test only accepts typed object schemas before inference",
+            "test rejects extra keys, ambiguous names and wrong wire types at any depth",
+            "test tagged alternatives and intersections accept only declared keys",
+            "test the configured ReqLLM client sends the schema to the Ollama endpoint",
+            "test union answers keep the wire type regardless of branch order"
           ]
         }
       }
@@ -7890,8 +7919,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 324,
+    "active": 325,
     "coverage": 1.0,
-    "covered": 324
+    "covered": 325
   }
 }
