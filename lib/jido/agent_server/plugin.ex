@@ -56,7 +56,7 @@ defmodule Jido.AgentServer.Plugin do
     %Init{
       agent_server:
         if(data.activation,
-          do: Jido.AgentServer.ActivationHandle.via(data.activation),
+          do: Jido.AgentServer.ActivationHandle.via(data.activation_state),
           else: owner
         ),
       agent_id: data.agent.id,
