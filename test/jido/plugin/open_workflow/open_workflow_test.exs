@@ -38,6 +38,13 @@ defmodule Jido.OpenWorkflowTest do
     def run(%{"value" => value, "by" => by}, _context), do: {:ok, %{"product" => value * by}}
   end
 
+  defmodule EchoRequest do
+    use Jido.Action, name: "ows_echo_request", schema: Jido.Joi.map()
+
+    @impl true
+    def run(params, _context), do: {:ok, %{"request" => params}}
+  end
+
   defmodule WorkflowAgent do
     use Jido.Agent,
       name: "ows_test_agent",
@@ -216,6 +223,122 @@ defmodule Jido.OpenWorkflowTest do
     assert {:ok, flow} = OpenWorkflow.compile(document(tasks), calls: %{"multiply" => Multiply})
     assert {:ok, %{"answer" => 12}} = Exec.run(flow, %{"value" => 4})
     assert {:error, _reason} = Exec.run(flow, %{"value" => "four"})
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I2"
+  test "switch takes the first matching case, its default, or the next task" do
+    route = fn cases ->
+      [
+        %{"route" => %{"switch" => cases}},
+        %{"fallthrough" => %{"set" => %{"size" => "unmatched"}, "then" => "end"}},
+        %{"small" => %{"set" => %{"size" => "small"}, "then" => "end"}},
+        %{"large" => %{"set" => %{"size" => "large"}, "then" => "end"}}
+      ]
+    end
+
+    big = %{"big" => %{"when" => "${ .n > 10 }", "then" => "large"}}
+    huge = %{"huge" => %{"when" => "${ .n > 100 }", "then" => "small"}}
+    default = %{"other" => %{"then" => "small"}}
+
+    assert {:ok, with_default} = OpenWorkflow.compile(document(route.([big, huge, default])))
+    assert {:ok, %{"size" => "large"}} = Exec.run(with_default, %{"n" => 200})
+    assert {:ok, %{"size" => "small"}} = Exec.run(with_default, %{"n" => 1})
+
+    assert {:ok, without_default} = OpenWorkflow.compile(document(route.([big])))
+    assert {:ok, %{"size" => "unmatched"}} = Exec.run(without_default, %{"n" => 1})
+
+    broken = %{"broken" => %{"when" => "${ .n.value > 10 }", "then" => "large"}}
+    assert {:ok, broken_guard} = OpenWorkflow.compile(document(route.([broken])))
+    assert {:error, %{details: %{ows_error: %{"status" => 400}}}} = Exec.run(broken_guard, %{"n" => "x"})
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I2"
+  test "for folds each item into the state and rejects a non-list collection" do
+    tasks = [
+      %{
+        "total" => %{
+          "for" => %{"in" => "${ .items }", "each" => "item", "at" => "position"},
+          "do" => [%{"add" => %{"set" => "${ . + {sum: ((.sum // 0) + $item), last: $position} }"}}]
+        }
+      }
+    ]
+
+    assert {:ok, flow} = OpenWorkflow.compile(document(tasks))
+    assert {:ok, %{"sum" => 6, "last" => 2}} = Exec.run(flow, %{"items" => [1, 2, 3]})
+
+    assert {:error, %{details: %{ows_reason: :for_collection_limit}}} =
+             Exec.run(flow, %{"items" => Enum.to_list(1..65)})
+
+    assert {:error, %{details: %{ows_reason: :for_collection_limit}}} = Exec.run(flow, %{"items" => "abc"})
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I2"
+  test "a registered http call receives its endpoint with scalar input placeholders filled" do
+    tasks = [
+      %{
+        "fetch" => %{
+          "call" => "http",
+          "with" => %{"method" => "get", "endpoint" => %{"uri" => "https://api.test/users/{id}/{rank}"}}
+        }
+      }
+    ]
+
+    assert {:ok, flow} = OpenWorkflow.compile(document(tasks), calls: %{"http" => EchoRequest})
+
+    assert {:ok, %{"request" => %{"endpoint" => %{"uri" => "https://api.test/users/a%2Fb%20c/3"}}}} =
+             Exec.run(flow, %{"id" => "a/b c", "rank" => 3})
+
+    assert {:error, %{details: %{ows_reason: :invalid_uri_parameter}}} =
+             Exec.run(flow, %{"id" => %{"nested" => true}, "rank" => 3})
+  end
+
+  @tag :tmp_dir
+  @tag obligation: "jido.plugin.open_workflow.I1"
+  test "open_workflow_file compiles a fold from a file and rejects invalid sources", %{tmp_dir: tmp_dir} do
+    path = Path.join(tmp_dir, "total.yaml")
+
+    File.write!(path, """
+    document: {dsl: '1.1.0', namespace: test, name: ows-file, version: '1.0.0'}
+    do:
+      - total:
+          for: {in: '${ .items }', each: item}
+          do:
+            - add:
+                set: '${ . + {sum: ((.sum // 0) + $item)} }'
+    """)
+
+    [{module, _binary}] =
+      Code.compile_string("""
+      defmodule Jido.OpenWorkflowTest.FileWorkflow do
+        use Jido.Flow, name: "ows-file", extensions: [Jido.OpenWorkflow.Extension]
+
+        flow do
+          open_workflow_file(#{inspect(path)})
+        end
+      end
+      """)
+
+    assert {:ok, %{"sum" => 9}} = Exec.run(module.flow(), %{"items" => [4, 5]})
+
+    for {body, message} <- [
+          {~s|open_workflow("document: {dsl: '9.9.0'}")|, ~s|at ["document"|},
+          {"open_workflow(String.duplicate(\"x\", 2))", "expected a literal Open Workflow string"}
+        ] do
+      error =
+        assert_raise CompileError, fn ->
+          Code.compile_string("""
+          defmodule Jido.OpenWorkflowTest.InvalidWorkflow#{:erlang.phash2(body)} do
+            use Jido.Flow, name: "ows-invalid", extensions: [Jido.OpenWorkflow.Extension]
+
+            flow do
+              #{body}
+            end
+          end
+          """)
+        end
+
+      assert Exception.message(error) =~ message
+    end
   end
 
   @tag obligation: "jido.plugin.open_workflow.I1"
