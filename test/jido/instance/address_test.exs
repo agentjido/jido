@@ -781,6 +781,23 @@ defmodule Jido.Instance.AddressTest do
 
     {:ok, missing} = Jido.agent_address(instance, "missing")
     assert {:error, :not_found} = Jido.replace_agent(instance, missing, reset, expected: preserved)
+
+    assert :ok = Jido.stop_agent(instance, reset_server)
+    instantiated = Counter.instantiate!(id: "counter")
+
+    for {opts, detail} <- [
+          {[state_policy: :reset], %{expected: :required}},
+          {[expected: instantiated], %{expected: instantiated}},
+          {[expected: reset, state_policy: :merge], %{state_policy: :merge}},
+          {[expected: reset, retries: 3], %{code: :jido_instance_invalid_config, keys: [:retries]}}
+        ] do
+      assert {:error, %Error.ValidationError{details: details}} = Jido.replace_agent(instance, address, reset, opts)
+      assert Map.delete(details, :operation) == detail
+      assert details.operation == :replace_agent
+    end
+
+    assert {:ok, unchanged} = Jido.activate_agent(instance, address)
+    assert %{agent: %{description: "Reset definition"}, agent_revision: 3} = Jido.AgentServer.snapshot(unchanged)
   end
 
   @tag obligation: "jido.instance.I8"
