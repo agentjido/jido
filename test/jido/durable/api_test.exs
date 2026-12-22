@@ -448,6 +448,55 @@ defmodule Jido.Durable.ApiTest do
     end
   end
 
+  test "names each rejected operation option, Signal input, and foreign reference", c do
+    input = signal("durable.start", %{value: 1})
+
+    for {opts, message} <- [
+          {:none, "durable options must be a keyword list"},
+          {[now: 1, now: 2], "durable option keys must be unique"},
+          {[retries: 3], "durable options contain unsupported keys"},
+          {[operation_timeout: -1], "durable operation_timeout is invalid"},
+          {[max_components: 0], "durable max_components must be a positive integer or :infinity"},
+          {[now: -1], "durable now is invalid"},
+          {[context: [caller: "test"]], "durable context must be a plain map"}
+        ] do
+      assert {:error, %Jido.Error.ValidationError{message: ^message}} =
+               Durable.start(c.jido, DirectFlow, input, opts)
+    end
+
+    for data <- [[1, 2], "one"] do
+      assert {:error, %Jido.Error.ValidationError{message: "durable Signal data must be a map, keyword list, or nil"}} =
+               Durable.start(c.jido, DirectFlow, %{input | data: data})
+    end
+
+    assert {:ok, %Status{state: :completed}} =
+             Durable.start(c.jido, DirectFlow, %{input | id: "keyword-data", data: [value: 1]})
+
+    assert {:error, %Jido.Error.ValidationError{message: "durable input must be a Jido.Signal"}} =
+             Durable.start(c.jido, DirectFlow, %{type: "durable.start"})
+
+    assert {:ok, %Status{state: :waiting, ref: ref, waits: [%{id: wait_id}]}} =
+             Durable.start(c.jido, WaitFlow, signal("durable.request", %{request_id: "r2"}), now: 100)
+
+    assert {:error, %Jido.Error.ValidationError{message: "durable wait input must be a Jido.Signal"}} =
+             Durable.signal(c.jido, ref, wait_id, %{type: "durable.approved"})
+
+    foreign = %{ref | namespace: "jido/durable/other"}
+
+    for result <- [
+          Durable.resume(c.jido, foreign),
+          Durable.signal(c.jido, foreign, wait_id, signal("durable.approved", %{request_id: "r2"}))
+        ] do
+      assert {:error,
+              %Jido.Error.ValidationError{
+                message: "durable reference does not belong to this Jido instance",
+                details: %{namespace: "jido/durable/other"}
+              }} = result
+    end
+
+    assert {:ok, %Status{state: :waiting}} = Durable.status(c.jido, ref)
+  end
+
   test "public read and resume operations reject an invalid reference", c do
     assert {:error, %Jido.Error.ValidationError{}} = Durable.resume(c.jido, :invalid)
     assert {:error, %Jido.Error.ValidationError{}} = Durable.status(c.jido, :invalid)
