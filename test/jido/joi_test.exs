@@ -84,6 +84,27 @@ defmodule Jido.JoiTest do
   end
 
   @tag obligation: "jido.joi.I2"
+  test "stored schemas name each unsupported schema feature" do
+    array = Joi.array(Joi.integer())
+    map = Joi.map(Joi.string(), Joi.integer())
+    object = Joi.object(%{count: Joi.integer()})
+
+    for {schema, message} <- [
+          {%{count: Joi.integer()}, "expected a Joi schema"},
+          {Joi.integer(coerce: true), "stored schemas cannot coerce values"},
+          {%{array | prefix_items: [Joi.string()]}, "stored schemas do not support array prefix items"},
+          {%{map | pattern_properties: [{~r/^x-/, Joi.integer()}]},
+           "stored schemas do not support map pattern properties"},
+          {%{object | fields: [{:count, Joi.integer()} | :tail]},
+           "stored schemas cannot contain improper lists at [:fields, 0]"}
+        ] do
+      assert Joi.validate_stored_schema(schema) == {:error, message}
+    end
+
+    assert :ok = Joi.validate_stored_schema(object)
+  end
+
+  @tag obligation: "jido.joi.I2"
   test "stored validation reports refinements that change values" do
     schema = Joi.object(%{count: Joi.integer() |> Joi.refine({__MODULE__, :mutate, []})})
 
