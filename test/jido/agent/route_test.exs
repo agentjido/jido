@@ -255,7 +255,10 @@ defmodule Jido.Agent.RouteTest do
              Route.resolve(routes, {"work.run", :third})
 
     assert {:error, %Jido.Error.ValidationError{code: :invalid_route_reference}} = Route.resolve(routes, :work)
-    assert {:error, %Jido.Error.ValidationError{}} = Route.validate_reference({"work.run", "first"})
+    assert :ok = Route.validate_reference({"work.run", :first})
+
+    assert {:error, %Jido.Error.ValidationError{code: :invalid_name, message: "Expected a name atom"}} =
+             Route.validate_reference({"work.run", "first"})
 
     assert {:ok, %{limit: 2}} = Route.params(%{first | defaults: %{limit: 1}}, %{limit: 2})
     assert {:error, %Jido.Error.ValidationError{code: :invalid_handler}} = Route.params(forward, %{})
