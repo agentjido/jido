@@ -16,13 +16,13 @@ MyApp.Jido                     instance supervisor
       `- Plugin runtimes and topology buses
 ```
 
-The worker is the PID you get from `Jido.start_agent/3`. The activation owns everything tied to the Agent's lifetime. `Jido.AgentServer.activation/1` returns its PID.
+The worker is the PID you get from `Jido.start_agent/3`. Read `Jido.AgentServer.status(pid).agent_activation_id` to identify the activation across worker restarts.
 
-The children of an activation restart together. A worker restart therefore also restarts its Plugin runtimes and stops its owned children.
+The activation uses the OTP `:rest_for_one` strategy. A worker restart preserves healthy Plugin runtimes. A Plugin supervisor restart also replaces the worker.
 
 ## Startup and readiness
 
-`Jido.start_agent/3` returns when the worker is registered. Two steps can still be in progress: restoring saved state, and starting Plugin runtimes and topology members. During them, the `phase` in `Jido.AgentServer.status/2` is `:initializing`, Turns are rejected with `:not_ready`, and `Jido.whereis_agent/3` returns `nil`.
+`Jido.start_agent/3` returns when the worker is registered. Two steps can still be in progress: restoring saved state, and starting Plugin runtimes and topology members. During them, check `ready?` in `Jido.AgentServer.status/2` before you send work.
 
 Call `Jido.AgentServer.await_ready/2` before you send work. It returns `:ok` when the server is ready. If startup fails, the worker stops with `{:shutdown, reason}`, and `await_ready/2` returns `{:error, reason}`. A caller timeout does not stop startup.
 
@@ -59,9 +59,10 @@ end
 
 {:ok, _instance} = Jido.start(name: LifecycleGuide.Jido)
 {:ok, counter} = Jido.start_agent(LifecycleGuide.Jido, LifecycleGuide.Counter, id: "shelf-1")
-{:ok, %{state: %{count: 1}}, []} = Jido.AgentServer.call(counter, LifecycleGuide.Counter.add_signal!(%{}))
+:ok = Jido.AgentServer.await_ready(counter)
+{:ok, %{status: :committed}} = Jido.AgentServer.call(counter, LifecycleGuide.Counter.add_signal!(%{}))
 
-activation = Jido.AgentServer.activation(counter)
+activation = Jido.AgentServer.status(counter).agent_activation_id
 monitor = Process.monitor(counter)
 Process.exit(counter, :kill)
 
@@ -81,8 +82,9 @@ replacement =
     end
   end)
 
-%{agent: %{state: %{count: 1}}, state_version: 1} = Jido.AgentServer.snapshot(replacement)
-^activation = Jido.AgentServer.activation(replacement)
+:ok = Jido.AgentServer.await_ready(replacement)
+%{agent: %{state: %{count: 1}}, agent_revision: 1} = Jido.AgentServer.snapshot(replacement)
+^activation = Jido.AgentServer.status(replacement).agent_activation_id
 ```
 
 A worker restart has these effects:
@@ -90,8 +92,7 @@ A worker restart has these effects:
 - The Turn in progress is lost, and Jido stops its execution before the new worker takes any work. A durable Flow Turn resumes instead. See [Durable Turns and Flows](../durability/durable-turns-and-flows.livemd).
 - Queued casts are lost. Callers waiting on the old process exit, and `Jido.AgentServer.await/2` returns an error. Send those requests again.
 - Owned children stop, and their tags are released. Independent children keep running and stay attached.
-- Attached owners and closed admission carry over.
-- `last_outcome`, `error_count`, and Turn history start empty.
+- Closed admission carries over.
 
 An activation allows 3 restarts in 5 seconds. Past that limit, it exits with `:shutdown`. An Agent started with `Jido.start_agent/3` is then gone until you start it again.
 
@@ -99,62 +100,16 @@ A worker that exits with `:normal`, `:shutdown`, or `{:shutdown, reason}` is not
 
 ## Handle failed Turns
 
-A Turn that returns an error leaves the state unchanged. `:error_policy` decides what the server does next. The policy runs for Turns with the status `:failed`, not for cancelled or timed-out Turns. It also runs when an effect reports an error with `Jido.AgentServer.Directive.error_report/2`.
-
-| `:error_policy` value | After a failed Turn |
-| --- | --- |
-| `:log_only` (default) | The server continues. |
-| `:stop_on_error` | The worker stops with `{:shutdown, :agent_error}`. |
-| `{:max_errors, n}` | The worker stops with `{:shutdown, :max_agent_errors}` when `error_count` reaches `n`. |
-| `{:emit_signal, dispatch}` | The server dispatches a `jido.agent_server.error` Signal holding the outcome summary, then continues. A failed dispatch stops the worker with `{:shutdown, :error_signal_failed}`. |
-| A two-argument function | It receives the error and the outcome summary. It returns `:continue` or `{:stop, reason}` with an atom reason. |
-
-`error_count` rises with each failure and returns to 0 at the next commit, so `{:max_errors, n}` counts failures in a row.
+Check the result of each accepted Turn. A failed Turn leaves the last
+committed Agent state in place. The caller decides whether to retry or stop.
+A request can also fail before admission. In that case the call returns
+`{:error, reason}`.
 
 ```elixir
-{:ok, strict} =
-  Jido.start_agent(LifecycleGuide.Jido, LifecycleGuide.Counter, id: "shelf-2", error_policy: {:max_errors, 2})
-
 refuse = LifecycleGuide.Counter.refuse_signal!(%{})
-add = LifecycleGuide.Counter.add_signal!(%{})
-
-{:error, %Jido.Error.ExecutionError{}} = Jido.AgentServer.call(strict, refuse)
-1 = Jido.AgentServer.status(strict).error_count
-
-{:ok, _agent, []} = Jido.AgentServer.call(strict, add)
-0 = Jido.AgentServer.status(strict).error_count
-
-monitor = Process.monitor(strict)
-{:error, _reason} = Jido.AgentServer.call(strict, refuse)
-{:error, _reason} = Jido.AgentServer.call(strict, refuse)
-
-receive do
-  {:DOWN, ^monitor, :process, ^strict, {:shutdown, :max_agent_errors}} -> :stopped
-after
-  1_000 -> raise "the policy did not stop the worker"
-end
-```
-
-The caller still gets its `{:error, reason}` before the worker stops. A function policy can do its own work, such as alerting, within `:error_policy_timeout`.
-
-```elixir
-observer = self()
-
-policy = fn error, outcome ->
-  send(observer, {:turn_failed, error.message, outcome.status, outcome.committed?})
-  :continue
-end
-
-{:ok, watched} =
-  Jido.start_agent(LifecycleGuide.Jido, LifecycleGuide.Counter, id: "shelf-3", error_policy: policy)
-
-{:error, _reason} = Jido.AgentServer.call(watched, refuse)
-
-receive do
-  {:turn_failed, "shelf is locked", :failed, false} -> :observed
-after
-  1_000 -> raise "the policy did not run"
-end
+{:ok, %{status: :failed, error: error}} = Jido.AgentServer.call(replacement, refuse)
+%{agent: %{state: %{count: 1}}, agent_revision: 1} = Jido.AgentServer.snapshot(replacement)
+Jido.Error.to_map(error)
 ```
 
 ## Stop an Agent
@@ -164,8 +119,7 @@ end
 | `Jido.stop_agent/3` | Stops an Agent in the named instance by PID or ID. It returns `{:error, :not_found}` when the Agent is absent or belongs to another instance. |
 | `Jido.resolve_agent/2`, then `Jido.stop_agent/3` | Resolves an Address and stops its current local activation. |
 | `Jido.AgentServer.stop/3` | Stops any server. The default reason is `:shutdown` and the default wait is 5,000 ms. A reason other than `:normal`, `:shutdown`, or `{:shutdown, term}` becomes `{:shutdown, reason}`. |
-| `Jido.Agent.Directive.server_stop/1` | Stops the server from a Turn, after commit. |
-| `Jido.AgentServer.hibernate/2` | Saves, then stops. See [Hibernate and Thaw](hibernate-thaw-and-activate.md). |
+| Instance idle timeout | A persistent Agent saves and stops. See [Hibernate and Thaw](hibernate-thaw-and-activate.md). |
 | `Jido.stop/1` | Stops the instance and all its Agents. |
 
 `Jido.AgentServer.stop/3` closes admission, rejects queued requests, and lets
@@ -180,12 +134,10 @@ Monitor the worker to read its exit reason. All of these reasons except the last
 
 | Exit reason | Cause |
 | --- | --- |
-| `:normal`, `:shutdown` | A stop request, or `server_stop/1`. |
+| `:normal`, `:shutdown` | A stop request. |
 | `{:shutdown, :idle_timeout}` | The idle budget ran out with `idle_policy: :stop`. |
 | `{:shutdown, :hibernate}` | A hibernation save succeeded. |
 | `{:shutdown, :parent_down}` | The parent stopped, and the policy is `on_parent_exit: :stop`. |
-| `{:shutdown, :agent_error}`, `{:shutdown, :max_agent_errors}` | The error policy. |
-| `{:shutdown, :error_policy_failed}`, `{:shutdown, :error_policy_timeout}`, `{:shutdown, :invalid_error_policy_result}` | The error policy function raised, ran too long, or returned another value. |
 | `{:shutdown, :readiness_timeout}`, `{:shutdown, :persistence_timeout}`, `{:shutdown, :plugin_start_failed}` | Startup did not finish. |
 | `{:shutdown, reason}` from startup | A restore or Plugin error, such as `:not_found`. |
 | `{:shutdown, :execution_lifecycle_failed}` | The runtime lost track of a Turn: its execution, the Runner, the instance, or a required durable save. |
@@ -209,8 +161,6 @@ worker = Jido.whereis_agent(LifecycleGuide.Jido, "shelf-4")
 :ok = Jido.AgentServer.await_ready(worker)
 ```
 
-`Jido.AgentServer.start/1` is the lower-level form of `Jido.start_agent/3`. It needs a complete Agent instance and `:jido`.
-
 ## Start an Agent under supervision
 
 Use `Jido.start_agent/3` to start a registered Agent. If an application supervisor owns the Agent, add the child spec from `Jido.AgentServer.child_spec/1` to that supervisor. The child spec starts a complete activation.
@@ -229,22 +179,22 @@ Use `Jido.start_agent/3` to start a registered Agent. If an application supervis
 | `:turn_timeout` | 60,000 ms | The bound from Turn start to commit. Also configurable with `config :jido, Jido.AgentServer`. |
 | `:exec_opts` | `[]` | Execution settings. See [Admission and Deadlines](agent-server-admission.md). |
 | `:max_postponed_signals` | 1,000 | The queue limit. |
-| `:error_policy` | `:log_only` | The action after a failed Turn. |
-| `:error_policy_timeout` | 5,000 ms | The bound on one policy run. |
-| `:debug` | `false` | Keep Turn history. |
-| `:debug_max_events` | 100 | The history limit, from 1 to 10,000. |
 | `:max_directives_per_turn` | 1,000 | The Directive batch limit. |
 | `:directive_timeout` | 5,000 ms | The bound on one Directive batch. |
-| `:directive_handler` | `nil` | A two-argument function for Directives with no dispatching Plugin. |
 | `:default_dispatch` | `nil` | The dispatch for an `Emit` with no target. |
 | `:commit_timeout` | 5,000 ms | The bound on Plugin `after_commit/3` callbacks in one Turn. |
 | `:readiness_timeout` | 5,000 ms | The bound on Plugin startup and composition changes. |
-| `:persistence` | `false` | A store, `{store, options}`, `:inherit`, `nil`, or `false`. |
+| `:persistence` | `false` | An instance Agent inherits the store unless you set `false`. Configure the store on the instance. |
 | `:persistence_mode` | `:create` | `:create` or `:restore`. |
 | `:persistence_timeout` | 5,000 ms | The bound on one durable save or restore. |
-| `:idle_timeout` | `:infinity` | The idle budget in milliseconds. |
-| `:idle_policy` | `:stop` | `:stop`, or `:hibernate` with persistence. |
+| `:idle_timeout` | `:infinity` | Standalone worker only. An instance uses `activation: [idle_residency_timeout: ms]` (default 300,000 ms). |
+| `:idle_policy` | `:stop` | Standalone worker only. An instance selects `:hibernate` with persistence and `:stop` without it. |
 | `:plugin_runtime_options` | `[]` | Runtime options per Plugin. See [Supervised Resources](../plugins/plugin-supervised-resources.livemd). |
+
+The instance replaces both idle options in `:agent_server` and on each
+`Jido.start_agent/3` call. To check the effective behavior, monitor the PID
+before `Jido.AgentServer.await_ready/1` and compare the exit reason with
+the table above. A per-Agent value can be accepted and have no effect.
 
 ## Next steps
 

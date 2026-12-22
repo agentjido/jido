@@ -13,6 +13,7 @@ defmodule Jido.AI.Thread.Projection do
 
   alias Jido.AI.ContentPartCodec
   alias Jido.{Session, Thread}
+  alias ReqLLM.Message.ReasoningDetails
 
   @roles [:system, :user, :assistant, :tool]
 
@@ -580,7 +581,7 @@ defmodule Jido.AI.Thread.Projection do
 
   defp req_llm_message(%{role: :assistant, tool_calls: calls} = message)
        when is_list(calls) and calls != [] do
-    with {:ok, %ReqLLM.Context{messages: [assistant]}} <- ReqLLM.Context.normalize(message),
+    with {:ok, %ReqLLM.Context{messages: [assistant]}} <- normalize_message(message),
          {:ok, tool_calls} <- req_llm_tool_calls(calls) do
       {:ok, %{assistant | tool_calls: tool_calls}}
     else
@@ -591,12 +592,32 @@ defmodule Jido.AI.Thread.Projection do
   end
 
   defp req_llm_message(message) do
-    case ReqLLM.Context.normalize(message) do
+    case normalize_message(message) do
       {:ok, %ReqLLM.Context{messages: [message]}} -> {:ok, message}
       _other -> {:error, :invalid_context}
     end
   rescue
     _error -> {:error, :invalid_context}
+  end
+
+  # The Thread stores JSON. Provider encoders need typed details, even after a tool call.
+  defp normalize_message(%{reasoning_details: nil} = message), do: ReqLLM.Context.normalize(message)
+
+  defp normalize_message(%{reasoning_details: details} = message) when is_list(details) do
+    ReqLLM.Context.normalize(%{message | reasoning_details: Enum.map(details, &restore_detail/1)})
+  end
+
+  defp normalize_message(_message), do: {:error, :invalid_context}
+
+  defp restore_detail(detail) when is_map(detail) do
+    fields =
+      for {key, default} <- Map.from_struct(%ReasoningDetails{}), into: %{} do
+        {key, Map.get(detail, Atom.to_string(key), default)}
+      end
+
+    provider = if fields.provider != nil, do: String.to_existing_atom(fields.provider)
+    value = struct!(ReasoningDetails, %{fields | provider: provider})
+    Joi.parse!(ReasoningDetails.schema(), value)
   end
 
   defp tool_result_input(%{content: content} = message) when is_list(content) and content != [] do

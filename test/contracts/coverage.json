@@ -1051,11 +1051,13 @@
         "jido.agent_server.I103": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test Address delivery activates, stays warm, passivates, and restores",
+            "test a per-Agent timeout cannot shorten the default instance residency",
+            "test a short instance timeout hibernates the worker and retains the saved Agent",
             "test cancel and a failed idle save leave the same activation available for resume"
           ]
         },
@@ -1408,11 +1410,12 @@
         "jido.agent_server.I95": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test Address delivery activates, stays warm, passivates, and restores",
+            "test a short instance timeout hibernates the worker and retains the saved Agent",
             "test delete uses only the Address and a tombstone prevents reactivation"
           ]
         },
@@ -1433,10 +1436,11 @@
         "jido.agent_server.I97": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a Plugin can resolve its handle while the activation waits for Plugin shutdown",
             "test a worker restart keeps healthy Plugin runtime and its stable activation handle",
             "test worker recovery keeps the activation identity"
           ]
@@ -2435,11 +2439,12 @@
         "jido.ai.conversation.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
             "test a parallel tool exchange cannot cross a reply boundary",
+            "test a saved tool exchange restores typed reasoning details for the next provider request",
             "test a small window keeps the latest complete exchange in a long Thread",
             "test builtin tool calls and simple tool outputs restore to ReqLLM values",
             "test projection completes multi-call exchanges and preserves tool-call metadata",
@@ -2478,13 +2483,15 @@
         "jido.ai.conversation.I4": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 5,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
             "test ReAct tool content parts and metadata survive execution and context restoration",
+            "test a saved tool exchange restores typed reasoning details for the next provider request",
             "test builtin tool calls and simple tool outputs restore to ReqLLM values",
             "test file references take precedence over inline data in saved messages",
+            "test invalid portable reasoning fails projection without creating provider atoms",
             "test projection completes multi-call exchanges and preserves tool-call metadata",
             "test projection restores rich content, reasoning, and thread source metadata"
           ]
