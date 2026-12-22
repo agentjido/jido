@@ -2,6 +2,23 @@
 
 <!-- changelog -->
 
+## Unreleased
+
+### Fixes
+
+- `codec/2` accepts aliased modules in `{module, function}` and
+  `{module, function, args}` callbacks, passes literal callback arguments as
+  values, and still rejects arguments that are not literals at compile time.
+- The persistence JSON codec returns `{:unavailable_persistence_module, name}`
+  when a stored struct names a module that is missing, instead of
+  `{:error, :nofile}`.
+- The persistence Mix tasks reject a repeated option instead of using the last
+  value.
+- The File, ETS and Redis stores report a repeated option as
+  "options must be unique" instead of as an unsupported option.
+- `Jido.BehaviorTree.Telemetry` detaches its log handler when its supervisor
+  stops it, instead of logging after it has stopped.
+
 ## [v3.0.0-beta.3](https://github.com/agentjido/jido/compare/v3.0.0-beta.2...v3.0.0-beta.3) (2026-11-19)
 
 ### Upgrade from beta.2
