@@ -55,35 +55,47 @@ defmodule Jido.Examples.ApprovalWorkflow.ApproveBooking do
 
   use Jido.Action,
     name: "examples_flight_booking_approve",
-    schema: Joi.object(%{})
+    schema: Jido.Examples.ApprovalWorkflow.Review.schema()
 
   alias Jido.Error
-  alias Jido.Examples.ApprovalWorkflow.BookingPlugin
+  alias Jido.Examples.ApprovalWorkflow.{BookingPlugin, Review}
 
   @impl true
-  def run(_input, %{agent_id: agent_id, agent_state: state} = context) do
-    with {:ok, _adapter} <- booking_adapter(context) do
-      if state.booking_status == :awaiting_approval and state.passenger_ref != "" do
-        booking_key = "#{agent_id}:#{state.search_revision}:#{state.selection.id}"
+  def run(reviewed, %{agent_id: agent_id, agent_state: state} = context) do
+    with {:ok, _adapter} <- booking_adapter(context),
+         {:ok, current} <- current_review(state),
+         :ok <- same_review(reviewed, current) do
+      booking_key = "#{agent_id}:#{current.search_revision}:#{current.option_id}"
 
-        request = %{
-          option_id: state.selection.id,
-          fare_revision: state.selection.fare_revision,
-          passenger_ref: state.passenger_ref
-        }
+      # The request repeats only facts the reviewer saw.
+      request = Map.take(current, [:option_id, :fare_revision, :passenger_ref])
 
-        next_state = %{
-          state
-          | approval: :approved,
-            booking_status: :submitting,
-            booking_key: booking_key,
-            last_error: ""
-        }
+      next_state = %{
+        state
+        | approval: :approved,
+          booking_status: :submitting,
+          booking_key: booking_key,
+          last_error: ""
+      }
 
-        {:ok, next_state, [BookingPlugin.submit(request, booking_key)]}
-      else
-        {:error, Error.validation_error("flight is not ready for approval")}
-      end
+      {:ok, next_state, [BookingPlugin.submit(request, booking_key)]}
+    end
+  end
+
+  defp current_review(state) do
+    with :error <- Review.from_state(state) do
+      {:error, Error.validation_error("flight is not ready for approval")}
+    end
+  end
+
+  # A person approved one review. A later search or selection replaces it, so
+  # an approval that was held or delayed must not submit the newer fare.
+  # Other Signal fields, such as a reviewer name, take no part in the comparison.
+  defp same_review(reviewed, current) do
+    if Map.take(reviewed, Map.keys(current)) == current do
+      :ok
+    else
+      {:error, Error.validation_error("the approval does not match the current selection")}
     end
   end
 

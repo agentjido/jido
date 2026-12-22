@@ -35,137 +35,118 @@ end
   )
 ```
 
-## Hibernate an Agent
+## Save a change
 
-Start the Agent in the persistent instance. It automatically uses the
-instance's one Store and codec, and each commit saves.
+An Agent inherits the persistence profile of its instance. A committed
+Turn saves its state. The instance can stop an idle worker and keep the
+record. This operation is called hibernation or passivation.
 
 ```elixir
 {:ok, cart} = Jido.start_agent(HibernateGuide.Jido, HibernateGuide.Cart, id: "cart-1")
 :ok = Jido.AgentServer.await_ready(cart)
 
-{:ok, _agent, []} = Jido.AgentServer.call(cart, HibernateGuide.Cart.add_signal!(%{sku: "tea"}))
+{:ok, %{status: :committed, agent_revision: 1}} =
+  Jido.AgentServer.call(cart, HibernateGuide.Cart.add_signal!(%{sku: "tea"}))
 
-:ok = Jido.hibernate(HibernateGuide.Jido, cart)
-
-{Process.alive?(cart), Jido.whereis_agent(HibernateGuide.Jido, "cart-1")}
+:ok = Jido.stop_agent(HibernateGuide.Jido, cart)
 ```
 
-`:ok` confirms that the save succeeded and the whole activation has exited.
-
-`Jido.hibernate/3` first runs the same drain as `Jido.AgentServer.quiesce/2`: it closes admission, rejects queued Turns with `:quiesced`, and waits for the active Turn and its effects. It takes the same options:
-
-- `:active` is `:finish` by default. `:cancel` cancels pre-commit work.
-- `:timeout` is the finite drain budget, with a default of 5,000 ms. Cleanup has a further wait of the same length. `:persistence_timeout` bounds the save itself.
-
-Use `Jido.AgentServer.hibernate/2` with a PID or name. To use an Address, first resolve it with `Jido.resolve_agent/2`, and then hibernate the returned PID. A wrong Address returns `{:error, :not_found}` from resolution.
-
-A durable Flow Turn suspended on a wait can hibernate with its progress saved. See [Durable Turns and Flows](../durability/durable-turns-and-flows.livemd).
+Here we stop the worker explicitly after the save. The record still
+exists. A stop does not create a new checkpoint or delete the record.
 
 ## Thaw an Agent
 
-`Jido.thaw/4` starts a new process from the saved Agent. It uses the instance
-profile. In a partition, pass `:partition`.
+Use `Jido.thaw/4` to restore an existing record. Wait for readiness before
+you read the snapshot. In a partition, pass the same `:partition` at startup
+and restore.
 
 ```elixir
 {:ok, thawed} = Jido.thaw(HibernateGuide.Jido, HibernateGuide.Cart, "cart-1")
 :ok = Jido.AgentServer.await_ready(thawed)
 
-%{agent: %{state: %{items: ["tea"]}}, state_version: 1} = Jido.AgentServer.snapshot(thawed)
+%{agent: %{state: %{items: ["tea"]}}, agent_revision: 1} = Jido.AgentServer.snapshot(thawed)
 ```
 
-The revision continues from the save. A thawed Agent uses the definition in its save, not the current source of the module. See [Upgrade Live Agents](upgrade-live-agents.md) when the two differ.
-
-Restoring happens after `thaw` returns, so check the result with `Jido.AgentServer.await_ready/2`. When the Agent has no save, the new worker stops with `{:shutdown, :not_found}`, and `await_ready/2` returns `{:error, :not_found}`. The worker can also stop before `thaw` returns. Then `thaw` itself returns `{:error, :not_found}`. Handle both results with one `with`:
-
-```elixir
-thaw_cart = fn id ->
-  with {:ok, pid} <- Jido.thaw(HibernateGuide.Jido, HibernateGuide.Cart, id),
-       :ok <- Jido.AgentServer.await_ready(pid),
-       do: {:ok, pid}
-end
-
-{:error, :not_found} = thaw_cart.("cart-404")
-```
-
-## Choose a start mode
-
-`:persistence_mode` decides what a new worker does with existing data. Each mode has a function that sets it.
-
-| Function | Mode | No save exists | A save exists |
-| --- | --- | --- | --- |
-| `Jido.create_agent/4` | strict create | Creates the Agent record. | Returns `{:error, :conflict}`. |
-| `Jido.start_agent/3` with `:persistence` | `:create` | Creates the Agent. | The worker stops with `{:shutdown, :conflict}`. |
-| `Jido.thaw/4` | `:restore` | The worker stops with `{:shutdown, :not_found}`. | Restores the save. |
-| `Jido.activate_agent/4` | `:restore` | The worker stops with `{:shutdown, :not_found}`. | Restores the save. |
+The revision continues from the save. For a definition change, see
+[Upgrade Live Agents](upgrade-live-agents.md).
 
 ## Activate on demand
 
-`Jido.activate_agent/4` is the call to make when a request arrives for an existing durable Agent that may not be in memory. It takes an Address and returns the running PID when the Agent is already live.
+Use an Address when a caller does not know if the Agent is resident.
+`Jido.create_agent/4` creates a durable record and rejects a duplicate.
+`Jido.activate_agent/3` restores an existing record or returns the current
+worker. `Jido.call/4` can activate the Agent and deliver a Signal in one call.
 
 ```elixir
 :ok = Jido.stop_agent(HibernateGuide.Jido, thawed)
-
 {:ok, address} = Jido.agent_address(HibernateGuide.Jido, "cart-1")
-{:ok, activated} = Jido.activate_agent(HibernateGuide.Jido, address, HibernateGuide.Cart)
+{:ok, activated} = Jido.activate_agent(HibernateGuide.Jido, address)
 :ok = Jido.AgentServer.await_ready(activated)
+{:ok, ^activated} = Jido.activate_agent(HibernateGuide.Jido, address)
 
-{:ok, ^activated} = Jido.activate_agent(HibernateGuide.Jido, address, HibernateGuide.Cart)
-
-{:ok, %{state: %{items: ["tea", "scone"]}}, []} =
+{:ok, %{status: :committed}} =
   Jido.call(HibernateGuide.Jido, address, HibernateGuide.Cart.add_signal!(%{sku: "scone"}))
 
-{:ok, new_address} = Jido.agent_address(HibernateGuide.Jido, "cart-2")
-{:ok, ^new_address} = Jido.create_agent(HibernateGuide.Jido, new_address, HibernateGuide.Cart)
-{:ok, created} = Jido.activate_agent(HibernateGuide.Jido, new_address, HibernateGuide.Cart)
-:ok = Jido.AgentServer.await_ready(created)
-
-%{agent: %{state: %{items: []}}, state_version: 0} = Jido.AgentServer.snapshot(created)
+%{agent: %{state: %{items: ["tea", "scone"]}}} = Jido.AgentServer.snapshot(activated)
 ```
 
 ## Hibernate when idle
 
-Set `idle_policy: :hibernate` to save and stop an Agent after its idle budget
-runs out. The instance must have persistence.
+Set `activation: [idle_residency_timeout: milliseconds]` on the **instance**.
+The default is five minutes. The instance replaces the worker options
+`:idle_timeout` and `:idle_policy`, even if you pass them to
+`Jido.start_agent/3`. A successful start does not confirm that a per-Agent
+timeout took effect.
+
+Use a separate instance for this short demonstration. Monitor the worker,
+wait for readiness and check the exit reason. The monitor observes one PID.
+The Address identifies the saved Agent across activations.
 
 ```elixir
+{:ok, _idle_instance} =
+  Jido.start(
+    name: HibernateGuide.ShortStay,
+    namespace: "guides/short-stay",
+    persistence: {Jido.Persistence.ETS, table: :short_stay_carts},
+    activation: [idle_residency_timeout: 50]
+  )
+
 {:ok, idle_cart} =
-  Jido.start_agent(HibernateGuide.Jido, HibernateGuide.Cart,
+  Jido.start_agent(HibernateGuide.ShortStay, HibernateGuide.Cart,
     id: "cart-3",
-    idle_timeout: 50,
-    idle_policy: :hibernate
+    state: %{items: ["tea"]}
   )
 
 monitor = Process.monitor(idle_cart)
+:ok = Jido.AgentServer.await_ready(idle_cart)
 
 receive do
   {:DOWN, ^monitor, :process, ^idle_cart, {:shutdown, :hibernate}} -> :saved_and_stopped
 after
-  1_000 -> raise "the Agent did not hibernate"
+  2_000 -> raise "the Agent did not hibernate"
 end
 ```
 
-Attached owners and `Jido.AgentServer.touch/1` hold the timer off, as they do for `idle_policy: :stop`. See [Control Activations](inspect-and-control-activations.livemd). A failed automatic save closes admission and does not retry, so watch `admission.mode` in status for an idle Agent that stops answering.
+If the PID stays alive, check the instance activation settings and the
+worker's admission and work state. The timer requires open admission and
+a safe point for passivation. A durable Flow can also passivate while
+waiting for input. See [Durable Turns and Flows](../durability/durable-turns-and-flows.livemd).
+
+| Configuration | Idle behavior |
+| --- | --- |
+| Instance with persistence and an Agent that inherits it | Save and exit with `{:shutdown, :hibernate}`. |
+| Instance without persistence or Agent with `persistence: false` | Stop with `{:shutdown, :idle_timeout}`. No record is saved. |
+| Standalone activation without `:jido` | Use the worker's `:idle_timeout` and `:idle_policy`. The defaults are `:infinity` and `:stop`. Hibernation requires persistence. |
+
+See [Control Activations](inspect-and-control-activations.livemd) for
+admission and the nonpersistent case.
 
 ## Handle a failed hibernation
 
-A failure returns `{:error, %{reason: reason, resumable?: boolean}}`. The Agent stays alive in every case. `resumable?` tells you whether the live Agent can safely continue.
-
-```elixir
-{:ok, plain_cart} = Jido.start_agent(HibernateGuide.Jido, HibernateGuide.Cart, id: "cart-4")
-
-{:error, %{reason: :persistence_not_configured, resumable?: true}} =
-  Jido.AgentServer.hibernate(plain_cart)
-```
-
-| `reason` | `resumable?` | State afterward | Next step |
-| --- | --- | --- | --- |
-| `:persistence_not_configured` | `true` | Unchanged. | Start the Agent with persistence. |
-| `:activation_required` | `true` | Unchanged. The server is a bare worker. | Start the Agent through an instance. |
-| `:quiesce_timeout` | `true` | Admission stays closed until the server settles. | Call `Jido.AgentServer.resume/2` after that, or hibernate again. |
-| A known store rejection | `true` | Admission returns to its earlier mode. | Fix the store and retry. |
-| `:conflict` | `false` | Admission is `:blocked`. | Reconcile the stable Address from the authoritative record. |
-| `:indeterminate` or `{:indeterminate, detail}` | `false` | Admission is `:blocked`. | Reconcile the stable Address from the authoritative record. |
+After an automatic save failure, inspect `Jido.AgentServer.status/1`.
+A known rejection can leave the live Agent quiesced. Correct the store
+problem before you call `Jido.AgentServer.resume/2`. An uncertain write
+requires reconciliation.
 
 `:blocked` protects you from a split outcome. After an uncertain save, the
 store may hold a newer value than the live Agent, or the same value. New Turns
@@ -175,8 +156,6 @@ work. Resolve the stable Address, call `Jido.reconcile_agent/3`, verify the
 replacement activation, and then stop it if cleanup is required.
 Reconciliation terminates the faulted activation and restores a replacement
 from the authoritative record.
-
-Control problems keep the plain form: `{:error, :reentrant_turn}`, `{:error, :not_ready}`, `{:error, :control_in_progress}`, and `{:error, :unsafe_resume}`.
 
 A save that is part of a Turn follows a separate rule: it stops the activation when it fails. See [Revisions and Conflicts](../durability/durable-revisions-and-conflicts.md).
 
