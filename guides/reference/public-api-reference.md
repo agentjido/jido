@@ -376,6 +376,31 @@ Defines the canonical Jido Flow data artifact and compile-time module DSL.
 | `Jido.Flow.to_map/1` | Converts a Flow artifact to its deterministic semantic map. |
 | `Jido.Flow.validate/1` | Validates the exact canonical Flow structure. |
 
+### `Jido.Flow.Builder`
+
+Use ordinary functions to assemble a Flow at run time. See
+[Build a data definition with pipes](../flow-data/authoring-runtime-data.md#build-a-data-definition-with-pipes).
+
+| Function | Summary |
+| --- | --- |
+| `Jido.Flow.Builder.new/2` | Starts a named definition with optional schemas and description. |
+| `Jido.Flow.Builder.step/4` | Calls an Action with the input or preceding result. |
+| `Jido.Flow.Builder.subflow/4` | Calls a child Flow module. |
+| `Jido.Flow.Builder.map/4` | Applies an Action to each item and keeps the results in order. |
+| `Jido.Flow.Builder.reduce/4` | Calls an Action or a built Flow for each item with the current accumulator. |
+| `Jido.Flow.Builder.parallel/3` | Runs named Actions in parallel. |
+| `Jido.Flow.Builder.choice/3` | Selects the first matching Action or the fallback. |
+| `Jido.Flow.Builder.scope/3` | Runs nested Flows until one succeeds. |
+| `Jido.Flow.Builder.iterate/3` | Repeats an Action, Flow module or built Flow within a limit. |
+| `Jido.Flow.Builder.invoke/3` | Selects work to continue in the current execution. |
+| `Jido.Flow.Builder.handoff/3` | Ends the Flow with a successor Instruction. |
+| `Jido.Flow.Builder.timer/3` | Waits for a delay. |
+| `Jido.Flow.Builder.await/3` | Waits for a matching event. |
+| `Jido.Flow.Builder.selection/3` | Waits for the first matching event or timer. |
+| `Jido.Flow.Builder.output/2` | Selects the final output expression. |
+| `Jido.Flow.Builder.build/2` | Returns a validated Flow or its validation error. |
+| `Jido.Flow.Builder.build!/2` | Returns a validated Flow or raises its validation error. |
+
 ### `Jido.Flow.Ref`
 
 A portable reference in a canonical Flow expression.
@@ -565,6 +590,24 @@ Stores bounded domain audit records in portable Agent state.
 | Function | Summary |
 | --- | --- |
 | `Jido.Plugin.Audit.record/3` | Creates one domain audit Directive. |
+
+### `Jido.Plugin.InferenceBudget`
+
+[Share one limit across requests](../ai/budgets-and-usage.md#share-one-limit-across-requests)
+
+| Function | Summary |
+| --- | --- |
+| `Jido.Plugin.InferenceBudget.with_run/2` | Shares model call, elapsed time, token and cost limits in one local callback. Returns the result and usage report. |
+
+### `Jido.Plugin.InferenceRecording`
+
+[Inference clients](../ai/inference-clients.md#record-a-synthetic-call-and-replay-it)
+
+| Function | Purpose |
+| --- | --- |
+| `Jido.Plugin.InferenceRecording.bind/3` | Adds a session and unique request ID to execution context. |
+| `Jido.Plugin.InferenceRecording.record/1` | Collects structured replies and simple text answers in an application-owned fixture. |
+| `Jido.Plugin.InferenceRecording.replay/2` | Checks each normalized request and returns the saved reply without a provider. |
 
 ### `Jido.Blackboard`
 
@@ -888,6 +931,12 @@ Unified error handling for the Jido ecosystem using Splode.
 
 Guides: [Graph-First AI Agents](../ai/graph-first-ai-agents.livemd), [Reasoning Matrix](reasoning-strategy-matrix.md).
 
+### `Jido.AI`
+
+| Operation | Purpose |
+| --- | --- |
+| `Jido.AI.generate_object/4` | Makes one [typed call](../ai/inference-clients.md#ask-for-one-object) with a Joi object schema and returns the checked object and usage. |
+
 ### `Jido.AI.Reasoning`
 
 Small inspection helpers for a graph-first AI Agent.
@@ -961,6 +1010,7 @@ The lifecycle boundary for one ReqLLM call.
 | Function | Summary |
 | --- | --- |
 | `Jido.AI.Context.complete/3` | Attaches the exact ReqLLM result without changing the request. |
+| `Jido.AI.Context.compose/2` | Combines one task with optional profile, granted evidence and selected public text. |
 | `Jido.AI.Context.new/2` | Builds an open lifecycle around an existing ReqLLM context. |
 | `Jido.AI.Context.prepare/2` | Freezes the exact ReqLLM model, context, and options for one call. |
 | `Jido.AI.Context.schema/0` | Returns the Joi schema for a model-call context. |

@@ -1,7 +1,7 @@
 ---
 title: Jido.Flow component
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-20
 ---
 
 # Jido.Flow component
@@ -14,10 +14,10 @@ R9 records the structural hardening that followed a later source review.
 ## Source state and boundary
 
 Originally reviewed on `migration/consolidated-v3` (R7/R8) and reconciled with
-Layer 2 hardening on 2026-12-07. All Flow and inline Flow modules belong to
-Reach `definitions` and are owned by Covenant components `jido.flow`
-(`jido.flow.I7`–`I15`, including the Flow domain codec) and `jido.flow.inline`
-(`jido.flow.inline.I1`–`I3`).
+Layer 2 hardening on 2026-12-07. All Flow modules belong to
+Reach `definitions`. Covenant assigns the graph and domain codec to
+`jido.flow` (`I7`–`I15`), the builder to [`jido.flow.builder`](../../test/contracts/jido.flow/builder.obligations.md)
+(`I1`) and inline compilation to `jido.flow.inline` (`I1`–`I3`).
 
 Flow is one component. Graph, Component, Definition, Ref, Value, Defaults,
 Validation, Preparation, Identity, DSL, inline authoring, and domain codecs
@@ -37,6 +37,7 @@ The review traces these seams without completing those component reviews.
 | Surface | Supported contract |
 | --- | --- |
 | Data authoring | `new/1`, `new!/1` accept a plain atom-keyed definition map with `name`, optional description and schemas, a component list, and explicit non-nil `output`. They produce a canonical Flow or a structured error. Unknown keys fail. |
+| Pipe authoring | `Jido.Flow.Builder` supplies default references and output for a data definition. `build/2` and `build!/2` delegate validation to the existing Flow constructors. |
 | Canonical value | The struct stores name, description, input/output schemas, a named component map, and output. Calls contain only kind, target, and params. Runtime context is supplied at execution. |
 | Module authoring | `use Jido.Flow`, a `flow` block, and the final `output` declaration. Normal Action metadata/schema options plus `extensions:` are supported. Generated modules expose `flow/0`, `compiled/0`, `run/2`, `step_action/1`, metadata, validators, and the authoring contract. `compiled/0` and `run/2` delegate to Exec. |
 | Components | Step and Subflow lower to `:call`; Timer, Await, and Selection lower to `:wait`. Choice, Map, Parallel, Reduce, Iterate, Invoke, and Handoff keep their canonical kinds. Each has closed fields, required values, and reference scopes. Choice has a fallback. Handoff is the sole terminal and its complete result is the output. |
@@ -61,6 +62,7 @@ traced; there is no blocked source area. The test limits below remain explicit.
 | Responsibility | Source and consumer evidence | Result |
 | --- | --- | --- |
 | Facade and canonical data | `flow.ex`, Definition, Component; canonical/map/data-shape and unknown-key tests | Supported authoring records become exact calls/waits. Wrong fields, absent values, and malformed canonical values fail. |
+| Pipe authoring | [Builder tests](../../test/jido/flow/builder_test.exs) and [DSL comparison](../../test/authoring/flow_builder_test.exs) | All data declarations match the DSL and retain their meaning through JSON. Invalid graphs return Flow errors. |
 | Graph and component rules | Graph, Validation; graph/dependency/accumulation/condition tests; all component kinds in authoring equivalence | References plus `needs` define the acyclic dependency graph. Duplicate names, unknown refs, bad scopes, cycles, and invalid Handoff placement fail in a defined order. |
 | Values and expression integration | Ref, Value, DSL ValueParser; expression preparation, Ref path, expression boundary, and inertness tests | Nested literals/refs/operations keep distinct meaning. Limits, bad UTF-8, runtime values, improper lists, and invalid paths are rejected. F1/F2 identify literal parser gaps. |
 | DSL and extensions | All DSL schemas/entities/macros, Authoring, Lowerer, InlineStep, SourceMap, ModuleCompiler, Extension; DSL/extension/compile-order tests | Schema-derived field docs, source locations, inline Action scope, extension expansion, and errors are traced. F4 identifies one source-map gap. |

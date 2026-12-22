@@ -70,6 +70,9 @@ defmodule Jido.Flow.Identity do
     }
   end
 
+  defp scoped_identity(%{call: %{kind: :flow, target: flow}} = definition) when is_struct(flow, Jido.Flow),
+    do: put_in(definition, [:call, :target], semantic_digest(flow))
+
   defp scoped_identity(definition), do: definition
 
   defp sort_needs(%{needs: needs} = definition) when is_list(needs),

@@ -39,6 +39,11 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0032](0032-native-sql-agent-storage.md) | Proposed | Store Ecto Agent checkpoints in SQL rows |
 | [0033](0033-native-sql-execution-storage.md) | Proposed | Store Durable executions in native SQL tables |
 | [0034](0034-direct-execution-inspection.md) | Proposed | Use committed component boundaries for direct Flow debugging |
+| [0035](0035-flow-builder.md) | Proposed | Build Flow data with ordinary functions |
+| [0036](0036-built-loop-bodies.md) | Proposed | Compile built Flow values as loop bodies |
+| [0037](0037-structured-model-calls.md) | Proposed | Make one typed model call from an Action |
+| [0038](0038-share-local-inference-limits.md) | Proposed | Reserve model attempts for one local run |
+| [0039](0039-structured-call-replay.md) | Proposed | Check prepared structured requests on replay |
 | [0040](0040-regulator-packs.md) | Proposed | Run control packs through existing Agent effects |
 
 ## Backlog

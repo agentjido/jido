@@ -2,7 +2,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   alias Jido.Joi
   @moduledoc "Calls one model and returns success or failure as graph data."
 
-  alias Jido.AI.{Budget, ModelOptions, Toolset, Usage}
+  alias Jido.AI.{Budget, InferenceAttempt, ModelOptions, Toolset, Usage}
   alias Jido.AI.Context, as: AIContext
   alias Jido.AI.Context.Snapshot
   alias Jido.AI.InferenceClient.Selection
@@ -51,22 +51,32 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
 
       {result, req_llm_request_id} =
-        with_request_id(request, fn request ->
-          call_with_telemetry(request, turn, correlation, context, params)
-        end)
+        with_request_id(request, &call_attempt(&1, turn, correlation, context, params))
 
-      completed_at = System.system_time(:millisecond)
+      case result do
+        {:error, {:budget, reason}} ->
+          budget_outcome(turn, model_context, reason, "shared run limit: #{reason}")
 
-      normalize(
-        result,
-        turn,
-        attempt,
-        started_at,
-        completed_at,
-        prepared_context,
-        req_llm_request_id
-      )
+        _ ->
+          normalize(
+            result,
+            turn,
+            attempt,
+            started_at,
+            System.system_time(:millisecond),
+            prepared_context,
+            req_llm_request_id
+          )
+      end
     end
+  end
+
+  defp call_attempt(request, turn, correlation, context, params) do
+    operation = if turn.stream, do: :stream, else: :text
+
+    InferenceAttempt.call(context, {operation, turn.model_calls + 1}, request, fn options ->
+      call_with_telemetry(%{request | options: options}, turn, correlation, context, params)
+    end)
   end
 
   defp call_with_telemetry(request, turn, correlation, context, params) do

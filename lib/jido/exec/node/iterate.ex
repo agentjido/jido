@@ -5,9 +5,8 @@ defmodule Jido.Exec.Node.Iterate do
 
   alias Jido.Action.Validation, as: ActionValidation
   alias Jido.Error
-  alias Jido.Exec.{ActionBoundary, ValueResolver}
   alias Jido.Exec.Node.{FlowTarget, Lifecycle, Targets}
-  alias Jido.Instruction
+  alias Jido.Exec.ValueResolver
   alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
@@ -99,7 +98,7 @@ defmodule Jido.Exec.Node.Iterate do
 
     result =
       with {:ok, params} <- ValueResolver.resolve(node.definition.call.params, iteration_resolver),
-           {:ok, output, effects} <- call_body(node, params, context, completed),
+           {:ok, output, effects} <- FlowTarget.call_body(node, params, context, completed),
            {:ok, candidate} <-
              ValueResolver.resolve(
                node.definition.state.update,
@@ -121,15 +120,6 @@ defmodule Jido.Exec.Node.Iterate do
         iterate(node, context, resolver, next_state, completed + 1, output, [effects | effect_groups])
     end
   end
-
-  defp call_body(%{definition: %{call: %{kind: :flow} = call}} = node, params, context, _index) do
-    with {:ok, instruction} <- Instruction.resolve(call.target, params) do
-      FlowTarget.run(instruction, context.runtime, node, node.child_workflow)
-    end
-  end
-
-  defp call_body(node, params, context, index),
-    do: ActionBoundary.call(node.definition.call, params, node, context, {:iterate, index})
 
   defp complete?(node, resolver, state, completed, body) do
     resolver =

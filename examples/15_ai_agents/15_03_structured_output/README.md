@@ -1,6 +1,6 @@
 # 15_03 Structured output
 
-Set a strict JSON Schema as the ReAct `output_schema` default. The inference
+Convert one closed Joi object to JSON Schema. Pass the static `@answer_schema` attribute to ReAct as its `output_schema` default. The inference
 request receives this schema. A valid structured model object becomes the
 completed response output.
 
@@ -13,8 +13,13 @@ completed response output.
 
 The [test](structured_output_test.exs) calls `preflight/1` with “Assess OTP”.
 Compare the returned schema with [`answer_schema/0`](agent.ex).
-The second test uses [AIModel](../../../test/support/jido_examples/ai_model.ex) to supply a structured response.
+The tests use [AIModel](../../../test/support/jido_examples/ai_model.ex) to supply a structured response.
 Look for the same answer and confidence of 0.95 in `reply.data.output`.
+The test also reads a literal default from a second Agent. It uses this
+schema with the required boolean field `ready` for one request.
+The test checks preflight and the outgoing request. The final guard accepts
+`false` and rejects a reply that fits only the default schema.
+The next request still uses the default.
 
 ## Run it
 
@@ -27,11 +32,11 @@ returns a validated object.
 
 ## Important behavior
 
-Invalid structured output fails at the declared schema boundary.
+The tests check the required fields, the confidence range and the outgoing schema. With retries disabled, an extra field blocks the answer even if a custom client accepts it.
 
 ## Limits
 
-Schema validation proves output shape, not factual quality. The local client
+Schema validation checks the answer shape. The reader must still check its facts. The local client
 does not call a provider.
 
 Previous: [Action and Flow tools](../15_02_tool_flow/README.md) | Next: [Limits and tool policy](../15_04_controls/README.md)

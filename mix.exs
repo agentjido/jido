@@ -284,6 +284,7 @@ defmodule Jido.MixProject do
          {"Thread Projection", "guides/ai/thread-projection.md"},
          {"Long-Running Conversations", "guides/ai/long-running-conversations.livemd"},
          {"Inference Clients", "guides/ai/inference-clients.md"},
+         {"Run a Release Review", "guides/ai/release-review.md"},
          {"Configure ReqLLM", "guides/ai/req-llm-configuration.livemd"},
          {"Model Capabilities", "guides/ai/model-capabilities.md"},
          {"Tools and Toolsets", "guides/ai/tools-skills-and-toolsets.livemd"},
@@ -376,7 +377,7 @@ defmodule Jido.MixProject do
       # Optional integrations
       {:ecto_sql, "~> 3.14", optional: true},
       {:guarded_struct, "~> 0.1.12", optional: true, only: guarded_struct_envs()},
-      {:html2markdown, "~> 0.3.2", optional: true},
+      {:html2markdown, "~> 0.4.0", optional: true},
       {:opentelemetry_api, "~> 1.0", optional: true},
       {:phoenix_pubsub, "~> 2.1", optional: true},
 
@@ -497,6 +498,7 @@ defmodule Jido.MixProject do
       ["test.authoring"],
       ["test.contracts"],
       ["test.integration"],
+      ["run", "examples/support/migration_guides.exs"],
       ["test.property"],
       ["test.fuzz"],
       ["test.load"],

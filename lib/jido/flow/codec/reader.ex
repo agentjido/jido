@@ -152,6 +152,9 @@ defmodule Jido.Flow.Codec.Reader do
   defp field(:on_error, value, _registry, stored, canonical),
     do: closed(@on_error, value, "on_error", stored, canonical)
 
+  defp field({:module, :flow}, %{"type" => "jido.flow"} = document, registry, stored, canonical),
+    do: field(:inline_flow, document, registry, stored, canonical)
+
   defp field({:module, kind}, value, registry, stored, canonical),
     do: resolve(value, kind, registry, stored, canonical)
 

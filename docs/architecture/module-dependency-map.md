@@ -664,6 +664,7 @@ Disposition terms:
 | Current module | Disposition | Target or reason |
 |---|---|---|
 | `Jido.Flow` | Keep | Canonical declarative graph artifact and authoring API |
+| `Jido.Flow.Builder` | Keep | Assemble data definitions for `Jido.Flow.new/1` with ordinary functions |
 | `Jido.Flow.Codec` | Keep | Flow-owned encoding behavior, if current production use requires it |
 | `Jido.Flow.Component` | Keep | Canonical component union and validation |
 | `Jido.Flow.DSL` | Keep | Compile-time DSL boundary |
@@ -847,12 +848,16 @@ Disposition terms:
 | Current module | Disposition | Target or reason |
 |---|---|---|
 | `Jido.AI` | Keep | Unique top-level first-party Plugin capability and AI public entry point |
+| `Jido.AI.StructuredOutput` | Added internal | Prepares one typed object request, selects an inference client and validates its result |
 | `Jido.AI.Agent` | Keep | Owns the AI Agent `use` contract, installs the AI Plugin, and imports only its explicit authoring macros |
 | `Jido.AI.Agent.DSL` | Removed | Its parsing and validation policy now belongs directly to `Jido.AI.Agent.Plugin`; no forwarding DSL module remains |
 | `Jido.AI.Agent.Plugin` | Keep | Owns AI declarations, normalized authoring data, static prepared tools, the request route, and authoring codecs |
-| `Jido.AI.Budget` | Keep | Request resource limits; do not merge with measured Usage yet |
+| `Jido.AI.Budget` | Keep | Request limits and shared limit checks |
+| `Jido.AI.InferenceAttempt` | Added internal | Invoke optional Plugins for one prepared call before client dispatch |
+| `Jido.Plugin.InferenceBudget` | Added public | Reserve model calls and add completed usage for one local run |
 | `Jido.AI.ContentPartCodec` | Internal | Shares the portable ReqLLM attachment format between Thread projection and tool results |
 | `Jido.AI.Context` | Keep | One model-call lifecycle value |
+| `Jido.AI.Context.Composition` | Added internal | Compose one task with a system profile, a granted projection and selected public messages |
 | `Jido.AI.Context.Identity` | Added internal | Owns deterministic request identity, portable conversion, redaction, and digests |
 | `Jido.AI.Context.Projectable` | Added internal | Owns Runic identity projection for AI Context without a reverse Context dependency |
 | `Jido.AI.Context.Snapshot` | Keep | Owns portable lifecycle inspection records, encoding, and snapshot comparison |
@@ -868,6 +873,7 @@ Disposition terms:
 | `Jido.AI.Toolset` | Keep | Owns selected tool validation, policy, model definitions, and call resolution; it does not read Plugin storage |
 | `Jido.AI.Browser.*` | Add | Owns opt-in web search, fetch, destination policy, and HTTP transport in the AI tools capability |
 | `Jido.AI.Usage` | Keep | Normalized model usage aggregation |
+| `Jido.Plugin.InferenceRecording` | Added public | Opt-in object and text recording, request checks and offline replay |
 | `Jido.AI.ModelOptions` | Internal | Normalizes option keys at the model execution boundary |
 
 ## Target namespace summary

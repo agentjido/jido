@@ -20,6 +20,7 @@ The "API Reference group" column gives the module group in the generated API Ref
 | Write one unit of work | `Jido.Action` | Actions and Flows | [Actions](../actions/actions.md) |
 | Bind an Action to its input and target | `Jido.Instruction` | Actions and Flows | [Instructions and Targets](../actions/instructions.md) |
 | Connect work into a graph | `Jido.Flow` | Actions and Flows | [Flows](../flows/flows.md) |
+| Assemble a Flow with pipes | `Jido.Flow.Builder` | Actions and Flows | [Authoring Runtime Data](../flow-data/authoring-runtime-data.md) |
 | Run an Action or Flow without an Agent | `Jido.Exec` | Actions and Flows | [Execution](../flow-runtime/execution.md) |
 | Define and build Signals | `Jido.Signal` | Signals | [Custom Signals](../signals/signals-and-custom-types.md) |
 | Match Signal types to targets | `Jido.Signal.Router` | Signals | [Signal Routing](../signals/routing-and-router-dsl.md) |

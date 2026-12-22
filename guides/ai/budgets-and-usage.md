@@ -2,6 +2,58 @@
 
 This guide shows how a request's budgets stop work, and where to read the tokens, cost, and time that a request used. Set budgets with `limits`. See [Reasoning Setup](reasoning-flows-models-and-limits.md) for defaults and ranges.
 
+## Share one limit across requests
+
+Two reviewers can each use their last request call at the same time.
+A Flow deadline limits time. A counter in a Reduce accumulator can stop
+the next ordered step. Neither reserves a call for concurrent Map items
+or observes the repair attempts inside a request.
+
+```elixir
+alias Jido.Plugin.InferenceBudget, as: Budget
+
+{result, report} =
+  Budget.with_run([model_calls: 10, total_tokens: 8000, elapsed_ms: 20_000], fn context ->
+    Jido.Exec.run(panel, input, context, deadline_ms: 25_000)
+  end)
+```
+
+Declare `plugins: [Jido.Plugin.InferenceBudget]` on an Agent to require
+a shared allowance. Without a run context, that Agent stops before inference.
+For a standalone Flow, pass the context from `with_run/2` as shown above.
+Agents without the declaration can also accept a run context.
+
+Forward `:jido_ai_budget` in execution context when an Action calls
+`Jido.Agent.cmd/3` or `Jido.AI.generate_object/4`. Keep the context out of
+Agent state, Signals and stored definitions. Join all tasks before the
+callback returns. The owner closes the limit when the callback ends.
+
+- ReAct applies request limits first. A stricter request or Agent limit
+  can stop a request while the run still has capacity. Each model attempt,
+  including a retry, fallback or output repair, needs a run permit.
+- The reservation is atomic. Model calls run outside the reservation process.
+  An error or malformed result still uses its permit. The client receives
+  the shorter remaining timeout and `max_retries: 0`. A custom client
+  must honor these options. The count measures Jido inference attempts.
+- Token and cost checks use reported totals. Calls already in flight can
+  exceed these limits. When a required measurement is missing, later calls
+  stop with `:usage_unavailable` or `:cost_unavailable`. A reported zero
+  cost is valid.
+- Read `report.model_calls`, `usage`, `elapsed_ms`, `in_flight`,
+  `unpriced_calls`, `unmetered_calls` and `stop_reason`. ReAct returns
+  `:blocked` with reason code `:limits`. A direct object call returns
+  `{:error, {:budget, reason}}`. Keep both separate from an undecided vote.
+
+A context can be ready before the run checks for a permit. Follow the
+[offline trace](release-review.md#why-three-preparations-produce-two-calls)
+to compare three preparations with two actual attempts. Use the missing
+usage counters before displaying an aggregate. A zero in a counter alone
+cannot distinguish a missing report from a measured zero.
+
+This scope covers one local run. It does not persist across restart,
+coordinate hosts or cover calls that bypass Jido AI. See
+[18_04 Shared inference budget](https://github.com/agentjido/jido/blob/main/examples/18_model_resilience/18_04_shared_budget/README.md).
+
 ## When limits are checked
 
 `Jido.AI.Budget` checks before starting more work. It does not stop a model call that is running, except that `elapsed_ms` also sets the call's `total_timeout`. A single call can therefore pass a token or cost limit, and the next check stops the request.
@@ -291,7 +343,7 @@ true = abs(total_cost - 0.004) < 1.0e-9
 reply.usage |> Map.keys() |> Enum.sort()
 ```
 
-Token values are what the provider reported through ReqLLM. Cost fields are zero unless the response reports them. A failed call adds no tokens. ReqLLM calculates cost where it has pricing data, and its cost is an estimate, not an invoice.
+Token values come from provider reports through ReqLLM. A missing cost can appear as zero in normalized totals. A failed call can leave its usage unknown. ReqLLM calculates cost where it has pricing data, and its cost is an estimate, not an invoice.
 
 `input_includes_cached` is `true` or `false` when every call agrees, and `:mixed` when calls differ. Use it before you subtract cached tokens from input tokens.
 

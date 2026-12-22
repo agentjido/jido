@@ -79,6 +79,7 @@ jobs:
             command: |
               mix test.authoring --warnings-as-errors
               mix test.examples --warnings-as-errors
+              mix run examples/support/migration_guides.exs
           - name: Properties and fuzz
             command: |
               mix test.property --warnings-as-errors
@@ -226,13 +227,12 @@ jobs:
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
             git cat-file -e "$BASE_SHA^{commit}"
             if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
+              # Only the approved Regulator formatter and Reach entries for PR #622.
+              # Remove this transition after the new lock reaches main.
               base_lock=$(git rev-parse "$BASE_SHA:$lock")
-              # PR #622 approved only the Regulator formatter and Reach entries.
-              # Remove this transition once main contains the new lock.
-              approved_lock=628c4ee9e82e1b0e8d233af810682ff3b0254251
-              if [[ "$base_lock" == b22238aa1335228e3a3805e785d3fbd69811b0f0 &&
-                    "$(git rev-parse "HEAD:$lock")" == "$approved_lock" ]]; then
-                base_lock=$approved_lock
+              if [[ "$base_lock" == 52478c9e54bb75c99247a04ed7dfde2132b2e4bb &&
+                    "$(git rev-parse "HEAD:$lock")" == a181fa8b1f668e8834d4034a06e23e5727bcfacd ]]; then
+                base_lock=a181fa8b1f668e8834d4034a06e23e5727bcfacd
               fi
               git cat-file blob "$base_lock" > "$RUNNER_TEMP/base.lock"
               export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
