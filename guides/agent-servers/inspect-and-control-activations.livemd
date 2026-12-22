@@ -202,7 +202,7 @@ end
 # The cell returns {:shutdown, :idle_timeout}
 ```
 
-The worker exits with a shutdown reason, so the activation stops and does not restart. With `idle_policy: :hibernate`, it saves before it stops. That policy needs persistence.
+The worker exits with a shutdown reason, so the activation stops and does not restart. A persistent instance selects `:hibernate` and saves before it stops unless the Agent opts out with `persistence: false`. Per-Agent idle options do not change the instance timer.
 
 ## Next steps
 

@@ -220,11 +220,17 @@ defmodule Jido.AgentServer.DurableTurn.WaitHostTest do
 
   @tag obligation: "jido.agent_server.durable_turn.I11"
   test "the production host supplies a current clock and durable validation" do
-    context = WaitHost.wait_context(%{custom: true}, "host", nil)
-    assert context.custom
-    assert is_function(context.__jido_wait_host__.clock, 0)
     before = System.system_time(:millisecond)
-    assert context.__jido_wait_host__.clock.() >= before
+    context = WaitHost.wait_context(%{custom: true}, "host", nil)
+    created = System.system_time(:millisecond)
+
+    assert context.custom
+    clock = context.__jido_wait_host__.clock
+    assert is_function(clock, 0)
+    now = clock.()
+    assert now >= min(before, created)
+    assert now <= max(before, created)
+    assert clock.() == now
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I7"
