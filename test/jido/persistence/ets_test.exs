@@ -91,6 +91,8 @@ defmodule Jido.Persistence.ETSTest do
     assert :ok = ETS.validate_options([])
     assert :ok = ETS.validate_options(table: :valid_table)
     assert {:error, _reason} = ETS.validate_options(table: "invalid")
+    assert {:error, "options must be unique"} = ETS.validate_options(table: :a, table: :b)
+    assert {:error, "supports only the :table option"} = ETS.validate_options(table: :a, path: "/tmp")
     assert {:error, _reason} = ETS.validate_options([:not_keyword])
   end
 

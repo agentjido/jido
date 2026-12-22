@@ -30,11 +30,11 @@ defmodule Jido.Persistence.Redis do
       not Keyword.keyword?(opts) ->
         {:error, "options must be a keyword list"}
 
-      Keyword.keys(opts) -- [:command_fn, :prefix] != [] ->
-        {:error, "supports only :command_fn and :prefix options"}
-
       Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) != [] ->
         {:error, "options must be unique"}
+
+      Keyword.keys(opts) -- [:command_fn, :prefix] != [] ->
+        {:error, "supports only :command_fn and :prefix options"}
 
       not is_function(Keyword.get(opts, :command_fn), 1) ->
         {:error, "requires a :command_fn option"}

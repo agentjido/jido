@@ -129,6 +129,20 @@ defmodule Jido.Persistence.FileTest do
     assert {:error, _reason} = FilePersistence.validate_options([:not_keyword])
   end
 
+  test "reports repeated, unsupported and invalid options and operations raise on them" do
+    for {bad, reason} <- [
+          {[path: "/tmp/a", path: "/tmp/b"], "options must be unique"},
+          {[path: "/tmp/a", table: :t], "supports only the :path option"},
+          {[path: :tmp], ":path must be a non-empty string"}
+        ] do
+      assert FilePersistence.validate_options(bad) == {:error, reason}
+
+      assert_raise ArgumentError, "Jido.Persistence.File #{reason}", fn ->
+        FilePersistence.get("key", bad)
+      end
+    end
+  end
+
   defp scan_all(prefix, opts, limit, cursor \\ nil, entries \\ []) do
     assert {:ok, page, next_cursor} = FilePersistence.scan(prefix, cursor, limit, opts)
     entries = entries ++ page
