@@ -496,6 +496,7 @@ defmodule Jido.MixProject do
       ["test.authoring"],
       ["test.contracts"],
       ["test.integration"],
+      ["run", "examples/support/migration_guides.exs"],
       ["test.property"],
       ["test.fuzz"],
       ["test.load"],

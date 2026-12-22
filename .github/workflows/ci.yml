@@ -79,6 +79,7 @@ jobs:
             command: |
               mix test.authoring --warnings-as-errors
               mix test.examples --warnings-as-errors
+              mix run examples/support/migration_guides.exs
           - name: Properties and fuzz
             command: |
               mix test.property --warnings-as-errors

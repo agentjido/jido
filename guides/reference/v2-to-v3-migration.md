@@ -15,9 +15,58 @@ For the standalone Behavior Tree package, see [Behavior Tree migration](behavior
 | `jido_signal` | `2.3.2` |
 | `jido_ai` | `2.4.0` |
 
-The V3 side is this package. Because V3 merges all four packages (`jido`, `jido_action`, `jido_signal`, and `jido_ai`) into `:jido`, remove the split dependencies and replace `Zoi.` with `Jido.Joi.` in V3 code.
+V3 combines `jido`, `jido_action`, `jido_signal`, and `jido_ai` in the `:jido` package.
 
-Port one small Agent end to end before you change the rest, and run your tests after each section.
+1. Run `MIX_ENV=test mix deps.tree` on V2. Save the output and the original lockfile.
+2. Check test helpers and adapters for constraints on Jido, Req, ReqLLM and Zoi.
+3. In a separate checkout, replace the split dependencies with `:jido`. Use `Jido.Joi` for Jido schemas.
+4. Run `MIX_ENV=test mix deps.get`. Update incompatible locked packages selectively. A direct version conflict requires a compatible package release or a change to the consumer. An override can hide that conflict.
+
+Port one small Agent end to end before you change the rest. Run your tests after each section. The examples below share definitions. Run them in order in a fresh VM. The last example sends a model request. Use a scripted client to keep the run offline. In the Jido repository, run `MIX_ENV=test mix run examples/support/migration_guides.exs` to check this guide and the AI testing tutorial without credentials.
+
+### Check the dependency graph in both environments
+
+| Source | Constraint or observation | What to check |
+| --- | --- | --- |
+| [Jido 3.0.0-beta.3](https://github.com/agentjido/jido/blob/v3.0.0-beta.3/mix.exs) | Elixir `~> 1.18`, ReqLLM `~> 1.30`, Zoi `~> 0.19.0` | Check your direct dependencies and the constraints that their dependencies add. |
+| [Jido at 9a7f73bd](https://github.com/agentjido/jido/blob/9a7f73bd/mix.exs) | Also requires Req `~> 0.7` directly. The checked lock selects ReqLLM `1.33.0`. | A version in a lock file is one solution. The requirement in `mix.exs` defines the allowed range. |
+| [Composer lock](https://github.com/lostbean/jido_composer/blob/682c1d919531bf4e389cbed18064dbbe43c0abb3/mix.lock) | ReqLLM `1.21.1` is too old. | Try a targeted update after you change the direct requirements. |
+| Composer test dependency | AgentObs `~> 0.1.7` required Jido `>= 2.3.3 and < 3.0.0-0` in the [migration test](https://github.com/agentjido/jido/issues/650). | A lock update cannot admit V3. Check the test environment separately. |
+| [Vibe](https://github.com/elixir-vibe/vibe/blob/078e617283fe9b8481eb3f6eb30159895be674bd/mix.exs) | The port changed Req from `~> 0.5.18` to `~> 0.7` and refreshed ExGram and Ecto SQL. | These changes apply to that application. Inspect your graph before updating other packages. |
+
+In a disposable checkout, find the packages that require each dependency.
+For example, on Mix 1.20, the arrows below point from each caller to the
+dependency. On older versions, inspect `mix deps.tree` in each environment.
+
+```sh
+for env in dev test; do
+  MIX_ENV="$env" mix deps.tree --format dot --output - | grep -E ' -> "(jido|req|req_llm|zoi)"'
+done
+```
+
+Correct incompatible requirements first. Then try the smallest update that
+fits your graph. Both environments use the same lock file by default.
+
+```sh
+MIX_ENV=dev mix deps.update req_llm
+MIX_ENV=test mix deps.update req_llm
+git diff -- mix.lock
+```
+
+Copy the revised manifest and lock file to a clean checkout without `deps`
+or `_build`. Run the following checks there.
+
+```sh
+MIX_ENV=dev mix deps.get --check-locked
+MIX_ENV=test mix deps.get --check-locked
+MIX_ENV=test mix test
+```
+
+If a test adapter excludes V3, keep its assertions running on the V2 branch.
+Port the same assertions to a compatible adapter or attach a test handler to
+the public telemetry events. Compare event names, counts and metadata on the
+same inputs. Record any missing coverage as a migration blocker. A run that
+omits the adapter cannot verify its behavior.
 
 ## The changes that break the most code
 
@@ -29,7 +78,7 @@ Port one small Agent end to end before you change the rest, and run your tests a
 | `cmd(agent, Action)` or `cmd(agent, {Action, params})` | `cmd(agent, signal)`. Only a `Jido.Signal` is accepted. |
 | `{agent, directives} = cmd(...)` | `{:ok, candidate, directives}`, `{:handoff, candidate, instruction, directives}`, or `{:error, reason}` |
 | An Action returns a partial state map | An Action on an Agent route returns the complete next state |
-| `{:ok, agent} = AgentServer.call(server, signal)` | `{:ok, agent, directives} = Jido.AgentServer.call(server, signal)` |
+| `{:ok, agent} = AgentServer.call(server, signal)` | `{:ok, turn} = Jido.AgentServer.call(server, signal)`. Check `turn.status`. |
 | `AgentServer.call("agent-id", signal)` | Pass a PID or a server name. A string raises `FunctionClauseError`. |
 | Strategies, `on_before_cmd/2`, `on_after_cmd/3` | Removed. Use Actions, Flows, and Plugin callbacks. |
 | `use Jido.Plugin, name: ..., state_key: ..., schema: ...` | `use Jido.Plugin` plus callbacks such as `c:Jido.Plugin.state_spec/1` and `c:Jido.Plugin.reduce/2` |
@@ -147,25 +196,30 @@ Jido checks routes in declaration order and runs the first match. See [Routes an
 `Jido.AgentServer` runs one Turn at a time and commits state before it runs Directives.
 
 ```elixir
-{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+# Current main needs a supervised ETS owner. Beta.3 manages ETS internally.
+if Code.ensure_loaded?(Jido.Persistence.ETS) and function_exported?(Jido.Persistence.ETS, :child_spec, 1) do
+  {:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+end
 
 {:ok, _} = Jido.start_link(name: MigrationGuide.Jido, namespace: "migration-guide/agents", persistence: {Jido.Persistence.ETS, table: :migration_guide})
 
 {:ok, pid} = Jido.start_agent(MigrationGuide.Jido, MigrationGuide.Counter, id: "counter-2")
+:ok = Jido.AgentServer.await_ready(pid)
 ^pid = Jido.whereis_agent(MigrationGuide.Jido, "counter-2")
 
-{:ok, %{state: %{count: 2}}, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(pid, MigrationGuide.Counter.increment_signal!(%{amount: 2}))
 
 %{state: %{count: 2}} = Jido.AgentServer.snapshot(pid).agent
 
 pending = Jido.AgentServer.submit(pid, MigrationGuide.Counter.increment_signal!(%{amount: 1}))
-{:ok, %{state: %{count: 3}}, []} = Jido.AgentServer.await(pending)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.await(pending)
+%{state: %{count: 3}} = Jido.AgentServer.snapshot(pid).agent
 ```
 
 | V2 | V3 |
 | --- | --- |
-| `Jido.AgentServer.call/3` returns `{:ok, agent}` | `{:ok, agent, directives}`. It confirms the commit, not that Directives finished. |
+| `Jido.AgentServer.call/3` returns `{:ok, agent}` | `{:ok, turn}` for an accepted Turn. Check `turn.status` for the outcome. Effects can still be pending after commit. |
 | `call("agent-id", signal)` | Find the PID with `Jido.whereis_agent/3`, or use an Address with `Jido.call/4` |
 | `state(server)` | `Jido.AgentServer.snapshot/2` for Agent state and revisions, or `Jido.AgentServer.status/2` for runtime status |
 | `await_completion/2`, Jido.Await | `Jido.AgentServer.submit/3` and `Jido.AgentServer.await/2` for one Turn |
@@ -177,6 +231,20 @@ pending = Jido.AgentServer.submit(pid, MigrationGuide.Counter.increment_signal!(
 | `adopt_child/4` | `Jido.transfer_agent_ownership/4` with `expected: nil` for first adoption. |
 | `stop_child/3` | `Jido.stop_agent/3` for an Agent started by the application, or `Jido.AgentServer.remove_topology_member/4` for a declared slot. |
 | Jido.AgentServer.State and `:sys.get_state` | `Jido.AgentServer.snapshot/2` and `Jido.AgentServer.status/2` |
+
+For callback registration, read `Jido.AgentServer.status(pid).agent_address.id`. The call returns a Status struct directly. Use the complete address if IDs can repeat across namespaces. If callers can overlap, give each request its own callback key. Otherwise a second caller can clear the active callbacks when it times out.
+
+Wait for `Jido.AgentServer.await_ready/1` after startup. An early call can return `{:error, :not_ready}`. Both `call/3` and `await/2` can return `{:ok, turn}` when the Turn failed. Check `turn.error` on failure. Read committed state with `snapshot/1`. The pure `cmd` result has a different shape.
+
+For example, the partial update fails validation. The server accepts the Turn and leaves the count unchanged.
+
+```elixir
+{:ok, %Jido.AgentServer.TurnResult{status: :failed, error: error}} =
+  Jido.AgentServer.call(pid, MigrationGuide.Counter.partial_signal!(%{amount: 7}))
+
+%Jido.Error.ValidationError{} = error
+%{state: %{count: 3}} = Jido.AgentServer.snapshot(pid).agent
+```
 
 A caller timeout does not cancel a Turn. Use `Jido.AgentServer.cancel_turn/3` or `Jido.cancel_turn/4`. See [Call, Cast, and Await](../agent-servers/send-signals-to-live-agents.livemd).
 
@@ -192,6 +260,8 @@ Jido.Agent.Strategy, the Direct and FSM strategies, `on_before_cmd/2`, and `on_a
 | Checks that need live resources | `c:Jido.Plugin.admit/3` |
 | Updates after each command | `c:Jido.Plugin.reduce/2`, on the field the Plugin owns |
 | Work after commit | A Directive |
+
+If your library generates Agents, keep the workflow definition separate from its runtime state. Generate a route for each input, such as start, resume or timeout. Use `Jido.Joi.struct(MyMachine)` for a machine struct. A plain `Jido.Joi.map()` rejects structs. The [suspension example](#replace-a-suspension-callback) shows how to resume a pending decision.
 
 ## Upgrade the beta FSM Plugin
 
@@ -284,7 +354,95 @@ See [Plugin Design](../plugins/plugin-design.md).
 | `run_instruction/2` | Removed. Route a Signal to an Action or Flow. |
 | The Jido.AgentServer.DirectiveExec protocol | A Plugin that owns the Directive and implements `c:Jido.Plugin.dispatch/4` |
 
+For a custom Directive, define `validate/1` on the Directive module. Return `{:ok, directive}` or `{:error, reason}`. List the module in the owning Plugin's `directives/1` callback. Implement `dispatch/4` on the Plugin. Store a pending approval ID in Agent state before dispatch. On resume, validate the ID and decision before you change the state.
+
 The Server validates the whole batch before commit and runs it after commit. A failed Directive stops the rest of the batch and does not undo the commit.
+
+### Replace a suspension callback
+
+This example sends a request to a local reviewer after commit. A second Signal carries the decision. The Agent accepts it only for the pending request. A rejected decision is a valid business result. A duplicate decision fails the Turn.
+
+```elixir
+defmodule MigrationGuide.Review do
+  defstruct [:id]
+
+  def validate(%__MODULE__{id: id} = request) when is_binary(id) and id != "", do: {:ok, request}
+  def validate(_), do: {:error, :invalid_request}
+end
+
+defmodule MigrationGuide.Notify do
+  use Jido.Plugin
+
+  @impl true
+  def directives(_opts), do: [MigrationGuide.Review]
+
+  @impl true
+  def dispatch(nil, %MigrationGuide.Review{id: id}, _context, _opts) do
+    send(:migration_reviewer, {:review, id})
+    :ok
+  end
+end
+
+defmodule MigrationGuide.Approval do
+  use Jido.Agent, name: "migration_approval", plugins: [MigrationGuide.Notify]
+  alias Jido.Joi
+
+  state do
+    schema Joi.object(%{
+      pending: Joi.string() |> Joi.nullable() |> Joi.default(nil),
+      approved: Joi.boolean() |> Joi.nullable() |> Joi.default(nil)
+    })
+  end
+
+  routes do
+    signal_source "/migration/approval"
+
+    route "review.request", as: :request do
+      action %{id: id}, schema: Joi.object(%{id: Joi.string()}), context: ctx do
+        case ctx.agent_state do
+          %{pending: nil, approved: nil} = state ->
+            {:ok, %{state | pending: id}, [%MigrationGuide.Review{id: id}]}
+
+          _ ->
+            {:error, "Review already started"}
+        end
+      end
+    end
+
+    route "review.decide", as: :decide do
+      action %{id: id, approved: approved},
+             schema: Joi.object(%{id: Joi.string(), approved: Joi.boolean()}),
+             context: ctx do
+        case ctx.agent_state do
+          %{pending: ^id} = state -> {:ok, %{state | pending: nil, approved: approved}}
+          _ -> {:error, "No matching review"}
+        end
+      end
+    end
+  end
+end
+
+true = Process.register(self(), :migration_reviewer)
+{:ok, reviewer} = Jido.start_agent(MigrationGuide.Jido, MigrationGuide.Approval, id: "review-1", persistence: false)
+:ok = Jido.AgentServer.await_ready(reviewer)
+request = MigrationGuide.Approval.request_signal!(%{id: "item-7-v2"})
+{:ok, %{status: :committed}} = Jido.AgentServer.call(reviewer, request)
+
+receive do
+  {:review, "item-7-v2"} -> :ok
+after
+  5_000 -> raise "Missing review notification"
+end
+
+decision = MigrationGuide.Approval.decide_signal!(%{id: "item-7-v2", approved: false})
+{:ok, %{status: :committed}} = Jido.AgentServer.call(reviewer, decision)
+{:ok, %{status: :failed}} = Jido.AgentServer.call(reviewer, decision)
+%{pending: nil, approved: false} = Jido.AgentServer.snapshot(reviewer).agent.state
+:ok = Jido.stop_agent(MigrationGuide.Jido, reviewer)
+true = Process.unregister(:migration_reviewer)
+```
+
+This local example uses one reviewer and one immutable item revision. For a real approval, authenticate the reviewer and bind the request ID to the exact revision shown. Use a durable delivery mechanism when a notification must survive a crash.
 
 ## Sensors, schedules, pods, and pools
 
@@ -312,7 +470,7 @@ Agent in the same instance without checkpoints.
 {:ok, durable} = Jido.start_agent(MigrationGuide.Jido, MigrationGuide.Counter, id: "counter-3")
 :ok = Jido.AgentServer.await_ready(durable)
 
-{:ok, %{state: %{count: 5}}, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(durable, MigrationGuide.Counter.increment_signal!(%{amount: 5}))
 
 :ok = Jido.stop_agent(MigrationGuide.Jido, durable)
@@ -341,6 +499,8 @@ V3 has no reader for V2 records. To keep stored Agents:
 Do not run V2 and V3 writers against the same records. See [Durable Agent Activation](../durability/durable-agent-activation.livemd).
 
 ## Actions and execution
+
+For a V2 Action with `schema: []`, check which fields the Action reads. Use `Jido.Joi.object(%{})` for empty input or `Jido.Joi.map()` to accept a map with arbitrary keys. Prefer a fixed schema for known fields. Move a custom workflow outcome from the third tuple element into the result map. V3 uses the third element for effects.
 
 ```elixir
 defmodule MigrationGuide.CreateOrder do
@@ -464,7 +624,7 @@ Jido.AI.Reasoning.ReAct = MigrationGuide.MathAgent.reasoning()
 | V2 | V3 |
 | --- | --- |
 | `use Jido.AI.Agent, model: :fast, tools: [...], system_prompt: "..."` | An `ai do` block with `reasoning` and `tools`, as above |
-| `MathAgent.ask_sync(pid, text)` | `Jido.AgentServer.call/3` with `request_signal!/1`. The reply is a Directive. |
+| `MathAgent.ask_sync(pid, text)` | `Jido.AgentServer.call/3` with `request_signal!/1`. Check `turn.status`, then read the reply Signal from `turn.reply` and check `turn.reply.data.status`. |
 | `MathAgent.ask_sync(pid, text, tool_context: %{locale: "en"})` | `Jido.AgentServer.call(pid, signal, context: %{locale: "en"})` |
 | Jido.AI.CoTAgent, CoDAgent, AoTAgent, ToTAgent, GoTAgent, TRMAgent, AdaptiveAgent | `use Jido.AI.Agent` with the matching [reasoning Flow](reasoning-strategy-matrix.md) |
 | Jido.AI.Reasoning.*.Strategy, Machine, CLIAdapter | The Flow modules, such as `Jido.AI.Reasoning.ChainOfThought` |
@@ -476,13 +636,23 @@ Jido.AI.Reasoning.ReAct = MigrationGuide.MathAgent.reasoning()
 | Jido.AI.Test, TestCase | A local `Jido.AI.InferenceClient`. See [Test AI Agents](../ai/testing-ai-agents.livemd). |
 
 In V3, give `request_signal!/1` the reasoning Flow input. Pass tool context
-as a separate option to `Jido.AgentServer.call/3`. The tool Action can read
+as a separate option to `Jido.AgentServer.call/3`. This request needs a configured provider or a scripted inference client. The tool Action can read
 `context.locale` in its `run/2` callback.
 
 ```elixir
+{:ok, _instance} = Jido.start_link(name: MathInstance, namespace: "math-example")
+{:ok, pid} = Jido.start_agent(MathInstance, MigrationGuide.MathAgent, id: "math")
+:ok = Jido.AgentServer.await_ready(pid)
 signal = MigrationGuide.MathAgent.request_signal!(%{input: "What is 19 + 23?"})
-{:ok, _turn} = Jido.AgentServer.call(pid, signal, context: %{locale: "en"})
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: reply}} =
+  Jido.AgentServer.call(pid, signal, context: %{locale: "en"})
+
+%{status: :completed, output: answer} = reply.data
 ```
+
+For in-memory ReAct streaming, set `stream: true` in the request. Pass `jido_ai_dispatch: {:pid, target: self()}` in the call context. Track each stream by `stream_id`. A new model call can start its sequence at zero again. See [ReAct reasoning](../ai/react-reasoning.livemd).
+
+Use tool telemetry for timing and correlation. In this version, supervise `Jido.Telemetry.AI` to receive tool start and stop events. Tool arguments and output stay out of telemetry. If the interface needs the output, send the permitted fields from the tool through an application callback. Use `context.jido_tool_call_id` to associate the result with a ReAct tool call in this version. The beta.3 Action context lacks this ID.
 
 ## Browser tools
 
