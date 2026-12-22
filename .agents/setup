@@ -45,14 +45,16 @@ step() {
   echo "<== $current_step step_ms=$(($(now) - step_start))"
 }
 
-# Retries one external command at most $1 times with a short backoff.
+# Retries one external command at most $1 times with a short backoff and
+# returns the last attempt's exit code, such as 124 from timeout.
 retry() {
-  local attempts=$1 n=1
+  local attempts=$1 n=1 rc
   shift
   until "$@"; do
+    rc=$?
     if ((n >= attempts)); then
-      echo "giving up after $n attempts: $*" >&2
-      return 1
+      echo "giving up after $n attempts (rc=$rc): $*" >&2
+      return "$rc"
     fi
     echo "attempt $n failed, retrying: $*" >&2
     sleep $((n * 2))
@@ -78,13 +80,13 @@ check_v3() {
   }
 }
 
-# Native dependencies need a C toolchain when they compile later.
+# Native dependencies need a C and C++ toolchain when they compile later.
+# dpkg status, not command lookup, decides: cc and make can exist without g++.
 install_system_packages() {
-  local pkgs=()
-  command -v cc >/dev/null 2>&1 && command -v make >/dev/null 2>&1 || pkgs+=(build-essential)
-  command -v curl >/dev/null 2>&1 || pkgs+=(curl)
-  command -v unzip >/dev/null 2>&1 || pkgs+=(unzip)
-  [[ -s /etc/ssl/certs/ca-certificates.crt ]] || pkgs+=(ca-certificates)
+  local pkgs=() pkg
+  for pkg in build-essential g++ curl unzip ca-certificates; do
+    [[ $(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null) == 'install ok installed' ]] || pkgs+=("$pkg")
+  done
   if ((${#pkgs[@]} == 0)); then
     echo "system packages already installed"
     return
@@ -94,7 +96,8 @@ install_system_packages() {
 }
 
 fetch() {
-  curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 \
+  # --retry 2 makes at most 3 attempts, like retry 3.
+  curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 600 \
     "https://builds.hex.pm/builds/$1" -o "$tmp/$2"
   echo "$3  $tmp/$2" | sha256sum -c -
 }
@@ -135,7 +138,7 @@ fetch_deps() {
   sha256sum -c "$tmp/key"
 }
 
-step "check tools" require_tools date mktemp sudo sha256sum tar timeout grep
+step "check tools" require_tools date mktemp sudo sha256sum tar timeout grep dpkg-query
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 echo "repo $PWD"
 export PATH=/usr/local/bin:$PATH
