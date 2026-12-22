@@ -17,6 +17,7 @@ calls it. From a numbered lesson, `support/` belongs to that lesson,
 | [Offline inference client](offline_inference_client.ex) | Fixed model responses. The caller supplies the client in execution context. See [offline testing](../15_ai_agents/15_14_offline_testing/README.md). |
 | [Job runner](job_runner.exs) | A test barrier that holds a job until the test releases it. |
 | [Link test](lesson_links_test.exs) | Checks the index, neighboring lessons and file references when you run the examples. |
+| [Migration guide checks](migration_guides.exs) | Runs the migration and AI testing examples from the guides with the offline client. Run `MIX_ENV=test mix run examples/support/migration_guides.exs` from the repository root. |
 
 Follow [one delivery](../24_application_patterns/24_07_recoverable_external_delivery/README.md)
 from the [Agent](recoverable_delivery/recoverable_delivery.ex) to the
