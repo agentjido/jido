@@ -2829,7 +2829,7 @@
         "jido.ai.react.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 42,
+          "passing": 43,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2856,6 +2856,7 @@
             "test conversation projection keeps complete recent turns within its configured window",
             "test conversation projection removes an incomplete tool exchange but keeps later messages",
             "test disabled tool policy sends no definitions and forbids provider tool use",
+            "test each Action gets its own model call ID even when the caller supplies a different value",
             "test eight rounds with large tool results retain compact attempt snapshots",
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",
@@ -2907,7 +2908,7 @@
         "jido.ai.react.I2": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 42,
+          "passing": 43,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2934,6 +2935,7 @@
             "test conversation projection keeps complete recent turns within its configured window",
             "test conversation projection removes an incomplete tool exchange but keeps later messages",
             "test disabled tool policy sends no definitions and forbids provider tool use",
+            "test each Action gets its own model call ID even when the caller supplies a different value",
             "test eight rounds with large tool results retain compact attempt snapshots",
             "test eight sequential tool rounds keep bounded Runic identity state",
             "test elapsed budget becomes the provider whole-call timeout",

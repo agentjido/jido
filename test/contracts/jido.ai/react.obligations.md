@@ -29,7 +29,7 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I1 — Validated tool execution
 
 - **scope:** `Jido.AI.Reasoning.ReAct.Actions.ExpandNext`, `ExecuteTool`
-- **must:** Resolve every requested tool through the selected Toolset before execution. Execute only validated calls and return a safe tool error for an Action, Flow, or source failure.
+- **must:** Resolve every requested tool through the selected Toolset before execution. Execute only validated calls. Give the Action the original model call ID in `context[:jido_tool_call_id]`, including after review and restart. Replace any caller value for that key. Return a safe tool error for an Action, Flow, or source failure.
 - **kind:** functional
 - **status:** active
 

@@ -29,6 +29,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
+  @tag obligation: ["jido.ai.react.I1", "jido.ai.react.I2"]
   test "each Action gets its own model call ID even when the caller supplies a different value" do
     owner = self()
 
