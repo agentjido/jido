@@ -29,6 +29,15 @@ defmodule Jido.OpenWorkflowTest do
     end
   end
 
+  defmodule Multiply do
+    use Jido.Action,
+      name: "ows_multiply",
+      schema: Jido.Joi.object(%{"value" => Jido.Joi.integer(), "by" => Jido.Joi.integer()})
+
+    @impl true
+    def run(%{"value" => value, "by" => by}, _context), do: {:ok, %{"product" => value * by}}
+  end
+
   defmodule WorkflowAgent do
     use Jido.Agent,
       name: "ows_test_agent",
@@ -137,6 +146,76 @@ defmodule Jido.OpenWorkflowTest do
       assert {:error, error} = OpenWorkflow.compile(document(tasks))
       assert error.details.ows_reason == reason
     end
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I1"
+  test "rejects documents outside the supported profile at the offending path" do
+    set = %{"set" => %{}}
+
+    for {document, path, reason} <- [
+          {put_in(document([%{"a" => set}]), ["document", "dsl"], "1.0.0"), ["document", "dsl"], :unsupported_version},
+          {put_in(document([%{"a" => set}]), ["document", "name"], "Bad Name"), ["document", "name"],
+           :invalid_document},
+          {put_in(document([%{"a" => set}]), ["document", "version"], "one"), ["document", "version"],
+           :invalid_document},
+          {put_in(document([%{"a" => set}]), ["document", "version"], 1), ["document", "version"], :invalid_document},
+          {Map.put(document([%{"a" => set}]), "evaluate", %{"language" => "js"}), ["evaluate"], :unsupported_feature},
+          {document([]), ["do"], :invalid_document},
+          {document([%{"a" => set, "b" => set}]), ["do", 0], :invalid_document},
+          {document([%{"a" => set}, %{"a" => set}]), ["do", 1, "a"], :duplicate_task},
+          {document([%{"a" => "set"}]), ["do", 0, "a"], :invalid_document},
+          {document([%{"a" => %{"set" => %{}, "raise" => %{}}}]), ["do", 0, "a"], :invalid_document},
+          {document([%{"a" => %{"set" => %{}, "timeout" => 5}}]), ["do", 0, "a", "timeout"], :unsupported_feature},
+          {document([%{"a" => %{"set" => 5}}]), ["do", 0, "a", "set"], :invalid_document},
+          {document([%{"a" => %{"raise" => %{"error" => "ref"}}}]), ["do", 0, "a", "raise", "error"],
+           :unsupported_feature},
+          {document([%{"a" => %{"raise" => %{"error" => %{"type" => "urn:e", "status" => "bad"}}}}]),
+           ["do", 0, "a", "raise", "error", "status"], :invalid_document},
+          {document([%{"a" => %{"switch" => [%{"x" => %{"then" => "end"}}, %{"y" => %{"then" => "end"}}]}}]),
+           ["do", 0, "a", "switch"], :invalid_document},
+          {document([%{"a" => %{"fork" => %{"branches" => [%{"b" => set}]}}}]), ["do", 0, "a", "fork"],
+           :unsupported_feature},
+          {document([%{"a" => %{"emit" => %{"event" => %{"with" => %{"source" => "/test"}}}}}]),
+           ["do", 0, "a", "emit", "event", "with"], :invalid_document},
+          {document([%{"a" => %{"for" => %{"in" => [1], "each" => "x", "at" => "x"}, "do" => [%{"b" => set}]}}]),
+           ["do", 0, "a", "for"], :invalid_document},
+          {document([%{"a" => %{"for" => %{"in" => [1]}, "do" => [%{"b" => set}, %{"c" => set}]}}]),
+           ["do", 0, "a", "do"], :unsupported_feature},
+          {document([%{"a" => %{"try" => [%{"b" => set}], "catch" => %{"as" => "input"}}}]),
+           ["do", 0, "a", "catch", "as"], :unsupported_feature},
+          {document([%{"a" => %{"call" => "unknown"}}]), ["do", 0, "a", "call"], :unsupported_feature}
+        ] do
+      assert {:error, %Error.ValidationError{details: %{path: ^path, ows_reason: ^reason}}} =
+               OpenWorkflow.compile(document),
+             "expected #{reason} at #{inspect(path)}"
+    end
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I1"
+  test "the calls registry accepts only named Jido Action modules" do
+    tasks = [%{"a" => %{"set" => %{}}}]
+
+    for {opts, path, reason} <- [
+          {[calls: %{"multiply" => String}], ["calls", "multiply"], :invalid_registry},
+          {[calls: %{multiply: Multiply}], ["calls"], :invalid_registry},
+          {[calls: [{"multiply", Multiply}]], ["calls"], :invalid_registry},
+          {[timeout: 5], [], :invalid_options}
+        ] do
+      assert {:error, %Error.ValidationError{details: %{path: ^path, ows_reason: ^reason}}} =
+               OpenWorkflow.compile(document(tasks), opts)
+    end
+  end
+
+  @tag obligation: "jido.plugin.open_workflow.I2"
+  test "call runs a registered Action with templated arguments" do
+    tasks = [
+      %{"multiply" => %{"call" => "multiply", "with" => %{"value" => "${ .value }", "by" => 3}}},
+      %{"report" => %{"set" => %{"answer" => "${ .product }"}}}
+    ]
+
+    assert {:ok, flow} = OpenWorkflow.compile(document(tasks), calls: %{"multiply" => Multiply})
+    assert {:ok, %{"answer" => 12}} = Exec.run(flow, %{"value" => 4})
+    assert {:error, _reason} = Exec.run(flow, %{"value" => "four"})
   end
 
   @tag obligation: "jido.plugin.open_workflow.I1"
