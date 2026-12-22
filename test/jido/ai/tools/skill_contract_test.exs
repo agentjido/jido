@@ -107,6 +107,66 @@ defmodule Jido.AI.Tools.SkillContractTest do
              Skill.discover([first_root, second_root])
   end
 
+  @tag :tmp_dir
+  test "discovery names the reason a SKILL.md file is invalid", %{tmp_dir: tmp_dir} do
+    long = String.duplicate("a", 1_025)
+
+    for {{directory, content}, reason} <- [
+          {{"plain", "No frontmatter.\n"}, :missing_frontmatter},
+          {{"open", "---\nname: open\n"}, :unterminated_frontmatter},
+          {{"yaml", "---\nname: [yaml\n---\n"}, {:invalid_yaml, :any}},
+          {{"list", "---\n- item\n---\n"}, :invalid_utf8_or_frontmatter},
+          {{"binary", <<"---\nname: binary\n---\n", 255>>}, :invalid_utf8_or_frontmatter},
+          {{"nameless", "---\ndescription: Missing name.\n---\n"}, :name_required},
+          {{"Upper", "---\nname: Upper\ndescription: Bad case.\n---\n"}, :invalid_name},
+          {{"quiet", "---\nname: quiet\n---\n"}, :description_required},
+          {{"long", "---\nname: long\ndescription: #{long}\n---\n"}, :description_too_large}
+        ] do
+      root = Path.join(tmp_dir, directory)
+      File.mkdir_p!(Path.join(root, directory))
+      File.write!(Path.join([root, directory, "SKILL.md"]), content)
+
+      assert {:error, {:invalid_skill_file, path, actual}} = Skill.discover([root])
+      assert path == Path.join([root, directory, "SKILL.md"])
+
+      if reason == {:invalid_yaml, :any} do
+        assert {:invalid_yaml, message} = actual
+        assert is_binary(message)
+      else
+        assert actual == reason
+      end
+    end
+
+    missing = Path.join(tmp_dir, "missing")
+    assert {:error, {:invalid_skill_root, ^missing, :enoent}} = Skill.discover([missing])
+  end
+
+  @tag :tmp_dir
+  test "invalid roots, sources and tool calls return typed errors", %{tmp_dir: tmp_dir} do
+    root = Path.join(tmp_dir, "skills")
+    write_skill(root, "safe-skill", "Use trusted instructions.", "Stay within scope.\n")
+    config = %{"roots" => [root]}
+
+    assert_raise ArgumentError, ~r/invalid skill roots/, fn -> Skill.source([""]) end
+    assert Skill.discover(root) == {:error, :invalid_skill_roots}
+    assert Skill.discover([:root]) == {:error, :invalid_skill_roots}
+    assert Skill.load(root, "safe-skill") == {:error, :invalid_skill_request}
+
+    assert {:ok, %{name: "safe-skill"}} =
+             Skill.run_tool(%{name: "load_skill", arguments: %{"name" => "safe-skill"}}, config, %{})
+
+    for {call, source, reason} <- [
+          {%{name: "load_skill", arguments: %{"name" => ""}}, config, :invalid_skill_name},
+          {%{name: "load_skill", arguments: "safe-skill"}, config, :invalid_skill_name},
+          {%{name: "load_skill", arguments: %{name: "safe-skill"}}, %{roots: root}, :invalid_skill_source},
+          {%{name: "load_skill", arguments: %{name: "safe-skill"}}, [root], :invalid_skill_source},
+          {%{name: "run_script", arguments: %{}}, config, {:unknown_skill_tool, "run_script"}},
+          {%{arguments: %{}}, config, :invalid_skill_tool_call}
+        ] do
+      assert Skill.run_tool(call, source, %{}) == {:error, reason}
+    end
+  end
+
   defp write_skill(root, name, description, instructions, extra_frontmatter \\ "") do
     directory = Path.join(root, name)
     File.mkdir_p!(directory)
