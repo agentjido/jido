@@ -3,7 +3,7 @@
 Mix.install([
   {:jido, path: Path.expand("../..", __DIR__), override: true},
   {:jido_character, "~> 1.0"},
-  {:jido_memory, github: "agentjido/jido_memory", ref: "b1ec61127729289e542dd4050d7b101b20aae96d"}
+  {:jido_memory, github: "agentjido/jido_memory", ref: "20afd79d21545a5eb6901c79038bafd3587ae367"}
 ])
 
 defmodule ReleaseReview.Vote do
