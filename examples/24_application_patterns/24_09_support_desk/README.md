@@ -62,3 +62,5 @@ across Agent process replacement. Production admission, policy and delivery
 remain application responsibilities.
 
 Previous: [Controlled Agent Upgrade](../24_08_controlled_agent_upgrade/README.md)
+
+Next: [Generated Approval](../24_10_generated_approval/README.md)

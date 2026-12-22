@@ -246,12 +246,7 @@ defmodule Jido.AI.Conversation.ContractTest do
              {:image_url, nil, "https://example.com/image.png"}
            ]
 
-    [reasoning] = restored_assistant.reasoning_details
-    assert field(reasoning, :text) == "Short reasoning"
-    assert field(reasoning, :signature) == "opaque"
-    assert field(reasoning, :provider) == "openai"
-    assert field(reasoning, :format) == "contract"
-    assert field(reasoning, :index) == 0
+    assert restored_assistant.reasoning_details == assistant.reasoning_details
 
     assert restored_user.metadata.jido.source == %{
              type: :thread_entry,
@@ -262,6 +257,54 @@ defmodule Jido.AI.Conversation.ContractTest do
            }
 
     assert restored_assistant.metadata.jido.source.seq == 1
+  end
+
+  @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I4"]
+  test "a saved tool exchange restores typed reasoning details for the next provider request" do
+    for provider <- [:openai, :openai_codex] do
+      call = ReqLLM.ToolCall.new("read-1", "read", "{}")
+
+      detail = %ReqLLM.Message.ReasoningDetails{
+        provider: provider,
+        index: 2,
+        text: "Read the file",
+        signature: "opaque",
+        encrypted?: true,
+        format: "responses",
+        provider_data: %{"id" => "rs_2", "summary" => []}
+      }
+
+      assistant = %{ReqLLM.Context.assistant("", tool_calls: [call]) | reasoning_details: [detail]}
+      result = ReqLLM.Context.tool_result("read-1", "read", %{ok: true})
+
+      session =
+        Session.new()
+        |> append!(assistant, 2)
+        |> append!(result, 3)
+        |> Session.encode()
+        |> JSON.encode!()
+        |> JSON.decode!()
+        |> Session.decode!()
+
+      assert [%{"index" => 2, "provider" => name}] = hd(session.thread.entries).payload["reasoning_details"]
+      assert name == Atom.to_string(provider)
+      assert {:ok, %{context: %{messages: [restored, tool]}}} = Projection.context(session)
+      assert restored.reasoning_details == [detail]
+      assert [%{id: "read-1"}] = restored.tool_calls
+      assert tool.tool_call_id == "read-1"
+    end
+  end
+
+  @tag obligation: "jido.ai.conversation.I4"
+  test "invalid portable reasoning fails projection without creating provider atoms" do
+    unknown = "unknown_provider_#{System.unique_integer([:positive])}"
+
+    for bad <- [%{"provider" => unknown}, %{"index" => "wrong"}, 42] do
+      message = %{role: :assistant, content: "answer", reasoning_details: [bad]}
+      assert {:error, :invalid_context} = Projection.context(append!(Session.new(), message, 1))
+    end
+
+    assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
   end
 
   @tag obligation: ["jido.ai.conversation.I1", "jido.ai.conversation.I4"]
@@ -512,6 +555,4 @@ defmodule Jido.AI.Conversation.ContractTest do
       content -> content |> Enum.filter(&(&1.type == :text)) |> Enum.map_join(& &1.text)
     end
   end
-
-  defp field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
 end

@@ -25,7 +25,9 @@ defmodule TestingAIGuide.LookupTicket do
 
   @impl true
   def run(%{ticket_id: "T-404"}, _context), do: {:error, Jido.Error.execution_error("ticket not found")}
-  def run(%{ticket_id: ticket_id}, _context), do: {:ok, %{ticket_id: ticket_id, state: "open"}}
+  def run(%{ticket_id: ticket_id}, context) do
+    {:ok, %{ticket_id: ticket_id, state: "open", call_id: context[:jido_tool_call_id]}}
+  end
 end
 
 defmodule TestingAIGuide.SupportAgent do
@@ -206,7 +208,11 @@ defmodule TestingAIGuide.RequestTest do
     [first, second] = ScriptedModel.calls()
     assert Enum.map(first.options[:tools], & &1.name) == ["lookup_ticket"]
     assert Enum.map(second.messages, & &1.role) == [:system, :user, :assistant, :tool]
-    assert List.last(second.messages).metadata.tool_output == %{"ticket_id" => "T-1", "state" => "open"}
+    assert List.last(second.messages).metadata.tool_output == %{
+             "ticket_id" => "T-1",
+             "state" => "open",
+             "call_id" => "call-1"
+           }
   end
 
   test "a tool error reaches the model and the request still completes" do
@@ -279,13 +285,16 @@ defmodule TestingAIGuide.ServerTest do
     {:ok, server} = Jido.start_agent(instance, SupportAgent, id: "support-1")
     :ok = Jido.AgentServer.await_ready(server)
 
-    assert {:ok, agent, [%{signal: reply}]} =
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: reply}} =
              Jido.AgentServer.call(server, SupportAgent.request_signal!(%{input: "Hi"}),
                context: %{jido_ai_inference_client: ScriptedModel}
              )
 
-    assert reply.data.output == "Hello from the server."
-    assert Jido.AgentServer.snapshot(server).agent.state.session == agent.state.session
+    assert %{status: :completed, output: "Hello from the server."} = reply.data
+
+    thread = Jido.AgentServer.snapshot(server).agent.state.session.thread
+    messages = Jido.Thread.filter_by_kind(thread, :ai_message)
+    assert Enum.map(messages, & &1.payload["role"]) == ["user", "assistant"]
   end
 end
 

@@ -73,6 +73,14 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     assert {:error, :invalid_profile} = Context.compose("Vote", profile: Messages.new([Messages.user("private")]))
     assert {:error, :invalid_history} = Context.compose("Vote", history: [Messages.system("untrusted")])
     assert {:error, :invalid_history} = Context.compose("Vote", history: [%{text: "ballot"}])
+
+    profile = %{Messages.new([]) | messages: [Messages.system("role") | :invalid]}
+    history = [Messages.user("public") | :invalid]
+    assert {:error, :invalid_profile} = Context.compose("Vote", profile: profile)
+    assert {:error, :invalid_history} = Context.compose("Vote", history: history)
+    assert {:error, :invalid_history} = Context.compose("Vote", history: history, history_limit: 1)
+    assert {:error, :invalid_history} = Context.compose("Vote", history: history, history_limit: 0)
+
     assert {:error, :invalid_history_limit} = Context.compose("Vote", history_limit: -1)
     assert {:ok, context} = Context.compose("Vote", history: [Messages.user("private")], history_limit: 0)
     assert text_sent(context) == [user: "Vote"]
