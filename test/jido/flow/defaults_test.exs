@@ -142,6 +142,22 @@ defmodule Jido.Flow.DefaultsTest do
             }} = Jido.Flow.encode_defaults(%{:mode => :safe, "mode" => "fast"}, OpenFlow)
   end
 
+  test "names the code and path of each rejected default" do
+    for {result, code, path} <- [
+          {Jido.Flow.normalize_defaults(%{1 => true}, ConfiguredFlow), :invalid_field, ["1"]},
+          {Jido.Flow.normalize_defaults(%{:retries => 1, "retries" => 2}, ConfiguredFlow), :duplicate_field,
+           ["retries"]},
+          {Jido.Flow.normalize_defaults(%{"config" => %{1 => 2}}, OpenFlow), :non_portable_default, ["config", "1"]},
+          {Jido.Flow.normalize_defaults(%{"items" => [1 | 2]}, OpenFlow), :non_portable_default, ["items"]},
+          {Jido.Flow.encode_defaults(%{"items" => [:fast]}, OpenFlow), :ambiguous_default, ["items", 0]},
+          {Jido.Flow.encode_defaults(%{"config" => %{1 => 2}}, OpenFlow), :non_portable_default, ["config", "1"]},
+          {Jido.Flow.decode_defaults(%{}, :not_a_flow), :invalid_target, []},
+          {Jido.Flow.decode_defaults(%{}, "configured_flow"), :invalid_target, []}
+        ] do
+      assert {:error, %Jido.Error.ValidationError{details: %{code: ^code, path: ^path}}} = result
+    end
+  end
+
   test "rejects invalid subjects and non-object schemas" do
     assert {:error, %Jido.Error.ValidationError{}} =
              Jido.Flow.normalize_defaults([], ConfiguredFlow)
