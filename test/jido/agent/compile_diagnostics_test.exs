@@ -322,4 +322,49 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     assert {:returned, {:ok, modules, _info}} = result
     assert Module.concat([Jido, Test, "Top#{id}"]) in modules
   end
+
+  test "the route and section DSL names each malformed declaration at compile time" do
+    for {body, message} <- [
+          {~s|routes do\n route "work.run" do\n log "x"\n end\n end|,
+           "A route body contains an unsupported declaration"},
+          {~s|routes do\n route "work.run" do\n forward to: parent()\n state :unchanged\n end\n end|,
+           "A forward or transform route body can contain only its handler"},
+          {~s|routes do\n route "work.run" do\n forward to: parent(), via: :bus\n end\n end|,
+           "Forward requires only one explicit :to destination"},
+          {~s|routes do\n route "work.run" do\n action :bad\n end\n end|, "Invalid inline Action"},
+          {~s|routes do\n route "work.run" do\n flow name: "work"\n end\n end|, "Inline Flow requires a body"},
+          {~s|routes do\n route "work.run" do\n flow :bad\n end\n end|, "Invalid inline Flow"},
+          {~s|routes do\n route "work.run" do\n flow [name: "a", name: "b"] do\n output 1\n end\n end\n end|,
+           "Inline Flow requires unique keyword options"},
+          {~s|routes do\n route "work.run" do\n transform 1, 2, 3\n end\n end|,
+           "Transform requires one argument or ordinary clauses"},
+          {~s|routes do\n route "work.run" do\n transform do\n a, b -> a\n end\n end\n end|,
+           "Transform clauses must each have one argument"},
+          {~s|routes do\n route "work.run" do\n transform do\n :ok\n end\n end\n end|,
+           "A transform without an argument requires clauses"},
+          {~s|routes do\n route "work.run", Jido.Test.Missing do\n state :bogus\n end\n end|,
+           "State must be :unchanged or select from output"},
+          {~s|routes do\n route "work.run", Jido.Test.Missing do\n reply :done\n end\n end|,
+           "Reply requires one literal Signal type and one output selector"},
+          {~s|routes do\n route "work.run", Jido.Test.Missing do\n state from: output([1])\n end\n end|,
+           "Output selector paths contain only literal atom or string fields"},
+          {~s|routes do\n route "work.run", Jido.Test.Missing do\n state from: input()\n end\n end|,
+           "Result mappings require output() or output(path)"},
+          {~s|routes do\n end\n routes do\n end|, "Agent section routes can be declared only once"},
+          {~s|routes do\n signal_source "/a"\n signal_source "/b"\n end|, "Agent field can be declared only once"},
+          {~s|state do\n ecto Jido.Test.A, Jido.Test.B\n end|, "Agent state accepts only ecto SchemaModule"}
+        ] do
+      source = """
+      defmodule Jido.Test.MalformedRoute#{suffix()} do
+        use Jido.Agent, name: "malformed_route"
+        #{body}
+      end
+      """
+
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        error = assert_raise CompileError, fn -> Code.compile_string(source, "malformed_route.ex") end
+        assert Exception.message(error) =~ message, "expected #{inspect(message)} for:\n#{body}"
+      end)
+    end
+  end
 end
