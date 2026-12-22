@@ -1,8 +1,8 @@
 # Flight Booking Approval Workflow
 
 This Livebook uses the complete `24_01` example. You will search for a flight,
-select one offer, inspect the approval Directive, and submit one booking through
-a local adapter.
+select one offer, read the review a person approves, inspect the approval
+Directive, and submit one booking through a local adapter.
 
 The example has no network calls and needs no credentials. Run each cell in
 order.
@@ -28,6 +28,7 @@ example_files = [
   "ports.ex",
   "support/adapters.ex",
   "booking_plugin.ex",
+  "review.ex",
   "booking_actions.ex",
   "search_flow.ex",
   "approval_workflow.ex"
@@ -44,14 +45,16 @@ alias Jido.Examples.ApprovalWorkflow, as: Example
 
 alias Jido.Examples.ApprovalWorkflow.{
   FakeBookingAPI,
-  FixtureSearch
+  FixtureSearch,
+  Review
 }
 ```
 
 ## See The Commit Boundary
 
 Each public command starts one Agent Turn. Search and selection commit state.
-Approval commits `:submitting` state and a typed Directive. Plugin dispatch can
+Approval repeats the review a person saw. The Agent compares it with the
+current selection, then commits `:submitting` state and a typed Directive. Plugin dispatch can
 start only after that commit. The provider result returns as a Signal and starts
 a later Turn.
 
@@ -75,7 +78,8 @@ sequenceDiagram
     Server->>Server: commit awaiting_approval
     Server-->>Developer: selected Agent
 
-    Developer->>Server: approve_booking(booking context)
+    Developer->>Server: approve_booking(review, booking context)
+    Server->>Server: compare the review with the current selection
     Server->>Server: commit submitting + SubmitBooking
     Server-->>Developer: submitting Agent
     Note over Server,Plugin: Directive dispatch starts after the state commit
@@ -100,13 +104,14 @@ starts a new one. Livebook owns the local booking adapter process.
 
 agent_id = "approval-workflow-livebook"
 
-case Jido.whereis_agent(agent_id) do
+case Jido.whereis_agent(Jido.Default, agent_id) do
   nil -> :ok
-  prior_server -> Jido.stop_agent(prior_server)
+  prior_server -> Jido.stop_agent(Jido.Default, prior_server)
 end
 
 {:ok, booking_api} = Kino.start_child({FakeBookingAPI, []})
-{:ok, server} = Jido.start_agent(Example, id: agent_id)
+{:ok, server} = Jido.start_agent(Jido.Default, Example, id: agent_id)
+:ok = Server.await_ready(server)
 
 Server.snapshot(server)
 ```
@@ -147,10 +152,12 @@ offers = [
   }
 ]
 
-{:ok, searched} =
+{:ok, %{status: :committed}} =
   with {:ok, signal} <- Example.search_flights_signal(%{constraints: constraints}) do
-    Jido.AgentServer.call(server, signal, context: %{search: {FixtureSearch, {:ok, offers}}})
+    Server.call(server, signal, context: %{search: {FixtureSearch, {:ok, offers}}})
   end
+
+searched = Server.snapshot(server).agent
 
 %{
   status: searched.state.booking_status,
@@ -169,15 +176,17 @@ Selection includes the search revision. A stale client cannot select an offer
 from an older search result.
 
 ```elixir
-{:ok, selected} =
+{:ok, %{status: :committed}} =
   with {:ok, signal} <-
          Example.select_fare_signal(%{
            option_id: "fare-1",
            search_revision: searched.state.search_revision,
            passenger_ref: "passenger-ref"
          }) do
-    Jido.AgentServer.call(server, signal, [])
+    Server.call(server, signal, [])
   end
+
+selected = Server.snapshot(server).agent
 
 %{
   status: selected.state.booking_status,
@@ -189,6 +198,21 @@ from an older search result.
 
 The expected status is `:awaiting_approval`. The state version is two.
 
+## Read The Review
+
+A person approves one fare at one search revision for one passenger.
+`Review.from_state/1` builds that record from committed state. Show it to the
+reviewer and send the same map back as the approval Signal data.
+
+```elixir
+{:ok, review} = Review.from_state(selected.state)
+
+review
+```
+
+The review names `fare-1` at search revision one, its price of 300, fare
+revision `r1`, and the passenger reference.
+
 ## Preview Approval Without Dispatch
 
 A direct command evaluates the same route against an Agent value. It returns a
@@ -197,7 +221,7 @@ provider. This is useful when you test the pure command boundary.
 
 ```elixir
 booking_context = %{booking_adapter: {FakeBookingAPI, booking_api}}
-{:ok, approval_signal} = Example.approve_booking_signal(%{})
+{:ok, approval_signal} = Example.approve_booking_signal(review)
 
 {:ok, candidate, [directive]} =
   Example.cmd(selected, approval_signal, context: booking_context)
@@ -215,6 +239,38 @@ The live status stays `:awaiting_approval`. The candidate status is
 `:submitting`, and the provider call list stays empty. The Directive contains
 portable request data and one stable idempotency key.
 
+## Refuse An Approval For Another Fare
+
+An approval can arrive late. Suppose the traveller picks `fare-2` while the
+reviewer still looks at `fare-1`. The cell below makes that selection on an
+Agent value, so the live Agent does not change. The held approval for `fare-1`
+then fails and returns no Directive.
+
+```elixir
+{:ok, reselected, []} =
+  Example.cmd(
+    searched,
+    Example.select_fare_signal!(%{
+      option_id: "fare-2",
+      search_revision: searched.state.search_revision,
+      passenger_ref: "passenger-ref"
+    })
+  )
+
+{:error, mismatch} = Example.cmd(reselected, approval_signal, context: booking_context)
+
+%{
+  reviewed_fare: review.option_id,
+  current_fare: reselected.state.selection.id,
+  error: Jido.Error.to_map(mismatch).message,
+  approval: reselected.state.approval,
+  provider_calls: FakeBookingAPI.calls(booking_api)
+}
+```
+
+The selection of `fare-2` stays `:pending`. An approval that omits part of the
+review fails in the same way. The reviewer must approve the new selection.
+
 ## Commit And Dispatch Approval
 
 The live command commits the candidate. The Agent Server then dispatches the
@@ -222,10 +278,7 @@ Directive through `BookingPlugin`. The Plugin calls the booking port and casts a
 correlated result Signal back to the Agent Server.
 
 ```elixir
-{:ok, submitting} =
-  with {:ok, signal} <- Example.approve_booking_signal(%{}) do
-    Jido.AgentServer.call(server, signal, context: booking_context)
-  end
+{:ok, approval_turn} = Server.call(server, approval_signal, context: booking_context)
 
 terminal_agent =
   Enum.reduce_while(1..100, nil, fn _attempt, _last_agent ->
@@ -244,7 +297,7 @@ if terminal_agent.state.booking_status not in [:booked, :failed] do
 end
 
 %{
-  approval_returned: submitting.state.booking_status,
+  approval_turn: approval_turn.status,
   terminal_status: terminal_agent.state.booking_status,
   booking_id: terminal_agent.state.booking_id,
   provider_calls: FakeBookingAPI.calls(booking_api),
@@ -252,8 +305,9 @@ end
 }
 ```
 
-The approval call returns the committed `:submitting` Agent. The correlated
-result Signal completes a later Turn and changes live status to `:booked`. The
+The approval call returns a `:committed` Turn for the `:submitting` state. The
+correlated result Signal completes a later Turn and changes live status to
+`:booked`. The
 state version is four: search, selection, approval, and provider result.
 
 The bounded wait reads only the public Agent API. It is notebook coordination,
@@ -261,17 +315,15 @@ not part of the example Agent or Action code.
 
 ## Verify Duplicate Protection
 
-The Agent accepts approval only from `:awaiting_approval`. A repeated approval
-fails before it creates another provider request.
+The Agent accepts approval only from `:awaiting_approval`. The same approval
+Signal fails the second time and creates no other provider request.
 
 ```elixir
-{:error, duplicate_error} =
-  with {:ok, signal} <- Example.approve_booking_signal(%{}) do
-    Jido.AgentServer.call(server, signal, context: booking_context)
-  end
+{:ok, %{status: :failed, error: duplicate_error}} =
+  Server.call(server, approval_signal, context: booking_context)
 
 %{
-  error: Jido.Flow.Error.to_map(duplicate_error),
+  error: Jido.Error.to_map(duplicate_error).message,
   provider_call_count: length(FakeBookingAPI.calls(booking_api)),
   live_status: Server.snapshot(server).agent.state.booking_status
 }
@@ -282,7 +334,7 @@ The provider call count stays one, and live status stays `:booked`.
 ## Stop The Example
 
 ```elixir
-:ok = Jido.stop_agent(server)
+:ok = Jido.stop_agent(Jido.Default, server)
 :ok = Kino.terminate_child(booking_api)
 :ok = Jido.stop()
 ```
