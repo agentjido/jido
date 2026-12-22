@@ -12,6 +12,7 @@ applications.
 7. [Recoverable External Delivery](24_07_recoverable_external_delivery/README.md).
 8. [Controlled Agent Upgrade](24_08_controlled_agent_upgrade/README.md).
 9. [Support Desk](24_09_support_desk/README.md) checks requests and model replies with a custom reasoning Flow.
+10. [Generated Approval](24_10_generated_approval/README.md) migrates a workflow macro and restores a pending decision.
 
 ```sh
 mix test.examples examples/24_application_patterns --warnings-as-errors
