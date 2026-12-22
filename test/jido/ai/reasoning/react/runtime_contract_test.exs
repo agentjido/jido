@@ -142,6 +142,46 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     def jido_react_guards, do: %{tool_call: TicketGuard, tool_result: TicketGuard}
   end
 
+  defmodule CheckAnswer do
+    use Jido.Action, name: "check_ticket_answer", schema: Jido.Joi.map()
+
+    @impl true
+    def run(%{outcome: outcome}, _) do
+      send(Ticket, {:checked_answer, outcome.text})
+      {:ok, %{allowed: outcome.text == "Done", reason: "Check the answer."}}
+    end
+  end
+
+  defmodule ContextAgent do
+    use Jido.AI.Agent, name: "ticket_context_agent"
+
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct
+
+      tools do
+        action Ticket
+      end
+    end
+
+    def jido_react_guards, do: %{tool_call: TicketGuard, output: CheckAnswer}
+
+    def jido_react_context(context, %{model_call: call}) do
+      send(Ticket, {:prepared, call})
+
+      case {call, List.last(context.messages)} do
+        {2, _} ->
+          hint = ReqLLM.Context.system("Use exact case.")
+          %{context | messages: [hint | context.messages]}
+
+        {1, %{role: :user, content: [%{text: "Invalid"}]}} ->
+          :invalid
+
+        _ ->
+          context
+      end
+    end
+  end
+
   setup :set_mimic_global
   setup :verify_on_exit!
 
@@ -900,6 +940,104 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
     setup do
       Process.register(self(), Ticket)
       :ok
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "only the second request gets the context hint and both tool results stay paired" do
+      expect(ReqLLM, :generate_text, 3, fn model, context, _ ->
+        assert for(%{role: :user} = msg <- context.messages, do: message_text(msg)) == ["Use the reference"]
+        hints = Enum.count(context.messages, &(message_text(&1) == "Use exact case."))
+
+        case for(%{role: :tool} = msg <- context.messages, do: {msg.tool_call_id, msg.metadata.tool_output}) do
+          [] ->
+            assert hints == 0
+            {:ok, tool_response(model, context, [ticket("a", "abcd")], "refuse")}
+
+          [{"a", %{"error" => %{"type" => "tool_call_rejected"}}}] ->
+            assert hints == 1
+            {:ok, tool_response(model, context, [ticket("b", "abcD")], "retry")}
+
+          [{"a", _}, {"b", %{"used" => "abcD"}}] ->
+            assert hints == 0
+            {:ok, response(model, context, "Done", "done")}
+        end
+      end)
+
+      source = ContextAgent.instantiate!(id: "selected")
+      assert {:ok, reply, agent} = run_as(ContextAgent, source, %{input: "Use the reference"})
+      assert %{status: :completed, model_calls: 3, tool_rounds: 2, tool_calls: 2, tool_errors: 1} = reply
+      assert Enum.map(reply.tool_attempts, & &1.tool_call_id) == ["a", "b"]
+
+      for {attempt, call} <- Enum.with_index(reply.model_attempts, 1) do
+        snapshot = Jido.AI.Context.Snapshot.decode!(attempt.context.before)
+        operation = "react-context:#{inspect(ContextAgent)}:#{call}"
+        assert %{"before_digest" => before, "after_digest" => after_digest} = snapshot["operations"][operation]
+        assert before != after_digest == (call == 2)
+      end
+
+      for call <- 1..3, do: assert_received({:prepared, ^call})
+      refute_received {:prepared, _}
+      assert_received {:checked_answer, "Done"}
+      assert_received {:ran, "abcD"}
+      refute_received {:ran, _}
+      assert source.state.session == nil
+      assert {:ok, messages} = Projection.messages(agent.state.session)
+      refute inspect(messages) =~ "Use exact case."
+      assert Enum.map(messages, & &1.role) == [:user, :assistant, :tool, :assistant, :tool, :assistant]
+    end
+
+    @tag obligation: "jido.ai.react.I10"
+    test "an invalid context stops before the provider call" do
+      reject(&ReqLLM.generate_text/3)
+      agent = ContextAgent.instantiate!(id: "invalid-context")
+      assert {:error, _} = run_as(ContextAgent, agent, %{input: "Invalid"})
+      assert_received {:prepared, 1}
+    end
+
+    @tag obligation: "jido.ai.react.I11"
+    test "context preparation keeps cycle repair and tool limits" do
+      expect(ReqLLM, :generate_text, 3, fn model, context, _ ->
+        round = Enum.count(context.messages, &(&1.role == :tool))
+        if round == 2, do: assert(message_text(List.last(context.messages)) =~ "tool calls repeated")
+        {:ok, tool_response(model, context, [ticket("same-#{round}", "abcd")], "repeat")}
+      end)
+
+      source = ContextAgent.instantiate!(id: "context-cycle")
+      assert {:ok, reply, _} = run_as(ContextAgent, source, %{input: "Repeat", limits: %{tool_calls: 2}})
+      assert %{status: :blocked, reason_code: :limits, tool_calls: 2, tool_cycles: cycles} = reply
+      assert cycles > 0
+      refute_received {:ran, _}
+    end
+
+    @tag :tmp_dir
+    @tag obligation: ["jido.ai.react.I3", "jido.ai.react.I10"]
+    test "review resumes the Agent context policy and the output guard still blocks text", c do
+      {_, server, _, _} = start_persisted_agent(c.tmp_dir, "context-review", [], ContextAgent)
+
+      expect(ReqLLM, :generate_text, fn model, context, _ ->
+        {:ok, tool_response(model, context, [ticket("review", "lookup")], "review")}
+      end)
+
+      request = ContextAgent.request_signal!(%{input: "Check", review_tools: true, limits: %{retries: 0}})
+      pending = Server.submit(server, request)
+      wait = waiting(server)
+      assert {:ok, %{status: :waiting}} = Server.await(pending)
+      assert_received {:prepared, 1}
+      refute_received {:ran, _}
+
+      expect(ReqLLM, :generate_text, fn model, context, _ ->
+        assert message_text(hd(context.messages)) == "Use exact case."
+        assert List.last(context.messages).tool_call_id == "review"
+        {:ok, response(model, context, "Do not show", "done")}
+      end)
+
+      approval = Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
+      assert {:ok, %{status: :committed, reply: %{data: reply}}} = Server.call(server, approval)
+      assert %{status: :blocked, reason_code: :output, output: "", model_calls: 2, tool_calls: 1} = reply
+      assert_received {:ran, "lookup"}
+      assert_received {:prepared, 2}
+      assert_received {:checked_answer, "Do not show"}
+      refute_received {:prepared, _}
     end
 
     @tag obligation: "jido.ai.react.I11"

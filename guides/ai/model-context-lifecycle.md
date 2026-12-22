@@ -14,6 +14,35 @@ A built-in reasoning Flow creates one `Jido.AI.Context` for each model call:
 
 In a ReAct model round, `Jido.AI.Reasoning.Actions.ProjectConversation` opens the context from the Thread. It puts the instructions first and any repair instruction last. `Jido.AI.Reasoning.Actions.CallModel` then adds the tools, prepares, calls the inference client with the prepared request, and completes the context. The context is rebuilt for every model call and is not stored.
 
+## Change one ReAct attempt
+
+Use the request's `context` limits to select whole Turns. The limits apply
+to every call. A guard can refuse an input, tool or answer. If you need
+different messages on a specific call, define `jido_react_context/2` on
+your Agent. The following function adds one hint to the second call only.
+
+```elixir
+def jido_react_context(context, %{model_call: 2}) do
+  hint = ReqLLM.Context.system("Use the exact ticket reference.")
+  %{context | messages: [hint | context.messages]}
+end
+
+def jido_react_context(context, _attempt), do: context
+```
+
+The standard [ReAct loop](react-reasoning.livemd) calls this function
+after projection and before it sets the tools. The function receives a
+`ReqLLM.Context` and the call identifiers described in
+`Jido.AI.Reasoning.ReAct`. Return the context, `{:ok, context}` or
+`{:error, reason}`. An invalid return prevents inference.
+
+Keep tool requests with their results. Do not repeat the user input.
+Use a deterministic function without side effects. The named transform
+runs once on each open context. Recovery can create another context.
+Its changes stay out of the source Thread. The loop still owns budgets,
+approval, output checks and repeated-call detection. Omit the function
+to keep the standard projection.
+
 ## Walk through a call
 
 The module has no process and does not know about Threads, tools, or reasoning. You can drive it with a plain `ReqLLM.Context`.
