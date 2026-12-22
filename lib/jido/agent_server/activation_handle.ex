@@ -2,9 +2,20 @@ defmodule Jido.AgentServer.ActivationHandle do
   @moduledoc false
 
   @doc false
-  def via(activation) when is_pid(activation), do: {:via, __MODULE__, activation}
+  def via(activation) when is_pid(activation) or is_reference(activation), do: {:via, __MODULE__, activation}
 
   @doc false
+  # The activation waits for its Plugins to exit. A synchronous supervisor
+  # call from a final timer delivery would make both sides wait for each other.
+  def whereis_name(state) when is_reference(state) do
+    case :ets.lookup(state, :worker) do
+      [{:worker, pid}] -> if Process.alive?(pid), do: pid, else: :undefined
+      [] -> :undefined
+    end
+  rescue
+    ArgumentError -> :undefined
+  end
+
   def whereis_name(activation) when is_pid(activation) do
     Jido.AgentServer.Supervisor.live_worker(activation) || :undefined
   end

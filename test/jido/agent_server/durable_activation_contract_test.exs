@@ -174,6 +174,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
 
     def start_link(init), do: GenServer.start_link(__MODULE__, init)
     def status(pid), do: GenServer.call(pid, :status)
+    def observe_shutdown(pid), do: GenServer.call(pid, {:observe_shutdown, self()})
 
     @impl true
     def init(init), do: {:ok, init}
@@ -182,6 +183,18 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     def handle_call(:status, _from, init) do
       {:reply, Jido.AgentServer.status(init.agent_server), init}
     end
+
+    def handle_call({:observe_shutdown, observer}, _from, init) do
+      Process.flag(:trap_exit, true)
+      {:reply, init.agent_server, {observer, init.agent_server}}
+    end
+
+    @impl true
+    def terminate(_reason, {observer, handle}) do
+      send(observer, {:last_worker, GenServer.whereis(handle)})
+    end
+
+    def terminate(_reason, _init), do: :ok
   end
 
   defmodule StablePlugin do
@@ -815,6 +828,22 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
            } = Jido.AgentServer.snapshot(replacement)
 
     refute replacement_id == first_id
+  end
+
+  @tag obligation: "jido.agent_server.I97"
+  test "a Plugin can resolve its handle while the activation waits for Plugin shutdown", %{namespace: base} do
+    instance = unique_atom("shutdown")
+    start_supervised!({Jido, name: instance, namespace: base <> "/shutdown"}, id: instance)
+    assert {:ok, worker} = Jido.start_agent(instance, PluginCounter, id: "stopping")
+    assert :ok = Server.await_ready(worker)
+    address = Server.status(worker).agent_address
+    root = activation_root(instance, address)
+    plugin = root |> Jido.AgentServer.Supervisor.plugin_supervisor() |> plugin_runtime()
+    handle = StablePluginRuntime.observe_shutdown(plugin)
+    assert GenServer.whereis(handle) == worker
+    assert {:ok, %Snapshot{}} = Server.stop(worker, :shutdown, 2_000)
+    assert_receive {:last_worker, nil}
+    assert GenServer.whereis(handle) == nil
   end
 
   @tag obligation: "jido.agent_server.I97"
