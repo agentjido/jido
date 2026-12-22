@@ -7,6 +7,10 @@ defmodule Jido.MalformedPublicInputsTest do
   alias Jido.Persistence
   alias Jido.Signal
 
+  defmodule LookupAgent do
+    use Jido.Agent, name: "malformed_lookup"
+  end
+
   test "Plugin lowering rejects improper declarations and invalid DSL data" do
     for {declarations, dsl} <- [
           {[String | :invalid], %{}},
@@ -61,6 +65,36 @@ defmodule Jido.MalformedPublicInputsTest do
       assert actual.operation == operation
       assert Map.take(actual, Map.keys(details)) == details
     end
+  end
+
+  test "Agent lookup and stop name the operation of each malformed input" do
+    instance = :"malformed_lookup_#{System.unique_integer([:positive])}"
+    start_supervised!({Jido, name: instance, namespace: "malformed/lookup"}, id: instance)
+    assert {:ok, pid} = Jido.start_agent(instance, LookupAgent, id: "agent-1")
+
+    for {result, operation} <- [
+          {Jido.stop_agent("instance", "agent-1", []), :stop_agent},
+          {Jido.stop_agent(instance, "agent-1", [:bad]), :stop_agent},
+          {Jido.stop_agent(instance, 123), :stop_agent},
+          {Jido.whereis_agent(instance, 1), :whereis_agent},
+          {Jido.whereis_agent(instance, "agent-1", [:bad]), :whereis_agent},
+          {Jido.list_agents(instance, :bad), :list_agents},
+          {Jido.list_agents(__MODULE__.NotRunning), :list_agents},
+          {Jido.resident_agent_count(__MODULE__.NotRunning), :list_agents}
+        ] do
+      assert {:error, %Jido.Error.ValidationError{details: %{operation: ^operation}}} = result
+    end
+
+    dead = spawn(fn -> :ok end)
+    ref = Process.monitor(dead)
+    assert_receive {:DOWN, ^ref, :process, ^dead, _reason}
+
+    assert {:error, :not_found} = Jido.stop_agent(instance, dead)
+    assert {:error, :not_found} = Jido.stop_agent(instance, "missing")
+    assert [{"agent-1", ^pid}] = Jido.list_agents(instance)
+    assert :ok = Jido.stop_agent(instance, pid)
+    assert {:error, :not_found} = Jido.stop_agent(instance, pid)
+    assert :ok = Jido.stop(__MODULE__.NotRunning)
   end
 
   test "Address creation rejects wrong ID and unknown options" do
