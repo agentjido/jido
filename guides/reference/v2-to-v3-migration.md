@@ -24,6 +24,50 @@ V3 combines `jido`, `jido_action`, `jido_signal`, and `jido_ai` in the `:jido` p
 
 Port one small Agent end to end before you change the rest. Run your tests after each section. The examples below share definitions. Run them in order in a fresh VM. The last example sends a model request. Use a scripted client to keep the run offline. In the Jido repository, run `MIX_ENV=test mix run examples/support/migration_guides.exs` to check this guide and the AI testing tutorial without credentials.
 
+### Check the dependency graph in both environments
+
+| Source | Constraint or observation | What to check |
+| --- | --- | --- |
+| [Jido 3.0.0-beta.3](https://github.com/agentjido/jido/blob/v3.0.0-beta.3/mix.exs) | Elixir `~> 1.18`, ReqLLM `~> 1.30`, Zoi `~> 0.19.0` | Check your direct dependencies and the constraints that their dependencies add. |
+| [Jido at 9a7f73bd](https://github.com/agentjido/jido/blob/9a7f73bd/mix.exs) | Also requires Req `~> 0.7` directly. The checked lock selects ReqLLM `1.33.0`. | A version in a lock file is one solution. The requirement in `mix.exs` defines the allowed range. |
+| [Composer lock](https://github.com/lostbean/jido_composer/blob/682c1d919531bf4e389cbed18064dbbe43c0abb3/mix.lock) | ReqLLM `1.21.1` is too old. | Try a targeted update after you change the direct requirements. |
+| Composer test dependency | AgentObs `~> 0.1.7` required Jido `>= 2.3.3 and < 3.0.0-0` in the [migration test](https://github.com/agentjido/jido/issues/650). | A lock update cannot admit V3. Check the test environment separately. |
+| [Vibe](https://github.com/elixir-vibe/vibe/blob/078e617283fe9b8481eb3f6eb30159895be674bd/mix.exs) | The port changed Req from `~> 0.5.18` to `~> 0.7` and refreshed ExGram and Ecto SQL. | These changes apply to that application. Inspect your graph before updating other packages. |
+
+In a disposable checkout, find the packages that require each dependency.
+For example, on Mix 1.20, the arrows below point from each caller to the
+dependency. On older versions, inspect `mix deps.tree` in each environment.
+
+```sh
+for env in dev test; do
+  MIX_ENV="$env" mix deps.tree --format dot --output - | grep -E ' -> "(jido|req|req_llm|zoi)"'
+done
+```
+
+Correct incompatible requirements first. Then try the smallest update that
+fits your graph. Both environments use the same lock file by default.
+
+```sh
+MIX_ENV=dev mix deps.update req_llm
+MIX_ENV=test mix deps.update req_llm
+git diff -- mix.lock
+```
+
+Copy the revised manifest and lock file to a clean checkout without `deps`
+or `_build`. Run the following checks there.
+
+```sh
+MIX_ENV=dev mix deps.get --check-locked
+MIX_ENV=test mix deps.get --check-locked
+MIX_ENV=test mix test
+```
+
+If a test adapter excludes V3, keep its assertions running on the V2 branch.
+Port the same assertions to a compatible adapter or attach a test handler to
+the public telemetry events. Compare event names, counts and metadata on the
+same inputs. Record any missing coverage as a migration blocker. A run that
+omits the adapter cannot verify its behavior.
+
 ## The changes that break the most code
 
 | V2 | V3 |
