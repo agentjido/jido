@@ -245,6 +245,28 @@ defmodule Jido.Error.ApiTest do
     end
   end
 
+  @tag obligation: ["jido.error.I3", "jido.error.I5"]
+  test "type/1 classifies foreign error maps by code, path, and class" do
+    for {error, type, retryable?} <- [
+          {%{code: :unmatched_input, path: [:routes]}, :routing_error, true},
+          {%{code: :missing_field, path: [:name], class: :internal}, :internal, true},
+          {%{code: :missing_field, path: [:name]}, :validation_error, false},
+          {%{class: :execution, timeout: 50}, :timeout, true},
+          {%{class: :invalid}, :validation_error, false},
+          {%{class: :config}, :config_error, false},
+          {%{class: :execution}, :execution_error, true},
+          {%{class: :routing}, :routing_error, true},
+          {%{class: :timeout}, :timeout, true},
+          {%{type: " :Config_Error "}, :config_error, false},
+          {%{"type" => :validation_error}, :validation_error, false},
+          {%{type: "not-a-type"}, :internal, true},
+          {:boom, :internal, true}
+        ] do
+      assert Error.type(error) == type, "expected #{inspect(type)} for #{inspect(error)}"
+      assert Error.retryable?(error) == retryable?, "expected retryable? #{retryable?} for #{inspect(error)}"
+    end
+  end
+
   describe "to_map/1" do
     @describetag obligation: ["jido.error.I3", "jido.error.I4", "jido.error.I5"]
     @to_map_cases [
