@@ -131,15 +131,24 @@ defmodule Jido.Plugin.Timer.ContractTest do
     assert state.every.heartbeat.message.data == %{source: :clock}
     assert state.every.heartbeat.message.source == "urn:jido:clock"
 
-    for options <- [
-          [interval: 0],
-          [signal_type: ""],
-          [signal_data: []],
-          [source: "not a URI reference"]
+    for {options, reason} <- [
+          {[interval: 0], {:invalid_timer_interval, 0}},
+          {[signal_type: ""], {:invalid_timer_signal_type, ""}},
+          {[signal_type: <<0xFF>>], {:invalid_timer_signal_type, <<0xFF>>}},
+          {[signal_data: []], {:invalid_timer_signal_data, []}},
+          {[source: "not a URI reference"], {:invalid_timer_source, "not a URI reference"}},
+          {[source: :clock], {:invalid_timer_source, :clock}}
         ] do
-      assert {:error, %Jido.Error.ValidationError{message: "Timer static interval options are invalid"}} =
-               Timer.state_spec(options)
+      assert {:error,
+              %Jido.Error.ValidationError{
+                message: "Timer static interval options are invalid",
+                details: %{reason: ^reason}
+              }} = Timer.state_spec(options)
+
+      assert {:error, ^reason} = Timer.static_configuration(options)
     end
+
+    assert {:error, {:invalid_timer_options, %{interval: 25}}} = Timer.static_configuration(%{interval: 25})
   end
 
   @tag obligation: "jido.plugin.timer.I1"
