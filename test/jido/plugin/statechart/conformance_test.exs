@@ -6,6 +6,180 @@ defmodule Jido.Statechart.ConformanceTest do
   alias Jido.Statechart.Conformance
   alias Jido.Statechart.Conformance.HTTPListener
 
+  describe "executable content" do
+    test "routes each action outcome to its success or platform error event" do
+      basic_http = "http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor"
+
+      for {action, expected} <- [
+            {~s(<foreach array="count" item="item"/>), "failed"},
+            {~s(<cancel sendidexpr="count"/>), "failed"},
+            {~s(<cancel sendid="pending"/>), "start"},
+            {~s(<send event="ping" target="#_internal"/>), "pinged"},
+            {~s(<send event="ping" target="#_parent"/>), "unreachable"},
+            {~s(<send event="ping" target="#_missing"/>), "unreachable"},
+            {~s(<send event="ping" target="#_scxml_other"/>), "unreachable"},
+            {~s(<send event="ping" target="elsewhere"/>), "failed"},
+            {~s(<send event="ping" delay="-1s"/>), "failed"},
+            {~s(<send event="ping" delay="5m"/>), "failed"},
+            {~s(<send event="ping" delay=".5s"/>), "start"},
+            {~s(<send event="ping" type="#{basic_http}" target="http://example.test"/>), "failed"},
+            {~s(<send eventexpr="count"/>), "failed"},
+            {~s(<log label="value" expr="missing"/>), "failed"},
+            {~s(<assign location="undeclared" expr="1"/>), "failed"},
+            {~s[<if cond="In(start)"><raise event="ping"/></if>], "pinged"},
+            {~s[<if cond="In(other)"><raise event="other"/><elseif cond="In(start)"/><raise event="ping"/></if>],
+             "pinged"}
+          ] do
+        session = run_actions(action)
+
+        assert session.configuration == [expected],
+               "expected #{expected} after #{action}, got #{inspect(session.configuration)}"
+      end
+    end
+
+    test "foreach binds every item and index in order" do
+      session =
+        run_actions(~s(<foreach array="[4,5,6]" item="item" index="i"><assign location="last" expr="i"/></foreach>))
+
+      assert session.configuration == ["start"]
+      assert %{"item" => 6, "i" => 2, "last" => 2} = session.data
+    end
+
+    test "send stores a generated ID at its idlocation" do
+      session = run_actions(~s(<send event="ping" delay="10ms" idlocation="sent"/>))
+
+      assert session.configuration == ["start"]
+      assert Jido.Id.uuid7?(session.data["sent"])
+    end
+
+    test "late binding initializes nested data only when its state is entered" do
+      chart =
+        Statechart.compile!("""
+        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="jido" binding="late">
+          <datamodel><data id="root" expr="1"/></datamodel>
+          <state id="first">
+            <datamodel><data id="early" expr="2"/></datamodel>
+            <transition event="next" target="second"/>
+          </state>
+          <state id="second">
+            <datamodel><data id="late" expr="3"/></datamodel>
+          </state>
+        </scxml>
+        """)
+
+      agent = Plugin.agent_definition("late_binding", chart, %{}) |> Jido.Agent.instantiate!(id: "late")
+
+      assert {:ok, agent, _} = Jido.Agent.cmd(agent, Statechart.initialization_signal(%{}))
+      assert agent.state.statechart.session.data == %{"root" => 1, "early" => 2, "late" => nil}
+
+      assert {:ok, agent, _} = Jido.Agent.cmd(agent, Signal.new!("next", %{}, source: "/test"))
+      assert agent.state.statechart.session.data == %{"root" => 1, "early" => 2, "late" => 3}
+    end
+  end
+
+  describe "configuration" do
+    test "history restores the default, shallow, and deep configurations" do
+      chart =
+        Statechart.compile!("""
+        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="paused">
+          <state id="work">
+            <history id="shallow"><transition target="a"/></history>
+            <history id="deep" type="deep"><transition target="a"/></history>
+            <state id="a"><transition event="advance" target="b"/></state>
+            <state id="b">
+              <state id="b1"><transition event="deeper" target="b2"/></state>
+              <state id="b2"/>
+            </state>
+            <transition event="pause" target="paused"/>
+          </state>
+          <state id="paused">
+            <transition event="resume" target="shallow"/>
+            <transition event="restore" target="deep"/>
+          </state>
+        </scxml>
+        """)
+
+      agent = Plugin.agent_definition("history", chart, %{}) |> Jido.Agent.instantiate!(id: "history")
+      {:ok, agent, _} = Jido.Agent.cmd(agent, Statechart.initialization_signal(%{}))
+
+      steps = [
+        {"resume", "a"},
+        {"advance", "b1"},
+        {"deeper", "b2"},
+        {"pause", "paused"},
+        {"resume", "b1"},
+        {"deeper", "b2"},
+        {"pause", "paused"},
+        {"restore", "b2"}
+      ]
+
+      Enum.reduce(steps, agent, fn {event, atomic}, agent ->
+        assert {:ok, agent, _} = Jido.Agent.cmd(agent, Signal.new!(event, %{}, source: "/test"))
+        configuration = agent.state.statechart.session.configuration
+        assert atomic in configuration, "expected #{atomic} after #{event}, got #{inspect(configuration)}"
+        agent
+      end)
+    end
+
+    test "a parallel state completes only after every region reaches a final state" do
+      chart =
+        Statechart.compile!("""
+        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+          <parallel id="both">
+            <state id="left">
+              <state id="left_busy"><transition event="left.done" target="left_done"/></state>
+              <final id="left_done"/>
+            </state>
+            <state id="right">
+              <state id="right_busy"><transition event="right.done" target="right_done"/></state>
+              <final id="right_done"/>
+            </state>
+            <transition event="done.state.both" target="finished"/>
+          </parallel>
+          <final id="finished"/>
+        </scxml>
+        """)
+
+      agent = Plugin.agent_definition("parallel", chart, %{}) |> Jido.Agent.instantiate!(id: "parallel")
+      {:ok, agent, _} = Jido.Agent.cmd(agent, Statechart.initialization_signal(%{}))
+
+      assert {:ok, agent, _} = Jido.Agent.cmd(agent, Signal.new!("left.done", %{}, source: "/test"))
+      assert "left_done" in agent.state.statechart.session.configuration
+      assert agent.state.statechart.session.status == :active
+
+      assert {:ok, agent, _} = Jido.Agent.cmd(agent, Signal.new!("right.done", %{}, source: "/test"))
+      assert agent.state.statechart.session.status == :completed
+    end
+  end
+
+  defp run_actions(actions) do
+    chart =
+      Statechart.compile!("""
+      <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="jido">
+        <datamodel>
+          <data id="count" expr="1"/>
+          <data id="item"/>
+          <data id="i"/>
+          <data id="last"/>
+          <data id="sent"/>
+        </datamodel>
+        <state id="start">
+          <onentry>#{actions}</onentry>
+          <transition event="error.execution" target="failed"/>
+          <transition event="error.communication" target="unreachable"/>
+          <transition event="ping" target="pinged"/>
+        </state>
+        <state id="failed"/>
+        <state id="unreachable"/>
+        <state id="pinged"/>
+      </scxml>
+      """)
+
+    agent = Plugin.agent_definition("actions", chart, %{}) |> Jido.Agent.instantiate!(id: "actions")
+    assert {:ok, agent, _directives} = Jido.Agent.cmd(agent, Statechart.initialization_signal(%{}))
+    agent.state.statechart.session
+  end
+
   test "external events report scxml as their origin type" do
     chart =
       Statechart.compile!("""
@@ -399,6 +573,40 @@ defmodule Jido.Statechart.ConformanceTest do
 
       assert :ok = Conformance.run(%{agent: agent, expect: %{status: :completed, event: event}})
     end
+  end
+
+  test "Basic HTTP posts become chart events with decoded form values" do
+    instance = __MODULE__.BasicHTTPInstance
+    start_supervised!({Jido, name: instance, namespace: "statechart-basic-http"})
+
+    chart =
+      Statechart.compile!("""
+      <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+        <state id="waiting"><transition event="order.placed" target="placed"/></state>
+        <state id="placed"><transition event="POST" target="raw"/></state>
+        <state id="raw"/>
+      </scxml>
+      """)
+
+    assert {:ok, server} = Statechart.spawn(instance, chart, id: "http")
+
+    form = "_scxmleventname=order.placed&qty=3&note=hi&tag=a&tag=b&doc=%7B%22id%22%3A1%7D"
+    assert :ok = Jido.Statechart.BasicHTTP.receive_post(server, form)
+    placed = Jido.Test.Eventually.eventually(fn -> session_in(server, "placed") end, timeout: 2_000)
+    assert placed.event.data == %{"qty" => 3, "note" => "hi", "tag" => ["a", "b"], "doc" => %{"id" => 1}}
+
+    assert :ok = Jido.Statechart.BasicHTTP.receive_post(server, "plain body", "text/plain; charset=utf-8")
+    raw = Jido.Test.Eventually.eventually(fn -> session_in(server, "raw") end, timeout: 2_000)
+    assert raw.event.name == "POST"
+    assert raw.event.data == %{body: "plain body"}
+
+    assert {:error, reason} = Jido.Statechart.BasicHTTP.receive_post(server, "_scxmleventname=")
+    assert reason =~ "at least 1 character"
+  end
+
+  defp session_in(server, state) do
+    session = Statechart.session(server)
+    if state in session.configuration, do: session
   end
 
   test "failed HTTP delivery raises error.communication for immediate and delayed sends" do

@@ -106,6 +106,99 @@ defmodule Jido.StatechartTest do
   end
 
   @tag obligation: "jido.plugin.statechart.I1"
+  test "runtime compilation names the rejected SCXML construct" do
+    jido = ~s(datamodel="jido")
+
+    cases = [
+      {"",
+       ~s(<state id="p"><history id="h"><transition target="d"/></history><state id="c"><state id="d"/></state></state>),
+       ~s(invalid SCXML history target "d")},
+      {"",
+       ~s(<state id="p"><history id="h" type="deep"><transition target="o"/></history><state id="c"/></state><state id="o"/>),
+       ~s(invalid SCXML history target "o")},
+      {"", ~s(<state id="p"><history id="h" type="flat"><transition target="c"/></history><state id="c"/></state>),
+       "history type flat"},
+      {~s(binding="eager"), ~s(<state id="s"/>), "binding eager"},
+      {"", ~s(<parallel id="p"/>), "SCXML parallel must have children"},
+      {"", ~s(<final id="f"><transition/></final>), "final state content"},
+      {"", ~s(<state id="s"/><transition/>), "top-level element"},
+      {"", ~s(<state id="p"><initial><transition event="go" target="c"/></initial><state id="c"/></state>),
+       "invalid SCXML initial transition"},
+      {"", ~s(<state id="p"><initial/><state id="c"/></state>), "SCXML initial requires one transition"},
+      {"", ~s(<state id="p"><initial><raise event="go"/></initial><state id="c"/></state>), "state element"},
+      {jido, ~s(<datamodel><data id="d" expr="1">2</data></datamodel><state id="s"/>),
+       "SCXML data requires at most one src, expr, or inline value"},
+      {jido, ~s(<datamodel><value/></datamodel><state id="s"/>), "data model element"},
+      {jido, ~s(<datamodel><data id="_d" expr="1"/></datamodel><state id="s"/>), ~s(reserved SCXML data ID "_d")},
+      {jido,
+       ~s(<datamodel><data id="d" expr="1"/></datamodel><state id="s"><datamodel><data id="d" expr="2"/></datamodel></state>),
+       "duplicate SCXML data id d"},
+      {"", ~s(<datamodel><data id="d" expr="1"/></datamodel><state id="s"/>), "data model declaration"},
+      {"", ~s(<state id="s"><invoke id="i" idlocation="l" src="urn:c"/></state>),
+       "SCXML invoke requires at most one id or idlocation"},
+      {"", ~s(<state id="s"><invoke src="urn:c" namelist="a"><param name="b" expr="1"/></invoke></state>),
+       "SCXML invoke requires either namelist or param elements"},
+      {"", ~s(<state id="s"><invoke/></state>), "invoke source"},
+      {"", ~s(<state id="s"><invoke autoforward="yes" src="urn:c"/></state>), "invoke autoforward"},
+      {"", ~s(<state id="s"><invoke><content/></invoke></state>), "expected one inline SCXML chart"},
+      {"", ~s(<state id="s"><invoke src="urn:c"><finalize/><finalize/></invoke></state>),
+       "SCXML invoke allows one finalize element"},
+      {"", ~s(<state id="s"><invoke src="urn:c"><finalize><raise event="e"/></finalize></invoke></state>),
+       "SCXML finalize cannot execute raise"},
+      {"",
+       ~s(<state id="s"><invoke src="urn:c"><finalize><if cond="x"><send event="e"/></if></finalize></invoke></state>),
+       "SCXML finalize cannot execute send"},
+      {"", ~s(<state id="s"><transition type="sideways"/></state>), "transition type sideways"},
+      {"", ~s[<state id="s"><transition cond="In(a b)"/></state>], ~s[SCXML condition "In(a b)"]},
+      {"", ~s(<state id="s"><onentry><send id="a" idlocation="b" event="e"/></onentry></state>),
+       "SCXML send requires at most one id or idlocation"},
+      {"", ~s(<state id="s"><onentry><send event="e" eventexpr="name"/></onentry></state>),
+       "SCXML element requires at most one event or eventexpr"},
+      {"", ~s(<state id="s"><onentry><send event="e"><value/></send></onentry></state>), "data content"},
+      {"", ~s(<state id="s"><onentry><send event="e"><param name="p"/></send></onentry></state>),
+       "SCXML param requires one expr or location"},
+      {"", ~s(<state id="s"><onentry><cancel/></onentry></state>), "missing SCXML sendid"},
+      {"", ~s(<state id="s"><onentry><raise event="e"><raise event="f"/></raise></onentry></state>), "content inside"},
+      {"", ~s(<state id="s"><onentry><script/></onentry></state>), "executable element"},
+      {~s(xmlns:x="urn:x"), ~s(<state id="s" x:mode="fast"/>), ~s(attribute {"urn:x", "mode"})}
+    ]
+
+    for {attrs, markup, reason} <- cases do
+      xml = ~s(<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" #{attrs}>#{markup}</scxml>)
+
+      assert {:error, %Statechart.Error.InvalidChart{reason: message}} = Statechart.compile(xml),
+             "expected #{inspect(reason)} for #{markup}"
+
+      assert message =~ reason, "expected #{inspect(reason)} for #{markup}, got #{inspect(message)}"
+    end
+  end
+
+  @tag obligation: "jido.plugin.statechart.I1"
+  test "runtime compilation accepts default IDs, initial elements, late binding, and data sources" do
+    chart =
+      Statechart.compile!("""
+      <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="jido" binding="late">
+        <datamodel>
+          <data id="from_file" src="file:data.json"/>
+          <data id="inline">{"count": 1}</data>
+        </datamodel>
+        <state>
+          <initial><transition target="child"/></initial>
+          <state id="child"/>
+          <state id="sibling"/>
+        </state>
+      </scxml>
+      """)
+
+    assert chart.binding == :late
+    assert chart.initial == ["@state.0"]
+    assert chart.states["@state.0"].initial.targets == ["child"]
+    assert chart.states["@state.0"].children == ["child", "sibling"]
+    assert {"from_file", {:source, "file:data.json"}} in chart.data
+    assert {"inline", %{"count" => 1}} in chart.data
+  end
+
+  @tag obligation: "jido.plugin.statechart.I1"
   test "the compiler rejects unknown transition targets and duplicate IDs" do
     assert_raise ArgumentError, ~r/unknown SCXML transition target/, fn ->
       Statechart.compile!(document(~s(<state id="s"><transition target="missing"/></state>)))
