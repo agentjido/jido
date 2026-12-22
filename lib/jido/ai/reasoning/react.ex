@@ -8,6 +8,32 @@ defmodule Jido.AI.Reasoning.ReAct do
   fixed Iterate graph, and finalizes the terminal outcome. Model rounds, tool
   review, and all recipe Actions are public modules under this namespace.
   See `Jido.AI.Reasoning.ReAct.Guards` to add Agent guard Actions.
+
+  ## Prepare the messages for one attempt
+
+  The optional Agent function `jido_react_context/2` receives the projected
+  `ReqLLM.Context` and a map with `:request_id`, `:run_id`, `:model_call`,
+  `:model_attempt` and `:tool_rounds`. The call number starts at one and
+  counts all calls in the Turn. The attempt number can reset after a tool
+  round or a change of model.
+
+      def jido_react_context(context, %{model_call: 2}) do
+        hint = ReqLLM.Context.system("Use the exact reference.")
+        %{context | messages: [hint | context.messages]}
+      end
+
+      def jido_react_context(context, _attempt), do: context
+
+  Return a context or `{:ok, context}`. An error or an invalid result stops
+  the call before inference. Keep the function deterministic and free of
+  effects. Preserve tool calls and their matching results. Keep the Agent's
+  tool selection and approval policy in the standard ReAct configuration.
+
+  Jido saves the Agent module with the Turn across review. Each admitted
+  call starts from a new projection. `Jido.AI.Context.transform/3` records
+  one named operation on the open context before Jido sets the tools and
+  prepares the request. This does not append the changes to the Thread.
+  Recovery can prepare a new context and run the function again.
   """
 
   alias Jido.AI.Reasoning.Actions.{GuardInput, StartRequest}

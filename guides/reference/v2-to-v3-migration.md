@@ -659,7 +659,31 @@ signal = MigrationGuide.MathAgent.request_signal!(%{input: "What is 19 + 23?"})
 
 For in-memory ReAct streaming, set `stream: true` in the request. Pass `jido_ai_dispatch: {:pid, target: self()}` in the call context. Track each stream by `stream_id`. A new model call can start its sequence at zero again. See [ReAct reasoning](../ai/react-reasoning.livemd).
 
-Use tool telemetry for timing and correlation. In this version, supervise `Jido.Telemetry.AI` to receive tool start and stop events. Tool arguments and output stay out of telemetry. If the interface needs the output, send the permitted fields from the tool through an application callback. Use `context.jido_tool_call_id` to associate the result with a ReAct tool call in this version. The beta.3 Action context lacks this ID.
+### Correlate tool calls
+
+Stock ReAct sets `context[:jido_tool_call_id]` before it runs a resolved
+tool. This includes Action tools and tool guards. Two calls to the same
+Action can have different IDs. A caller cannot replace the ID in the
+ReAct context. After review and restore, the approved Action gets the
+original call ID. A refusal before execution does not run the Action.
+
+Use the request, tool round and call ID together. An ID identifies a model
+call to a tool within that exchange. It is not a global operation key.
+A confirmed replay can reuse a stored result under the current provider
+ID without running the Action again. A direct `Jido.Exec.run/3` call
+does not supply a model ID. Treat a caller-provided value as application
+data, never as permission to execute.
+
+The Action context key first appeared in
+[commit 6a661d94](https://github.com/agentjido/jido/commit/6a661d9462a8a664234c567fc1ab5b42e7fa5337).
+As of 22 December 2026, no published V3 Hex release includes it.
+The latest release, `3.0.0-beta.3`, can report the ID in telemetry
+without passing it to the Action. Check the installed version with the
+offline [AI testing tutorial](../ai/testing-ai-agents.livemd).
+
+Supervise `Jido.Telemetry.AI` to receive tool start and stop events.
+Tool arguments and output stay out of telemetry. If an interface needs
+output, select permitted fields in an application callback.
 
 ## Browser tools
 
