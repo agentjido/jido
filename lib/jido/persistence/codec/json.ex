@@ -152,14 +152,10 @@ defmodule Jido.Persistence.Codec.JSON do
 
   defp untag(%{@tag => "struct", "module" => name, "fields" => entries} = value, depth)
        when map_size(value) == 3 and is_list(entries) do
-    with {:ok, module} <- existing_atom(name),
-         {:module, ^module} <- Code.ensure_loaded(module),
+    with {:ok, module} <- Jido.Persistence.Codec.load_module(name),
          {:ok, fields} <- untag_map(entries, depth + 1),
          :ok <- exact_struct_fields(module, fields) do
       {:ok, struct!(module, fields)}
-    else
-      {:error, _reason} = error -> error
-      _ -> {:error, {:unavailable_persistence_module, name}}
     end
   rescue
     error -> {:error, {:invalid_persistence_struct, name, error}}

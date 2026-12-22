@@ -169,6 +169,36 @@ defmodule Jido.Persistence.CodecConfigTest do
            |> Enum.all?(fn line -> match?({:ok, %{"key" => _, "record" => _}}, JSON.decode(line)) end)
   end
 
+  test "JSON names the malformed part of a document it refuses to decode" do
+    envelope = fn value -> JSON.encode!(%{"codec" => "jido.json", "codec_version" => 1, "value" => value}) end
+    entry = %{"key" => 1, "value" => 2}
+    deep = Enum.reduce(1..101, 1, fn _level, acc -> [acc] end)
+
+    for {bytes, reason} <- [
+          {envelope.(%{"$jido" => "binary", "base64" => "not base64!"}), {:invalid_persistence_json, :binary}},
+          {envelope.(%{"$jido" => "atom", "name" => 7}), {:invalid_persistence_atom, 7}},
+          {envelope.(%{"$jido" => "map", "entries" => [%{"key" => 1}]}), {:invalid_persistence_json, :map_entry}},
+          {envelope.(%{"$jido" => "map", "entries" => [entry, entry]}), {:invalid_persistence_json, :duplicate_key}},
+          {envelope.(%{
+             "$jido" => "struct",
+             "module" => "Elixir.Jido.Persistence.CodecConfigTest.Missing",
+             "fields" => []
+           }), {:unavailable_persistence_module, "Elixir.Jido.Persistence.CodecConfigTest.Missing"}},
+          {envelope.(%{"$jido" => "struct", "module" => "ok", "fields" => []}),
+           {:unavailable_persistence_module, "ok"}},
+          {envelope.(%{"$jido" => "struct", "module" => 7, "fields" => []}), {:invalid_persistence_module, 7}},
+          {envelope.(%{"$jido" => "unknown"}), {:invalid_persistence_json, :value}},
+          {envelope.(deep), {:persistence_json_limit, :depth}},
+          {JSON.encode!(%{"codec" => "jido.json", "codec_version" => 2, "value" => 1}),
+           {:invalid_persistence_json, :envelope}}
+        ] do
+      assert Codec.JSON.decode(bytes, []) == {:error, reason}
+    end
+
+    assert Codec.JSON.decode(:not_bytes, []) == {:error, {:invalid_persistence_bytes, :not_bytes}}
+    assert {:error, {:unexpected_end, _offset}} = Codec.JSON.decode("{", [])
+  end
+
   test "JSON rejects a struct with missing fields" do
     {:ok, encoded} = Codec.JSON.encode(URI.parse("https://jido.run/path"))
     {:ok, envelope} = JSON.decode(encoded)
