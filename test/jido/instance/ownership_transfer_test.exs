@@ -262,6 +262,50 @@ defmodule Jido.Instance.OwnershipTransferTest do
   end
 
   @tag obligation: "jido.instance.I10"
+  test "transfer rejects self-ownership, other partitions, and malformed options without adopting", c do
+    child = c.agents["child"].address
+    owner = c.agents["owner-a"].address
+    other_partition = Address.new!(namespace: owner.namespace, id: owner.id, partition: "west")
+    valid = [expected: nil, request_id: "rejected"]
+
+    assert {:error, :self_ownership} = Jido.transfer_agent_ownership(c.instance, child, child, valid)
+
+    assert {:error, :different_partition} =
+             Jido.transfer_agent_ownership(c.instance, child, other_partition, valid)
+
+    foreign_child = %AgentOwnership{
+      agent_address: owner,
+      owner_address: child,
+      fence: "fence",
+      request_id: "foreign"
+    }
+
+    empty_fence = %{foreign_child | agent_address: child, fence: ""}
+
+    for {opts, detail} <- [
+          {[request_id: "missing-expected"], %{opts: [request_id: "missing-expected"]}},
+          {[expected: nil, request_id: "dup", request_id: "dup"],
+           %{opts: [expected: nil, request_id: "dup", request_id: "dup"]}},
+          {:not_options, %{opts: :not_options}},
+          {[expected: nil, request_id: ""], %{request_id: ""}},
+          {[expected: :none, request_id: "bad-expected"], %{expected: :none}},
+          {[expected: foreign_child, request_id: "foreign-expected"], %{expected: foreign_child}},
+          {[expected: empty_fence, request_id: "empty-fence"], %{expected: empty_fence}}
+        ] do
+      assert {:error, %Jido.Error.ValidationError{details: details}} =
+               Jido.transfer_agent_ownership(c.instance, child, owner, opts)
+
+      assert Map.delete(details, :operation) == detail
+      assert details.operation == :transfer_agent_ownership
+    end
+
+    assert {:error, %Jido.Error.ValidationError{details: %{operation: :transfer_agent_ownership}}} =
+             Jido.transfer_agent_ownership(c.instance, child.id, owner, valid)
+
+    assert {:ok, nil} = Jido.agent_ownership(c.instance, child)
+  end
+
+  @tag obligation: "jido.instance.I10"
   test "static topology ownership cannot be transferred", c do
     assert {:ok, root} = Jido.start_agent(c.instance, TopologyOwner, id: "static-owner")
     assert :ok = AgentServer.await_ready(root)
