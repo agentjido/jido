@@ -243,7 +243,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     end
   end
 
-  setup do
+  setup context do
     path =
       Path.join(
         System.tmp_dir!(),
@@ -261,7 +261,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
        name: instance,
        namespace: namespace,
        persistence: {Jido.Persistence.File, path: path},
-       activation: [idle_residency_timeout: 50]},
+       activation: [idle_residency_timeout: Map.get(context, :idle_residency_timeout, 50)]},
       id: instance
     )
 
@@ -269,6 +269,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     %{instance: instance, namespace: namespace, path: path, address: address}
   end
 
+  @tag idle_residency_timeout: 500
   @tag obligation: [
          "jido.agent_server.I95",
          "jido.agent_server.I103",
@@ -299,11 +300,14 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert %Snapshot{agent: %{state: %{count: 2}}, agent_activation_id: ^first_activation} =
              Jido.AgentServer.snapshot(first_server)
 
+    # Check that the first activation stays resident between deliveries.
+    first_root = activation_root(instance, address)
+    monitor = Process.monitor(first_root)
+    refute_receive {:DOWN, ^monitor, :process, ^first_root, _reason}, 100
+
     assert {:ok, %TurnResult{agent_activation_id: ^first_activation, agent_revision: 2}} =
              Jido.call(instance, address, add(3))
 
-    first_root = activation_root(instance, address)
-    monitor = Process.monitor(first_root)
     assert_receive {:DOWN, ^monitor, :process, ^first_root, _reason}, 2_000
 
     assert %Status{
