@@ -1,28 +1,146 @@
 #!/usr/bin/env bash
+# Amp orb setup for Jido v3: pinned Erlang/OTP and Elixir, Hex, rebar3, and
+# locked dependencies. Fetch only: it never compiles. Each step skips work that
+# is already done, so a warm snapshot only re-checks the lock.
+# Jido v3 includes Action, Signal and AI. Adjacent v2 repos are references only;
+# this script never touches them.
 set -euo pipefail
-# Jido v3 includes Action, Signal and AI. Adjacent v2 repos are references only.
-cd "$(dirname "$0")/.."
-grep -Eq '@version "3\.' mix.exs || { echo 'Expected Jido v3' >&2; exit 1; }
 
-if ! command -v mix >/dev/null; then
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq build-essential curl unzip ca-certificates
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  fetch() {
-    curl -fsSL --retry 3 "https://builds.hex.pm/builds/$1" -o "$tmp/$2"
-    echo "$3  $tmp/$2" | sha256sum -c -
+OTP_VERSION=29.0.3
+ELIXIR_VERSION=1.20.2
+OTP_SHA256=f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73
+ELIXIR_SHA256=a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394
+
+otp=/opt/erlang/OTP-$OTP_VERSION
+ex=/opt/elixir/$ELIXIR_VERSION
+mix_home=${MIX_HOME:-$HOME/.mix}
+
+now() { date +%s%3N; }
+start=$(now)
+step_start=$start
+current_step=init
+tmp=$(mktemp -d)
+
+finish() {
+  local rc=$?
+  rm -rf "$tmp" || true
+  if ((rc == 0)); then
+    echo "Jido setup ok setup_ms=$(($(now) - start))"
+  else
+    echo "<== $current_step FAILED step_ms=$(($(now) - step_start))" >&2
+    echo "Jido setup FAILED step=$current_step rc=$rc setup_ms=$(($(now) - start))" >&2
+  fi
+  exit "$rc"
+}
+trap finish EXIT
+
+# Runs one named step and prints its duration. A failing command exits the
+# script through errexit, and the EXIT trap names the failed step.
+step() {
+  current_step=$1
+  shift
+  step_start=$(now)
+  echo "==> $current_step"
+  "$@"
+  echo "<== $current_step step_ms=$(($(now) - step_start))"
+}
+
+# Retries one external command at most $1 times with a short backoff.
+retry() {
+  local attempts=$1 n=1
+  shift
+  until "$@"; do
+    if ((n >= attempts)); then
+      echo "giving up after $n attempts: $*" >&2
+      return 1
+    fi
+    echo "attempt $n failed, retrying: $*" >&2
+    sleep $((n * 2))
+    n=$((n + 1))
+  done
+}
+
+require_tools() {
+  local missing=() tool
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+  done
+  if ((${#missing[@]})); then
+    echo "missing required tools: ${missing[*]}" >&2
+    return 1
+  fi
+}
+
+check_v3() {
+  grep -Eq '@version "3\.' mix.exs || {
+    echo 'Expected Jido v3' >&2
+    return 1
   }
-  fetch otp/ubuntu-22.04/OTP-29.0.3.tar.gz otp f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73
-  fetch elixir/v1.20.2-otp-29.zip ex a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394
-  sudo mkdir -p /opt/erlang /opt/elixir/1.20.2
-  sudo tar -xzf "$tmp/otp" -C /opt/erlang
-  otp=/opt/erlang/OTP-29.0.3
-  sudo "$otp/Install" -minimal "$otp"
-  sudo unzip -qo "$tmp/ex" -d /opt/elixir/1.20.2
-  sudo ln -sfn "$otp"/bin/{erl,erlc,epmd,escript,dialyzer} /opt/elixir/1.20.2/bin/{elixir,elixirc,iex,mix} /usr/local/bin/
-fi
+}
 
-mix local.hex --force
-mix local.rebar --force
-mix deps.get --check-locked
+# Native dependencies need a C toolchain when they compile later.
+install_system_packages() {
+  local pkgs=()
+  command -v cc >/dev/null 2>&1 && command -v make >/dev/null 2>&1 || pkgs+=(build-essential)
+  command -v curl >/dev/null 2>&1 || pkgs+=(curl)
+  command -v unzip >/dev/null 2>&1 || pkgs+=(unzip)
+  [[ -s /etc/ssl/certs/ca-certificates.crt ]] || pkgs+=(ca-certificates)
+  if ((${#pkgs[@]} == 0)); then
+    echo "system packages already installed"
+    return
+  fi
+  retry 3 sudo timeout 300 apt-get update -qq
+  retry 3 sudo DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y -qq "${pkgs[@]}"
+}
+
+fetch() {
+  curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 \
+    "https://builds.hex.pm/builds/$1" -o "$tmp/$2"
+  echo "$3  $tmp/$2" | sha256sum -c -
+}
+
+install_toolchain() {
+  if [[ -x $otp/bin/erl && -x $ex/bin/mix ]]; then
+    echo "OTP $OTP_VERSION and Elixir $ELIXIR_VERSION already installed"
+  else
+    fetch "otp/ubuntu-22.04/OTP-$OTP_VERSION.tar.gz" otp "$OTP_SHA256"
+    fetch "elixir/v$ELIXIR_VERSION-otp-29.zip" ex "$ELIXIR_SHA256"
+    sudo mkdir -p /opt/erlang "$ex"
+    sudo tar -xzf "$tmp/otp" -C /opt/erlang
+    sudo "$otp/Install" -minimal "$otp"
+    sudo unzip -qo "$tmp/ex" -d "$ex"
+  fi
+  sudo ln -sfn "$otp"/bin/{erl,erlc,epmd,escript,dialyzer} "$ex"/bin/{elixir,elixirc,iex,mix} /usr/local/bin/
+  elixir --version
+}
+
+install_mix_tools() {
+  if compgen -G "$mix_home/archives/hex-*/ebin" >/dev/null ||
+    compgen -G "$mix_home/archives/hex-*/hex-*/ebin" >/dev/null; then
+    echo "Hex already installed"
+  else
+    retry 3 timeout 120 mix local.hex --force
+  fi
+  if [[ -x $mix_home/elixir/1-20-otp-29/rebar3 ]]; then
+    echo "rebar3 already installed"
+  else
+    retry 3 timeout 120 mix local.rebar --force
+  fi
+}
+
+fetch_deps() {
+  sha256sum mix.exs mix.lock >"$tmp/key"
+  retry 3 timeout 600 mix deps.get --check-locked
+  # Fail if the fetch changed mix.exs or mix.lock.
+  sha256sum -c "$tmp/key"
+}
+
+step "check tools" require_tools date mktemp sudo sha256sum tar timeout grep
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+echo "repo $PWD"
+export PATH=/usr/local/bin:$PATH
+step "jido v3" check_v3
+step "system packages" install_system_packages
+step "toolchain" install_toolchain
+step "hex and rebar3" install_mix_tools
+step "dependencies" fetch_deps
