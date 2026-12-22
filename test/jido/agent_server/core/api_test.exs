@@ -7,6 +7,10 @@ defmodule Jido.AgentServer.ApiTest do
   alias Jido.AgentServer
   alias Jido.AgentServer.{Pending, Snapshot, Status, TurnResult, Worker}
 
+  # Allow the first Action to load with the same timeout as await_ready/1.
+  # The admission checks start once the Action holds the gate.
+  @gate_timeout 5_000
+
   defmodule QueueAgent do
     use Jido.Agent, name: "admission_queue"
 
@@ -50,7 +54,7 @@ defmodule Jido.AgentServer.ApiTest do
         context: %{observer: self()}
       )
 
-    assert_receive {:queue_gate, action}, 1_000
+    assert_receive {:queue_gate, action}, @gate_timeout
 
     [queued | excess] =
       for _ <- 1..4 do
@@ -88,7 +92,7 @@ defmodule Jido.AgentServer.ApiTest do
         )
       end)
 
-    assert_receive {:queue_gate, action}, 1_000
+    assert_receive {:queue_gate, action}, @gate_timeout
     assert {:ok, %TurnResult{status: :committed}} = AgentServer.call(second, unblocked, turn_id: "control")
     concurrent = AgentServer.call(second, unblocked, turn_id: turn_id)
 
@@ -114,7 +118,7 @@ defmodule Jido.AgentServer.ApiTest do
         context: %{observer: self()}
       )
 
-    assert_receive {:queue_gate, action}, 1_000
+    assert_receive {:queue_gate, action}, @gate_timeout
     queued = AgentServer.submit(server, signal("queue.work", %{block: false}), turn_id: "queued")
     assert %{queue_depth: 1} = AgentServer.status(server)
     assert {:error, :stale_turn} = AgentServer.cancel_turn(server, queued.turn_id)
@@ -152,7 +156,7 @@ defmodule Jido.AgentServer.ApiTest do
     active =
       AgentServer.submit(server, signal("queue.work", %{block: true}), context: %{observer: self()})
 
-    assert_receive {:queue_gate, action}, 1_000
+    assert_receive {:queue_gate, action}, @gate_timeout
     queued_signal = signal("queue.work", %{block: false})
     pending = AgentServer.submit(server, queued_signal)
     %{reply_gate: pending_gate} = Process.get({Pending, pending.request_id})

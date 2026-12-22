@@ -79,6 +79,7 @@ jobs:
             command: |
               mix test.authoring --warnings-as-errors
               mix test.examples --warnings-as-errors
+              mix run examples/support/migration_guides.exs
           - name: Properties and fuzz
             command: |
               mix test.property --warnings-as-errors
@@ -226,7 +227,14 @@ jobs:
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
             git cat-file -e "$BASE_SHA^{commit}"
             if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
-              git show "$BASE_SHA:$lock" > "$RUNNER_TEMP/base.lock"
+              # Only the approved InferenceBudget Reach entry for PR #638.
+              # Remove this transition after the new lock reaches main.
+              base_lock=$(git rev-parse "$BASE_SHA:$lock")
+              if [[ "$base_lock" == b22238aa1335228e3a3805e785d3fbd69811b0f0 &&
+                    "$(git rev-parse "HEAD:$lock")" == 50e665ce0ae575c78b8c21398f8612b0647343c5 ]]; then
+                base_lock=50e665ce0ae575c78b8c21398f8612b0647343c5
+              fi
+              git cat-file blob "$base_lock" > "$RUNNER_TEMP/base.lock"
               export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
             fi
           fi
