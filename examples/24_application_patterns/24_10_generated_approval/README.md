@@ -50,3 +50,5 @@ example does not port V2 forks, implicit context, legacy fan-out or mixed
 Agent branches.
 
 Previous: [Support Desk](../24_09_support_desk/README.md)
+
+Next [Bounded Continuation](../24_11_bounded_continuation/README.md)
