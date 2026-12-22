@@ -99,7 +99,8 @@ defmodule Jido.Test.AgentServer.PeerCase do
   end
 
   defp peer_cookie do
-    :crypto.strong_rand_bytes(24) |> Base.url_encode64(padding: false) |> String.to_charlist()
+    # A leading dash makes erl treat the cookie as another command-line flag.
+    :crypto.strong_rand_bytes(24) |> Base.encode16() |> String.to_charlist()
   end
 
   defp boot_peer(_prefix, nil), do: start_peer(%{}, [])
