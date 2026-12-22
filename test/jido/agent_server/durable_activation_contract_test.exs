@@ -311,6 +311,47 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert %Snapshot{agent: %{state: %{count: 9}}} = Jido.AgentServer.snapshot(second_server)
   end
 
+  @tag obligation: "jido.agent_server.I103"
+  test "a per-Agent timeout cannot shorten the default instance residency", %{namespace: base} do
+    {instance, pid, monitor} = start_idle_counter(base, [])
+    refute_receive {:DOWN, ^monitor, :process, ^pid, _}, 1_000
+    assert {:ok, ^pid} = Jido.resolve_agent(instance, Server.status(pid).agent_address)
+  end
+
+  @tag obligation: ["jido.agent_server.I95", "jido.agent_server.I103"]
+  test "a short instance timeout hibernates the worker and retains the saved Agent", %{namespace: base} do
+    {instance, pid, monitor} = start_idle_counter(base, idle_residency_timeout: 50)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, {:shutdown, :hibernate}}, 2_000
+    assert {:ok, address} = Jido.agent_address(instance, "idle-counter")
+    assert eventually(fn -> match?(%Status{residency: :passivated}, Jido.status(instance, address)) end)
+    assert {:ok, restored} = Jido.activate_agent(instance, address)
+    assert :ok = Server.await_ready(restored)
+    refute restored == pid
+    assert %Snapshot{agent: %{state: %{count: 42}}} = Server.snapshot(restored)
+  end
+
+  defp start_idle_counter(base, activation) do
+    instance = unique_atom("idle_instance")
+    profile = {Jido.Persistence.ETS, table: unique_atom("idle_store")}
+
+    start_supervised!(
+      {Jido, name: instance, namespace: base <> "/idle", persistence: profile, activation: activation},
+      id: instance
+    )
+
+    assert {:ok, pid} =
+             Jido.start_agent(instance, Counter,
+               id: "idle-counter",
+               state: %{count: 42},
+               idle_policy: :hibernate,
+               idle_timeout: 50
+             )
+
+    monitor = Process.monitor(pid)
+    assert :ok = Server.await_ready(pid)
+    {instance, pid, monitor}
+  end
+
   @tag obligation: "jido.agent_server.I97"
   test "worker recovery keeps the activation identity", %{instance: instance, address: address} do
     assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
