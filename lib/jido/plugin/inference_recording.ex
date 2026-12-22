@@ -59,8 +59,8 @@ defmodule Jido.Plugin.InferenceRecording do
 
   @doc "Replay selected calls. Require each recorded ID exactly once."
   @spec replay(fixture(), (session() -> result)) :: {:ok, result} | {:error, term()} when result: term()
-  def replay(%{"version" => 1, "entries" => entries}, fun) when is_list(entries) do
-    with {:ok, indexed} <- index(entries) do
+  def replay(%{"version" => 1, "entries" => entries}, fun) do
+    with {:ok, indexed} <- index(entries, %{}) do
       with_session(:replay, indexed, fun)
     end
   end
@@ -339,15 +339,17 @@ defmodule Jido.Plugin.InferenceRecording do
 
   defp restore(_, _), do: :invalid
 
-  defp index(entries) do
-    Enum.reduce_while(entries, {:ok, %{}}, fn entry, {:ok, acc} ->
-      cond do
-        not valid?(entry) -> {:halt, {:error, :invalid_recording}}
-        Map.has_key?(acc, entry["id"]) -> {:halt, {:error, :duplicate_entry}}
-        true -> {:cont, {:ok, Map.put(acc, entry["id"], entry)}}
-      end
-    end)
+  defp index([], acc), do: {:ok, acc}
+
+  defp index([entry | rest], acc) do
+    cond do
+      not valid?(entry) -> {:error, :invalid_recording}
+      Map.has_key?(acc, entry["id"]) -> {:error, :duplicate_entry}
+      true -> index(rest, Map.put(acc, entry["id"], entry))
+    end
   end
+
+  defp index(_, _), do: {:error, :invalid_recording}
 
   defp valid?(%{"id" => id, "request" => fields, "response" => response})
        when is_binary(id) and is_map(fields) do

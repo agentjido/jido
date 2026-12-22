@@ -157,6 +157,10 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
 
     duplicate = Map.update!(tape, "entries", &(&1 ++ &1))
     assert {:error, :duplicate_entry} = Recording.replay(duplicate, fn _ -> flunk("invalid recording") end)
+
+    [entry] = tape["entries"]
+    malformed = %{tape | "entries" => [entry | :invalid]}
+    assert {:error, :invalid_recording} = Recording.replay(malformed, fn _ -> flunk("invalid recording") end)
   end
 
   test "unknown provider failures have a safe offline representation and a closed session cannot go live" do
