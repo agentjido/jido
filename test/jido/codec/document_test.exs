@@ -45,6 +45,37 @@ defmodule Jido.Codec.DocumentTest do
             }} = Document.decode_json(~s({"value":1,"value":2}), 100)
   end
 
+  test "names the offset of malformed JSON and rejects non-string input" do
+    assert {:error, %Error{reason: :invalid_json, message: "invalid JSON byte at offset 2"}} =
+             Document.decode_json("{} x", 100)
+
+    # The decoder reports these offsets, so match only the stable prefix.
+    for {json, prefix} <- [
+          {~s({"a":), "unexpected end of JSON at offset "},
+          {~s({"a" 1}), "invalid JSON byte 49 at offset "},
+          {"[1,]", "invalid JSON byte 93 at offset "}
+        ] do
+      assert {:error, %Error{reason: :invalid_json, message: message}} = Document.decode_json(json, 100)
+      assert String.starts_with?(message, prefix), "#{inspect(message)} should start with #{inspect(prefix)}"
+    end
+
+    assert {:error, %Error{reason: :invalid_json, details: %{maximum_bytes: 4}}} = Document.decode_json("[1,2]", 4)
+    assert {:error, %Error{reason: :invalid_json, details: %{maximum_bytes: 100}}} = Document.decode_json(7, 100)
+
+    for bad <- [0, -1, :infinity] do
+      assert_raise ArgumentError, "maximum_bytes must be a positive integer, got: #{inspect(bad)}", fn ->
+        Document.decode_json("{}", bad)
+      end
+
+      assert_raise ArgumentError, fn -> Document.check_json(%{}, bad) end
+    end
+
+    assert {:error, %Error{reason: :collection, details: %{maximum_size: 10_000}}} =
+             Document.check(Map.new(1..10_001, &{"k#{&1}", &1}))
+
+    assert {:error, %Error{reason: :json}} = Document.check_json(%{"value" => {1}}, 100)
+  end
+
   test "bounds terms without owning their value semantics" do
     assert :ok = Document.check(%{atom: self()})
 
