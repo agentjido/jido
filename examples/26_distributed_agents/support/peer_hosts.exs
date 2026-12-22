@@ -41,10 +41,11 @@ defmodule Jido.Examples.DistributedAgents.PeerHosts do
   def reconnect(c, cookie) do
     assert true = peer_call(c.peer_a, Node, :set_cookie, [c.node_b, cookie])
     assert true = peer_call(c.peer_b, Node, :set_cookie, [c.node_a, cookie])
-    assert true = peer_call(c.peer_a, Node, :connect, [c.node_b])
-
+    # A connection started during the partition can still fail after both
+    # cookies are restored. Retry the handshake within the same deadline.
     peer_eventually(fn ->
-      c.node_b in peer_call(c.peer_a, Node, :list, []) and
+      peer_call(c.peer_a, Node, :connect, [c.node_b]) == true and
+        c.node_b in peer_call(c.peer_a, Node, :list, []) and
         c.node_a in peer_call(c.peer_b, Node, :list, [])
     end)
 

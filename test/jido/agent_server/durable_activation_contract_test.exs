@@ -174,6 +174,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
 
     def start_link(init), do: GenServer.start_link(__MODULE__, init)
     def status(pid), do: GenServer.call(pid, :status)
+    def observe_shutdown(pid), do: GenServer.call(pid, {:observe_shutdown, self()})
 
     @impl true
     def init(init), do: {:ok, init}
@@ -182,6 +183,18 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     def handle_call(:status, _from, init) do
       {:reply, Jido.AgentServer.status(init.agent_server), init}
     end
+
+    def handle_call({:observe_shutdown, observer}, _from, init) do
+      Process.flag(:trap_exit, true)
+      {:reply, init.agent_server, {observer, init.agent_server}}
+    end
+
+    @impl true
+    def terminate(_reason, {observer, handle}) do
+      send(observer, {:last_worker, GenServer.whereis(handle)})
+    end
+
+    def terminate(_reason, _init), do: :ok
   end
 
   defmodule StablePlugin do
@@ -309,6 +322,47 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     refute second_activation == first_activation
     assert {:ok, second_server} = Jido.resolve_agent(instance, address)
     assert %Snapshot{agent: %{state: %{count: 9}}} = Jido.AgentServer.snapshot(second_server)
+  end
+
+  @tag obligation: "jido.agent_server.I103"
+  test "a per-Agent timeout cannot shorten the default instance residency", %{namespace: base} do
+    {instance, pid, monitor} = start_idle_counter(base, [])
+    refute_receive {:DOWN, ^monitor, :process, ^pid, _}, 1_000
+    assert {:ok, ^pid} = Jido.resolve_agent(instance, Server.status(pid).agent_address)
+  end
+
+  @tag obligation: ["jido.agent_server.I95", "jido.agent_server.I103"]
+  test "a short instance timeout hibernates the worker and retains the saved Agent", %{namespace: base} do
+    {instance, pid, monitor} = start_idle_counter(base, idle_residency_timeout: 50)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, {:shutdown, :hibernate}}, 2_000
+    assert {:ok, address} = Jido.agent_address(instance, "idle-counter")
+    assert eventually(fn -> match?(%Status{residency: :passivated}, Jido.status(instance, address)) end)
+    assert {:ok, restored} = Jido.activate_agent(instance, address)
+    assert :ok = Server.await_ready(restored)
+    refute restored == pid
+    assert %Snapshot{agent: %{state: %{count: 42}}} = Server.snapshot(restored)
+  end
+
+  defp start_idle_counter(base, activation) do
+    instance = unique_atom("idle_instance")
+    profile = {Jido.Persistence.ETS, table: unique_atom("idle_store")}
+
+    start_supervised!(
+      {Jido, name: instance, namespace: base <> "/idle", persistence: profile, activation: activation},
+      id: instance
+    )
+
+    assert {:ok, pid} =
+             Jido.start_agent(instance, Counter,
+               id: "idle-counter",
+               state: %{count: 42},
+               idle_policy: :hibernate,
+               idle_timeout: 50
+             )
+
+    monitor = Process.monitor(pid)
+    assert :ok = Server.await_ready(pid)
+    {instance, pid, monitor}
   end
 
   @tag obligation: "jido.agent_server.I97"
@@ -774,6 +828,22 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
            } = Jido.AgentServer.snapshot(replacement)
 
     refute replacement_id == first_id
+  end
+
+  @tag obligation: "jido.agent_server.I97"
+  test "a Plugin can resolve its handle while the activation waits for Plugin shutdown", %{namespace: base} do
+    instance = unique_atom("shutdown")
+    start_supervised!({Jido, name: instance, namespace: base <> "/shutdown"}, id: instance)
+    assert {:ok, worker} = Jido.start_agent(instance, PluginCounter, id: "stopping")
+    assert :ok = Server.await_ready(worker)
+    address = Server.status(worker).agent_address
+    root = activation_root(instance, address)
+    plugin = root |> Jido.AgentServer.Supervisor.plugin_supervisor() |> plugin_runtime()
+    handle = StablePluginRuntime.observe_shutdown(plugin)
+    assert GenServer.whereis(handle) == worker
+    assert {:ok, %Snapshot{}} = Server.stop(worker, :shutdown, 2_000)
+    assert_receive {:last_worker, nil}
+    assert GenServer.whereis(handle) == nil
   end
 
   @tag obligation: "jido.agent_server.I97"
