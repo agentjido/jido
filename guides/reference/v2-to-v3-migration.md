@@ -444,6 +444,13 @@ true = Process.unregister(:migration_reviewer)
 
 This local example uses one reviewer and one immutable item revision. For a real approval, authenticate the reviewer and bind the request ID to the exact revision shown. Use a durable delivery mechanism when a notification must survive a crash.
 
+If a macro generated your V2 Strategy callbacks, keep the transition functions
+pure. Generate start, resume and timeout routes instead. The
+[Generated Approval example](https://github.com/agentjido/jido/tree/main/examples/24_application_patterns/24_10_generated_approval)
+restores the pending ID from ETS and tests two competing decisions. It also
+shows where branch results and context belong when you migrate a parallel
+workflow.
+
 ## Sensors, schedules, pods, and pools
 
 | V2 | V3 |
