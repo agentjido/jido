@@ -69,6 +69,46 @@ defmodule Jido.Plugin.RouteSelectionTest do
     def select_route(%RouteSelection{}, _opts), do: {:ok, :wildcard}
   end
 
+  defmodule InvalidSelector do
+    use Jido.Plugin
+
+    @impl true
+    def select_route(%RouteSelection{}, _opts), do: :left
+  end
+
+  defmodule FailingSelector do
+    use Jido.Plugin
+
+    @impl true
+    def select_route(%RouteSelection{}, _opts), do: {:error, :selector_unavailable}
+  end
+
+  defmodule InvalidAgent do
+    use Jido.Agent,
+      name: "plugin_invalid_route_selector",
+      plugins: [InvalidSelector]
+
+    routes do
+      signal_source "/plugin/route_selection/invalid"
+
+      route "select", Select, as: :left, defaults: %{selected: :left}
+      route "select", Select, as: :right, defaults: %{selected: :right}
+    end
+  end
+
+  defmodule FailingAgent do
+    use Jido.Agent,
+      name: "plugin_failing_route_selector",
+      plugins: [FailingSelector]
+
+    routes do
+      signal_source "/plugin/route_selection/failing"
+
+      route "select", Select, as: :left, defaults: %{selected: :left}
+      route "select", Select, as: :right, defaults: %{selected: :right}
+    end
+  end
+
   defmodule StatefulAgent do
     use Jido.Agent,
       name: "plugin_stateful_route_selector",
@@ -188,6 +228,18 @@ defmodule Jido.Plugin.RouteSelectionTest do
     assert {:error, error} = Agent.cmd(agent, signal)
     assert error.details.code == :invalid_route_selection
     assert error.details.route == :missing
+  end
+
+  test "a selector that fails or returns an invalid result stops the Turn before any route runs" do
+    invalid = InvalidAgent.instantiate!(id: "invalid")
+    assert {:error, error} = Agent.cmd(invalid, Jido.Signal.new!("select", %{}, source: invalid.signal_source))
+    assert error.message =~ "Agent Plugin select_route/2 returned an invalid result"
+    assert error.details.result == :left
+
+    failing = FailingAgent.instantiate!(id: "failing")
+
+    assert {:error, :selector_unavailable} =
+             Agent.cmd(failing, Jido.Signal.new!("select", %{}, source: failing.signal_source))
   end
 
   test "a selector can use a wildcard alias without generating an invalid Signal helper" do
