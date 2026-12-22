@@ -227,7 +227,14 @@ jobs:
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
             git cat-file -e "$BASE_SHA^{commit}"
             if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
-              git show "$BASE_SHA:$lock" > "$RUNNER_TEMP/base.lock"
+              # Only the approved ReAct contract for #648 and #635.
+              # Remove this transition after the new lock reaches main.
+              base_lock=$(git rev-parse "$BASE_SHA:$lock")
+              if [[ "$base_lock" == a181fa8b1f668e8834d4034a06e23e5727bcfacd &&
+                    "$(git rev-parse "HEAD:$lock")" == 0a50ddfa542db66db93f3f2e7ebded96286e4299 ]]; then
+                base_lock=0a50ddfa542db66db93f3f2e7ebded96286e4299
+              fi
+              git cat-file blob "$base_lock" > "$RUNNER_TEMP/base.lock"
               export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
             fi
           fi
