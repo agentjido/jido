@@ -3478,11 +3478,12 @@
         "jido.ai.structured_calls.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test a provider that did not report usage stays unmetered",
+            "test an Agent text reply replays offline across attempt deadlines and thread entry timestamps",
             "test cache hits, writes and tool counts survive a JSON round trip",
             "test changing only the prompt, model, options or schema fails without leaking the changed value",
             "test missing, unused and duplicate IDs fail even if a caller ignores the result",
@@ -3517,16 +3518,18 @@
         "jido.ai.tools.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 7,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test a trusted skill source publishes one lazy load tool",
             "test an empty root does not publish a load tool",
+            "test discovery names the reason a SKILL.md file is invalid",
             "test discovery rejects invalid files and duplicate names",
             "test dynamic source loading and execution reject every invalid boundary shape",
             "test dynamic tools expose one complete portable source record",
             "test dynamic tools load only from trusted portable source context",
+            "test invalid roots, sources and tool calls return typed errors",
             "test skill loading resolves only exact discovered names"
           ]
         },
@@ -3581,29 +3584,33 @@
         "jido.ai.tools.I5": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 7,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test a trusted skill source publishes one lazy load tool",
             "test an empty root does not publish a load tool",
+            "test discovery names the reason a SKILL.md file is invalid",
             "test discovery rejects invalid files and duplicate names",
             "test dynamic source loading and execution reject every invalid boundary shape",
             "test dynamic tools expose one complete portable source record",
             "test dynamic tools load only from trusted portable source context",
+            "test invalid roots, sources and tool calls return typed errors",
             "test skill loading resolves only exact discovered names"
           ]
         },
         "jido.ai.tools.I6": {
           "failing": 0,
           "kind": "security",
-          "passing": 8,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
             "test a trusted skill source publishes one lazy load tool",
             "test an empty root does not publish a load tool",
+            "test discovery names the reason a SKILL.md file is invalid",
             "test discovery rejects invalid files and duplicate names",
+            "test invalid roots, sources and tool calls return typed errors",
             "test skill loading resolves only exact discovered names",
             "test tool result normalization handles content, truncation, and invalid local values",
             "test tool result projection returns complete bounded records",
@@ -3854,7 +3861,7 @@
         "jido.codec.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 16,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3865,8 +3872,10 @@
             "test copies retained JSON strings",
             "test encodes and decodes a Flow",
             "test encodes and decodes exact typed references",
+            "test names the path and supported versions of each unroutable document",
             "test preserves ordered issues returned by a codec",
             "test rejects duplicate JSON object keys",
+            "test rejects malformed codec options before reading the document",
             "test rejects malformed envelopes",
             "test rejects malformed references and leaves target roles to consumers",
             "test rejects unsupported encode values",
@@ -3888,13 +3897,14 @@
         "jido.codec.compiler.I1": {
           "failing": 0,
           "kind": "security",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test accepts bounded JSON documents",
             "test bounds terms without owning their value semantics",
             "test checks exact JSON size and JSON compatibility",
+            "test names the offset of malformed JSON and rejects non-string input",
             "test parses bounded JSON without losing duplicate keys or retaining the input binary"
           ]
         },
@@ -3914,6 +3924,7 @@
             "test enforces Document bounds and duplicate-key rejection in compiled decoders",
             "test passes literal MFA arguments as values and rejects arguments that are not literals",
             "test refuses to dump two entries with the same JSON key",
+            "test rejects invalid codec declarations at compile time",
             "test the JSON Schema applies wire names inside arrays and unions",
             "test the JSON Schema describes the wire shape",
             "test uses the Joi unknown-field and validation errors"
@@ -4222,7 +4233,7 @@
         "jido.error.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 26,
+          "passing": 27,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4251,6 +4262,7 @@
             "test to_map/1 projects shared error groups with their ordered child errors",
             "test to_map/1 recognizes the complete public type vocabulary",
             "test to_map/1 sanitizes nested details for public transport payloads",
+            "test type/1 classifies foreign error maps by code, path, and class",
             "test unknown values use the exact defensive internal projection"
           ]
         },
@@ -4314,7 +4326,7 @@
         "jido.error.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 19,
+          "passing": 20,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4336,7 +4348,8 @@
             "test to_map/1 keeps retry defaults and detail hints for each Jido error struct",
             "test to_map/1 projects shared error groups with their ordered child errors",
             "test to_map/1 recognizes the complete public type vocabulary",
-            "test to_map/1 sanitizes nested details for public transport payloads"
+            "test to_map/1 sanitizes nested details for public transport payloads",
+            "test type/1 classifies foreign error maps by code, path, and class"
           ]
         },
         "jido.error.I6": {
@@ -5009,12 +5022,13 @@
         "jido.flow.I12": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
             "test decoding improper arrays returns structured validation errors",
             "test encodes and decodes defaults through the same Flow schema",
+            "test names the code and path of each rejected default",
             "test normalizes partial defaults with the selected Flow schema",
             "test refuses a default that would change type after loading",
             "test rejects an open field whose atom key would change on load",
@@ -5049,7 +5063,7 @@
         "jido.flow.I15": {
           "failing": 0,
           "kind": "security",
-          "passing": 40,
+          "passing": 41,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5088,6 +5102,7 @@
             "test stored inline Steps reject body, code, callable, and run fields without work",
             "test stored needs field errors retain the JSON boundary path",
             "test the Flow codec contract uses document version two",
+            "test the codec contract reports each invalid document as an Issue with its path",
             "test the decoder rejects an unsupported version and missing component kinds",
             "test the decoder rejects malformed nested stored records",
             "test the encoder reports a missing trusted action inside a Choice option",
@@ -5364,14 +5379,15 @@
         "jido.instance.I10": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test adoption and fenced transfer keep one process and one accepted Turn",
             "test ownership survives worker recovery and is released by activation replacement",
             "test static topology ownership cannot be transferred",
-            "test the current owner activation controls shutdown and cycles are rejected"
+            "test the current owner activation controls shutdown and cycles are rejected",
+            "test transfer rejects self-ownership, other partitions, and malformed options without adopting"
           ]
         },
         "jido.instance.I11": {
@@ -5716,12 +5732,13 @@
         "jido.joi.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 5,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
             "test static validation reports an improper schema effects list",
             "test stored initialization preserves tuple elements with nested defaults",
+            "test stored schemas name each unsupported schema feature",
             "test stored schemas reject key stripping",
             "test stored schemas reject transformations",
             "test stored validation reports refinements that change values"
@@ -6740,27 +6757,34 @@
         "jido.plugin.open_workflow.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
             "test YAML, JSON and maps produce the same canonical artifact",
             "test malformed map data returns an import error at the source path",
+            "test open_workflow_file compiles a fold from a file and rejects invalid sources",
+            "test rejects documents outside the supported profile at the offending path",
             "test rejects duplicate YAML keys, dangling and cross-scope targets, unsupported tasks, and cycles",
-            "test stores the imported artifact with a normal trusted Flow Catalog"
+            "test stores the imported artifact with a normal trusted Flow Catalog",
+            "test the calls registry accepts only named Jido Action modules"
           ]
         },
         "jido.plugin.open_workflow.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 5,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a registered http call receives its endpoint with scalar input placeholders filled",
+            "test call runs a registered Action with templated arguments",
             "test catch-all matches a jq expression fault and propagates host configuration errors",
             "test emit returns a Signal directive and a later fault discards it",
             "test filters input, skips task work, exports context, and exits only the nested scope",
+            "test for folds each item into the state and rejects a non-list collection",
             "test multiple jq outputs become a list and an error after a value faults",
+            "test switch takes the first matching case, its default, or the next task",
             "test the canonical Flow completes through the standalone durable entry point"
           ]
         },
@@ -6945,11 +6969,13 @@
         "jido.plugin.statechart.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 12,
           "status": "active",
           "testable": true,
           "tests": [
             "test multiple targets require distinct parallel regions",
+            "test runtime compilation accepts default IDs, initial elements, late binding, and data sources",
+            "test runtime compilation names the rejected SCXML construct",
             "test runtime compilation returns a typed error for invalid input and unsupported charts",
             "test the XML reader rejects a DOCTYPE in UTF-16",
             "test the XML reader rejects undeclared prefixes and content after the root",
