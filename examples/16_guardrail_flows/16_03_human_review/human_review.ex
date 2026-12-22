@@ -46,14 +46,22 @@ defmodule Jido.Examples.Guardrails.HumanReview do
       action: Prepare,
       params: %{request_id: input(:request_id), content_digest: input(:content_digest)}
 
+    # A decision counts only for the content the reviewer saw. Both paths match
+    # the digest, so a reply for other content leaves the Wait open.
     selection "decision" do
       await "approved",
         event: "examples.guardrails.review.approved",
-        match: %{request_id: result("prepare", :request_id)}
+        match: %{
+          request_id: result("prepare", :request_id),
+          content_digest: result("prepare", :content_digest)
+        }
 
       await "denied",
         event: "examples.guardrails.review.denied",
-        match: %{request_id: result("prepare", :request_id)}
+        match: %{
+          request_id: result("prepare", :request_id),
+          content_digest: result("prepare", :content_digest)
+        }
 
       timer "expired", after_ms: 60_000
     end
