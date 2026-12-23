@@ -73,6 +73,37 @@ defmodule Jido.AI.Agent.AuthoringValidationContractTest do
     """)
   end
 
+  @tag obligation: "jido.ai.agent_authoring.I2"
+  test "the browser block requires literal allow rules and a supported expose list" do
+    for {browser, message} <- [
+          {"browser", "browser requires a block"},
+          {"browser do\n  allow host()\n  expose [:fetch]\nend", "browser requires literal allow rules"},
+          {"browser do\n  allow \"hexdocs.pm\"\nend",
+           "browser requires an allowlist and expose [:search, :fetch] or a subset"},
+          {"browser do\n  allow \"hexdocs.pm\"\n  expose [:click]\nend",
+           "browser requires an allowlist and expose [:search, :fetch] or a subset"}
+        ] do
+      assert_compile_error(~r/#{Regex.escape(message)}/, """
+      ai do
+        reasoning Jido.AI.Reasoning.ReAct
+        tools do
+          #{browser}
+        end
+      end
+      """)
+    end
+
+    assert_compile_error(~r/reasoning.model accepts only named literal values and nested blocks/, """
+    ai do
+      reasoning Jido.AI.Reasoning.ReAct do
+        model do
+          "first:model"
+        end
+      end
+    end
+    """)
+  end
+
   @tag obligation: ["jido.ai.agent_authoring.I1", "jido.ai.agent_authoring.I4"]
   test "a closed Joi object can be declared once and overridden for a request" do
     module = Module.concat(__MODULE__, "Schema#{System.unique_integer([:positive])}")
