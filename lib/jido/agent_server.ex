@@ -36,6 +36,20 @@ defmodule Jido.AgentServer do
   admission deadline requires a caller on the worker's node. Pass
   `admission_timeout: :infinity` for a caller on a different node.
 
+  To answer one durable Flow wait, pass `resume_wait: {turn_id, wait_id}`
+  with two nonempty strings. Only `:timeout` and `:admission_timeout` can
+  accompany this option. The worker queues the call during Turn recovery
+  and checks both IDs at delivery. A different active Turn returns
+  `:stale_turn`. A closed or unknown wait returns `:stale_wait`. A Signal
+  that does not match the selected wait returns `:wait_not_matched`.
+  An exact retry can return the saved terminal result.
+
+  For `:resume_wait`, the shorter of the two timeouts limits admission.
+  A call that expires in the queue cannot deliver the Signal later.
+  After admission a caller timeout leaves the accepted decision in effect.
+  For a direct call from a different node, both timeouts must be `:infinity`.
+  Use `Jido.call/4` on a clustered instance for a bounded call to its home.
+
   Context can be a map, a keyword list, or `nil`. It applies to one request.
   The command context keys, including `:turn_id` and `:trace_context`, are
   reserved.
@@ -204,6 +218,9 @@ defmodule Jido.AgentServer do
 
   @doc """
   Waits for restore and Plugin startup. The default wait is 5,000 ms.
+
+  A saved Turn can still be recovering when this returns `:ok`. Use
+  `call/3` with `:resume_wait` to answer a saved wait without polling.
 
   Expiry returns `{:error, :timeout}` and startup can continue. Read
   `status/2` to check whether admission is open.

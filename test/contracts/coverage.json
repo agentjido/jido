@@ -1051,10 +1051,11 @@
         "jido.agent_server.I103": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Address activation keeps different Turn limits across automatic passivation",
             "test Address delivery activates, stays warm, passivates, and restores",
             "test a per-Agent timeout cannot shorten the default instance residency",
             "test a short instance timeout hibernates the worker and retains the saved Agent",
@@ -1074,12 +1075,14 @@
         "jido.agent_server.I105": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 2,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a saved infinite deadline survives a new zero limit until the next Turn",
             "test an exact terminal result survives restart until acknowledgement",
-            "test failed and cancelled handoffs retain process-neutral results"
+            "test failed and cancelled handoffs retain process-neutral results",
+            "test resident acknowledgement and restart keep Turn limits isolated by partition"
           ]
         },
         "jido.agent_server.I106": {
@@ -1410,27 +1413,31 @@
         "jido.agent_server.I95": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Address activation keeps different Turn limits across automatic passivation",
             "test Address delivery activates, stays warm, passivates, and restores",
             "test a short instance timeout hibernates the worker and retains the saved Agent",
-            "test delete uses only the Address and a tombstone prevents reactivation"
+            "test delete uses only the Address and a tombstone prevents reactivation",
+            "test resident acknowledgement and restart keep Turn limits isolated by partition"
           ]
         },
         "jido.agent_server.I96": {
           "failing": 0,
           "kind": "functional",
-          "passing": 5,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a saved infinite deadline survives a new zero limit until the next Turn",
             "test a step output that storage cannot hold fails a durable Turn before the next step",
             "test a wake-up that restores a halted Flow fails the Turn without another step",
             "test an accepted failure is a TurnResult and does not change Agent state",
             "test an oversized join fact fails a durable Turn with its original cause",
-            "test an oversized output fact fails a durable Turn with its original cause"
+            "test an oversized output fact fails a durable Turn with its original cause",
+            "test an unlimited activation keeps the saved finite deadline through the next wait"
           ]
         },
         "jido.agent_server.I97": {
@@ -1448,12 +1455,19 @@
         "jido.agent_server.I98": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test a Signal resumes one durable Turn and exact retries return its saved result",
-            "test a completed resume write cannot time out the next operation"
+            "test a completed resume write cannot time out the next operation",
+            "test a parallel timer can advance during recovery without losing the pending decision",
+            "test a restarted instance recovers the second wait without repeating the first step",
+            "test a timed out decision cannot consume a wait after recovery finishes",
+            "test a wait guard requires both IDs and cannot supply new Turn options",
+            "test an unlimited activation keeps the saved finite deadline through the next wait",
+            "test recovery replays a saved input only while its wait is open",
+            "test the requested wait takes precedence over the first match and conflicting input IDs leave it open"
           ]
         },
         "jido.agent_server.I99": {
@@ -5348,7 +5362,7 @@
         "jido.instance.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 17,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5356,6 +5370,7 @@
             "test Jido supervisor can be used as a child spec",
             "test Jido supervisor requires :name option",
             "test a generated instance does not expose forwarding APIs",
+            "test activation Turn limits require exact Addresses in this namespace and valid timeouts",
             "test definition validation rejects malformed, missing, unknown, and duplicate options",
             "test generated modules expose only the required configuration hook",
             "test instance module exposes configuration and a child specification",
@@ -5480,7 +5495,7 @@
         "jido.instance.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5488,6 +5503,7 @@
             "test a later start keeps the first namespace and persistence options",
             "test a persistent instance rejects a per-Agent Store override",
             "test a plain instance persistence default survives a runtime store worker restart",
+            "test activation Turn limits require exact Addresses in this namespace and valid timeouts",
             "test an inline instance keeps its Redis persistence function",
             "test application and start options replace the declared persistence default",
             "test generated modules expose only the required configuration hook",

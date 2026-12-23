@@ -188,6 +188,7 @@ defmodule Jido.Instance.AddressRuntime do
         opts =
           opts
           |> Keyword.put(:id, address.id)
+          |> Keyword.put(:partition, address.partition)
           |> Keyword.put(:persistence, :inherit)
           |> Keyword.put(:persistence_mode, :restore)
 

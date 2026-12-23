@@ -89,7 +89,7 @@ defmodule Jido.Instance.Options do
          :ok <- validate_otp_app(opts),
          :ok <- validate_namespace(Keyword.get(opts, :namespace)),
          :ok <- validate_debug(Keyword.get(opts, :debug)),
-         {:ok, activation} <- validate_activation(Keyword.get(opts, :activation, @default_activation)),
+         {:ok, activation} <- validate_activation(Keyword.get(opts, :activation, @default_activation), opts[:namespace]),
          :ok <- Jido.AgentServer.Worker.validate_defaults(agent_server),
          :ok <- validate_max_tasks(Keyword.get(opts, :max_tasks, @default_max_tasks)),
          {:ok, cluster} <-
@@ -185,23 +185,38 @@ defmodule Jido.Instance.Options do
   defp validate_max_tasks(max_tasks),
     do: invalid("max_tasks must be :infinity or a nonnegative integer", %{max_tasks: max_tasks})
 
-  defp validate_activation(activation) do
+  defp validate_activation(activation, namespace) do
     if Keyword.keyword?(activation) and
          Keyword.keys(activation) == Enum.uniq(Keyword.keys(activation)) and
-         Keyword.keys(activation) -- [:idle_residency_timeout] == [] do
+         Keyword.keys(activation) -- [:idle_residency_timeout, :turn_timeouts] == [] do
       timeout = Keyword.get(activation, :idle_residency_timeout, :timer.minutes(5))
+      limits = Keyword.get(activation, :turn_timeouts, %{})
 
-      if is_integer(timeout) and timeout >= 0 do
-        {:ok, [idle_residency_timeout: timeout]}
-      else
-        invalid("activation idle_residency_timeout must be a nonnegative integer", %{
-          idle_residency_timeout: timeout
-        })
+      cond do
+        not (is_integer(timeout) and timeout >= 0) ->
+          invalid("activation idle_residency_timeout must be a nonnegative integer", %{idle_residency_timeout: timeout})
+
+        not valid_turn_timeouts?(limits, namespace) ->
+          invalid("turn_timeouts must map instance Addresses to nonnegative milliseconds or :infinity", %{
+            turn_timeouts: limits
+          })
+
+        true ->
+          {:ok, Keyword.put(activation, :idle_residency_timeout, timeout)}
       end
     else
       invalid("activation must be a unique keyword list", %{activation: activation})
     end
   end
+
+  defp valid_turn_timeouts?(limits, namespace) when is_map(limits) and not is_struct(limits) do
+    Enum.all?(limits, fn {address, timeout} ->
+      match?({:ok, ^address}, Jido.Agent.Address.validate_namespace(address, namespace)) and
+        (timeout == :infinity or (is_integer(timeout) and timeout >= 0))
+    end)
+  end
+
+  defp valid_turn_timeouts?(_limits, _namespace), do: false
 
   defp validate_cluster_store(_name, false), do: :ok
 

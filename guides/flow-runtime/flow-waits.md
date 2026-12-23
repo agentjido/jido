@@ -133,7 +133,9 @@ Reads stay available while the Flow waits.
 
 ## Deliver an event
 
-Send a Signal to the same Agent Address with `Jido.call/3`. Jido matches the Signal type and data against the open waits. Wait until the Flow reports `:waiting` before you send the event.
+Save the Agent Address, Turn ID, and wait ID from the waiting result. Send
+the decision to that Address with `resume_wait: {turn_id, wait.id}`. This
+lets you select the correct wait even when two waits accept the same Signal.
 
 ```elixir
 approval = signal.("refund.approved", %{refund_id: "rf-1", reviewer: "ana"})
@@ -144,10 +146,12 @@ wrong = put_in(approval.data.refund_id, "rf-2")
 %{work_state: :waiting, active_turn_id: ^turn_id, waits: [^wait]} =
   Jido.status(FlowWaitsGuide.Jido, address)
 
+target = {turn_id, wait.id}
 {:ok, %{status: :committed, turn_id: ^turn_id} = completed} =
-  Jido.call(FlowWaitsGuide.Jido, address, approval)
+  Jido.call(FlowWaitsGuide.Jido, address, approval,
+    resume_wait: target, admission_timeout: 2_000, timeout: 5_000)
 
-{:ok, ^completed} = Jido.call(FlowWaitsGuide.Jido, address, approval)
+{:ok, ^completed} = Jido.call(FlowWaitsGuide.Jido, address, approval, resume_wait: target)
 {:error, :conflicting_input_id} = Jido.call(FlowWaitsGuide.Jido, address, wrong)
 
 %{status: "approved", reviewer: "ana"} = Jido.AgentServer.snapshot(server).agent.state
@@ -156,6 +160,16 @@ wrong = put_in(approval.data.refund_id, "rf-2")
 ```
 
 The matching Signal completes the original Turn. While Jido retains that result, the same Signal returns it again. If you reuse that Signal ID with different data, Jido returns `{:error, :conflicting_input_id}`.
+
+The worker checks the Turn ID, wait ID, event and payload together. A
+different active Turn returns `{:error, :stale_turn}`. A closed wait returns
+`{:error, :stale_wait}`. A different event or payload returns
+`{:error, :wait_not_matched}`. None of these errors changes the open wait.
+If two decisions race, only one can resolve the wait. An answer for a
+closed wait cannot start a new Turn.
+
+Without `:resume_wait`, a Signal selects the first matching open wait.
+When the Agent is idle, an ordinary Signal can start a new Turn.
 
 ## Know how a selection chooses
 
@@ -171,7 +185,19 @@ A timer resolves with no Signal, so a Flow with only a timer needs nothing deliv
 
 ## Restart, hibernate, and cancel
 
-A waiting Turn holds no Worker. Hibernation and restore keep the same wait ID and absolute deadline, and completed Actions do not run again. Read status at the stable Agent Address after a restore. Send the matching Signal to that same Address.
+A waiting Turn holds no Worker. Hibernation and restore keep the same wait ID and absolute deadline, and completed Actions do not run again.
+
+`Jido.AgentServer.await_ready/2` confirms startup. The saved Flow can still
+be recovering. You can send the guarded call immediately after activation.
+The worker queues it until it can check the saved wait. You do not need to
+poll status.
+
+For a guarded call, the shorter of `:admission_timeout` and `:timeout`
+limits time in the worker queue. Both default to 5,000 ms. A decision that
+expires in the queue cannot consume the wait. An admission timeout returns
+`{:error, :admission_timeout}`. A caller timeout causes an OTP exit. If
+the worker already accepted the decision, it continues. Retry with the
+same IDs and Signal. Check the current Turn if the wait has closed.
 
 `Jido.cancel_turn/3` ends the Turn without committing state. A rejection event is different: it completes the Flow normally and commits whatever the Flow returns.
 

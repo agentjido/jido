@@ -77,6 +77,7 @@ For a script or Livebook, `Jido.start/1` starts one default instance. Later call
 | `:namespace` | `nil` | Stable identity for `Jido.Agent.Address` functions and durable records. |
 | `:persistence` | `nil` | The default adapter, as a `Jido.Persistence.Store` module or `{module, options}`. |
 | `:agent_server` | `[]` | Default options for each AgentServer in this instance. |
+| `:activation` | `[idle_residency_timeout: 300_000, turn_timeouts: %{}]` | Instance idle timeout and optional Turn limits by Address. |
 | `:max_tasks` | `1_000` | The child limit of the instance Task supervisor. A non-negative integer or `:infinity`. |
 | `:debug` | Off | `true` or `:verbose` sets the instance log level. See Telemetry and Tracing. |
 | `:otp_app` | None | The application that holds the configuration. |
@@ -90,12 +91,16 @@ For a script or Livebook, `Jido.start/1` starts one default instance. Later call
 
 ## Set AgentServer defaults
 
-`:agent_server` sets defaults for each Agent in the instance. An option passed to `Jido.start_agent/3` overrides them. The full order is:
+`:agent_server` sets defaults for each Agent in the instance. Jido uses the first applicable value.
 
 1. The option passed to `Jido.start_agent/3`.
-2. The instance `:agent_server` option.
-3. For `:turn_timeout` only, `config :jido, Jido.AgentServer, turn_timeout: milliseconds`.
-4. The built-in default.
+2. For `:turn_timeout` only, the [Address limit](../agent-servers/agent-server-admission.md#set-a-turn-limit-for-one-address) in `activation: [turn_timeouts: limits]`.
+3. The instance `:agent_server` option.
+4. For `:turn_timeout` only, `config :jido, Jido.AgentServer, turn_timeout: milliseconds`.
+5. The built-in default.
+
+This example uses a zero default to show the difference without a delay.
+Only the review ticket has an unlimited Turn.
 
 ```elixir
 defmodule TenantGuide.Ticket do
@@ -104,18 +109,31 @@ defmodule TenantGuide.Ticket do
   state do
     schema Jido.Joi.object(%{status: Jido.Joi.string() |> Jido.Joi.default("open")})
   end
+
+  routes do
+    route "ticket.close" do
+      action %{}, context: context do
+        {:ok, %{context.agent_state | status: "closed"}}
+      end
+    end
+  end
 end
 
+review = Jido.Agent.Address.new!(namespace: "support", id: "ticket-2")
 {:ok, _pid} =
-  Jido.start_link(name: TenantGuide.Support, agent_server: [max_postponed_signals: 50])
+  Jido.start_link(
+    name: TenantGuide.Support,
+    namespace: "support",
+    agent_server: [turn_timeout: 0],
+    activation: [turn_timeouts: %{review => :infinity}]
+  )
 
 {:ok, standard} = Jido.start_agent(TenantGuide.Support, TenantGuide.Ticket, id: "ticket-1")
+{:ok, special} = Jido.start_agent(TenantGuide.Support, TenantGuide.Ticket, id: review.id)
 
-{:ok, strict} =
-  Jido.start_agent(TenantGuide.Support, TenantGuide.Ticket, id: "ticket-2", max_postponed_signals: 5)
-
-50 = Jido.AgentServer.status(standard).admission.limit
-5 = Jido.AgentServer.status(strict).admission.limit
+close = Jido.Signal.new!("ticket.close", %{}, source: "/support")
+{:ok, %{status: :timed_out}} = Jido.AgentServer.call(standard, close)
+{:ok, %{status: :committed}} = Jido.AgentServer.call(special, close)
 ```
 
 [Production Setup](production-configuration.md) covers which values to set.

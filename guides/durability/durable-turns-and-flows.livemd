@@ -284,8 +284,7 @@ The cell returns `{:cancelled, true}`. Cancellation cannot undo external work th
 A Flow wait releases its worker and keeps the Turn open. The committed Agent state stays the same while the Turn waits.
 
 ```elixir
-alias DurableTurnsGuide.{Poll, Report}
-alias Jido.AgentServer, as: Server
+alias DurableTurnsGuide.Report
 
 {:ok, ask} = Report.request_approval_signal(%{report_id: "report-7"})
 
@@ -294,27 +293,21 @@ alias Jido.AgentServer, as: Server
 
 ["approved", "expired"] = Enum.map(wait.options, & &1.name)
 
+monitor = Process.monitor(resumed)
 Process.exit(resumed, :kill)
 
-awake =
-  Poll.until(fn ->
-    case Jido.resolve_agent(DurableTurnsGuide.Jido, address) do
-      {:ok, pid} when pid != resumed -> pid
-      _other -> nil
-    end
-  end)
+receive do
+  {:DOWN, ^monitor, :process, ^resumed, :killed} -> :ok
+after
+  5_000 -> raise "the worker did not stop"
+end
 
-:ok = Server.await_ready(awake)
-
-true =
-  Poll.until(fn ->
-    match?(%{work_state: :waiting, active_turn_id: ^approval_turn, waits: [^wait]},
-      Jido.status(DurableTurnsGuide.Jido, address)
-    )
-  end)
+{:ok, awake} = Jido.activate_agent(DurableTurnsGuide.Jido, address)
 ```
 
-The new activation restores the same wait ID and the same timer deadline.
+The worker restores the same wait ID and timer deadline. It can still be
+recovering the Flow when activation returns. Send the saved IDs with the
+decision so the worker can check them when recovery finishes.
 
 ## Deliver the decision
 
@@ -326,16 +319,17 @@ alias Jido.AgentServer, as: Server
 wrong =
   Jido.Signal.new!("report.approve", %{report_id: "report-8"}, source: "/guides/durable_turns")
 
-{:error, :wait_not_matched} = Jido.call(DurableTurnsGuide.Jido, address, wrong)
+opts = [resume_wait: {approval_turn, wait.id}, admission_timeout: 2_000, timeout: 5_000]
+{:error, :wait_not_matched} = Jido.call(DurableTurnsGuide.Jido, address, wrong, opts)
 
 approval =
   Jido.Signal.new!("report.approve", %{report_id: "report-7"}, source: "/guides/durable_turns")
 
 {:ok, %{status: :committed, turn_id: ^approval_turn} = completed} =
-  Jido.call(DurableTurnsGuide.Jido, address, approval)
+  Jido.call(DurableTurnsGuide.Jido, address, approval, opts)
 
 %{status: "approved"} = Server.snapshot(awake).agent.state
-{:ok, ^completed} = Jido.call(DurableTurnsGuide.Jido, address, approval)
+{:ok, ^completed} = Jido.call(DurableTurnsGuide.Jido, address, approval, opts)
 ```
 
 The second call with the same approval Signal returns the saved result. [Flow Waits](../flow-runtime/flow-waits.md) covers selection rules, retries, and timer behavior.

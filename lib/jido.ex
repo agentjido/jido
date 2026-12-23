@@ -306,6 +306,10 @@ defmodule Jido do
       instance use this one Store and codec. Persistent instances require a
       stable namespace.
     - `:agent_server` - Optional AgentServer runtime defaults
+    - `:activation` - Set `:idle_residency_timeout` for the instance and
+      `:turn_timeouts` for individual Agents. Use a map from each
+      `Jido.Agent.Address` in this namespace to a non-negative number of
+      milliseconds or `:infinity`. Jido applies the map on each activation.
     - `:cluster` - Opt in to fixed-home routing with `[home: node_name]`.
       A durable namespace also requires a provisioned `:generation`.
       Set a finite `:rpc_timeout` in milliseconds to override the 5,000 ms default.
@@ -444,7 +448,8 @@ defmodule Jido do
         |> Keyword.put(:idle_timeout, opts[:activation][:idle_residency_timeout])
         |> Keyword.put(:idle_policy, if(persistence, do: :hibernate, else: :stop))
 
-      :ok = RuntimeStore.put_instance_config(store, persistence, defaults, cluster)
+      limits = Keyword.get(opts[:activation], :turn_timeouts, %{})
+      :ok = RuntimeStore.put_instance_config(store, persistence, defaults, cluster, limits)
 
       {:ok,
        [
@@ -588,6 +593,11 @@ defmodule Jido do
   to retain its terminal result for `turn_result/3`. A repeated ID does not
   deduplicate submissions.
 
+  To answer a saved Flow wait, pass `resume_wait: {turn_id, wait_id}`.
+  The worker checks both IDs and the Signal when it can accept the input.
+  You can call immediately after activation. A stale answer cannot start
+  a new Turn. See `Jido.AgentServer.call/3` for the timeout rules.
+
   A clustered instance sends at most one request to its configured home.
   `{:error, {:cluster_outcome_unknown, reason}}` means the work may have
   been accepted. Reconcile from a saved result before submitting again.
@@ -687,6 +697,11 @@ defmodule Jido do
   `persistence: false` to start an Agent without checkpoints. An Agent without
   checkpoints stops when its idle budget expires. Persisted Agents use the
   instance's one configured Store and codec.
+
+  An explicit `:turn_timeout` applies to this activation. It overrides the
+  Address limit in `activation: [turn_timeouts: limits]`, then the instance
+  default in `:agent_server`. A new activation uses the Address limit again.
+  A restored Turn keeps its saved deadline until it ends.
 
   This is the standard example startup API. Domain command functions can stay
   in the Agent module; they do not need a matching startup wrapper.

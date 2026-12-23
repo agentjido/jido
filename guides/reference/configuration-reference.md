@@ -6,12 +6,13 @@ Jido reads the `:jido` application environment and your own application's entry 
 
 ## Precedence
 
-For AgentServer options, the first value found wins:
+Jido uses the first applicable value for each AgentServer option.
 
 1. An option passed to `Jido.start_agent/3` or `Jido.AgentServer.start_link/1`.
-2. The instance's `:agent_server` option.
-3. For `:turn_timeout` only, `config :jido, Jido.AgentServer`.
-4. The default in [AgentServer options](#agentserver-options).
+2. For `:turn_timeout` only, the exact Address in `activation: [turn_timeouts: limits]`.
+3. The instance's `:agent_server` option.
+4. For `:turn_timeout` only, `config :jido, Jido.AgentServer`.
+5. The default in [AgentServer options](#agentserver-options).
 
 ```elixir
 defmodule ConfigRef.Invoice do
@@ -83,6 +84,7 @@ An instance is `use Jido` plus `config :my_app, MyApp.Jido, ...`, or a call to `
 | `:namespace` | `nil` | A nonempty string | Stable identity for `Jido.Agent.Address` functions and durable records. Required for persistent Agents. |
 | `:persistence` | `nil` | A Store declaration, a `[store: ..., codec: ...]` profile, `nil`, or `false` | The instance profile for persistent Agents, Flow records, and wake records. Store declarations use the Term codec. |
 | `:agent_server` | `[]` | A keyword list of [AgentServer options](#agentserver-options) | Defaults for each AgentServer in the instance. Validated at start. Startup-only options are rejected. |
+| `:activation` | `[idle_residency_timeout: 300_000, turn_timeouts: %{}]` | A non-negative idle timeout in ms and a map from Addresses in this namespace to non-negative ms or `:infinity` | The instance sets idle residency. Each activation applies the matching [Address limit](../agent-servers/agent-server-admission.md#set-a-turn-limit-for-one-address) to new Turns. |
 | `:max_tasks` | `1_000` | A non-negative integer or `:infinity` | The child limit of the instance's Task supervisor. |
 | `:debug` | Off | `nil`, `false`, `true`, or `:verbose` | Sets the instance log mode. `true` selects `:interesting` and `:verbose` selects `:all`. |
 
@@ -96,8 +98,9 @@ overrides are not supported.
 ## AgentServer options
 
 Set these in the instance's `:agent_server` option, or per Agent, except for
-the instance-owned persistence profile. Each timeout accepts milliseconds
-from `0` to `4_294_967_295`.
+the instance-owned persistence profile. A finite `:turn_timeout` accepts any
+non-negative integer in milliseconds. Other finite timeouts accept
+milliseconds from `0` to `4_294_967_295`.
 
 | Option | Default | Allowed values | Effect |
 | --- | --- | --- | --- |
@@ -133,7 +136,10 @@ These options are valid at startup only, not in the instance's `:agent_server`:
 
 `Jido.start_agent/3` also takes `:id` and `:state` for the new Agent.
 
-Each call has its own options, such as `:timeout` and `:admission_timeout` on `Jido.AgentServer.call/3`, whose admission default is `5_000`. See [Admission and Deadlines](../agent-servers/agent-server-admission.md).
+The caller and admission timeouts on `Jido.AgentServer.call/3` both default
+to 5,000 ms. For a [saved Flow wait](../flow-runtime/flow-waits.md#deliver-an-event),
+pass `resume_wait: {turn_id, wait_id}`. The shorter timeout then limits
+admission. The Turn keeps its original deadline.
 
 ## Execution options
 

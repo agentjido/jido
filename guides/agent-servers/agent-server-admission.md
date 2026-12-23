@@ -131,7 +131,12 @@ send(action, :finish)
 
 Use the caller timeout as well when the caller must not wait longer than a fixed time.
 
-A finite admission deadline needs a caller on the server's node, because it uses that node's monotonic clock. A caller on another node gets `{:error, :admission_clock_unavailable}` and should pass `admission_timeout: :infinity`.
+A finite admission deadline uses the server node's monotonic clock.
+A direct caller on another node gets `{:error, :admission_clock_unavailable}`
+unless it passes `admission_timeout: :infinity`. With `:resume_wait`, the
+shorter of `:timeout` and `:admission_timeout` limits admission, so a direct
+remote call needs both values set to `:infinity`. Use `Jido.call/4` on a
+clustered instance for a bounded call to its home.
 
 ## Reject reentrant calls
 
@@ -201,7 +206,52 @@ Set the options on one Agent when you start it, or on an instance for all its Ag
 %Jido.AgentServer.Status{admission: :open} = Jido.AgentServer.status(custom_dock)
 ```
 
-`:turn_timeout` has one more source. When neither the start options nor the instance set it, Jido reads application config. This config accepts no other key.
+## Set a Turn limit for one Address
+
+For an Agent that waits for a person, set `:turn_timeouts` in the instance
+activation options. Build the Address with the same namespace, partition
+and ID that you use for delivery. Agents in other partitions keep their
+own limits even when they share the same ID.
+
+```elixir
+{:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
+review = Jido.Agent.Address.new!(namespace: "shipping", partition: "review", id: "dock")
+
+{:ok, _instance} =
+  Jido.start(
+    name: AdmissionGuide.Shipping,
+    namespace: "shipping",
+    persistence: {Jido.Persistence.ETS, table: :admission_guide_shipping},
+    agent_server: [turn_timeout: 30_000],
+    activation: [turn_timeouts: %{review => :infinity}]
+  )
+
+{:ok, ^review} = Jido.create_agent(AdmissionGuide.Shipping, review, AdmissionGuide.Dock)
+{:ok, _worker} = Jido.activate_agent(AdmissionGuide.Shipping, review)
+```
+
+Jido uses the first applicable limit for new Turns.
+
+1. An explicit `:turn_timeout` in `Jido.start_agent/3` for this activation.
+2. The exact Address in `activation: [turn_timeouts: limits]`.
+3. The instance default in `agent_server: [turn_timeout: milliseconds]`.
+4. The application setting for `Jido.AgentServer`.
+5. The built-in default of 60,000 ms.
+
+Use a non-negative integer in milliseconds or `:infinity` at any level.
+Zero prevents a commit. `:infinity` disables the Turn deadline. It does
+not change caller timeouts, Flow timers or the instance idle policy.
+
+Jido reads the Address limit on each activation, including activation
+after passivation or result acknowledgement. Supply the same map when you
+restart the instance. The map does not activate Agents. Existing records
+need no migration. Agents without a matching entry keep the usual defaults.
+
+An in-progress Turn keeps its saved absolute deadline, including
+`:infinity`. Recovery and wait delivery do not restart the clock. A new
+limit applies to the next Turn.
+
+The application configuration accepts only `:turn_timeout`.
 
 <!-- partial -->
 ```elixir

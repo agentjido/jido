@@ -45,3 +45,9 @@
   decision: Expose inactive durable Agent definition replacement through the Jido Address facade with explicit preserve or reset state policy.
   driver: Data-defined Agent applications need a native lifecycle operation and must not prepare or write Jido checkpoint records themselves.
   approved_by: Jido v3 Jidoka burn-in
+
+- id: instance-address-turn-timeout
+  date: 2026-12-23
+  decision: Select a new Turn timeout from explicit start options, the exact Address, the instance, the application or the built-in default, in that order. Apply the Address policy again after passivation, result acknowledgement or restart. Keep idle residency under instance control.
+  driver: Two Agents can have the same ID in different partitions and need different execution limits. Acknowledgement must restore the correct Agent and its policy.
+  approved_by: User request for issue 676
