@@ -70,6 +70,33 @@ defmodule Jido.Codec.RuntimeCodecTest do
       do: {:ok, %ExternalValue{value: value}}
   end
 
+  defmodule FaultyEncodeCodec do
+    @behaviour Jido.Codec.Contract
+    alias Jido.Codec.RuntimeCodecTest.ExternalValue
+
+    def type, do: "tests.faulty-encode"
+    def version, do: 1
+    def target, do: ExternalValue
+
+    def encode(%ExternalValue{value: :raise}, _registry), do: raise(ArgumentError, "encode bug")
+    def encode(%ExternalValue{value: :throw}, _registry), do: throw(:encode_bug)
+    def encode(%ExternalValue{value: :struct}, _registry), do: {:ok, %ExternalValue{}}
+    def encode(%ExternalValue{value: :wrong_type}, _registry), do: {:ok, %{"type" => "tests.other", "vsn" => 1}}
+    def encode(%ExternalValue{value: :untyped}, _registry), do: {:ok, %{"value" => 1}}
+    def encode(%ExternalValue{value: :tuple}, _registry), do: {:ok, %{"type" => type(), "vsn" => 1, "v" => {1}}}
+
+    def encode(%ExternalValue{value: :invalid}, _registry),
+      do: {:error, Jido.Codec.Error.invalid(:bad_value, "bad value", %{field: :value})}
+
+    def encode(%ExternalValue{value: :foreign}, _registry),
+      do: {:error, Jido.Codec.Document.Error.exception(reason: :depth, message: "too deep", path: ["a"], details: %{})}
+
+    def encode(%ExternalValue{value: :internal}, _registry),
+      do: raise(Jido.Codec.Error.internal(:store_down, "store down", %{retry: true}))
+
+    def decode(_document, _registry), do: {:ok, %ExternalValue{}}
+  end
+
   defmodule CaptureCodec do
     @behaviour Jido.Codec.Contract
     def type, do: "tests.capture"
@@ -258,6 +285,37 @@ defmodule Jido.Codec.RuntimeCodecTest do
 
     assert {:error, %Jido.Codec.Error.InternalError{code: :codec_failure}} =
              Jido.Codec.encode(flow(), catalog: catalog, codec: MetadataCrashCodec)
+  end
+
+  test "contains encode failures and names each invalid encoded document", %{catalog: catalog} do
+    encode = fn value -> Jido.Codec.encode(%ExternalValue{value: value}, catalog: catalog, codec: FaultyEncodeCodec) end
+    alias Jido.Codec.Error.{InternalError, InvalidError}
+
+    assert {:error,
+            %InternalError{
+              code: :codec_failure,
+              details: %{codec: FaultyEncodeCodec, failure_kind: :error, reason: "encode bug"}
+            }} = encode.(:raise)
+
+    assert {:error, %InternalError{code: :codec_failure, details: %{failure_kind: :throw, reason: ":encode_bug"}}} =
+             encode.(:throw)
+
+    assert {:error, %InternalError{code: :invalid_codec_return, details: %{codec: FaultyEncodeCodec}}} =
+             encode.(:struct)
+
+    assert {:error,
+            %InvalidError{code: :unsupported_document, message: "document codec returned the wrong type or vsn"}} =
+             encode.(:wrong_type)
+
+    assert {:error, %InvalidError{code: :invalid_document, message: "codec returned an invalid document"}} =
+             encode.(:untyped)
+
+    assert {:error, %InvalidError{code: :invalid_document, message: "codec document is not JSON-compatible"}} =
+             encode.(:tuple)
+
+    assert {:error, %InvalidError{code: :bad_value, details: %{field: :value}}} = encode.(:invalid)
+    assert {:error, %InvalidError{code: :depth, message: "too deep", details: %{path: ["a"]}}} = encode.(:foreign)
+    assert {:error, %InternalError{code: :store_down, details: %{retry: true}}} = encode.(:internal)
   end
 
   test "preserves ordered issues returned by a codec", %{catalog: catalog} do
