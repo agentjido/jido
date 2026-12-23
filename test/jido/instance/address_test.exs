@@ -219,6 +219,8 @@ defmodule Jido.Instance.AddressTest do
           {[activation: [idle_residency_timeout: -1]],
            "activation idle_residency_timeout must be a nonnegative integer"},
           {[activation: :forever], "activation must be a unique keyword list"},
+          {[agent_server: [bogus: 1]], "invalid instance AgentServer defaults"},
+          {[agent_server: [idle_timeout: 1, idle_timeout: 2]], "invalid instance AgentServer defaults"},
           {[persistence: {Jido.Persistence.ETS, table: :instance_options_without_namespace}],
            "Persistent Jido instances require a stable namespace"},
           {[agent_server: [persistence: :inherit]], "AgentServer cannot inherit missing Jido instance persistence"}
