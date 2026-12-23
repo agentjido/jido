@@ -203,6 +203,42 @@ defmodule Jido.Persistence.S3Test do
              S3.compare_and_swap("key", :not_found, "value", request.(:invalid))
   end
 
+  test "put, delete and byte conditions map each S3 reply", c do
+    reply = fn response -> Keyword.put(c.opts, :request_fn, fn _ -> response end) end
+
+    assert {:error, :invalid_options} = S3.validate_options(:bad)
+    assert :ok = S3.put("plain", "a", c.opts)
+    assert {:ok, "a", _token} = S3.get("plain", c.opts)
+
+    assert {:error, :conflict} = S3.compare_and_swap("plain", "other", "b", c.opts)
+    assert {:error, :conflict} = S3.compare_and_swap("absent", "a", "b", c.opts)
+    assert {:error, {:rejected, :invalid_condition}} = S3.compare_and_swap("plain", 7, "b", c.opts)
+    assert {:error, {:rejected, :invalid_condition}} = S3.compare_and_swap("plain", {:token, "forged"}, "b", c.opts)
+    assert {:error, {:rejected, :access_denied}} = S3.compare_and_swap("plain", "a", "b", reply.({:ok, %{status: 403}}))
+    assert :ok = S3.compare_and_swap("plain", "a", "b", c.opts)
+    assert {:ok, "b", _token} = S3.get("plain", c.opts)
+
+    for {response, result} <- [
+          {{:ok, %{status: 204}}, :ok},
+          {{:ok, %{status: 403}}, {:error, :access_denied}},
+          {{:ok, %{status: 500}}, {:error, {:s3_status, 500}}},
+          {{:ok, %{}}, {:error, :invalid_s3_response}}
+        ] do
+      assert S3.delete("plain", reply.(response)) == result
+    end
+
+    assert {:error, {:indeterminate, :access_denied}} = S3.put("plain", "c", reply.({:ok, %{status: 403}}))
+    assert {:error, {:indeterminate, :invalid_s3_response}} = S3.put("plain", "c", reply.({:ok, %{}}))
+    assert {:error, :invalid_s3_response} = S3.get("plain", reply.({:ok, %{status: 200, body: nil}}))
+    assert {:error, :missing_etag} = S3.get("plain", reply.({:ok, %{status: 200, body: "x", headers: nil}}))
+
+    assert {:error, :missing_etag} =
+             S3.get("plain", reply.({:ok, %{status: 200, body: "x", headers: [{"etag", :not_text}]}}))
+
+    assert :ok = S3.delete("plain", c.opts)
+    assert {:error, :not_found} = S3.get("plain", c.opts)
+  end
+
   test "a lost write reply is not retried or turned into a conflict", c do
     {:ok, calls} = Elixir.Agent.start_link(fn -> 0 end)
     on_exit(fn -> if Process.alive?(calls), do: Elixir.Agent.stop(calls) end)
