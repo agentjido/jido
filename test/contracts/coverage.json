@@ -2523,7 +2523,7 @@
         "jido.ai.model_execution.I1": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 11,
+          "passing": 12,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2535,6 +2535,7 @@
             "test multimodal support preserves the plain-text input limit",
             "test one embedding Action accepts one value or a batch",
             "test provider cache and timeout options are derived only from the portable turn",
+            "test replay preserves the category and retry decision for provider failures",
             "test structured objects do not hide actionable agent tool calls",
             "test the embedding Action returns provider errors",
             "test the output guard applies the size limit to structured objects"
@@ -2577,12 +2578,13 @@
         "jido.ai.model_execution.I4": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 24,
+          "passing": 25,
           "status": "active",
           "testable": true,
           "tests": [
             "test Context enforces an idempotent open, prepared, and completed lifecycle",
             "test ReAct returns a provider-validated structured object",
+            "test a resume that requires a missing binding cannot use an unbound recording",
             "test applies a generic transformation once and sends the exact ReqLLM request",
             "test bound attempts never call a three-argument client including on fallback",
             "test known portable options reach generation and streaming as keyword entries",
@@ -3428,10 +3430,12 @@
         "jido.ai.structured_calls.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a malformed nested list is an invalid answer, including during recording",
+            "test ambiguous local bindings and provider options fail before dispatch",
             "test an inference binding cannot fall through to an unbound operation",
             "test model errors, invalid replies and indecision have separate results",
             "test one operation receives a closed schema and returns typed values and reported usage",
@@ -3445,15 +3449,17 @@
         "jido.ai.structured_calls.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 12,
           "status": "active",
           "testable": true,
           "tests": [
             "test a failed or malformed attempt counts and does not become a vote",
             "test a killed participant leaves unknown spend and releases its permit",
+            "test a total alone can be reported as an integer string but a partial count is insufficient",
             "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
             "test closing a scope does not send an EXIT to a trapping host",
             "test in-flight calls can cross a token limit and both charges remain visible",
+            "test invalid totals cannot refund earlier work or admit another call",
             "test one concurrent caller can claim the last attempt and no client runs under the lock",
             "test the shorter timeout applies and the run deadline prevents a later call",
             "test token and cost limits use the sum of completed calls and identify the limit",
@@ -3464,7 +3470,7 @@
         "jido.ai.structured_calls.I3": {
           "failing": 0,
           "kind": "security",
-          "passing": 5,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3472,22 +3478,27 @@
             "test a replacement Session receives only completed public exchanges and sends each once",
             "test a task alone never reads an Agent or imports an earlier ballot",
             "test denied reads stop the call and a profile cannot smuggle in a private transcript",
+            "test granted evidence cannot replace the profile or forward private message metadata",
             "test two profiles share the transcript while each call selects its own granted projection"
           ]
         },
         "jido.ai.structured_calls.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 12,
           "status": "active",
           "testable": true,
           "tests": [
             "test a provider that did not report usage stays unmetered",
+            "test an unbound call cannot replay a legacy text fixture with unknown account provenance",
             "test cache hits, writes and tool counts survive a JSON round trip",
             "test changing only the prompt, model, options or schema fails without leaking the changed value",
+            "test malformed or ambiguous token counts cannot silently change during recording",
             "test missing, unused and duplicate IDs fail even if a caller ignores the result",
+            "test offline object replay does not need a configured client",
             "test overlapping calls can finish and replay in the opposite order",
             "test replay after a JSON round trip still runs context, strict parsing and usage accounting",
+            "test replay charges the same token totals for provider aliases and integer strings",
             "test the Plugin rejects an ambiguous binding and a stream without contacting a provider",
             "test unknown provider failures have a safe offline representation and a closed session cannot go live"
           ]
@@ -3685,7 +3696,7 @@
         "jido.ai.turn.I4": {
           "failing": 0,
           "kind": "security",
-          "passing": 5,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3693,7 +3704,8 @@
             "test conversation projection preserves instruction, repair, source, and call metadata",
             "test output guards describe every provider stop reason",
             "test output guards enforce final-answer requirements and exact size limits",
-            "test output guards give one stable reason for each invalid tool response"
+            "test output guards give one stable reason for each invalid tool response",
+            "test the final guard rejects malformed structured data without raising or disclosing it"
           ]
         },
         "jido.ai.turn.I5": {

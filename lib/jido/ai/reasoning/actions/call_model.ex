@@ -75,7 +75,11 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp call_attempt(request, turn, correlation, context, params) do
     operation = if turn.stream, do: :stream, else: :text
 
-    InferenceAttempt.call(context, {operation, turn.model_calls + 1}, request, fn options ->
+    # Bind replay to the same saved reference used by infer/4, including
+    # after a resume. Keep this reference out of the provider options.
+    attempt = Map.put(request, :inference_binding, inference_binding(turn, context))
+
+    InferenceAttempt.call(context, {operation, turn.model_calls + 1}, attempt, fn options ->
       call_with_telemetry(%{request | options: options}, turn, correlation, context, params)
     end)
   end
@@ -182,18 +186,22 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     end
   end
 
+  defp inference_binding(%{inference_binding: ref}, _context), do: {:ok, ref}
+  defp inference_binding(_turn, %{jido_ai_inference_binding: _}), do: :missing
+  defp inference_binding(_turn, _context), do: :unbound
+
   defp infer(operation, request, turn, context) do
     with {:ok, client} <- selected_client(context) do
       args = [request.model, request.context, request.options]
 
-      case Map.fetch(turn, :inference_binding) do
+      case inference_binding(turn, context) do
         {:ok, ref} ->
           infer_with_binding(client, operation, args, ref)
 
-        :error when is_map_key(context, :jido_ai_inference_binding) ->
+        :missing ->
           {:error, :missing_inference_binding}
 
-        :error ->
+        :unbound ->
           apply(client, operation, args)
       end
     end
@@ -413,13 +421,14 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
          context,
          observed_request_id
        ) do
+    {category, retryable} = InferenceAttempt.failure(reason)
     usage = ReqLLM.Usage.normalize(nil)
     next_turn = record_call(turn, usage)
 
     outcome = %{
       status: :error,
-      category: category(reason),
-      retryable: retryable?(reason),
+      category: category,
+      retryable: retryable,
       reason: error_message(reason),
       req_llm_request_id: observed_request_id,
       model: attempt.model,
@@ -528,68 +537,6 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp provider_options_map(nil), do: %{}
   defp provider_options_map(options) when is_map(options), do: options
   defp provider_options_map(options) when is_list(options), do: Map.new(options)
-
-  @retryable_statuses [408, 409, 425, 429, 500, 502, 503, 504]
-  @retryable_transport_reasons [
-    :closed,
-    :connect_timeout,
-    :econnrefused,
-    :enetdown,
-    :enetunreach,
-    :ehostunreach,
-    :nxdomain,
-    :timeout
-  ]
-
-  defp retryable?(%ArgumentError{}), do: false
-  defp retryable?(%ReqLLM.Error.API.Timeout{}), do: true
-  defp retryable?(%ReqLLM.Error.API.Request{retryable: true}), do: true
-
-  defp retryable?(%ReqLLM.Error.API.Request{status: status})
-       when status in @retryable_statuses,
-       do: true
-
-  defp retryable?(%ReqLLM.Error.API.Request{cause: cause}) when not is_nil(cause),
-    do: retryable?(cause)
-
-  defp retryable?(%ReqLLM.Error.API.Stream{cause: cause}) when not is_nil(cause),
-    do: retryable?(cause)
-
-  defp retryable?(%Req.TransportError{reason: reason}), do: retryable?(reason)
-  defp retryable?(reason) when reason in @retryable_transport_reasons, do: true
-
-  defp retryable?(reason) do
-    text = reason |> inspect() |> String.downcase()
-
-    Enum.any?(
-      ["timeout", "overload", "rate_limit", "rate limit", "unavailable", "closed"],
-      &String.contains?(text, &1)
-    )
-  end
-
-  defp category(%ArgumentError{}), do: :provider_error
-  defp category(%ReqLLM.Error.API.Timeout{}), do: :timeout
-  defp category(%ReqLLM.Error.API.Request{status: 429}), do: :rate_limit
-
-  defp category(%ReqLLM.Error.API.Request{status: status})
-       when status in [500, 502, 503, 504],
-       do: :unavailable
-
-  defp category(%ReqLLM.Error.API.Request{}), do: :provider_error
-  defp category(%Req.TransportError{reason: reason}), do: category(reason)
-  defp category(:timeout), do: :timeout
-
-  defp category(reason) do
-    text = reason |> inspect() |> String.downcase()
-
-    cond do
-      String.contains?(text, "timeout") -> :timeout
-      String.contains?(text, "rate") -> :rate_limit
-      String.contains?(text, "overload") -> :overloaded
-      String.contains?(text, "unavailable") -> :unavailable
-      true -> :provider_error
-    end
-  end
 
   defp error_message(%{__exception__: true} = error) do
     Exception.message(error)

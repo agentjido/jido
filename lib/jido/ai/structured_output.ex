@@ -6,6 +6,16 @@ defmodule Jido.AI.StructuredOutput do
   alias Jido.Joi.Schema
 
   def generate_object(model, messages, schema, opts) do
+    # Keyword lookups take the first value, but request identity takes the
+    # last one. Do not dispatch a request with two different meanings.
+    if Keyword.keyword?(opts) and length(opts) == map_size(Map.new(opts)) do
+      generate(model, messages, schema, opts)
+    else
+      {:error, :invalid_req_llm_options}
+    end
+  end
+
+  defp generate(model, messages, schema, opts) do
     {local, options} = Keyword.split(opts, [:context, :generate_object, :recording])
     options = Keyword.put(options, :output_validation, :strict)
 
@@ -77,8 +87,12 @@ defmodule Jido.AI.StructuredOutput do
         {:error, :invalid_object_operation}
 
       true ->
-        client = Selection.client!(context)
-        {:ok, &client.generate_object/4}
+        # A replay or a refused permit never needs a live client.
+        {:ok,
+         fn model, messages, schema, options ->
+           client = Selection.client!(context)
+           client.generate_object(model, messages, schema, options)
+         end}
     end
   end
 
@@ -105,9 +119,18 @@ defmodule Jido.AI.StructuredOutput do
     end
   end
 
+  # A custom client can return improper lists or other invalid JSON terms.
+  # Keep encoder failures and their input out of the public error.
+  @doc false
+  def encode_object(object) do
+    Jason.encode(object, maps: :strict)
+  rescue
+    _ in [ArgumentError, FunctionClauseError, Protocol.UndefinedError] -> {:error, :invalid_object_response}
+  end
+
   defp parse(schema, wire, object) do
     # Check the original wire value independently of the parsed Joi result.
-    with {:ok, encoded} <- Jason.encode(object, maps: :strict),
+    with {:ok, encoded} <- encode_object(object),
          {:ok, data} <- Jason.decode(encoded),
          {:ok, value} <- Joi.parse(Schema.close_json(schema), data),
          {:ok, _} <- ReqLLM.Schema.validate(data, wire) do

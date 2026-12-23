@@ -4,7 +4,9 @@ defmodule Jido.Plugin.InferenceRecording do
 
   Use `bind/3` to pass the session and a stable ID in execution context.
   Agents that declare this Plugin require a binding. A ReAct request adds
-  the attempt number to the ID. Streams and tool calls are unsupported.
+  the attempt number to the ID. Text replay checks the saved inference
+  binding, including the version. Record old text fixtures again if they
+  predate this check. Streams and tool calls are unsupported.
   Use a stable, unique string for each attempt. Join concurrent tasks
   before the callback returns. Calls can finish in any order.
 
@@ -24,6 +26,7 @@ defmodule Jido.Plugin.InferenceRecording do
   use Jido.Plugin, id: "jido.plugin/inference-recording"
   @behaviour Jido.AI.InferenceAttempt
   alias Jido.AI.Context.Identity
+  alias Jido.AI.{InferenceAttempt, StructuredOutput, Usage}
 
   @impl Jido.Plugin
   def prepare(_turn, _options), do: {:ok, :required}
@@ -35,12 +38,14 @@ defmodule Jido.Plugin.InferenceRecording do
   @fields [:model, :messages, :schema, :options]
   @errors ~w(timeout rate_limit rate_limited overload overloaded unavailable closed provider_error invalid_object_response)a
   @error_codes Map.new(@errors, &{Atom.to_string(&1), &1})
-  @usage ~w(input output input_tokens output_tokens prompt_tokens completion_tokens total_tokens
+  @token_counts ~w(input output input_tokens output_tokens prompt_tokens completion_tokens total_tokens
+                   totalTokenCount tool_use_input_tokens toolUsePromptTokenCount)
+  @usage @token_counts ++ ~w(
             cache_read_tokens cache_write_tokens cached_tokens cache_creation_tokens
             cache_read_input_tokens cache_creation_input_tokens cached_input cache_creation
             cacheReadInputTokens cacheWriteInputTokens cacheReadInputTokenCount cacheWriteInputTokenCount
             cache_write_input_tokens reasoning reasoning_output_tokens num_sources_used
-            reasoning_tokens tool_use_input_tokens compute_units input_cost output_cost reasoning_cost total_cost)
+            reasoning_tokens compute_units input_cost output_cost reasoning_cost total_cost)
   @details %{
     "prompt_tokens_details" => ~w(cached_tokens cache_write_tokens),
     "input_tokens_details" => ~w(cached_tokens cache_write_tokens),
@@ -134,7 +139,11 @@ defmodule Jido.Plugin.InferenceRecording do
   defp fingerprint(request, :text) do
     normalized = Identity.request(request)
     normalized = update_in(normalized.context.messages, fn messages -> Enum.map(messages, &stable_message/1) end)
-    digests(normalized, :text)
+
+    # Old text fixtures did not identify the account. Include the unbound
+    # case explicitly so it cannot select a legacy bound reply.
+    binding = Map.get(request, :inference_binding, :unbound)
+    digests(%{normalized | options: {normalized.options, binding}}, :text)
   end
 
   defp fingerprint(request, schema), do: digests(Identity.request(request), schema)
@@ -172,6 +181,7 @@ defmodule Jido.Plugin.InferenceRecording do
   end
 
   defp save(owner, _, _, _, :unsupported), do: reject(owner, :unsupported_recording)
+  defp save(owner, _, _, _, %{"usage" => :unsupported}), do: reject(owner, :unsupported_recording)
 
   defp save(owner, id, fields, response, captured) do
     entry = %{"id" => id, "request" => fields, "response" => captured}
@@ -222,11 +232,12 @@ defmodule Jido.Plugin.InferenceRecording do
   defp capture(%{}, {:ok, %ReqLLM.Response{finish_reason: finish} = response}) when finish in [:stop, :length] do
     with [] <- ReqLLM.Response.tool_calls(response),
          text when is_binary(text) <- ReqLLM.Response.text(response),
-         {:ok, encoded} <- Jason.encode(response.object, maps: :strict) do
+         {:ok, encoded} <- StructuredOutput.encode_object(response.object),
+         {:ok, object} <- Jason.decode(encoded) do
       %{
         "text" => text,
         "finish" => Atom.to_string(finish),
-        "object" => Jason.decode!(encoded),
+        "object" => object,
         "usage" => usage(response.usage)
       }
     else
@@ -237,7 +248,7 @@ defmodule Jido.Plugin.InferenceRecording do
   defp capture(%{}, {:ok, %ReqLLM.Response{}}), do: :unsupported
 
   defp capture(:object, {:ok, %{object: object} = response}) when is_map(object) and not is_struct(object) do
-    with {:ok, encoded} <- Jason.encode(object, maps: :strict),
+    with {:ok, encoded} <- StructuredOutput.encode_object(object),
          {:ok, data} <- Jason.decode(encoded) do
       %{"object" => data, "usage" => usage(Map.get(response, :usage))}
     else
@@ -247,15 +258,33 @@ defmodule Jido.Plugin.InferenceRecording do
 
   defp capture(_, {:error, reason}) when reason in @errors, do: %{"error" => Atom.to_string(reason)}
   defp capture(_, {:error, %ReqLLM.Error.API.Timeout{}}), do: %{"error" => "timeout"}
+
+  defp capture(%{}, {:error, reason}) do
+    {category, retryable} = InferenceAttempt.failure(reason)
+    %{"error" => Atom.to_string(category), "retryable" => retryable}
+  end
+
   defp capture(_, {:error, _}), do: %{"error" => "provider_error"}
   defp capture(_, _), do: %{"error" => "invalid_object_response"}
 
   defp usage(value) when is_map(value), do: Enum.reduce(value, %{}, &keep_usage/2)
   defp usage(_), do: nil
 
+  defp keep_usage(_, :unsupported), do: :unsupported
   defp keep_usage({key, value}, acc) when is_atom(key), do: keep_usage({Atom.to_string(key), value}, acc)
 
+  # An atom and a string with the same name become one JSON key.
+  defp keep_usage({key, _}, acc) when is_map_key(acc, key), do: :unsupported
   defp keep_usage({key, value}, acc) when key in @usage and is_number(value), do: Map.put(acc, key, value)
+
+  # Dropping a malformed counter could make a partial report look complete.
+  defp keep_usage({key, value}, acc) when key in @token_counts and not is_nil(value) do
+    case Usage.token_count(value) do
+      {:ok, count} -> Map.put(acc, key, count)
+      :error -> :unsupported
+    end
+  end
+
   defp keep_usage({key, value}, acc) when key in @flags and is_boolean(value), do: Map.put(acc, key, value)
 
   defp keep_usage({key, groups}, acc) when key in ["cache_write_tokens_by_ttl", "cache_creation"] and is_map(groups) do
@@ -332,7 +361,10 @@ defmodule Jido.Plugin.InferenceRecording do
      }}
   end
 
-  defp restore(%{"error" => error}, _), do: {:error, Map.fetch!(@error_codes, error)}
+  defp restore(%{"error" => error, "retryable" => retryable}, %{}),
+    do: {:error, {:recorded_failure, Map.fetch!(@error_codes, error), retryable}}
+
+  defp restore(%{"error" => error} = data, _) when map_size(data) == 1, do: {:error, Map.fetch!(@error_codes, error)}
 
   defp restore(%{"object" => object, "usage" => usage} = data, :object) when map_size(data) == 2,
     do: {:ok, %{object: object, usage: usage}}
@@ -359,6 +391,9 @@ defmodule Jido.Plugin.InferenceRecording do
   defp valid?(_), do: false
 
   defp valid_response?(%{"error" => code} = response) when map_size(response) == 1, do: is_map_key(@error_codes, code)
+
+  defp valid_response?(%{"error" => code, "retryable" => retryable} = response) when map_size(response) == 2,
+    do: is_map_key(@error_codes, code) and is_boolean(retryable)
 
   defp valid_response?(%{"object" => object, "usage" => usage} = response) when map_size(response) == 2,
     do: is_map(object) and (is_nil(usage) or (is_map(usage) and usage(usage) == usage))
