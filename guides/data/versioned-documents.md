@@ -100,7 +100,7 @@ false = :note in schema.required
 | Option of `codec/2` | Value | Effect |
 | --- | --- | --- |
 | `:as` | Non-empty string | The JSON field name |
-| `:decode` | Function name, `{module, function}`, or `{module, function, args}` | Runs on the JSON value before validation |
+| `:decode` | Function name, `{module, function}`, or `{module, function, args}` with literal `args` | Runs on the JSON value before validation |
 | `:encode` | Same forms as `:decode` | Runs on the field value in `dump/1` |
 | `:omit` | `nil` | Leaves out the field when its value is `nil` |
 

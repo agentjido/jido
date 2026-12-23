@@ -19,8 +19,8 @@ defmodule Jido.Persistence.File do
   def validate_options(opts) do
     cond do
       not Keyword.keyword?(opts) -> {:error, "options must be a keyword list"}
-      Keyword.keys(opts) -- [:path] != [] -> {:error, "supports only the :path option"}
       Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) != [] -> {:error, "options must be unique"}
+      Keyword.keys(opts) -- [:path] != [] -> {:error, "supports only the :path option"}
       not is_binary(Keyword.get(opts, :path)) -> {:error, ":path must be a non-empty string"}
       Keyword.get(opts, :path) == "" -> {:error, ":path must be a non-empty string"}
       true -> :ok

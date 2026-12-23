@@ -1,6 +1,8 @@
 defmodule Jido.BehaviorTree.TelemetryTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Jido.BehaviorTree.{Agent, Node, Tick, Tree}
   alias Jido.BehaviorTree.Test.Nodes.{ErrorNode, SimpleNode}
 
@@ -78,33 +80,78 @@ defmodule Jido.BehaviorTree.TelemetryTest do
     :telemetry.detach(handler_id)
   end
 
-  test "handle_event/4 matches all supported telemetry patterns" do
+  test "the started handler logs each node event and stops logging once it is stopped" do
+    start_supervised!(Jido.BehaviorTree.Telemetry)
+    metadata = %{agent_id: "bt-agent", plugin: :plugin, node: SimpleNode, sequence: 3}
+
+    log =
+      capture_log([level: :debug], fn ->
+        emit_all(metadata)
+      end)
+
+    for message <- [
+          "[BT] Node tick started",
+          "[BT] Node tick completed",
+          "[BT] Node tick failed",
+          "[BT] Node halt started",
+          "[BT] Node halt completed",
+          "[BT] Node halt failed"
+        ] do
+      assert log =~ message
+    end
+
+    warnings = capture_log([level: :warning], fn -> emit_all(metadata) end)
+    assert warnings =~ "[BT] Node tick failed"
+    assert warnings =~ "[BT] Node halt failed"
+    refute warnings =~ "[BT] Node tick completed"
+
+    stop_supervised!(Jido.BehaviorTree.Telemetry)
+    refute Enum.any?(:telemetry.list_handlers([:jido, :bt]), &(&1.id == "jido-behaviortree-telemetry"))
+    assert capture_log([level: :debug], fn -> emit_all(metadata) end) == ""
+  end
+
+  test "an abnormal exit of a linked process stops the handler, and a normal exit does not" do
+    pid = start_supervised!(Supervisor.child_spec(Jido.BehaviorTree.Telemetry, restart: :temporary))
+    ref = Process.monitor(pid)
+
+    {linked, linked_ref} = spawn_monitor(fn -> Process.link(pid) end)
+    assert_receive {:DOWN, ^linked_ref, :process, ^linked, :normal}
+
+    assert capture_log(fn ->
+             send(pid, :stray)
+             :sys.get_state(pid)
+           end) =~ "received unexpected message in handle_info/2: :stray"
+
+    assert Process.alive?(pid)
+
+    spawn(fn ->
+      Process.link(pid)
+      exit(:boom)
+    end)
+
+    assert_receive {:DOWN, ^ref, :process, ^pid, :boom}
+    refute Enum.any?(:telemetry.list_handlers([:jido, :bt]), &(&1.id == "jido-behaviortree-telemetry"))
+  end
+
+  test "log_level false silences the handler" do
     metadata = %{node: SimpleNode, sequence: 1}
-    measurements = %{duration: 10, status: :success}
-
     Application.put_env(:jido, :behavior_tree_telemetry, log_level: false)
+    on_exit(fn -> Application.delete_env(:jido, :behavior_tree_telemetry) end)
 
-    Jido.BehaviorTree.Telemetry.handle_event([:jido, :bt, :node, :tick, :start], %{}, metadata, %{})
-    Jido.BehaviorTree.Telemetry.handle_event([:jido, :bt, :node, :tick, :stop], measurements, metadata, %{})
+    log =
+      capture_log([level: :debug], fn ->
+        for event <- Jido.BehaviorTree.Telemetry.events() do
+          Jido.BehaviorTree.Telemetry.handle_event(event, %{duration: 10}, Map.put(metadata, :error, :boom), %{})
+        end
+      end)
 
-    Jido.BehaviorTree.Telemetry.handle_event(
-      [:jido, :bt, :node, :tick, :exception],
-      %{duration: 10},
-      Map.put(metadata, :error, :boom),
-      %{}
-    )
+    assert log == ""
+  end
 
-    Jido.BehaviorTree.Telemetry.handle_event([:jido, :bt, :node, :halt, :start], %{}, metadata, %{})
-    Jido.BehaviorTree.Telemetry.handle_event([:jido, :bt, :node, :halt, :stop], %{duration: 10}, metadata, %{})
-
-    Jido.BehaviorTree.Telemetry.handle_event(
-      [:jido, :bt, :node, :halt, :exception],
-      %{duration: 10},
-      Map.put(metadata, :error, :boom),
-      %{}
-    )
-
-    Application.delete_env(:jido, :behavior_tree_telemetry)
+  defp emit_all(metadata) do
+    for event <- Jido.BehaviorTree.Telemetry.events() do
+      :telemetry.execute(event, %{duration: 5_000}, Map.put(metadata, :error, :boom))
+    end
   end
 
   defp attach_handler(handler_id, events) do

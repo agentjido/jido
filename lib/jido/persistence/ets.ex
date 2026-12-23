@@ -24,11 +24,11 @@ defmodule Jido.Persistence.ETS do
       not Keyword.keyword?(opts) ->
         {:error, "options must be a keyword list"}
 
-      Keyword.keys(opts) -- [:table] != [] ->
-        {:error, "supports only the :table option"}
-
       Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) != [] ->
         {:error, "options must be unique"}
+
+      Keyword.keys(opts) -- [:table] != [] ->
+        {:error, "supports only the :table option"}
 
       not is_atom(Keyword.get(opts, :table, @default_table)) ->
         {:error, ":table must be an atom"}

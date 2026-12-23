@@ -4,14 +4,18 @@ defmodule Jido.Persistence.CLI do
   alias Jido.Persistence.Config
 
   def parse!(argv, extra_switches) do
+    # Keep repeated switches so the duplicate check sees them; OptionParser
+    # otherwise keeps only the last value.
     switches =
-      [
-        adapter: :string,
-        instance: :string,
-        codec: :string,
-        table: :string,
-        path: :string
-      ] ++ extra_switches
+      for {name, type} <-
+            [
+              adapter: :string,
+              instance: :string,
+              codec: :string,
+              table: :string,
+              path: :string
+            ] ++ extra_switches,
+          do: {name, [type, :keep]}
 
     case OptionParser.parse(argv, strict: switches) do
       {opts, [], []} ->

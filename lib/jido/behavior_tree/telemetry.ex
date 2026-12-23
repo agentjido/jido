@@ -142,6 +142,9 @@ defmodule Jido.BehaviorTree.Telemetry do
 
   @impl true
   def init(opts) do
+    # Trap exits so a supervisor shutdown runs terminate/2 and detaches the handler.
+    Process.flag(:trap_exit, true)
+
     :telemetry.attach_many(
       @handler_id,
       events(),
@@ -150,6 +153,18 @@ defmodule Jido.BehaviorTree.Telemetry do
     )
 
     {:ok, opts}
+  end
+
+  # Trapping exits must not change how linked processes affect the server: a normal
+  # exit is ignored and any other exit stops it, as it did before exits were trapped.
+  @impl true
+  def handle_info({:EXIT, _pid, :normal}, state), do: {:noreply, state}
+  def handle_info({:EXIT, _pid, reason}, state), do: {:stop, reason, state}
+
+  # Log other messages, as GenServer's default handle_info/2 did.
+  def handle_info(message, state) do
+    Logger.error("#{inspect(__MODULE__)} received unexpected message in handle_info/2: #{inspect(message)}")
+    {:noreply, state}
   end
 
   @impl true

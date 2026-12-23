@@ -129,7 +129,10 @@ defmodule Jido.Persistence.RedisTest do
 
     assert :ok = Redis.validate_options(command_fn: command_fn, prefix: "custom")
     assert {:error, _reason} = Redis.validate_options(command_fn: command_fn, ttl: 1)
-    assert {:error, _reason} = Redis.validate_options(command_fn: command_fn, prefix: "a", prefix: "b")
+
+    assert {:error, "options must be unique"} =
+             Redis.validate_options(command_fn: command_fn, prefix: "a", prefix: "b")
+
     assert {:error, _reason} = Redis.validate_options([])
     assert {:error, _reason} = Redis.validate_options(command_fn: command_fn, prefix: :invalid)
     assert {:error, _reason} = Redis.validate_options([:not_keyword])
