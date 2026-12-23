@@ -142,6 +142,9 @@ defmodule Jido.BehaviorTree.Telemetry do
 
   @impl true
   def init(opts) do
+    # Trap exits so a supervisor shutdown runs terminate/2 and detaches the handler.
+    Process.flag(:trap_exit, true)
+
     :telemetry.attach_many(
       @handler_id,
       events(),
