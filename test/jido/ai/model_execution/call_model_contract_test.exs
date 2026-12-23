@@ -5,6 +5,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
 
   alias Jido.AI.{Context, Usage}
   alias Jido.AI.Reasoning.Actions.CallModel
+  alias Jido.Plugin.InferenceRecording
 
   setup :set_mimic_global
   setup :verify_on_exit!
@@ -38,6 +39,51 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
 
       assert {:ok, %{outcome: %{status: :error, usage_available: false}}} =
                CallModel.run(%{turn: bound, context: model_context()}, %{})
+    end
+  end
+
+  @tag obligation: "jido.ai.model_execution.I4"
+  test "a resume that requires a missing binding cannot use an unbound recording" do
+    expect(ReqLLM, :generate_text, fn model, context, _ -> {:ok, response(model, context)} end)
+
+    run = fn session, context ->
+      saved = turn("contract:ok", model_calls: 1)
+      context = InferenceRecording.bind(context, session, "resume")
+      CallModel.run(%{turn: saved, context: model_context()}, context)
+    end
+
+    assert {:ok, {:ok, %{outcome: %{status: :ok}}}, tape} = InferenceRecording.record(&run.(&1, %{}))
+    context = %{jido_ai_inference_binding: {"work", 2}}
+    assert {:error, {:request_mismatch, [:options]}} = InferenceRecording.replay(tape, &run.(&1, context))
+  end
+
+  @tag obligation: "jido.ai.model_execution.I1"
+  test "replay preserves the category and retry decision for provider failures" do
+    failure = fn status -> ReqLLM.Error.API.Request.exception(status: status, reason: "private provider response") end
+
+    for {reason, category, retryable} <- [
+          {failure.(400), :provider_error, false},
+          {failure.(408), :provider_error, true},
+          {failure.(429), :rate_limit, true},
+          {failure.(503), :unavailable, true},
+          {%Req.TransportError{reason: :econnrefused}, :provider_error, true},
+          {"private provider response: rate quota exhausted", :rate_limit, false}
+        ] do
+      expect(ReqLLM, :generate_text, fn _, _, _ -> {:error, reason} end)
+
+      run = fn session ->
+        context = InferenceRecording.bind(%{}, session, "retry")
+
+        assert {:ok, %{outcome: outcome}} =
+                 CallModel.run(%{turn: turn("contract:retry"), context: model_context()}, context)
+
+        {outcome.category, outcome.retryable}
+      end
+
+      assert {:ok, {^category, ^retryable}, tape} = InferenceRecording.record(run)
+      json = Jason.encode!(tape)
+      refute json =~ "private provider response"
+      assert {:ok, {^category, ^retryable}} = InferenceRecording.replay(Jason.decode!(json), run)
     end
   end
 

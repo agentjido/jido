@@ -1017,6 +1017,18 @@ defmodule Jido.AI.Turn.ContractTest do
   end
 
   @tag obligation: "jido.ai.turn.I4"
+  test "the final guard rejects malformed structured data without raising or disclosing it" do
+    turn = %{tool_requirement: :optional, tool_rounds: 0, tools: [], output_schema: %{"type" => "object"}}
+
+    for object <- [%{notes: ["private" | :bad]}, %{"vote" => "private", vote: "approve"}] do
+      outcome = %{kind: :final_answer, text: "", output: object, finish_reason: :stop}
+
+      assert {:ok, %{allowed: false, reason: "model output does not match the required schema"}} =
+               GuardOutput.run(%{turn: turn, outcome: outcome}, %{})
+    end
+  end
+
+  @tag obligation: "jido.ai.turn.I4"
   test "output guards enforce final-answer requirements and exact size limits" do
     optional = %{tool_requirement: :optional, tool_rounds: 0, tools: [], output_schema: nil}
 

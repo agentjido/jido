@@ -38,7 +38,11 @@ callback returns. The owner closes the limit when the callback ends.
 - Token and cost checks use reported totals. Calls already in flight can
   exceed these limits. When a required measurement is missing, later calls
   stop with `:usage_unavailable` or `:cost_unavailable`. A reported zero
-  cost is valid.
+  cost is valid. Token counters can be integers or decimal integer strings.
+  A negative total or a total below the sum of input, output and tool input
+  tokens stops the next call with `:usage_unavailable` if a total limit applies.
+  A derived total is insufficient if the provider marks either input or
+  output tokens as unreported.
 - Read `report.model_calls`, `usage`, `elapsed_ms`, `in_flight`,
   `unpriced_calls`, `unmetered_calls` and `stop_reason`. ReAct returns
   `:blocked` with reason code `:limits`. A direct object call returns

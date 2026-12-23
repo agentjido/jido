@@ -99,6 +99,36 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     assert {:error, :invalid_recall} = Context.compose("Vote", recall: duplicate)
   end
 
+  test "granted evidence cannot replace the profile or forward private message metadata" do
+    profile = Messages.new([Messages.system("Reviewer")])
+    evidence = Messages.user("Visible", %{private: "prior ballot"})
+
+    recall = fn messages ->
+      fn open ->
+        {:ok, updated} = Context.transform(open, "recall", fn _ -> messages end)
+        {:ok, %{context: updated, recall: %{decision: :allowed}}}
+      end
+    end
+
+    granted = Messages.append(profile, evidence)
+    assert {:ok, context} = Context.compose("Vote", profile: profile, recall: recall.(granted))
+    assert text_sent(context) == [system: "Reviewer", user: "Visible", user: "Vote"]
+
+    assert context.request.context.messages == [
+             Messages.system("Reviewer"),
+             Messages.user("Visible"),
+             Messages.user("Vote")
+           ]
+
+    for invalid <- [
+          Messages.new([evidence]),
+          Messages.append(profile, Messages.system("New instructions")),
+          %{granted | tools: [%{name: "other"}]}
+        ] do
+      assert {:error, :invalid_recall} = Context.compose("Vote", profile: profile, recall: recall.(invalid))
+    end
+  end
+
   defp text_sent(context) do
     parent = self()
 

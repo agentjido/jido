@@ -13,9 +13,10 @@ defmodule Jido.AI.Context.Composition do
          {:ok, profile} <- profile(opts[:profile]),
          {:ok, history} <- history(opts[:history], opts[:history_limit]),
          {:ok, context} <- Context.new(Messages.new(profile)),
-         {:ok, enriched} <- recall(context, opts[:recall]) do
-      Context.transform(enriched, @task_operation, fn messages ->
-        messages |> Messages.append(history) |> Messages.append(Messages.user(task))
+         {:ok, enriched} <- recall(context, opts[:recall]),
+         {:ok, evidence} <- evidence(enriched.request.context, profile) do
+      Context.transform(enriched, @task_operation, fn _ ->
+        Messages.new(profile ++ evidence ++ history ++ [Messages.user(task)])
       end)
     end
   end
@@ -49,6 +50,17 @@ defmodule Jido.AI.Context.Composition do
   end
 
   defp history(_, _), do: {:error, :invalid_history}
+
+  # A grant adds evidence to the existing profile. Only the selected text
+  # belongs in the next request, even when the callback adds metadata.
+  defp evidence(%Messages{messages: messages, tools: []}, profile) do
+    case Enum.split(messages, length(profile)) do
+      {^profile, added} -> project(added, [:user, :assistant], :invalid_recall)
+      _ -> {:error, :invalid_recall}
+    end
+  end
+
+  defp evidence(_, _), do: {:error, :invalid_recall}
 
   # Rebuild the message so tool calls, private metadata and reasoning never ride along.
   defp project(messages, roles, reason) do

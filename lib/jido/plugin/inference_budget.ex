@@ -148,7 +148,7 @@ defmodule Jido.Plugin.InferenceBudget do
       %{
         state
         | callers: List.delete(state.callers, caller),
-          usage: Usage.add(state.usage, normalized),
+          usage: Usage.add(state.usage, nonnegative(normalized)),
           unpriced_calls: state.unpriced_calls + if(priced, do: 0, else: 1),
           unmetered_calls: state.unmetered_calls + if(metered, do: 0, else: 1),
           stop_reason: state.stop_reason || missing(state, priced, metered)
@@ -158,11 +158,19 @@ defmodule Jido.Plugin.InferenceBudget do
     :exit, _ -> :ok
   end
 
+  # Malformed counters must never reduce the amount already spent.
+  defp nonnegative(usage) do
+    Map.new(usage, fn
+      {key, value} when is_number(value) and value < 0 -> {key, 0}
+      field -> field
+    end)
+  end
+
   defp metered?(state, raw, usage) do
     flags = Map.get(usage, :usage_reported, %{})
-    input = flags[:input] == true and counter?(usage[:input_tokens])
-    output = flags[:output] == true and counter?(usage[:output_tokens])
-    total = (input and output) or reported_total?(raw)
+    input = flags[:input] == true and tokens?(usage.input_tokens)
+    output = flags[:output] == true and tokens?(usage.output_tokens)
+    total = ((input and output) or Usage.reported_total?(raw)) and consistent_total?(usage)
 
     Usage.reported?(raw, usage) and
       measured?(state, :max_input_tokens, input) and
@@ -172,9 +180,13 @@ defmodule Jido.Plugin.InferenceBudget do
 
   defp measured?(state, limit, available?), do: available? or not Map.has_key?(state, limit)
 
-  defp reported_total?(%{total_tokens: total}), do: counter?(total)
-  defp reported_total?(%{"total_tokens" => total}), do: counter?(total)
-  defp reported_total?(_), do: false
+  defp consistent_total?(usage) do
+    tokens?(usage.total_tokens) and tokens?(usage.input_tokens) and tokens?(usage.output_tokens) and
+      tokens?(usage.tool_use_input_tokens) and
+      usage.total_tokens >= usage.input_tokens + usage.output_tokens + usage.tool_use_input_tokens
+  end
+
+  defp tokens?(value), do: is_integer(value) and value >= 0
   defp counter?(value), do: is_number(value) and value >= 0
 
   defp missing(%{max_total_cost: _}, false, _), do: :cost_unavailable

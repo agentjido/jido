@@ -845,15 +845,18 @@ Disposition terms:
 
 ### AI
 
+Current model call behavior was reviewed on 2026-12-23. See the
+[structured call contract](../../test/contracts/jido.ai/structured_calls.obligations.md).
+
 | Current module | Disposition | Target or reason |
 |---|---|---|
 | `Jido.AI` | Keep | Unique top-level first-party Plugin capability and AI public entry point |
-| `Jido.AI.StructuredOutput` | Added internal | Prepares one typed object request, selects an inference client and validates its result |
+| `Jido.AI.StructuredOutput` | Added internal | Prepares and validates typed requests and supplies strict JSON encoding for the output guard and recording Plugin |
 | `Jido.AI.Agent` | Keep | Owns the AI Agent `use` contract, installs the AI Plugin, and imports only its explicit authoring macros |
 | `Jido.AI.Agent.DSL` | Removed | Its parsing and validation policy now belongs directly to `Jido.AI.Agent.Plugin`; no forwarding DSL module remains |
 | `Jido.AI.Agent.Plugin` | Keep | Owns AI declarations, normalized authoring data, static prepared tools, the request route, and authoring codecs |
 | `Jido.AI.Budget` | Keep | Request limits and shared limit checks |
-| `Jido.AI.InferenceAttempt` | Added internal | Invoke optional Plugins for one prepared call before client dispatch |
+| `Jido.AI.InferenceAttempt` | Added internal | Invokes optional Plugins before dispatch and classifies failures for both live model calls and replay |
 | `Jido.Plugin.InferenceBudget` | Added public | Reserve model calls and add completed usage for one local run |
 | `Jido.AI.ContentPartCodec` | Internal | Shares the portable ReqLLM attachment format between Thread projection and tool results |
 | `Jido.AI.Context` | Keep | One model-call lifecycle value |
