@@ -67,23 +67,28 @@ defmodule Jido.MalformedPublicInputsTest do
     end
   end
 
-  test "Agent lookup and stop name the operation of each malformed input" do
+  test "Agent lookup and stop name the operation and value of each malformed input" do
     instance = :"malformed_lookup_#{System.unique_integer([:positive])}"
     start_supervised!({Jido, name: instance, namespace: "malformed/lookup"}, id: instance)
     assert {:ok, pid} = Jido.start_agent(instance, LookupAgent, id: "agent-1")
 
-    for {result, operation} <- [
-          {Jido.stop_agent("instance", "agent-1", []), :stop_agent},
-          {Jido.stop_agent(instance, "agent-1", [:bad]), :stop_agent},
-          {Jido.stop_agent(instance, 123), :stop_agent},
-          {Jido.whereis_agent(instance, 1), :whereis_agent},
-          {Jido.whereis_agent(instance, "agent-1", [:bad]), :whereis_agent},
-          {Jido.list_agents(instance, :bad), :list_agents},
-          {Jido.list_agents(__MODULE__.NotRunning), :list_agents},
-          {Jido.resident_agent_count(__MODULE__.NotRunning), :list_agents}
+    not_running = __MODULE__.NotRunning
+
+    for {result, details} <- [
+          {Jido.stop_agent("instance", "agent-1", []), %{operation: :stop_agent, id: "agent-1", opts: []}},
+          {Jido.stop_agent(instance, "agent-1", [:bad]), %{operation: :stop_agent, id: "agent-1", opts: [:bad]}},
+          {Jido.stop_agent(instance, 123), %{operation: :stop_agent, server: 123}},
+          {Jido.whereis_agent(instance, 1), %{operation: :whereis_agent, id: 1, opts: []}},
+          {Jido.whereis_agent(instance, "agent-1", [:bad]), %{operation: :whereis_agent, id: "agent-1", opts: [:bad]}},
+          {Jido.list_agents(instance, :bad), %{operation: :list_agents, opts: :bad}},
+          {Jido.list_agents(not_running), %{operation: :list_agents, instance: not_running}}
         ] do
-      assert {:error, %Jido.Error.ValidationError{details: %{operation: ^operation}}} = result
+      assert {:error, %Jido.Error.ValidationError{message: "Jido runtime input is invalid", details: ^details}} = result
     end
+
+    assert {:error,
+            %Jido.Error.ValidationError{message: "Jido runtime input is invalid", details: %{instance: ^not_running}}} =
+             Jido.resident_agent_count(not_running)
 
     dead = spawn(fn -> :ok end)
     ref = Process.monitor(dead)
