@@ -27,6 +27,8 @@ defmodule Jido.Statechart.ConformanceTest do
             {~s(<log label="value" expr="missing"/>), "failed"},
             {~s(<assign location="undeclared" expr="1"/>), "failed"},
             {~s[<if cond="In(start)"><raise event="ping"/></if>], "pinged"},
+            {~s(<send event="ping"><param name="p" expr="missing"/></send>), "failed"},
+            {~s(<send event="ping"><param name="p" expr="count"/></send>), "start"},
             {~s[<if cond="In(other)"><raise event="other"/><elseif cond="In(start)"/><raise event="ping"/></if>],
              "pinged"}
           ] do
