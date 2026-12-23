@@ -39,7 +39,7 @@ defmodule Jido.AI.Usage do
   def reported?(raw, normalized) do
     case field(raw, :usage_reported) do
       nil ->
-        is_number(field(raw, :total_tokens)) or
+        reported_total?(raw) or
           match?(%{input: true}, normalized[:usage_reported]) or
           match?(%{output: true}, normalized[:usage_reported])
 
@@ -47,6 +47,29 @@ defmodule Jido.AI.Usage do
         field(flags, :input) == true or field(flags, :output) == true
     end
   end
+
+  # A normalized total can be derived from partial counters. Check the
+  # provider field before treating a total by itself as a measurement.
+  @doc false
+  def reported_total?(raw) do
+    flags = field(raw, :usage_reported)
+    total = field(raw, :total_tokens) || field(raw, :totalTokenCount)
+
+    field(flags, :input) != false and field(flags, :output) != false and
+      match?({:ok, n} when n >= 0, token_count(total))
+  end
+
+  @doc false
+  def token_count(value) when is_integer(value), do: {:ok, value}
+
+  def token_count(value) when is_binary(value) do
+    case Integer.parse(String.trim(value)) do
+      {count, ""} -> {:ok, count}
+      _ -> :error
+    end
+  end
+
+  def token_count(_), do: :error
 
   @doc "Adds one provider usage value to request totals."
   @spec add(map(), map()) :: map()

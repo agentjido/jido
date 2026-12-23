@@ -35,6 +35,29 @@ defmodule Jido.AI.StructuredOutputTest do
              AI.generate_object("fixture:vote", "Vote", @vote, generate_object: fn _, _, _, _ -> {:error, :timeout} end)
   end
 
+  test "a malformed nested list is an invalid answer, including during recording" do
+    alias Jido.Plugin.InferenceRecording
+    object = %{verdict: "yes", evidence: [%{id: 1} | :invalid]}
+    assert {:error, :invalid_object_response} = answer(object)
+
+    assert {:ok, {:error, :invalid_object_response}, tape} =
+             InferenceRecording.record(fn session ->
+               AI.generate_object("fixture:review", "Vote", @vote,
+                 recording: {session, "review"},
+                 generate_object: fn _, _, _, _ -> {:ok, %{object: object}} end
+               )
+             end)
+
+    refute Jason.encode!(tape) =~ "verdict"
+  end
+
+  test "ambiguous local bindings and provider options fail before dispatch" do
+    for opts <- [[context: %{}, context: %{jido_ai_inference_binding: {"tenant", 1}}], [temperature: 1, temperature: 0]] do
+      opts = Keyword.put(opts, :generate_object, fn _, _, _, _ -> flunk("ambiguous request") end)
+      assert {:error, :invalid_req_llm_options} = AI.generate_object("fixture:review", "Vote", @vote, opts)
+    end
+  end
+
   test "rejects extra keys, ambiguous names and wrong wire types at any depth" do
     for invalid <- [
           %{"verdict" => "yes", verdict: "no"},
