@@ -170,6 +170,20 @@ defmodule Jido.Agent.CodecTest do
 
     assert {:ok, ^definition} = Jido.Test.AgentServer.Registry.decode(document, registry)
 
+    for {field, value, code} <- [
+          {["reply", "type"], 7, :invalid_document},
+          {["reply", "from", "source"], "input", :invalid_document},
+          {["reply", "from", "path"], "reply.value", :invalid_document},
+          {["state", "path"], ["state", 1], :invalid_document},
+          {["handler"], %{"kind" => "forward", "target" => %{"kind" => "agent", "name" => %{"bad" => 1}}}, :tag}
+        ] do
+      invalid = update_in(document, ["definition", "routes"], fn [route] -> [put_in(route, field, value)] end)
+      expected_path = ["definition", "routes", 0 | field] ++ if(field == ["handler"], do: ["target", "name"], else: [])
+
+      assert {:error, [%Jido.Codec.Issue{code: ^code, path: ^expected_path}]} =
+               Jido.Test.AgentServer.Registry.decode(invalid, registry)
+    end
+
     old_shape =
       update_in(document, ["definition", "routes"], fn [route] ->
         [Map.drop(route, ["state", "reply"])]
