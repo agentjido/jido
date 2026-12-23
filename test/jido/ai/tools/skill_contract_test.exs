@@ -114,7 +114,7 @@ defmodule Jido.AI.Tools.SkillContractTest do
     for {{directory, content}, reason} <- [
           {{"plain", "No frontmatter.\n"}, :missing_frontmatter},
           {{"open", "---\nname: open\n"}, :unterminated_frontmatter},
-          {{"yaml", "---\nname: [yaml\n---\n"}, {:invalid_yaml, :any}},
+          {{"yaml", "---\nname: [yaml\n---\n"}, {:invalid_yaml, "Unfinished flow collection (line: 1, column: 12)"}},
           {{"list", "---\n- item\n---\n"}, :invalid_utf8_or_frontmatter},
           {{"binary", <<"---\nname: binary\n---\n", 255>>}, :invalid_utf8_or_frontmatter},
           {{"nameless", "---\ndescription: Missing name.\n---\n"}, :name_required},
@@ -128,13 +128,7 @@ defmodule Jido.AI.Tools.SkillContractTest do
 
       assert {:error, {:invalid_skill_file, path, actual}} = Skill.discover([root])
       assert path == Path.join([root, directory, "SKILL.md"])
-
-      if reason == {:invalid_yaml, :any} do
-        assert {:invalid_yaml, message} = actual
-        assert is_binary(message)
-      else
-        assert actual == reason
-      end
+      assert actual == reason
     end
 
     missing = Path.join(tmp_dir, "missing")
