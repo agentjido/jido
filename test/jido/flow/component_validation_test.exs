@@ -59,6 +59,29 @@ defmodule Jido.Flow.ComponentValidationTest do
     assert {:error, %ValidationError{}} = Definition.component(:invalid)
   end
 
+  test "wait, scope and choice collections name each malformed shape" do
+    timer = %{name: "timer", event: nil, after_ms: 1, match: %{}}
+    event = %{name: "event", event: "approved", after_ms: nil, match: %{}}
+
+    assert {:ok, _flow} = Jido.Flow.new(flow(%{name: "w", kind: :wait, options: [timer, event]}))
+
+    for {component, message} <- [
+          {%{name: "w", kind: :wait, options: :bad}, "wait options must be a list"},
+          {%{name: "w", kind: :wait, options: []}, "wait options must be a non-empty proper list"},
+          {%{name: "w", kind: :wait, options: [timer | :tail]}, "wait options must be a non-empty proper list"},
+          {%{name: "w", kind: :wait, options: [%{timer | event: "approved"}]},
+           "wait options need unique names and exactly one timer or event"},
+          {%{name: "w", kind: :wait, options: [timer, %{event | name: "timer"}]},
+           "wait options need unique names and exactly one timer or event"},
+          {%{name: "s", kind: :scope, branches: [:branch | :tail]}, "scope branches must be a proper list"},
+          {%{name: "c", kind: :choice, options: [:option | :tail]}, "choice options must be a proper list"},
+          {%{name: "c", kind: :choice, options: :bad}, "choice options must be a list"}
+        ] do
+      assert {:error, %ValidationError{} = error} = Jido.Flow.new(flow(component))
+      assert message in field_messages(error), "expected #{inspect(message)} for #{inspect(component)}"
+    end
+  end
+
   test "params scopes accept only their native local references" do
     assert {:ok, {"map", %{kind: :map}}} =
              Definition.component(%{
@@ -358,4 +381,9 @@ defmodule Jido.Flow.ComponentValidationTest do
   end
 
   defp put_params(attrs, params), do: Map.put(attrs, :params, params)
+
+  defp flow(component), do: %{name: "component_shapes", components: [component], output: Ref.result(component.name)}
+
+  defp field_messages(%ValidationError{} = error),
+    do: Enum.map(error.details[:flow_field_errors] || [error], &Exception.message/1)
 end
