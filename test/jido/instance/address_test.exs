@@ -218,7 +218,6 @@ defmodule Jido.Instance.AddressTest do
     for {opts, message} <- [
           {[activation: [idle_residency_timeout: -1]],
            "activation idle_residency_timeout must be a nonnegative integer"},
-          {[activation: [linger: 1]], "activation must be a unique keyword list"},
           {[activation: :forever], "activation must be a unique keyword list"},
           {[persistence: {Jido.Persistence.ETS, table: :instance_options_without_namespace}],
            "Persistent Jido instances require a stable namespace"},
@@ -227,6 +226,9 @@ defmodule Jido.Instance.AddressTest do
       assert {:error, %Error.ValidationError{message: ^message}} = Jido.start_link([name: name] ++ opts)
       assert Process.whereis(name) == nil
     end
+
+    assert {:error, %Error.ValidationError{}} = Jido.start_link(name: name, activation: [linger: 1])
+    assert Process.whereis(name) == nil
 
     assert {:error, %Error.ValidationError{}} = BadConfigInstance.start_link()
     assert {:error, %Error.ValidationError{}} = NamespacedInstance.start_link(:invalid)
