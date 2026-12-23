@@ -67,13 +67,26 @@ defmodule Jido.Codec.DocumentTest do
         Document.decode_json("{}", bad)
       end
 
-      assert_raise ArgumentError, fn -> Document.check_json(%{}, bad) end
+      assert_raise ArgumentError, "maximum_bytes must be a positive integer, got: #{inspect(bad)}", fn ->
+        Document.check_json(%{}, bad)
+      end
     end
 
     assert {:error, %Error{reason: :collection, details: %{maximum_size: 10_000}}} =
              Document.check(Map.new(1..10_001, &{"k#{&1}", &1}))
 
-    assert {:error, %Error{reason: :json}} = Document.check_json(%{"value" => {1}}, 100)
+    assert :ok = Document.check_json(%{"value" => [1, "two"]}, 100)
+
+    assert {:error, %Error{reason: :bytes, details: %{bytes: 18, maximum_bytes: 5}}} =
+             Document.check_json(%{"value" => "abcdef"}, 5)
+
+    assert {:error, %Error{reason: :json, message: "codec document is not JSON-compatible", details: %{reason: reason}}} =
+             Document.check_json(%{"value" => {1}}, 100)
+
+    assert reason =~ "JSON.Encoder"
+
+    assert {:error, %Error{reason: :json, details: %{reason: "document changes during JSON encoding"}}} =
+             Document.check_json(%{value: 1}, 100)
   end
 
   test "bounds terms without owning their value semantics" do
