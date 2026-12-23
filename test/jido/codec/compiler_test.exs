@@ -208,7 +208,9 @@ defmodule Jido.Codec.CompilerTest do
       {{"schema: Jido.Joi.map(Jido.Joi.string(), Jido.Joi.integer())", "codec(:name)"},
        "codec field options require a field-based schema"},
       {{"schema: Jido.Test.Codec.Fixtures.Address.schema()", ""},
-       "struct codec schema belongs to Jido.Test.Codec.Fixtures.Address"}
+       "struct codec schema belongs to Jido.Test.Codec.Fixtures.Address"},
+      {{"schema: Jido.Joi.object(%{name: Jido.Joi.lazy(fn -> Jido.Joi.string() end)})", ""},
+       "codec schema is not static: lazy schemas are not supported"}
     ]
 
     for {{{use_opts, body}, message}, index} <- Enum.with_index(cases) do
