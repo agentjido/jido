@@ -20,6 +20,23 @@ defmodule Jido.Error.ApiTest do
   end
 
   @tag obligation: "jido.error.I1"
+  test "config details accept a map or keyword list and paths accept a single segment" do
+    assert %{kind: :config, details: %{limit: 1}} = Error.config_error("Bad config", limit: 1)
+    assert %{details: %{limit: 2}} = Error.config_error("Bad config", %{limit: 2})
+
+    for details <- [[1, 2], "limit", nil] do
+      assert Error.config_error("Bad config", details).details == %{}, "details #{inspect(details)}"
+    end
+
+    assert {:error, %{path: [], details: %{}}} = Error.validation_result(:bad, nil, "Bad", :not_a_map)
+    assert {:error, %{path: [:field]}} = Error.validation_result(:bad, :field, "Bad")
+    assert {:error, %{path: []}} = Error.validation_result(:bad, [:field | :tail], "Bad")
+    assert Error.prefix_path(:not_an_error, [:outer]) == :not_an_error
+    assert Error.prefix_result_path(:ok, [:outer]) == :ok
+    assert {:error, %{path: [:inner]}} = Error.prefix_result_path(Error.validation_result(:bad, [:inner], "Bad"), nil)
+  end
+
+  @tag obligation: "jido.error.I1"
   test "unifies code and path across validation_error, validation_result, and path prefixers" do
     from_constructor =
       Error.validation_error("Unknown route", code: :unmatched_input, path: [:route])
