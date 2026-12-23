@@ -119,6 +119,35 @@ defmodule Jido.AI.Tools.BoundariesContractTest do
              ToolResult.normalize(%{status: :ok, value: oversized}, 16)
   end
 
+  @tag obligation: "jido.ai.tools.I6"
+  test "error results keep their portable content and bound the error type and message" do
+    result = %ReqLLM.ToolResult{
+      output: %{type: :contract_error, message: "failed"},
+      content: [ReqLLM.Message.ContentPart.text("failed")]
+    }
+
+    portable = ToolResult.portable_outcome(%{status: :error, error: result}).error
+    string_portable = Map.new(portable, fn {key, value} -> {Atom.to_string(key), value} end)
+
+    for error <- [portable, string_portable] do
+      assert %{
+               status: :error,
+               error: %{"type" => "contract_error", "message" => "failed", "retryable" => false},
+               content_parts: [%{"type" => "text"}]
+             } = ToolResult.normalize(%{status: :error, error: error})
+    end
+
+    # Three-byte characters show truncation stops at a whole character within the byte limit.
+    long = %{type: String.duplicate("€", 50), message: String.duplicate("€", 400), retryable?: true}
+
+    assert %{error: %{"type" => type, "message" => message, "retryable" => true}, metadata: %{max_bytes: 16_384}} =
+             ToolResult.normalize(%{status: :error, error: long})
+
+    assert type == String.duplicate("€", 42)
+    assert message == String.duplicate("€", 341)
+    assert {%{"a" => 1}, %{bytes: 7, max_bytes: 16_384, truncated: false}} = ToolResult.project(%{a: 1})
+  end
+
   @tag obligation: ["jido.ai.tools.I2", "jido.ai.tools.I5"]
   test "dynamic source loading and execution reject every invalid boundary shape" do
     assert ToolSource.from_context(%{}) == []
