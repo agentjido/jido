@@ -2313,7 +2313,7 @@
         "jido.ai.agent_authoring.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 31,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2343,6 +2343,7 @@
             "test the ReAct budget decision preserves the reached limit",
             "test the ai block accepts at most one tools block",
             "test the ai block accepts exactly one reasoning declaration",
+            "test the browser block requires literal allow rules and a supported expose list",
             "test the graph completes one guarded model round without tools",
             "test the graph-first Agent round-trips through Jido Authoring",
             "test the input guardrail blocks work before the model runs",
@@ -2675,7 +2676,7 @@
         "jido.ai.observability.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 26,
+          "passing": 27,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2704,13 +2705,14 @@
             "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
             "test the host child owns the AI telemetry handlers",
-            "test the public event and metric catalog uses semantic AI identities"
+            "test the public event and metric catalog uses semantic AI identities",
+            "test usage metrics read token counts in each usage shape and tag the model name"
           ]
         },
         "jido.ai.observability.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 17,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2730,7 +2732,8 @@
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
             "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
-            "test the public event and metric catalog uses semantic AI identities"
+            "test the public event and metric catalog uses semantic AI identities",
+            "test usage metrics read token counts in each usage shape and tag the model name"
           ]
         },
         "jido.ai.observability.I3": {
@@ -2754,7 +2757,7 @@
         "jido.ai.observability.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 23,
+          "passing": 24,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2780,13 +2783,14 @@
             "test standard GenAI spans keep stable identity, conversation context, and tool parentage",
             "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
-            "test the host child owns the AI telemetry handlers"
+            "test the host child owns the AI telemetry handlers",
+            "test usage metrics read token counts in each usage shape and tag the model name"
           ]
         },
         "jido.ai.observability.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 25,
+          "passing": 26,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2814,7 +2818,8 @@
             "test stopping AI telemetry ends the active tool span and the caller restores its context",
             "test the facade exposes native, lower-layer, and ReqLLM events",
             "test the host child owns the AI telemetry handlers",
-            "test the public event and metric catalog uses semantic AI identities"
+            "test the public event and metric catalog uses semantic AI identities",
+            "test usage metrics read token counts in each usage shape and tag the model name"
           ]
         }
       }
@@ -3602,7 +3607,7 @@
         "jido.ai.tools.I6": {
           "failing": 0,
           "kind": "security",
-          "passing": 10,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3610,6 +3615,7 @@
             "test an empty root does not publish a load tool",
             "test discovery names the reason a SKILL.md file is invalid",
             "test discovery rejects invalid files and duplicate names",
+            "test error results keep their portable content and bound the error type and message",
             "test invalid roots, sources and tool calls return typed errors",
             "test skill loading resolves only exact discovered names",
             "test tool result normalization handles content, truncation, and invalid local values",
@@ -3789,7 +3795,7 @@
         "jido.catalog.I1": {
           "failing": 0,
           "kind": "security",
-          "passing": 12,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3798,6 +3804,7 @@
             "test aliases resolve exactly and reverse lookup uses a deterministic reference",
             "test defaults identity for modules, atoms, and named schemas",
             "test from_targets returns structured Catalog.Error values consistently",
+            "test names the type of each malformed reference and raises from the bang constructors",
             "test rejects duplicate IDs and versions with both sources",
             "test rejects improper input and conflicting entry ownership",
             "test rejects malformed manifest contents before sorting registrations",
@@ -3861,13 +3868,14 @@
         "jido.codec.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 18,
+          "passing": 19,
           "status": "active",
           "testable": true,
           "tests": [
             "test applies the JSON byte limit",
             "test bounds ordered JSON conversion before codec dispatch",
             "test contains codec failures and invalid returns",
+            "test contains encode failures and names each invalid encoded document",
             "test contains explicit codec metadata failures",
             "test copies retained JSON strings",
             "test encodes and decodes a Flow",
@@ -3911,7 +3919,7 @@
         "jido.codec.compiler.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 12,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4188,7 +4196,7 @@
         "jido.error.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 24,
+          "passing": 25,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4199,6 +4207,7 @@
             "test Splode interop to_error/1 preserves unknown error message for plain values",
             "test Splode interop to_map/1 keeps stack frames out of class error messages",
             "test all error modules normalize malformed details to an empty map",
+            "test config details accept a map or keyword list and paths accept a single segment",
             "test constructors accept map options and keep their owned fields",
             "test execution_error/2 creates an execution error",
             "test execution_error/2 creates an execution error with details",
@@ -6177,12 +6186,13 @@
         "jido.persistence.execution_backend.I2": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 5,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
             "test a lost transaction reply verifies the original write and never appends a duplicate",
             "test a rejected fact rolls back the whole batch, then recovery continues",
+            "test a scope prepares one run, rejects other metadata, and stops once its run is replaced",
             "test a stale worker cannot publish progress after a replacement registers",
             "test an obsolete deletion cannot remove a different run with the same ID",
             "test native writes reject a surrounding SQL transaction"
@@ -6516,12 +6526,13 @@
         "jido.plugin.blackboard.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test Registry replacement cannot retire a live board or disrupt another Instance",
-            "test a saved board keeps its identity on reopen and explicit deletion retires it"
+            "test a saved board keeps its identity on reopen and explicit deletion retires it",
+            "test a saved board stops writes when its record changes or is no longer a board"
           ]
         },
         "jido.plugin.blackboard.I6": {
@@ -6969,7 +6980,7 @@
         "jido.plugin.statechart.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
@@ -6977,6 +6988,7 @@
             "test runtime compilation accepts default IDs, initial elements, late binding, and data sources",
             "test runtime compilation names the rejected SCXML construct",
             "test runtime compilation returns a typed error for invalid input and unsupported charts",
+            "test the Plugin accepts a compiled chart module and rejects other chart sources",
             "test the XML reader rejects a DOCTYPE in UTF-16",
             "test the XML reader rejects undeclared prefixes and content after the root",
             "test the XML reader resolves prefixes and preserves ordered text",
