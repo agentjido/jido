@@ -66,6 +66,29 @@ defmodule Jido.AI.Observability.TelemetryTest do
     end
   end
 
+  test "usage metrics read token counts in each usage shape and tag the model name" do
+    metric = fn key -> Enum.find(Telemetry.metrics(), &(&1.name == [:jido, :ai, :model, key])) end
+    input = metric.(:input_tokens)
+    cost = metric.(:total_cost)
+
+    for {usage, expected} <- [
+          {%{input_tokens: 12}, 12},
+          {%{"input_tokens" => 7}, 7},
+          {%{tokens: %{input_tokens: 5}}, 5},
+          {%{"tokens" => %{"input_tokens" => 3}}, 3},
+          {%{input_tokens: "12"}, 0},
+          {nil, 0}
+        ] do
+      assert input.measurement.(%{}, %{usage: usage}) == expected, "usage #{inspect(usage)}"
+    end
+
+    assert cost.measurement.(%{}, %{usage: %{total_cost: 0.25}}) == 0.25
+
+    for {model, name} <- [{%{id: "gpt-test"}, "gpt-test"}, {"claude-test", "claude-test"}, {:other, "unknown"}] do
+      assert %{model: ^name, provider: :test} = input.tag_values.(%{model: model, provider: :test})
+    end
+  end
+
   test "one AgentServer request correlates telemetry with a long tool call ID" do
     owner = self()
     handler_id = "jido-ai-test-#{System.unique_integer([:positive])}"
