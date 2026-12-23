@@ -326,6 +326,35 @@ defmodule Jido.Plugin.BlackboardTest do
     assert {:ok, ^committed} = Blackboard.read(instance, "inventory")
   end
 
+  @tag obligation: "jido.plugin.blackboard.I5"
+  test "a saved board stops writes when its record changes or is no longer a board", c do
+    assert {:error, :plugin_start_failed} = Assertions.start_agent(c.jido, DurableOwner)
+
+    table = :"board_records_#{System.unique_integer([:positive])}"
+    instance = start_persistent_instance(__MODULE__.Records, {ETS, table: table})
+    {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
+    assert {:ok, address} = Jido.agent_address(instance, "board")
+    assert {:error, :not_found} = Blackboard.delete(instance, address, "inventory")
+
+    assert {:ok, address} = Jido.create_agent(instance, address, DurableOwner)
+    assert {:ok, owner} = Jido.activate_agent(instance, address)
+    assert {:ok, %{revision: revision}} = Blackboard.read(instance, "inventory")
+    assert {:ok, [{key, _bytes}], nil} = ETS.scan("jido:blackboard:", nil, 10, table: table)
+
+    # Another writer replaced the saved board after this owner opened it.
+    {:ok, other} = Jido.Persistence.Config.encode(profile, {1, "other-generation", 5, %{"old" => 9}})
+    assert :ok = ETS.put(key, other, table: table)
+    assert {:error, :conflict} = Blackboard.patch(instance, "inventory", revision, %{"old" => 2})
+
+    {:ok, garbage} = Jido.Persistence.Config.encode(profile, {:not, :a, :board})
+    assert :ok = ETS.put(key, garbage, table: table)
+    assert {:error, :unavailable} = Blackboard.patch(instance, "inventory", revision, %{"old" => 2})
+
+    assert :ok = Jido.stop_agent(instance, owner)
+    assert {:error, _reason} = Jido.activate_agent(instance, address)
+    assert {:ok, ^garbage} = ETS.get(key, table: table)
+  end
+
   defp start_persistent_instance(name, adapter) do
     start_supervised!({Jido, name: name, namespace: unique_id("board"), persistence: adapter})
     name
