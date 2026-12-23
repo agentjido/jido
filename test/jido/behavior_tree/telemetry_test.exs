@@ -110,6 +110,29 @@ defmodule Jido.BehaviorTree.TelemetryTest do
     assert capture_log([level: :debug], fn -> emit_all(metadata) end) == ""
   end
 
+  test "an abnormal exit of a linked process stops the handler, and a normal exit does not" do
+    pid = start_supervised!(Supervisor.child_spec(Jido.BehaviorTree.Telemetry, restart: :temporary))
+    ref = Process.monitor(pid)
+
+    {linked, linked_ref} = spawn_monitor(fn -> Process.link(pid) end)
+    assert_receive {:DOWN, ^linked_ref, :process, ^linked, :normal}
+
+    assert capture_log(fn ->
+             send(pid, :stray)
+             :sys.get_state(pid)
+           end) =~ "received unexpected message in handle_info/2: :stray"
+
+    assert Process.alive?(pid)
+
+    spawn(fn ->
+      Process.link(pid)
+      exit(:boom)
+    end)
+
+    assert_receive {:DOWN, ^ref, :process, ^pid, :boom}
+    refute Enum.any?(:telemetry.list_handlers([:jido, :bt]), &(&1.id == "jido-behaviortree-telemetry"))
+  end
+
   test "log_level false silences the handler" do
     metadata = %{node: SimpleNode, sequence: 1}
     Application.put_env(:jido, :behavior_tree_telemetry, log_level: false)
