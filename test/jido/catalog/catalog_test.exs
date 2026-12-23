@@ -46,6 +46,33 @@ defmodule Jido.CatalogTest do
     assert {:error, %Error{}} = Catalog.reference(catalog, :missing)
   end
 
+  test "names the type of each malformed reference and raises from the bang constructors" do
+    catalog = Catalog.from_targets!(__MODULE__, :jido, %{{"sample", 2} => :ready})
+
+    for {reference, type} <- [
+          {"sample", :binary},
+          {7, :integer},
+          {[], :list},
+          {%{}, :map},
+          {{"sample", 2, :extra}, :tuple},
+          {1.5, :other}
+        ] do
+      assert {:error, %Error{message: "invalid Catalog reference", details: %{reference: ^type}}} =
+               Catalog.resolve(catalog, reference)
+    end
+
+    assert {:error, %Error{message: "invalid Catalog identifier", details: %{identifier: :integer, field: "id"}}} =
+             Catalog.resolve(catalog, {7, 2})
+
+    # Read the value at runtime so the type checker does not reject the call itself.
+    bad = Process.get(:catalog_test_missing_value, :bad)
+    assert_raise ArgumentError, "invalid Catalog: Catalog values must be a list", fn -> Catalog.new!(bad) end
+
+    assert_raise ArgumentError, "invalid Catalog targets: Catalog targets must be a map", fn ->
+      Catalog.from_targets!(__MODULE__, :jido, bad)
+    end
+  end
+
   test "rejects duplicate IDs and versions with both sources" do
     first = Manifest.new!(__MODULE__, :jido, %{id: "same", target: :first})
     other = Manifest.new!(String, :stdlib, %{id: "same", target: :second})
