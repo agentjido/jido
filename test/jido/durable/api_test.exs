@@ -497,9 +497,16 @@ defmodule Jido.Durable.ApiTest do
     assert {:ok, %Status{state: :waiting}} = Durable.status(c.jido, ref)
   end
 
-  test "public read and resume operations reject an invalid reference", c do
-    assert {:error, %Jido.Error.ValidationError{}} = Durable.resume(c.jido, :invalid)
-    assert {:error, %Jido.Error.ValidationError{}} = Durable.status(c.jido, :invalid)
-    assert {:error, %Jido.Error.ValidationError{}} = Durable.result(c.jido, :invalid)
+  test "public read, resume and delete operations reject an invalid reference", c do
+    for operation <- [
+          &Durable.resume/2,
+          &Durable.status/2,
+          &Durable.result/2,
+          &Durable.inspect_execution/2,
+          &Durable.delete/2
+        ] do
+      assert {:error, %Jido.Error.ValidationError{message: "durable execution reference is invalid", kind: :config}} =
+               operation.(c.jido, :invalid)
+    end
   end
 end
