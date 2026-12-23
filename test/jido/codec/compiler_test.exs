@@ -153,6 +153,27 @@ defmodule Jido.Codec.CompilerTest do
 
     assert probe.from_map(%{"label" => "x"}) == {:ok, %{label: "x:1:c"}}
 
+    modules =
+      Code.compile_string("""
+      defmodule Jido.Codec.CompilerTest.AliasedArgs.Target do
+        defstruct [:v]
+      end
+
+      defmodule Jido.Codec.CompilerTest.AliasedArgs do
+        alias Jido.Codec.CompilerTest.AliasedArgs.Target
+        use Jido.Codec, schema: #{object}
+
+        codec(:label, decode: {__MODULE__, :tag, [Target, %Target{v: 2}]})
+
+        def tag(value, module, %{__struct__: module, v: v}), do: "\#{value}:\#{inspect(module)}:\#{v}"
+      end
+      """)
+
+    {aliased, _bytecode} = Enum.find(modules, fn {module, _bytecode} -> function_exported?(module, :from_map, 1) end)
+
+    assert aliased.from_map(%{"label" => "x"}) ==
+             {:ok, %{label: "x:Jido.Codec.CompilerTest.AliasedArgs.Target:2"}}
+
     for {args, index} <- Enum.with_index([~S|[%{k: Map.new()}]|, ~S|[String.upcase("a")]|, "[@extra]"]) do
       source = """
       defmodule Jido.Codec.CompilerTest.NonLiteralArgs#{index} do

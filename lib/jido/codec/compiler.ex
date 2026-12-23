@@ -224,7 +224,7 @@ defmodule Jido.Codec.Compiler do
   # Arguments must be literals; any other expression stays quoted and fails validation.
   defp expand_value({:{}, _meta, [module, function, args]} = value, env) do
     if is_list(args) and Macro.quoted_literal?(args) do
-      {args, _binding} = Code.eval_quoted(args)
+      {args, _binding} = Code.eval_quoted(args, [], env)
       {Macro.expand(module, env), Macro.expand(function, env), args}
     else
       value
