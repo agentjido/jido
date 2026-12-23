@@ -222,7 +222,15 @@ defmodule Jido.OpenWorkflowTest do
 
     assert {:ok, flow} = OpenWorkflow.compile(document(tasks), calls: %{"multiply" => Multiply})
     assert {:ok, %{"answer" => 12}} = Exec.run(flow, %{"value" => 4})
-    assert {:error, _reason} = Exec.run(flow, %{"value" => "four"})
+
+    assert {:error,
+            %Error.ValidationError{
+              details: %{
+                module: Multiply,
+                node: "/do/0/multiply/$invoke",
+                errors: [%{code: :invalid_type, path: ["value"]}]
+              }
+            }} = Exec.run(flow, %{"value" => "four"})
   end
 
   @tag obligation: "jido.plugin.open_workflow.I2"
@@ -249,7 +257,13 @@ defmodule Jido.OpenWorkflowTest do
 
     broken = %{"broken" => %{"when" => "${ .n.value > 10 }", "then" => "large"}}
     assert {:ok, broken_guard} = OpenWorkflow.compile(document(route.([broken])))
-    assert {:error, %{details: %{ows_error: %{"status" => 400}}}} = Exec.run(broken_guard, %{"n" => "x"})
+
+    assert {:error,
+            %Error.ExecutionError{details: %{node: "/do/0/route", ows_reason: :jq_failed, ows_error: ows_error}}} =
+             Exec.run(broken_guard, %{"n" => "x"})
+
+    assert %{"status" => 400, "type" => "https://open-workflow-specification.org/spec/1.0.0/errors/expression"} =
+             ows_error
   end
 
   @tag obligation: "jido.plugin.open_workflow.I2"
@@ -269,7 +283,10 @@ defmodule Jido.OpenWorkflowTest do
     assert {:error, %{details: %{ows_reason: :for_collection_limit}}} =
              Exec.run(flow, %{"items" => Enum.to_list(1..65)})
 
-    assert {:error, %{details: %{ows_reason: :for_collection_limit}}} = Exec.run(flow, %{"items" => "abc"})
+    assert {:error, %{details: %{node: "/do/0/total", ows_error: %{"status" => 400, "type" => type}}}} =
+             Exec.run(flow, %{"items" => "abc"})
+
+    assert type == "https://open-workflow-specification.org/spec/1.0.0/errors/validation"
   end
 
   @tag obligation: "jido.plugin.open_workflow.I2"
