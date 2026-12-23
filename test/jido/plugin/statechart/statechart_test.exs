@@ -90,6 +90,21 @@ defmodule Jido.StatechartTest do
   end
 
   @tag obligation: "jido.plugin.statechart.I1"
+  test "the Plugin accepts a compiled chart module and rejects other chart sources" do
+    assert {:ok, %{chart: %{states: states}, registry: registry}} = Jido.Plugin.Statechart.normalize(%{chart: Chart})
+    assert is_map(states) and is_map(registry)
+
+    for options <- [%{chart: String}, %{chart: __MODULE__.Missing}, %{chart: "chart"}, %{}] do
+      assert {:error, :statechart_module_required} = Jido.Plugin.Statechart.normalize(options), inspect(options)
+    end
+
+    assert {:ok, %{chart: chart}} = Jido.Plugin.Statechart.normalize(%{chart: Chart})
+
+    assert {:error, :statechart_registry_required} =
+             Jido.Plugin.Statechart.normalize(%{chart: chart, registry: [:not_a_map]})
+  end
+
+  @tag obligation: "jido.plugin.statechart.I1"
   test "runtime compilation returns a typed error for invalid input and unsupported charts" do
     xml = document(~s(<state id="ready"/>))
     assert {:ok, %{initial: ["ready"]}} = Statechart.compile(xml)
