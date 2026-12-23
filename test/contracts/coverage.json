@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 156,
+      "active": 155,
       "coverage": 1.0,
-      "covered": 156
+      "covered": 155
     },
     "jido.action": {
       "active": 8,
@@ -996,10 +996,10 @@
       }
     },
     "jido.agent_server": {
-      "active": 17,
+      "active": 16,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 17,
+      "covered": 16,
       "form": "light",
       "obligations": {
         "jido.agent_server.I1": {
@@ -1116,19 +1116,6 @@
           "testable": true,
           "tests": [
             "test agents in one instance can run concurrent Turns with the same ID"
-          ]
-        },
-        "jido.agent_server.I109": {
-          "failing": 0,
-          "kind": "functional",
-          "passing": 4,
-          "status": "active",
-          "testable": true,
-          "tests": [
-            "test Address activation keeps different Turn limits across automatic passivation",
-            "test a saved infinite deadline survives a new zero limit until the next Turn",
-            "test an unlimited activation keeps the saved finite deadline through the next wait",
-            "test resident acknowledgement and restart keep Turn limits isolated by partition"
           ]
         },
         "jido.agent_server.I11": {
@@ -1426,27 +1413,31 @@
         "jido.agent_server.I95": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Address activation keeps different Turn limits across automatic passivation",
             "test Address delivery activates, stays warm, passivates, and restores",
             "test a short instance timeout hibernates the worker and retains the saved Agent",
-            "test delete uses only the Address and a tombstone prevents reactivation"
+            "test delete uses only the Address and a tombstone prevents reactivation",
+            "test resident acknowledgement and restart keep Turn limits isolated by partition"
           ]
         },
         "jido.agent_server.I96": {
           "failing": 0,
           "kind": "functional",
-          "passing": 5,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a saved infinite deadline survives a new zero limit until the next Turn",
             "test a step output that storage cannot hold fails a durable Turn before the next step",
             "test a wake-up that restores a halted Flow fails the Turn without another step",
             "test an accepted failure is a TurnResult and does not change Agent state",
             "test an oversized join fact fails a durable Turn with its original cause",
-            "test an oversized output fact fails a durable Turn with its original cause"
+            "test an oversized output fact fails a durable Turn with its original cause",
+            "test an unlimited activation keeps the saved finite deadline through the next wait"
           ]
         },
         "jido.agent_server.I97": {
@@ -8076,8 +8067,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 334,
+    "active": 333,
     "coverage": 1.0,
-    "covered": 334
+    "covered": 333
   }
 }

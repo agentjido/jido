@@ -39,3 +39,9 @@
   decision: Prepare the execution record and each timed wake before the matching Agent receipt. Treat the Agent record as the durable commit point.
   driver: Single-key Stores can leave safe auxiliary orphans, but they must not expose a committed timed wait without its recovery data.
   approved_by: User-confirmed persistence design review
+
+- id: durable-turn-recover-open-wait
+  date: 2026-12-23
+  decision: Deliver a Signal through Jido.call/4 or Jido.AgentServer.call/3. Replay a saved input only while its target wait is open. Keep the original Turn deadline through recovery and each wait.
+  driver: The Flow checkpoint can already contain the input that the Agent saved. A later wait must keep its own identity and the remaining Turn time.
+  approved_by: User request for issues 675 and 676

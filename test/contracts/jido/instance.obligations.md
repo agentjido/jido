@@ -47,7 +47,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I4 — Fixed instance runtime defaults
 
 - **scope:** generated instance `config/1`, `Jido.Instance.RuntimeStore.instance_persistence/1`, `Jido.Instance.RuntimeStore.instance_agent_server_options/1`
-- **must:** Apply runtime options after application and declared defaults. Store the validated persistence source and AgentServer defaults for the live instance. Accept Turn timeout overrides only for valid Addresses in this namespace. Require non-negative milliseconds or `:infinity`. Keep these values fixed for that lifetime and available across RuntimeStore worker replacement.
+- **must:** Apply runtime options after application and declared defaults. Store the validated persistence source and AgentServer defaults for the live instance. Keep those selected values fixed for that lifetime and available across RuntimeStore worker replacement.
 - **why:** Consumers need one stable set of instance defaults.
 - **kind:** functional
 - **status:** active

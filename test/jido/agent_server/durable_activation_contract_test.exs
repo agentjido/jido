@@ -564,7 +564,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert %Snapshot{agent: %{state: %{count: 3}}} = Jido.AgentServer.snapshot(server)
   end
 
-  @tag obligation: ["jido.agent_server.I103", "jido.agent_server.I109"]
+  @tag obligation: ["jido.agent_server.I95", "jido.agent_server.I103"]
   test "Address activation keeps different Turn limits across automatic passivation", context do
     %{instance: instance, address: default} = context
     review = %{default | partition: "review"}
@@ -582,7 +582,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     end
   end
 
-  @tag obligation: ["jido.agent_server.I105", "jido.agent_server.I109"]
+  @tag obligation: ["jido.agent_server.I95", "jido.agent_server.I105"]
   test "resident acknowledgement and restart keep Turn limits isolated by partition", context do
     %{instance: instance, address: default} = context
     review = %{default | partition: "review"}
@@ -603,7 +603,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert_turn_limits(instance, review, default, 3)
   end
 
-  @tag obligation: ["jido.agent_server.I105", "jido.agent_server.I109"]
+  @tag obligation: ["jido.agent_server.I96", "jido.agent_server.I105"]
   test "a saved infinite deadline survives a new zero limit until the next Turn", context do
     %{instance: instance, address: address} = context
     policy = [activation: [turn_timeouts: %{address => 0}]]
@@ -626,7 +626,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert {:ok, %{status: :timed_out, agent_revision: 1}} = Jido.call(instance, address, add(1))
   end
 
-  @tag obligation: ["jido.agent_server.I98", "jido.agent_server.I109"]
+  @tag obligation: ["jido.agent_server.I96", "jido.agent_server.I98"]
   @tag idle_residency_timeout: 5_000
   test "an unlimited activation keeps the saved finite deadline through the next wait", context do
     %{instance: instance, address: address} = context
