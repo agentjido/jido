@@ -475,6 +475,45 @@ defmodule Jido.Persistence.NativeExecutionTest do
   end
 
   @tag obligation: "jido.persistence.execution_backend.I2"
+  test "a scope prepares one run, rejects other metadata, and stops once its run is replaced", %{store: store} do
+    migrate()
+    i = start_native(store, Jido.Persistence.Codec.Term, "scope")
+    {:ok, config} = Jido.Persistence.resolve_config(:inherit, i)
+    id = {:jido_execution, "scope", :durable, :flow, "fresh"}
+
+    assert {:ok, %Native{cursor: nil, access: :write} = empty} = Native.register(config, id)
+    assert :ok = Native.collect(config, id)
+
+    for guarded <- [Native.delete(empty), Native.read_fact(empty, {:jido_durable, 1, :execution}), Native.stream(empty)] do
+      assert guarded == {:error, :invalid_execution_checkpoint}
+    end
+
+    assert {:ok, %Native{cursor: %{revision: 0}, metadata: %{n: 1}} = scope} = Native.prepare(empty, %{n: 1})
+    assert {:ok, ^scope} = Native.prepare(scope, %{n: 1})
+    assert {:error, :execution_prepare_conflict} = Native.prepare(scope, %{n: 2})
+    assert {:ok, ^scope} = Native.append(scope, [], %{}, :host)
+    assert {:error, :not_found} = Native.stream(scope)
+
+    # A second writer that registered before the insert finds the run and keeps its metadata.
+    assert {:ok, %Native{metadata: %{n: 1}}} = Native.prepare(empty, %{n: 1})
+    assert {:error, :execution_prepare_conflict} = Native.prepare(empty, %{n: 2})
+
+    compact = Native.compact(scope)
+    assert {:ok, %{n: 1}} = Native.read_fact(compact, {:jido_durable, 1, :execution})
+    assert {:ok, %Native{metadata: %{n: 1}}} = Native.prepare(compact, %{n: 1})
+
+    assert :ok = Native.delete(scope)
+    assert {:error, :not_found} = Native.open(config, id, :read)
+    assert {:ok, %Native{cursor: %{run_id: replacement}}} = Native.insert(config, id, %{n: 1})
+    refute replacement == scope.cursor.run_id
+
+    assert {:error, :execution_owner_replaced} = Native.read_fact(compact, {:jido_durable, 1, :execution})
+    assert {:error, :execution_owner_replaced} = Native.prepare(compact, %{n: 1})
+    assert :ok = Native.collect(config, id)
+    assert {:error, :not_found} = Native.open(config, id, :read)
+  end
+
+  @tag obligation: "jido.persistence.execution_backend.I2"
   test "a lost transaction reply verifies the original write and never appends a duplicate" do
     migrate()
     i = start_native({SQL, repo: LostReply}, Jido.Persistence.Codec.Term, "lost")
