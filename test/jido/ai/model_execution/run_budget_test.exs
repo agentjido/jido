@@ -104,6 +104,15 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
 
     assert report.model_calls == 2
     assert report.unpriced_calls == 1
+
+    {_, report} =
+      Budget.with_run([total_cost: 0.25], fn context ->
+        assert {:ok, _} = vote(context)
+        assert {:ok, _} = vote(context, fn _ -> success(%{@usage | total_cost: -1}) end)
+        assert {:error, {:budget, :cost_unavailable}} = vote(context, &blocked/1)
+      end)
+
+    assert report.usage.total_cost == 0.01
   end
 
   test "unreported input tokens cannot be treated as a zero charge" do
@@ -114,6 +123,39 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
       end)
 
     assert report.unmetered_calls == 1
+  end
+
+  test "invalid totals cannot refund earlier work or admit another call" do
+    for invalid <- [
+          %{@usage | total_tokens: -1},
+          %{@usage | total_tokens: 0},
+          %{input_tokens: 3, output_tokens: 2, tool_use_input_tokens: "unknown"}
+        ] do
+      {_, report} =
+        Budget.with_run([total_tokens: 20], fn context ->
+          assert {:ok, _} = vote(context)
+          assert {:ok, _} = vote(context, fn _ -> success(invalid) end)
+          assert {:error, {:budget, :usage_unavailable}} = vote(context, &blocked/1)
+        end)
+
+      assert report.model_calls == 2
+      assert report.unmetered_calls == 1
+      assert report.usage.total_tokens >= 5
+    end
+  end
+
+  test "a total alone can be reported as an integer string but a partial count is insufficient" do
+    for {usage, reason} <- [
+          {%{"total_tokens" => "5"}, :total_tokens},
+          {%{totalTokenCount: 5}, :total_tokens},
+          {ReqLLM.Usage.normalize(%{output_tokens: 5}), :usage_unavailable},
+          {%{input_tokens: 5}, :usage_unavailable}
+        ] do
+      Budget.with_run([total_tokens: 5], fn context ->
+        assert {:ok, _} = vote(context, fn _ -> success(usage) end)
+        assert {:error, {:budget, ^reason}} = vote(context, &blocked/1)
+      end)
+    end
   end
 
   test "in-flight calls can cross a token limit and both charges remain visible" do

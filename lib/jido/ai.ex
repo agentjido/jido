@@ -51,8 +51,9 @@ defmodule Jido.AI do
   normalized ReqLLM context, JSON Schema and options. Return
   `{:ok, %{object: object, usage: usage}}` or `{:error, reason}`.
   For an explicit recording or offline replay, pass `recording: {session, id}`
-  from `Jido.Plugin.InferenceRecording`. Other options pass to the client with strict
-  output validation.
+  from `Jido.Plugin.InferenceRecording`. Supply each option once. Duplicate keys
+  return `{:error, :invalid_req_llm_options}` before inference. Other options pass
+  to the client with strict output validation.
   """
   @spec generate_object(
           ReqLLM.generation_model_input(),

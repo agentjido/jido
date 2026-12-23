@@ -90,7 +90,10 @@ The [consumer test](https://github.com/agentjido/jido/blob/main/test/consumers/p
 binds a read to the voting Flow. It selects `:beliefs`, exposes only
 `:position` and limits the result to one record. The evidence byte
 limit can omit a large record. A denied read stops composition. Use a
-trusted projection function. Passing a full Agent or recalling directly
+trusted projection function. Keep the profile unchanged and append evidence
+as user or assistant text. Composition removes message metadata. A projection
+that replaces the profile or adds system messages or tools returns
+`{:error, :invalid_recall}`. Passing a full Agent or recalling directly
 from Agent state would bypass the model grant.
 
 ### Replace a Session without repeating history
@@ -167,11 +170,15 @@ saved = tape |> Jason.encode!() |> Jason.decode!()
 ```
 
 The same context preparation and schema conversion run in both modes.
+Replay does not require a configured provider client. Supply each option
+once. Duplicate keys make the request ambiguous and fail before inference.
 A different request fails before inference. The diagnostic names changed
 fields. A repeated or missing ID fails the session even if an Action ignores
 the error. Unused entries fail the final check. Replayed replies still
-pass through output validation. Common errors such as `:timeout` keep their
-category. Unknown provider errors become `:provider_error`.
+pass through output validation. Integer strings in token counts are stored
+as numbers. Malformed or duplicate token counts return `:unsupported_recording`
+because ignoring them can change the next budget decision. Common errors such as
+`:timeout` keep their category. Unknown provider errors become `:provider_error`.
 
 **Keep recordings private.** The recording includes response objects and
 usage. Responses can repeat private input. Request and ID digests can also
@@ -205,8 +212,18 @@ end)
 ```
 
 Give each ReAct request a unique ID. The Plugin adds the attempt number
-for each text call, including an output repair. Text matching ignores
-telemetry, remaining time and generated Thread entry identifiers.
+for each text call, including an output repair. It checks the saved account
+ID and version as part of the options digest. It also checks whether the
+request had an account binding. If a resumed request requires a binding
+that the Turn did not save, it cannot use an unbound reply. An HTTP 429 or
+503 failure keeps its retry behavior on replay. The fixture omits the
+provider error text.
+
+**Record older text fixtures again.** Their digests cannot identify which
+account produced a reply. They fail with `{:request_mismatch, [:options]}`
+even for an unbound request. Structured object calls keep the same request
+digest. Text matching ignores telemetry, remaining time and generated
+Thread entry identifiers.
 The Plugin supports plain text replies with a stop or length finish reason.
 It rejects streams and tool responses. Use a synthetic fixture for tests.
 See the [Agent repair test](https://github.com/agentjido/jido/blob/main/examples/18_model_resilience/18_04_shared_budget/example_test.exs)

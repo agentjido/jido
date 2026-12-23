@@ -27,6 +27,16 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     def run(_params, _context), do: {:error, :expected_failure}
   end
 
+  defmodule SlowAdd do
+    use Jido.Action, name: "durable_activation_slow_add"
+
+    @impl true
+    def run(_params, context) do
+      Process.sleep(500)
+      Add.run(%{by: 1}, context)
+    end
+  end
+
   defmodule LargeValue do
     use Jido.Action, name: "durable_activation_large_value"
 
@@ -153,6 +163,41 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     end
   end
 
+  defmodule TwoApprovals do
+    use Jido.Flow, name: "durable_activation_two_approvals"
+
+    flow do
+      await "first", event: "counter.approved", match: %{request_id: "same"}
+      step "record", action: CountRun, params: %{}, needs: "first"
+      await "second", event: "counter.approved", match: %{request_id: "same"}, needs: ["record"]
+
+      step "finish", [previous <- result("record"), decision <- result("second")] do
+        {:ok, %{count: previous.count + decision.by}}
+      end
+
+      output result("finish")
+    end
+  end
+
+  defmodule ParallelApprovals do
+    use Jido.Flow, name: "durable_activation_parallel_approvals"
+
+    flow do
+      selection "left" do
+        await "approved", event: "counter.approved"
+        timer "expired", after_ms: 3_600_000
+      end
+
+      await "right", event: "counter.approved"
+
+      step "finish", [_left <- result("left"), right <- result("right")] do
+        {:ok, %{count: right.by}}
+      end
+
+      output result("finish")
+    end
+  end
+
   defmodule Upgrade do
     use Jido.Action, name: "durable_activation_upgrade"
 
@@ -234,10 +279,13 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     routes do
       route "counter.add", Add
       route "counter.fail", Fail
+      route "counter.slow_add", SlowAdd
       route "counter.large_output", LargeOutput
       route "counter.large_join", LargeJoin
       route "counter.local_output", LocalOutput
       route "counter.approval", Approval
+      route "counter.two_approvals", TwoApprovals
+      route "counter.parallel_approvals", ParallelApprovals
       route "counter.delayed_increment", DelayedIncrement
       route "counter.delayed_count", DelayedCount
     end
@@ -516,6 +564,99 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert %Snapshot{agent: %{state: %{count: 3}}} = Jido.AgentServer.snapshot(server)
   end
 
+  @tag obligation: ["jido.agent_server.I95", "jido.agent_server.I103"]
+  test "Address activation keeps different Turn limits across automatic passivation", context do
+    %{instance: instance, address: default} = context
+    review = %{default | partition: "review"}
+    restart_file_instance(context, timeout_policy(review, 200))
+
+    for {address, timeout} <- [{default, 250}, {review, 10_000}] do
+      assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+      assert {:ok, first} = Jido.activate_agent(instance, address)
+      ref = Process.monitor(first)
+      assert {:idle, %{turn_timeout: ^timeout, idle_timeout: 200}} = :sys.get_state(first)
+      assert_receive {:DOWN, ^ref, :process, ^first, {:shutdown, :hibernate}}, 2_000
+      assert {:ok, second} = Jido.activate_agent(instance, address)
+      refute first == second
+      assert {:idle, %{turn_timeout: ^timeout, idle_timeout: 200}} = :sys.get_state(second)
+    end
+  end
+
+  @tag obligation: ["jido.agent_server.I95", "jido.agent_server.I105"]
+  test "resident acknowledgement and restart keep Turn limits isolated by partition", context do
+    %{instance: instance, address: default} = context
+    review = %{default | partition: "review"}
+    policy = timeout_policy(review, 5_000)
+    restart_file_instance(context, policy)
+    assert {:ok, ^default} = Jido.create_agent(instance, default, Counter)
+    assert {:ok, ^review} = Jido.create_agent(instance, review, Counter)
+    assert {:ok, %{status: :committed, turn_id: id}} = Jido.call(instance, review, add(1), result_handoff: true)
+    assert {:ok, _resident} = Jido.resolve_agent(instance, review)
+    assert :ok = Jido.acknowledge_turn_result(instance, review, id)
+    assert {:ok, restored} = Jido.resolve_agent(instance, review)
+    assert %Snapshot{agent: %{state: %{count: 1}}} = Server.snapshot(restored)
+    assert {:error, :not_found} = Jido.resolve_agent(instance, default)
+    assert_turn_limits(instance, review, default, 2)
+
+    restart_file_instance(context, policy)
+    assert {:error, :not_found} = Jido.resolve_agent(instance, review)
+    assert_turn_limits(instance, review, default, 3)
+  end
+
+  @tag obligation: ["jido.agent_server.I96", "jido.agent_server.I105"]
+  test "a saved infinite deadline survives a new zero limit until the next Turn", context do
+    %{instance: instance, address: address} = context
+    policy = [activation: [turn_timeouts: %{address => 0}]]
+    restart_file_instance(context, policy)
+    assert {:ok, pid} = Jido.start_agent(instance, Counter, id: address.id, turn_timeout: :infinity)
+    assert :ok = Server.await_ready(pid)
+
+    assert {:ok, %{status: :waiting, turn_id: id, waits: [wait]}} =
+             Jido.call(instance, address, approval_request("saved"), result_handoff: true)
+
+    restart_file_instance(context, policy)
+
+    assert {:ok, %{status: :committed, turn_id: ^id}} =
+             Jido.call(instance, address, approval_signal("approve", "saved"), resume_wait: {id, wait.id})
+
+    restart_file_instance(context, policy)
+    assert :ok = Jido.acknowledge_turn_result(instance, address, id)
+    assert :ok = Jido.acknowledge_turn_result(instance, address, id)
+    assert {:error, :not_found} = Jido.resolve_agent(instance, address)
+    assert {:ok, %{status: :timed_out, agent_revision: 1}} = Jido.call(instance, address, add(1))
+  end
+
+  @tag obligation: ["jido.agent_server.I96", "jido.agent_server.I98"]
+  @tag idle_residency_timeout: 5_000
+  test "an unlimited activation keeps the saved finite deadline through the next wait", context do
+    %{instance: instance, address: address} = context
+    {turn_id, first} = first_approval(context)
+    restart_file_instance(context, activation: [turn_timeouts: %{address => :infinity}])
+
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+    assert {:error, :wait_not_matched} = Server.call(server, add(1))
+    assert {:waiting, %{turn_timeout: :infinity, active: %{deadline: deadline}}} = :sys.get_state(server)
+    assert is_integer(deadline)
+
+    assert {:ok, %{status: :waiting, waits: [%{path: ["second"]}]}} =
+             Server.call(server, decision(1), resume_wait: {turn_id, first.id})
+
+    assert {:waiting, %{active: %{deadline: ^deadline}}} = :sys.get_state(server)
+  end
+
+  defp timeout_policy(address, idle) do
+    [
+      agent_server: [turn_timeout: 250],
+      activation: [idle_residency_timeout: idle, turn_timeouts: %{address => 10_000}]
+    ]
+  end
+
+  defp assert_turn_limits(instance, review, default, revision) do
+    work = Jido.Signal.new!("counter.slow_add", %{}, source: "/test")
+    assert {:ok, %{status: :committed, agent_revision: ^revision}} = Jido.call(instance, review, work)
+    assert {:ok, %{status: :timed_out, agent_revision: 0}} = Jido.call(instance, default, work)
+  end
+
   @tag obligation: "jido.agent_server.I105"
   test "failed and cancelled handoffs retain process-neutral results", %{
     instance: instance,
@@ -586,6 +727,200 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     assert {:ok, server} = Jido.resolve_agent(instance, address)
     assert %Snapshot{agent: %{state: %{count: 1}}} = Jido.AgentServer.snapshot(server)
   end
+
+  @tag obligation: "jido.agent_server.I98"
+  @tag idle_residency_timeout: 5_000
+  test "a restarted instance recovers the second wait without repeating the first step", context do
+    %{instance: instance, address: address} = context
+    {turn_id, first} = first_approval(context)
+
+    assert {:ok, %TurnResult{status: :waiting, turn_id: ^turn_id, waits: [second]}} =
+             Jido.call(instance, address, decision(1))
+
+    assert first.path == ["first"]
+    assert second.path == ["second"]
+    refute first.id == second.id
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+    restart_file_instance(context)
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+
+    # Send immediately after activation. Both waits match this fresh Signal.
+    assert {:error, :stale_wait} =
+             Jido.call(instance, address, decision(1), resume_wait: {turn_id, first.id})
+
+    assert {:error, :stale_turn} =
+             Jido.call(instance, address, decision(1), resume_wait: {"wrong", second.id})
+
+    target = {turn_id, second.id}
+
+    assert {:error, :wait_not_matched} =
+             Server.call(server, approval_signal("wrong-request", "other"), resume_wait: target)
+
+    assert %Status{work_state: :waiting, active_turn_id: ^turn_id, waits: [^second]} = Server.status(server)
+
+    results =
+      [decision(1), decision(2)]
+      |> Enum.map(fn answer ->
+        Task.async(fn -> {answer, Jido.call(instance, address, answer, resume_wait: target)} end)
+      end)
+      |> Task.await_many()
+
+    assert [{winner, {:ok, %TurnResult{status: :committed, turn_id: ^turn_id, agent_revision: 1} = saved}}] =
+             Enum.filter(results, fn {_, result} -> match?({:ok, _}, result) end)
+
+    assert Enum.count(results, fn {_, result} -> result == {:error, :stale_wait} end) == 1
+    assert {:ok, ^saved} = Jido.call(instance, address, winner, resume_wait: target)
+    assert {:error, :stale_wait} = Jido.call(instance, address, winner, resume_wait: {turn_id, first.id})
+    assert {:error, :stale_wait} = Jido.call(instance, address, add(42), resume_wait: target)
+    assert %Snapshot{agent_revision: 1, agent: %{state: %{count: count}}} = Server.snapshot(server)
+    assert count == 10 + winner.data.by
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+  end
+
+  @tag obligation: "jido.agent_server.I98"
+  @tag idle_residency_timeout: 5_000
+  test "recovery replays a saved input only while its wait is open", context do
+    %{instance: instance, address: address} = context
+    {turn_id, first} = first_approval(context)
+    assert {:ok, input} = Jido.Exec.Wait.input(first.id, decision(1))
+
+    # Crash after saving the Agent intent but before writing the input to the Flow.
+    restart_file_instance(context)
+    save_resume_intent(instance, address, input)
+    assert {:error, :wait_not_matched} = Jido.call(instance, address, add(1))
+    assert %Status{work_state: :waiting, active_turn_id: ^turn_id, waits: [second]} = Jido.status(instance, address)
+    assert second.path == ["second"]
+
+    # Earlier releases also kept this intent after the Flow reached the next wait.
+    restart_file_instance(context)
+    save_resume_intent(instance, address, input)
+
+    assert {:ok, %TurnResult{status: :committed, turn_id: ^turn_id, agent_revision: 1}} =
+             Jido.call(instance, address, decision(1), resume_wait: {turn_id, second.id})
+
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+  end
+
+  @tag obligation: "jido.agent_server.I98"
+  @tag idle_residency_timeout: 5_000
+  test "a timed out decision cannot consume a wait after recovery finishes", context do
+    %{instance: instance, address: address, path: path} = context
+    {turn_id, first} = first_approval(context)
+    control = start_supervised!(FaultAdapter)
+    adapter = {FaultAdapter, delegate: {Jido.Persistence.File, path: path}, control: control}
+    restart_file_instance(context, persistence: adapter)
+    key = Jido.Persistence.agent_key(address)
+    FaultAdapter.configure(control, {:hold_write, key, self()})
+
+    assert {:ok, server} = Jido.activate_agent(instance, address)
+    assert_receive {:held_write, ^key, writer}, 2_000
+    assert :ok = Server.await_ready(server)
+    target = {turn_id, first.id}
+
+    try do
+      assert {:timeout, _} = catch_exit(Server.call(server, decision(1), resume_wait: target, timeout: 50))
+      assert %Status{ready?: true, queue_depth: 1} = Server.status(server)
+    after
+      send(writer, :release_write)
+    end
+
+    assert {:error, :wait_not_matched} = Server.call(server, add(1))
+    assert %Status{work_state: :waiting, waits: [^first], queue_depth: 0} = Server.status(server)
+    assert {:error, :admission_timeout} = Server.call(server, decision(1), resume_wait: target, admission_timeout: 0)
+
+    assert {:ok, %TurnResult{status: :waiting, waits: [%{path: ["second"]}]}} =
+             Server.call(server, decision(1), resume_wait: target)
+
+    assert Agent.get(__MODULE__.Runs, & &1) == 1
+  end
+
+  @tag obligation: "jido.agent_server.I98"
+  @tag idle_residency_timeout: 5_000
+  test "the requested wait takes precedence over the first match and conflicting input IDs leave it open", context do
+    %{instance: instance, address: address} = context
+    {turn_id, first, last} = parallel_approvals(context)
+    answer = decision(1)
+
+    assert {:ok, %{status: :waiting, waits: [^first]}} =
+             Jido.call(instance, address, answer, resume_wait: {turn_id, last.id})
+
+    assert {:error, %{details: %{reason: :conflicting_input_id}}} =
+             Jido.call(instance, address, answer, resume_wait: {turn_id, first.id})
+
+    assert %Status{work_state: :waiting, waits: [^first]} = Jido.status(instance, address)
+    assert {:ok, %{status: :committed, agent_revision: 1}} = Jido.call(instance, address, decision(2))
+  end
+
+  @tag obligation: "jido.agent_server.I98"
+  @tag idle_residency_timeout: 5_000
+  test "a parallel timer can advance during recovery without losing the pending decision", context do
+    %{instance: instance, address: address} = context
+    {turn_id, left, right} = parallel_approvals(context)
+    answer = decision(2)
+    assert {:ok, input} = Jido.Exec.Wait.input(right.id, answer)
+    restart_file_instance(context)
+    save_resume_intent(instance, address, input)
+
+    # Simulate the timer becoming due before the saved input reaches the Flow.
+    id = left.execution_id
+    store = Jido.Persistence.ContinuationStore
+    deadline = Jido.Exec.Wait.next_deadline([left])
+    assert {:ok, profile} = Jido.Persistence.resolve_config(:inherit, instance)
+    assert :ok = store.register(instance, id, profile)
+
+    try do
+      assert {:ok, ready} = store.update_workflow(instance, id, &Jido.Durable.Runtime.resolve_wait_inputs(&1, deadline))
+      assert Runic.Workflow.is_runnable?(ready)
+    after
+      store.release_registration(instance, id)
+    end
+
+    # An unmatched call cannot supply the saved decision. It runs after recovery.
+    assert {:error, :stale_wait} = Jido.call(instance, address, add(1), resume_wait: {turn_id, left.id})
+    assert %Status{work_state: :idle, agent_revision: 1} = Jido.status(instance, address)
+
+    assert {:ok, %{status: :committed, turn_id: ^turn_id}} =
+             Jido.call(instance, address, answer, resume_wait: {turn_id, right.id})
+  end
+
+  defp parallel_approvals(%{instance: instance, address: address}) do
+    assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+    start = Jido.Signal.new!("counter.parallel_approvals", %{}, source: "/test")
+    assert {:ok, %{turn_id: turn_id, waits: [first, last]}} = Jido.call(instance, address, start)
+    {turn_id, first, last}
+  end
+
+  defp save_resume_intent(instance, address, input) do
+    assert {:ok, agent, revision, agent_revision, receipt} =
+             Jido.Persistence.load_agent_for_activation(instance, address, instance: instance)
+
+    refute Map.has_key?(receipt, :resume)
+
+    assert :ok =
+             Jido.Persistence.save_agent(instance, agent,
+               instance: instance,
+               expected_revision: revision,
+               revision: revision + 1,
+               agent_revision: agent_revision,
+               server_turn: Jido.Durable.Continuation.put_resume_input!(receipt, input)
+             )
+  end
+
+  defp first_approval(%{instance: instance, address: address}) do
+    start_supervised!(%{id: Runs, start: {Agent, :start_link, [fn -> 0 end, [name: __MODULE__.Runs]]}})
+    assert {:ok, ^address} = Jido.create_agent(instance, address, Counter)
+    start = Jido.Signal.new!("counter.two_approvals", %{}, source: "/test")
+    assert {:ok, %TurnResult{status: :waiting, turn_id: turn_id, waits: [first]}} = Jido.call(instance, address, start)
+    {turn_id, first}
+  end
+
+  defp restart_file_instance(%{instance: instance, namespace: namespace, path: path}, opts \\ []) do
+    assert :ok = stop_supervised(instance)
+    config = [name: instance, namespace: namespace, persistence: {Jido.Persistence.File, path: path}]
+    start_supervised!({Jido, Keyword.merge(config, opts)}, id: instance)
+  end
+
+  defp decision(by), do: Jido.Signal.new!("counter.approved", %{request_id: "same", by: by}, source: "/test")
 
   @tag obligation: "jido.agent_server.I98"
   test "a completed resume write cannot time out the next operation", %{namespace: file_namespace} do

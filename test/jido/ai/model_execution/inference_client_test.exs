@@ -3,6 +3,7 @@ defmodule Jido.AI.ModelExecution.InferenceClientTest do
 
   alias Jido.AI.InferenceClient
   alias Jido.AI.InferenceClient.Selection
+  alias Jido.Plugin.InferenceRecording
   alias Jido.Test.AI.{ChainOfThoughtAgent, SimpleAgent}
 
   defmodule CompleteClient do
@@ -116,6 +117,24 @@ defmodule Jido.AI.ModelExecution.InferenceClientTest do
     assert {:ok, _, [%{signal: reply}]} = SimpleAgent.cmd(agent, signal, context: context)
     assert %{status: :completed, output: "bound result"} = reply.data
     refute Map.has_key?(reply.data, :inference_binding)
+  end
+
+  test "recorded text belongs to the saved account and binding version" do
+    run = fn session, binding, client ->
+      agent = SimpleAgent.instantiate!(id: "bound-agent")
+      signal = SimpleAgent.request_signal!(%{input: "Hello", stream: false})
+      context = InferenceRecording.bind(%{jido_ai_inference_client: client}, session, "review")
+      context = if binding, do: Map.put(context, :jido_ai_inference_binding, binding), else: context
+      assert {:ok, _, [%{signal: reply}]} = SimpleAgent.cmd(agent, signal, context: context)
+      reply.data.output
+    end
+
+    assert {:ok, "bound result", tape} = InferenceRecording.record(&run.(&1, {"bound", 2}, CompleteClient))
+    assert {:ok, "bound result"} = InferenceRecording.replay(tape, &run.(&1, {"bound", 2}, nil))
+
+    for binding <- [nil, {"other", 2}, {"bound", 3}] do
+      assert {:error, {:request_mismatch, [:options]}} = InferenceRecording.replay(tape, &run.(&1, binding, nil))
+    end
   end
 
   test "uses configured and per-action clients" do

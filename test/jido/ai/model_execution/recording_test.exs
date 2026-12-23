@@ -48,6 +48,34 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
     end
   end
 
+  test "offline object replay does not need a configured client" do
+    {:ok, answer, tape} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+
+    assert {:ok, ^answer} =
+             Recording.replay(tape, fn session ->
+               AI.generate_object(@model, @prompt, @schema,
+                 context: %{jido_ai_inference_client: nil},
+                 recording: {session, @key},
+                 temperature: 0
+               )
+             end)
+  end
+
+  test "an unbound call cannot replay a legacy text fixture with unknown account provenance" do
+    alias Jido.AI.Context.Identity
+
+    request = %{model: @model, context: ReqLLM.Context.new([ReqLLM.Context.user(@prompt)]), options: []}
+
+    attempt = fn session ->
+      AI.InferenceAttempt.call(Recording.bind(%{}, session, @key), {:text, 1}, request, fn _ -> {:error, :timeout} end)
+    end
+
+    {:ok, _, %{"entries" => [entry]} = tape} = Recording.record(attempt)
+    old_digest = request |> Identity.request() |> Map.fetch!(:options) |> Identity.term_digest()
+    legacy = put_in(entry, ["request", "options"], old_digest)
+    assert {:error, {:request_mismatch, [:options]}} = Recording.replay(%{tape | "entries" => [legacy]}, attempt)
+  end
+
   test "cache hits, writes and tool counts survive a JSON round trip" do
     for usage <- [
           %{
@@ -87,6 +115,46 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
       refute Jason.encode!(tape) =~ "provider-secret"
       saved = tape |> Jason.encode!() |> Jason.decode!()
       assert {:ok, ^result} = Recording.replay(saved, &vote(&1, @key))
+    end
+  end
+
+  test "replay charges the same token totals for provider aliases and integer strings" do
+    for usage <- [
+          %{"prompt_tokens" => "5", "completion_tokens" => "3"},
+          %{input_tokens: 3, output_tokens: 2, toolUsePromptTokenCount: 3},
+          %{totalTokenCount: "8"}
+        ] do
+      run = fn session, generate ->
+        {answer, report} =
+          Jido.Plugin.InferenceBudget.with_run([total_tokens: 8], fn context ->
+            context = Recording.bind(context, session, @key)
+            result = AI.generate_object(@model, @prompt, @schema, context: context, generate_object: generate)
+
+            assert {:error, {:budget, :total_tokens}} =
+                     AI.generate_object(@model, @prompt, @schema, context: context, generate_object: &never/4)
+
+            result
+          end)
+
+        assert report.usage.total_tokens == 8
+        answer
+      end
+
+      operation = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "yes"}, usage: usage}} end
+      assert {:ok, answer, tape} = Recording.record(&run.(&1, operation))
+
+      assert {:ok, ^answer} =
+               Recording.replay(Jason.decode!(Jason.encode!(tape)), fn session -> run.(session, &never/4) end)
+    end
+  end
+
+  test "malformed or ambiguous token counts cannot silently change during recording" do
+    for usage <- [
+          %{input_tokens: 3, output_tokens: 2, tool_use_input_tokens: "private invalid count"},
+          %{"input_tokens" => 0, input_tokens: 3, output_tokens: 2}
+        ] do
+      generate = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "yes"}, usage: usage}} end
+      assert {:error, :unsupported_recording} = Recording.record(&vote(&1, @key, generate))
     end
   end
 

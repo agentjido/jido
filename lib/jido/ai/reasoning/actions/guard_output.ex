@@ -3,6 +3,7 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
   @moduledoc "Applies final-answer guards to one model outcome."
 
   alias Jido.AI.Reasoning.ReAct.Guards
+  alias Jido.AI.StructuredOutput
   alias Jido.AI.Toolset
   alias Jido.Telemetry.AI, as: Telemetry
 
@@ -54,7 +55,7 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
           not is_nil(Map.get(turn, :output_schema)) and is_nil(output) ->
             "model output is missing required structured data"
 
-          invalid_object?(turn, output) ->
+          invalid_object?(turn, content) ->
             "model output does not match the required schema"
 
           String.trim(content) == "" ->
@@ -71,9 +72,10 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
     Guards.check({:ok, decision(reason)}, :output, params, context)
   end
 
-  defp invalid_object?(%{output_schema: schema}, output) when is_map(schema) do
-    with {:ok, encoded} <- Jason.encode(output, maps: :strict),
-         {:ok, data} <- Jason.decode(encoded),
+  defp invalid_object?(_turn, :invalid), do: true
+
+  defp invalid_object?(%{output_schema: schema}, encoded) when is_map(schema) do
+    with {:ok, data} <- Jason.decode(encoded),
          {:ok, _} <- ReqLLM.Schema.validate(data, schema) do
       false
     else
@@ -151,7 +153,13 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
   defp finish_reason(_reason), do: "model returned an unknown finish reason"
 
   defp output_content(text, nil), do: text
-  defp output_content(_text, output), do: JSON.encode!(output)
+
+  defp output_content(_text, output) do
+    case StructuredOutput.encode_object(output) do
+      {:ok, content} -> content
+      {:error, _} -> :invalid
+    end
+  end
 
   defp decision(nil), do: %{allowed: true, reason: ""}
   defp decision(reason), do: %{allowed: false, reason: reason}

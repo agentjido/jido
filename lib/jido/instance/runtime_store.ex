@@ -119,13 +119,22 @@ defmodule Jido.Instance.RuntimeStore do
   def instance_namespace(_instance), do: nil
 
   @doc false
-  @spec put_instance_config(atom(), term(), keyword(), false | map()) :: :ok
-  def put_instance_config(table, persistence, agent_server, cluster \\ false) when is_atom(table) do
+  @spec put_instance_config(atom(), term(), keyword(), false | map(), map()) :: :ok
+  def put_instance_config(table, persistence, agent_server, cluster \\ false, turn_timeouts \\ %{})
+      when is_atom(table) do
+    # The instance owns one namespace. Index each override separately so
+    # an activation never copies the timeout map for all Agents.
+    limits =
+      for {address, timeout} <- turn_timeouts do
+        {{@instance_config_hive, {:turn_timeout, {address.partition, address.id}}}, timeout}
+      end
+
     true =
       :ets.insert(table, [
         {{@instance_config_hive, :persistence}, persistence},
         {{@instance_config_hive, :agent_server}, agent_server},
         {{@instance_config_hive, :cluster}, cluster}
+        | limits
       ])
 
     :ok
@@ -189,12 +198,14 @@ defmodule Jido.Instance.RuntimeStore do
 
   @doc false
   @spec instance_agent_server_options(atom()) :: keyword()
-  def instance_agent_server_options(instance) when is_atom(instance) do
+  @spec instance_agent_server_options(atom(), {String.t() | nil, String.t()} | nil) :: keyword()
+  def instance_agent_server_options(instance, agent_key \\ nil) when is_atom(instance) do
     table = Jido.Instance.Names.runtime_store(instance)
+    defaults = :ets.lookup_element(table, {@instance_config_hive, :agent_server}, 2, [])
 
-    case :ets.lookup(table, {@instance_config_hive, :agent_server}) do
-      [{_, opts}] -> opts
-      [] -> []
+    case :ets.lookup(table, {@instance_config_hive, {:turn_timeout, agent_key}}) do
+      [{_, limit}] -> Keyword.put(defaults, :turn_timeout, limit)
+      [] -> defaults
     end
   rescue
     ArgumentError -> []

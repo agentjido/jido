@@ -65,7 +65,9 @@ defmodule Jido.AI.Context do
 
   An optional `:recall` function receives the fresh open context. It must
   return `{:ok, %{context: updated, recall: %{decision: :allowed}}}` from
-  a granted projection or an error. A denied read stops composition.
+  a granted projection or an error. The projection must keep the profile
+  intact. It can append user or assistant text. Composition removes message
+  metadata and rejects new system messages or tools. A denied read stops composition.
   """
   @spec compose(String.t(), keyword()) :: {:ok, t()} | {:error, term()}
   defdelegate compose(task, options \\ []), to: Jido.AI.Context.Composition

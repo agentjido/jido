@@ -35,11 +35,39 @@ defmodule Jido.AgentServer.Worker.Options do
     opts = if is_list(timeout_or_opts), do: timeout_or_opts, else: [timeout: timeout_or_opts]
 
     with {:ok, context} <-
-           Lifecycle.turn_context(opts, [:timeout, :admission_timeout, :context, :turn_id, :result_handoff]),
+           Lifecycle.turn_context(opts, [
+             :timeout,
+             :admission_timeout,
+             :context,
+             :turn_id,
+             :result_handoff,
+             :resume_wait
+           ]),
          :ok <- validate_result_options(opts),
-         :ok <- Lifecycle.validate_wait(Keyword.get(opts, :timeout, 5_000)),
-         {:ok, _timeout} <- Lifecycle.admission_timeout(opts) do
+         timeout = Keyword.get(opts, :timeout, 5_000),
+         :ok <- Lifecycle.validate_wait(timeout),
+         {:ok, admission} <- Lifecycle.admission_timeout(opts),
+         {:ok, opts} <- resume_options(opts, min(timeout, admission)) do
       {:ok, opts, context}
+    end
+  end
+
+  defp resume_options(opts, limit) do
+    case Keyword.fetch(opts, :resume_wait) do
+      :error ->
+        {:ok, opts}
+
+      {:ok, {turn_id, wait_id}}
+      when is_binary(turn_id) and byte_size(turn_id) > 0 and is_binary(wait_id) and byte_size(wait_id) > 0 ->
+        if Keyword.keys(opts) -- [:resume_wait, :timeout, :admission_timeout] == [] do
+          # A decision queued during recovery must expire with its caller.
+          {:ok, Keyword.put(opts, :admission_timeout, limit)}
+        else
+          Lifecycle.invalid_options("resume_wait accepts only timeout and admission_timeout")
+        end
+
+      {:ok, _target} ->
+        Lifecycle.invalid_options("resume_wait requires a pair of nonempty Turn and wait IDs")
     end
   end
 
@@ -144,7 +172,13 @@ defmodule Jido.AgentServer.Worker.Options do
   end
 
   defp merge_instance_options(jido, opts, runner) do
-    defaults = Jido.Instance.RuntimeStore.instance_agent_server_options(jido)
+    key =
+      case opts[:agent] do
+        %Agent{id: id} -> {opts[:partition], id}
+        _ -> nil
+      end
+
+    defaults = Jido.Instance.RuntimeStore.instance_agent_server_options(jido, key)
     idle_policy = if opts[:persistence] == false, do: :stop, else: Keyword.fetch!(defaults, :idle_policy)
 
     merged =

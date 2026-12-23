@@ -51,3 +51,9 @@
   decision: Keep Jido.AgentServer as the documented runtime owner and API. Publish Jido.AgentServer.Status as the typed process-neutral inspection value. Keep Lifecycle, Pending, callbacks, and focused owner implementations internal. Put Runic checkpoint storage in Jido.Persistence.ContinuationStore. Treat direct function options and Jido instance defaults as the authoring surface; AgentServer has no separate DSL.
   driver: The runtime needs one stable API without making the shared coordinator or its behavior owners public contracts.
   approved_by: Component hardening pass
+
+- id: agent-server-guarded-wait-delivery
+  date: 2026-12-23
+  decision: Check the expected Turn ID, wait ID and Signal together when the worker delivers a guarded call. Queue the call during recovery. Reject expired or stale calls without starting a Turn or taking another wait.
+  driver: A second wait can accept the same event and data as the first. Startup readiness gives no guarantee that the worker has restored the wait.
+  approved_by: User request for issue 675
