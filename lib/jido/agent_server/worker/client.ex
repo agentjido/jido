@@ -82,14 +82,14 @@ defmodule Jido.AgentServer.Worker.Client do
          {:ok, opts, context} <- Options.call_options(timeout_or_opts),
          {:ok, deadline} <- Lifecycle.admission_deadline(opts) do
       timeout = Keyword.get(opts, :timeout, 5_000)
-      turn_id = Keyword.get(opts, :turn_id) || Jido.Id.uuid7()
+      target = opts[:resume_wait] || opts[:turn_id] || Jido.Id.uuid7()
       reply_gate = ReplyGate.start(self(), server)
 
       try do
         result =
           :gen_statem.call(
             server,
-            turn_event(turn_id, signal, context, deadline, reply_gate, Keyword.get(opts, :result_handoff, false)),
+            turn_event(target, signal, context, deadline, reply_gate, Keyword.get(opts, :result_handoff, false)),
             timeout
           )
 
@@ -237,8 +237,8 @@ defmodule Jido.AgentServer.Worker.Client do
     :gen_statem.call(server, {:control, kind, active, timeout}, Lifecycle.control_wait(timeout))
   end
 
-  defp turn_event(turn_id, signal, context, deadline, reply_gate, false),
-    do: {:turn, {turn_id, make_ref()}, signal, context, deadline, reply_gate}
+  defp turn_event(target, signal, context, deadline, reply_gate, false),
+    do: {:turn, {target, make_ref()}, signal, context, deadline, reply_gate}
 
   defp turn_event(turn_id, signal, context, deadline, reply_gate, true),
     do: {:turn, {turn_id, make_ref()}, signal, context, deadline, reply_gate, true}

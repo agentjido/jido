@@ -19,7 +19,7 @@ execution. The private AgentServer continuation owns the portable saved Turn
 value. This component does not own Agent record formats, general Agent commits,
 transient Turn execution, or post-commit effects.
 
-The public boundary is `Jido.AgentServer.deliver_wait/4` together with the
+The public boundary is `Jido.call/4` and `Jido.AgentServer.call/3` together with the
 existing AgentServer Turn, status, and cancellation APIs. Live durable Turn
 policy is internal to `Jido.AgentServer.Lifecycle`. Workflow bytes belong to
 `Jido.Persistence.ContinuationStore`. Flow and wait definition belong to
@@ -78,7 +78,7 @@ adds no DSL.
 
 ### jido.agent_server.durable_turn.I7 — Durable wait input
 
-- **scope:** `Jido.AgentServer.deliver_wait/4`
+- **scope:** wait input through `Jido.call/4` and `Jido.AgentServer.call/3`
 - **must:** Accept a Signal only for an open wait of a suspended durable Flow. Require an exact portable input shape, matching wait and event, and no more than 1024 saved input receipts. Save acceptance before acknowledgement. Treat an equal Signal ID retry as inert and reject a conflicting reuse of that ID.
 - **why:** A caller must be able to retry an uncertain wait delivery without duplicate input.
 - **kind:** ordering
@@ -110,7 +110,7 @@ adds no DSL.
 
 ### jido.agent_server.durable_turn.I11 — Durable capability and public boundary
 
-- **scope:** durable and transient Flow execution; `Jido.AgentServer.deliver_wait/4`
+- **scope:** durable and transient Flow execution, including `:resume_wait` on `Jido.AgentServer.call/3`
 - **must:** Keep wait delivery on the documented AgentServer API with a `Jido.Exec.Wait` ID, a Signal, and a validated caller timeout. Keep durable-turn coordination modules internal and add no core DSL. Enable workflow recovery and waits only when persistence is configured. Reject waits on ordinary AgentServer execution before Actions start and reject caller attempts to supply internal durable-host context. Do not restore an interrupted transient Flow or save execution graphs for ordinary Action Turns.
 - **why:** Durable behavior must be explicit and must not be created by input data.
 - **kind:** functional

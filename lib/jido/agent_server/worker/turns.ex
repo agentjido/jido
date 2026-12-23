@@ -10,6 +10,7 @@ defmodule Jido.AgentServer.Worker.Turns do
   alias Jido.AgentServer.Supervisor, as: ServerSupervisor
   alias Jido.AgentServer.Worker.{Activation, Execution, Options, Projection}
   alias Jido.Durable.Continuation
+  alias Jido.Exec.Wait
   alias Jido.Signal
   alias Jido.Telemetry.AgentServer, as: AgentServerTelemetry
   alias Jido.Trace.Context, as: TraceContext
@@ -80,7 +81,7 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   def handle_turn(
         type,
-        {:turn, {turn_id, _request} = token, signal, context, deadline, reply_gate, result_handoff},
+        {:turn, {target, _request} = token, signal, context, deadline, reply_gate, result_handoff},
         :idle,
         data
       ) do
@@ -90,8 +91,8 @@ defmodule Jido.AgentServer.Worker.Turns do
          :ok <- Lifecycle.admission_status(deadline),
          :ok <- result_handoff_status(result_handoff, data),
          :error <- Continuation.terminal_result(data.server_turn) do
-      case Continuation.retry(data.server_turn, signal) do
-        :new when signal.type == "jido.durable.wake" ->
+      case retry_input(target, data.server_turn, signal) do
+        :new when is_tuple(target) or signal.type == "jido.durable.wake" ->
           reject_turn(type, :stale_wait, data, reply_gate)
 
         :new ->
@@ -100,7 +101,7 @@ defmodule Jido.AgentServer.Worker.Turns do
             signal,
             context,
             data,
-            {:turn, turn_id, result_handoff},
+            {:turn, target, result_handoff},
             reply_gate
           )
 
@@ -126,7 +127,7 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   def handle_turn(
         type,
-        {:turn, token, signal, _context, deadline, reply_gate, _result_handoff},
+        {:turn, {target, _request} = token, signal, _context, deadline, reply_gate, _result_handoff},
         :waiting,
         %{active: %{operation: nil}} = data
       ) do
@@ -134,14 +135,11 @@ defmodule Jido.AgentServer.Worker.Turns do
 
     with :ok <- Options.cluster_admission_status(data),
          :ok <- Lifecycle.admission_status(deadline),
-         false <- Execution.durable_wake?(signal),
-         %Jido.Exec.Wait{} = wait <-
-           Enum.find(data.active.waits, &Jido.Exec.Wait.matches?(&1, signal.type, signal.data)),
-         {:ok, input} <- Jido.Exec.Wait.input(wait.id, signal) do
+         {:ok, wait} <- select_wait(target, data.active, signal),
+         {:ok, input} <- Wait.input(wait.id, signal) do
       begin_durable_resume(data, signal, type, reply_gate, input, :event)
     else
-      true -> resume_durable_timer(data, signal, type, reply_gate)
-      nil -> reject_turn(type, :wait_not_matched, data, reply_gate)
+      :wake -> resume_durable_timer(data, signal, type, reply_gate)
       {:error, reason} -> reject_turn(type, reason, data, reply_gate)
     end
   end
@@ -168,6 +166,34 @@ defmodule Jido.AgentServer.Worker.Turns do
   end
 
   def handle_turn(_type, _event, phase, _data), do: {:stop, {:unexpected_event, phase}}
+
+  # A queued decision can reach idle after another caller has won. Only
+  # the exact target can read a saved result. Never start a new Turn.
+  defp retry_input({turn_id, wait_id}, %{id: turn_id, resume: %{input: %{wait_id: wait_id}}} = receipt, signal),
+    do: Continuation.retry(receipt, signal)
+
+  defp retry_input({_turn_id, _wait_id}, _receipt, _signal), do: {:error, :stale_wait}
+  defp retry_input(_turn_id, receipt, signal), do: Continuation.retry(receipt, signal)
+
+  defp select_wait({turn_id, wait_id}, %{turn_id: turn_id, waits: waits}, signal) do
+    with %Wait{} = wait <- Enum.find(waits, &(&1.id == wait_id)),
+         true <- Wait.matches?(wait, signal.type, signal.data) do
+      {:ok, wait}
+    else
+      nil -> {:error, :stale_wait}
+      false -> {:error, :wait_not_matched}
+    end
+  end
+
+  defp select_wait({_turn_id, _wait_id}, _active, _signal), do: {:error, :stale_turn}
+
+  defp select_wait(_turn_id, active, signal) do
+    cond do
+      Execution.durable_wake?(signal) -> :wake
+      wait = Enum.find(active.waits, &Wait.matches?(&1, signal.type, signal.data)) -> {:ok, wait}
+      true -> {:error, :wait_not_matched}
+    end
+  end
 
   def accept_topology_handoff(
         from,
@@ -336,7 +362,7 @@ defmodule Jido.AgentServer.Worker.Turns do
       resume_kind: resume_kind,
       waits: [],
       wait_deadline: nil,
-      wait_from: nil,
+      wait_error: nil,
       result: nil,
       abort_reason: nil,
       cancel_waiters: [],
@@ -370,7 +396,7 @@ defmodule Jido.AgentServer.Worker.Turns do
   defp result_handoff({:turn, _id, value}), do: value
   defp result_handoff({:topology, _id, _from}), do: false
 
-  defp pending_input({:restore, %{resume: %{input: input, result: nil}}}) do
+  defp pending_input({mode, %{resume: %{input: input, result: nil}}}) when mode in [:restore, :handoff] do
     kind = if match?(%{event: "jido.durable.wake"}, input), do: :timer, else: :event
     {input, kind}
   end
@@ -403,8 +429,6 @@ defmodule Jido.AgentServer.Worker.Turns do
       do: Process.cancel_timer(data.active.effect_timer)
 
     data = put_in(data.active.operation, nil)
-    if data.active.wait_from, do: :gen_statem.reply(data.active.wait_from, {:error, reason})
-    data = put_in(data.active.wait_from, nil)
     status = if reason == :cancelled, do: :cancelled, else: :failed
     result = {:error, reason}
 
@@ -473,7 +497,6 @@ defmodule Jido.AgentServer.Worker.Turns do
             else: {:error, error}
 
         Projection.reply(data.active.from, failure) ++
-          Projection.reply(data.active.wait_from, {:error, error}) ++
           Projection.cancel_replies(data.active, {:error, error})
       else
         []
@@ -559,19 +582,15 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   defp begin_durable_resume(data, signal, type, reply_gate, input, kind) do
     from = if match?({:call, _}, type), do: elem(type, 1), else: nil
-    Execution.cancel_timer(data.active)
-    {deadline, timer} = Execution.arm_turn_timer(data.active.turn_id, data.turn_timeout)
 
+    # This is still the original Turn. Its timer includes time spent waiting.
     active = %{
       data.active
       | from: from,
         requester: reply_gate,
         signal_id: signal.id,
         resume_input: input,
-        resume_kind: kind,
-        wait_from: nil,
-        deadline: deadline,
-        timer: timer
+        resume_kind: kind
     }
 
     receipt = Continuation.put_resume_input!(data.server_turn, input)
@@ -590,7 +609,7 @@ defmodule Jido.AgentServer.Worker.Turns do
         end) and wake.deadline <= System.system_time(:millisecond)
 
     if valid? do
-      {:ok, input} = Jido.Exec.Wait.input(wake.wait_id, signal)
+      {:ok, input} = Wait.input(wake.wait_id, signal)
       begin_durable_resume(data, signal, type, reply_gate, input, :timer)
     else
       reject_turn(type, :stale_wait, data, reply_gate)
@@ -891,21 +910,10 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
-  defp durable_operation_result(
-         :durable_start,
-         {:waiting, waits, deadline},
-         %{active: %{resume_kind: :event, resume_input: input}} = data
-       ) do
-    data =
-      data
-      |> put_in([:active, :waits], waits)
-      |> put_in([:active, :wait_deadline], deadline)
-
-    Execution.durable_operation(:durable_input, data, fn -> Lifecycle.deliver_wait_input(data, input) end)
+  defp durable_operation_result(:durable_start, {:waiting, waits, deadline}, data) do
+    active = %{data.active | waits: waits, wait_deadline: deadline}
+    resume_or_wait(%{data | active: active})
   end
-
-  defp durable_operation_result(:durable_start, {:waiting, waits, deadline}, data),
-    do: wait_for_input(data, waits, deadline)
 
   defp durable_operation_result(:durable_advance, {:waiting, waits, deadline}, data) do
     if data.active.worker_ref, do: Process.demonitor(data.active.worker_ref, [:flush])
@@ -924,20 +932,13 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   defp durable_operation_result(:durable_suspend, :ok, data) do
     ServerSupervisor.forget_execution(data.activation_state)
-    wait_for_input(data, data.active.waits, data.active.wait_deadline)
+    resume_or_wait(data)
   end
 
-  defp durable_operation_result(:durable_input, :ok, data) do
-    from = data.active.wait_from
-    data = put_in(data.active.wait_from, nil)
-    {:next_state, phase, data} = Execution.start_durable_worker(data)
-    {:next_state, phase, data, if(from, do: Projection.reply(from, :ok), else: [])}
-  end
+  defp durable_operation_result(:durable_input, :ok, data), do: Execution.start_durable_worker(data)
 
   defp durable_operation_result(:durable_input, {:rejected, reason}, data) do
-    from = data.active.wait_from
-    data = put_in(data.active.wait_from, nil)
-    {:next_state, :waiting, data, Projection.reply(from, {:error, reason})}
+    wait_for_input(data, reason)
   end
 
   defp durable_operation_result(:durable_advance, :running, data) do
@@ -967,8 +968,12 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   defp durable_operation_result(:durable_wait, :ok, data) do
     case Execution.publish_durable_revision(data) do
-      {:ok, data} -> enter_waiting(data)
-      {:error, reason} -> stop_durable(data, reason)
+      {:ok, data} ->
+        # A timeout message can arrive while the wait is being saved.
+        if Execution.expired?(data.active), do: abort_turn(:waiting, data, :turn_timeout), else: enter_waiting(data)
+
+      {:error, reason} ->
+        stop_durable(data, reason)
     end
   end
 
@@ -1404,12 +1409,31 @@ defmodule Jido.AgentServer.Worker.Turns do
     {:next_state, :handoff_pending, Activation.cancel_idle(next)}
   end
 
-  defp wait_for_input(data, waits, deadline) do
-    data =
-      data
-      |> put_in([:active, :waits], waits)
-      |> put_in([:active, :wait_deadline], deadline)
-      |> put_in([:active, :advance_pending], false)
+  # The Flow can be past the Agent's saved input. A parallel timer can
+  # also make it run before it suspends again. Check the exact wait in
+  # both cases before replaying an input.
+  defp resume_or_wait(%{active: %{resume_kind: :event, resume_input: input}} = data) do
+    if Enum.any?(data.active.waits, &(&1.id == input.wait_id)) do
+      Execution.durable_operation(:durable_input, data, fn -> Lifecycle.deliver_wait_input(data, input) end)
+    else
+      wait_for_input(data)
+    end
+  end
+
+  defp resume_or_wait(data), do: wait_for_input(data)
+
+  defp wait_for_input(data, error \\ nil) do
+    # At a suspension the Flow owns the accepted input. Do not leave it
+    # pending in the Agent receipt for the next activation.
+    active = %{
+      data.active
+      | advance_pending: false,
+        resume_input: nil,
+        resume_kind: nil,
+        wait_error: error
+    }
+
+    data = %{data | active: active, server_turn: Map.delete(data.server_turn, :resume)}
 
     case Execution.register_wakes(data) do
       :ok ->
@@ -1422,11 +1446,17 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   defp enter_waiting(data) do
     data = Activation.arm_idle(data)
-    result = Projection.turn_result(data, :waiting)
-    replies = Projection.reply(data.active.from, {:ok, result})
-    ReplyGate.done(data.active.requester)
-    data = data |> put_in([:active, :from], nil) |> put_in([:active, :requester], nil)
 
-    {:next_state, :waiting, data, replies ++ [{:next_event, :internal, :control_progress}]}
+    result =
+      case data.active.wait_error do
+        nil -> {:ok, Projection.turn_result(data, :waiting)}
+        reason -> {:error, reason}
+      end
+
+    replies = Projection.reply(data.active.from, result)
+    ReplyGate.done(data.active.requester)
+    active = %{data.active | from: nil, requester: nil, wait_error: nil}
+
+    {:next_state, :waiting, %{data | active: active}, replies ++ [{:next_event, :internal, :control_progress}]}
   end
 end

@@ -115,7 +115,7 @@ Jido is an Elixir SDK for durable OTP actors and Agents. This module starts Jido
 | `Jido.activate_agent/3` | Activates one existing durable Agent with an explicit stable Agent Address. |
 | `Jido.agent_address/3` | Builds one stable Agent Address in the selected instance namespace. |
 | `Jido.agent_ownership/2` | Returns the local runtime ownership of one resident Agent. |
-| `Jido.call/4` | Sends one synchronous Signal through a stable Agent Address. |
+| `Jido.call/4` | Sends one synchronous Signal through a stable Agent Address. Use `:resume_wait` to [answer a specific wait](../flow-runtime/flow-waits.md#deliver-an-event). |
 | `Jido.cancel_turn/4` | Cancels one matching Turn for a stable Agent Address. |
 | `Jido.cast/3` | Sends one best-effort asynchronous Signal through a stable Agent Address. |
 | `Jido.create_agent/4` | Creates one durable Agent with an explicit stable Agent Address. |
@@ -151,8 +151,8 @@ Runs one serialized Agent Turn at a time.
 | --- | --- |
 | `Jido.AgentServer.abandon/1` | Stops local waiting for one pending Turn without cancelling it. |
 | `Jido.AgentServer.await/2` | Waits for a submitted Turn and returns its `TurnResult`. |
-| `Jido.AgentServer.await_ready/2` | Waits for Plugin startup and readiness. |
-| `Jido.AgentServer.call/3` | Runs one Signal and waits for its Turn result. |
+| `Jido.AgentServer.await_ready/2` | Waits for startup. A saved Turn can still be recovering. |
+| `Jido.AgentServer.call/3` | Runs one Signal and waits for its Turn result. Use `resume_wait: {turn_id, wait_id}` to answer one saved wait. |
 | `Jido.AgentServer.cancel_turn/3` | Cancels the matching active or waiting Turn, including a pending Handoff in its chain. |
 | `Jido.AgentServer.cast/3` | Sends one Signal through the same Turn path and discards its reply. |
 | `Jido.AgentServer.child_spec/1` | Returns a child specification for one complete activation. |

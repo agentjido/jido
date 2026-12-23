@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 155,
+      "active": 156,
       "coverage": 1.0,
-      "covered": 155
+      "covered": 156
     },
     "jido.action": {
       "active": 8,
@@ -996,10 +996,10 @@
       }
     },
     "jido.agent_server": {
-      "active": 16,
+      "active": 17,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 16,
+      "covered": 17,
       "form": "light",
       "obligations": {
         "jido.agent_server.I1": {
@@ -1051,10 +1051,11 @@
         "jido.agent_server.I103": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Address activation keeps different Turn limits across automatic passivation",
             "test Address delivery activates, stays warm, passivates, and restores",
             "test a per-Agent timeout cannot shorten the default instance residency",
             "test a short instance timeout hibernates the worker and retains the saved Agent",
@@ -1074,12 +1075,14 @@
         "jido.agent_server.I105": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 2,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a saved infinite deadline survives a new zero limit until the next Turn",
             "test an exact terminal result survives restart until acknowledgement",
-            "test failed and cancelled handoffs retain process-neutral results"
+            "test failed and cancelled handoffs retain process-neutral results",
+            "test resident acknowledgement and restart keep Turn limits isolated by partition"
           ]
         },
         "jido.agent_server.I106": {
@@ -1113,6 +1116,19 @@
           "testable": true,
           "tests": [
             "test agents in one instance can run concurrent Turns with the same ID"
+          ]
+        },
+        "jido.agent_server.I109": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Address activation keeps different Turn limits across automatic passivation",
+            "test a saved infinite deadline survives a new zero limit until the next Turn",
+            "test an unlimited activation keeps the saved finite deadline through the next wait",
+            "test resident acknowledgement and restart keep Turn limits isolated by partition"
           ]
         },
         "jido.agent_server.I11": {
@@ -1448,12 +1464,19 @@
         "jido.agent_server.I98": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
             "test a Signal resumes one durable Turn and exact retries return its saved result",
-            "test a completed resume write cannot time out the next operation"
+            "test a completed resume write cannot time out the next operation",
+            "test a parallel timer can advance during recovery without losing the pending decision",
+            "test a restarted instance recovers the second wait without repeating the first step",
+            "test a timed out decision cannot consume a wait after recovery finishes",
+            "test a wait guard requires both IDs and cannot supply new Turn options",
+            "test an unlimited activation keeps the saved finite deadline through the next wait",
+            "test recovery replays a saved input only while its wait is open",
+            "test the requested wait takes precedence over the first match and conflicting input IDs leave it open"
           ]
         },
         "jido.agent_server.I99": {
@@ -5336,7 +5359,7 @@
         "jido.instance.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 17,
+          "passing": 18,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5344,6 +5367,7 @@
             "test Jido supervisor can be used as a child spec",
             "test Jido supervisor requires :name option",
             "test a generated instance does not expose forwarding APIs",
+            "test activation Turn limits require exact Addresses in this namespace and valid timeouts",
             "test definition validation rejects malformed, missing, unknown, and duplicate options",
             "test generated modules expose only the required configuration hook",
             "test instance module exposes configuration and a child specification",
@@ -5468,7 +5492,7 @@
         "jido.instance.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5476,6 +5500,7 @@
             "test a later start keeps the first namespace and persistence options",
             "test a persistent instance rejects a per-Agent Store override",
             "test a plain instance persistence default survives a runtime store worker restart",
+            "test activation Turn limits require exact Addresses in this namespace and valid timeouts",
             "test an inline instance keeps its Redis persistence function",
             "test application and start options replace the declared persistence default",
             "test generated modules expose only the required configuration hook",
@@ -8051,8 +8076,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 333,
+    "active": 334,
     "coverage": 1.0,
-    "covered": 333
+    "covered": 334
   }
 }

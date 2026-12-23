@@ -42,6 +42,42 @@ defmodule Jido.Instance.OptionsTest do
     assert validated[:agent_server] == durable_defaults
   end
 
+  @tag obligation: ["jido.instance.I1", "jido.instance.I4"]
+  test "activation Turn limits require exact Addresses in this namespace and valid timeouts" do
+    name = unique_instance("timeouts")
+    address = Jido.Agent.Address.new!(namespace: "workers", id: "a")
+    other = %{address | partition: "other"}
+    limits = %{address => :infinity, other => 0}
+
+    assert {:ok, opts} =
+             Options.validate(name: name, namespace: "workers", activation: [turn_timeouts: limits])
+
+    assert opts[:activation][:turn_timeouts] == limits
+    assert opts[:activation][:idle_residency_timeout] == :timer.minutes(5)
+
+    for invalid <- [
+          nil,
+          [],
+          %{"a" => :infinity},
+          %{%{address | namespace: "elsewhere"} => 1},
+          %{%{address | partition: ""} => 1},
+          %{address => -1},
+          %{address => 1.5},
+          %{address => nil}
+        ] do
+      assert {:error, error} =
+               Options.validate(name: name, namespace: "workers", activation: [turn_timeouts: invalid])
+
+      assert Jido.Error.code(error) == :jido_instance_invalid_config
+      assert error.details.turn_timeouts == invalid
+    end
+
+    assert {:error, _} = Options.validate(name: name, activation: [turn_timeouts: limits])
+
+    assert {:error, _} =
+             Options.validate(name: name, namespace: "workers", activation: [turn_timeouts: limits, turn_timeouts: %{}])
+  end
+
   @tag obligation: "jido.instance.I1"
   test "validation errors retain the rejected field" do
     name = unique_instance("invalid")

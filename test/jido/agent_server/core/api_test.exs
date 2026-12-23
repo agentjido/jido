@@ -43,6 +43,26 @@ defmodule Jido.AgentServer.ApiTest do
     end
   end
 
+  @tag obligation: "jido.agent_server.I98"
+  test "a wait guard requires both IDs and cannot supply new Turn options" do
+    target = {"turn", "wait"}
+    signal = signal("queue.work", %{block: false})
+
+    for opts <- [
+          [resume_wait: nil],
+          [resume_wait: "wait"],
+          [resume_wait: {"", "wait"}],
+          [resume_wait: {"turn", ""}],
+          [resume_wait: {"turn", 1}],
+          [resume_wait: target, resume_wait: target],
+          [resume_wait: target, turn_id: "new"],
+          [resume_wait: target, result_handoff: true],
+          [resume_wait: target, context: %{}]
+        ] do
+      assert {:error, %Jido.Error.ValidationError{}} = AgentServer.call(:absent, signal, opts)
+    end
+  end
+
   @tag obligation: "jido.agent_server.I14"
   test "each submission uses a queue slot even when Turn IDs match", c do
     assert {:ok, server} = Jido.start_agent(c.jido, QueueAgent, id: "queue", max_postponed_signals: 1)

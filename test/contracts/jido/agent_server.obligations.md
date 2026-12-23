@@ -370,7 +370,7 @@ authoring surface.
 ### jido.agent_server.I98 — Signal resume and retry
 
 - **scope:** durable Flow wait delivery through stable Address input
-- **must:** Resume a waiting durable Flow with a `Jido.Signal`. Save accepted input before downstream work. Limit a persistence timeout to the operation that started it. Return the saved terminal result for an exact retry and reject a conflicting reuse.
+- **must:** Resume a waiting durable Flow with a `Jido.Signal`. For `:resume_wait`, check the Turn ID, wait ID and Signal together at delivery. Queue during Turn recovery without changing startup readiness. Reject expired or stale decisions without consuming another wait or starting a new Turn. Only one decision can resolve a wait. Save accepted input before downstream work. Replay it only while its wait is open. Restore later waits without repeating completed Actions. Limit a persistence timeout to the operation that started it. Return the saved terminal result for an exact retry and reject a conflicting reuse.
 - **why:** External input must be safe to retry after an uncertain reply.
 - **kind:** ordering
 - **status:** active
@@ -452,5 +452,13 @@ authoring surface.
 - **scope:** `Jido.AgentServer.call/3`, `Jido.AgentServer.submit/3`, `Jido.AgentServer.cast/3`
 - **must:** Let distinct Agents in one Instance run overlapping Turns with the same caller-supplied ID. Keep each Turn's execution and cleanup within its Agent and preserve the caller-supplied ID.
 - **why:** One Agent's Turn must be able to finish independently of another Agent's Turn.
+- **kind:** functional
+- **status:** active
+
+### jido.agent_server.I109 — Turn deadlines across activations
+
+- **scope:** `Jido.start_agent/3`, Address activation, wait delivery and result acknowledgement
+- **must:** For a new Turn use the explicit start limit, exact Address limit, instance default, application default or 60,000 ms, in that order. Apply the Address limit again after passivation, acknowledgement and restart. Keep partitions separate. Preserve a saved Turn deadline through recovery and wait delivery, including `:infinity`. Keep the instance idle policy independent. Repeated acknowledgement must leave inactive Agents inactive.
+- **why:** A human decision can require a longer Turn than other work in the same instance.
 - **kind:** functional
 - **status:** active
