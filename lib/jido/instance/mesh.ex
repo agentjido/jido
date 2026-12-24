@@ -471,6 +471,9 @@ defmodule Jido.Instance.Mesh do
     end)
   end
 
+  defp warm_standby(%{standby: 1} = s, addresses), do: warm(s.instance, for(a <- addresses, do: {s.owners[a], a}))
+  defp warm_standby(_s, _addresses), do: :ok
+
   # Store operations and placement changes run in this same mailbox. No old
   # owner can pass a write check between revocation and the new grant.
   defp publish(s, members, moves) do
@@ -492,7 +495,7 @@ defmodule Jido.Instance.Mesh do
       # planned change and keep every surviving Address at its current epoch.
       moves = for {address, {^lost, _}} <- s.owners, into: %{}, do: {address, lost}
       s = publish(%{s | evicted: MapSet.put(s.evicted, lost)}, List.delete(s.members, lost), moves)
-      if s.standby == 1, do: warm(s.instance, for(address <- Map.keys(moves), do: {s.owners[address], address}))
+      warm_standby(s, Map.keys(moves))
       {:noreply, s}
     else
       {:noreply, s}
