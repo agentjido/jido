@@ -198,7 +198,8 @@ jobs:
   plumbline:
     name: Plumbline Build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # One job runs the suite with lessons and coverage, Covenant and Dialyzer.
+    timeout-minutes: 75
     env:
       MIX_ENV: dev
     steps:
