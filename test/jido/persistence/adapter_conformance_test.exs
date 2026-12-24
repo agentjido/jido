@@ -1,11 +1,12 @@
 defmodule Jido.Test.Persistence.AdapterConformanceTest do
   use Covenant.Case, component: "jido.persistence", async: false
 
-  alias Jido.Persistence.{Ecto, ETS, Mnesia, Redis, S3}
+  alias Jido.Persistence.{Bedrock, Ecto, ETS, Mnesia, Redis, S3}
   alias Jido.Persistence.File, as: FilePersistence
 
   alias Jido.Test.Persistence.{
     AdapterConformance,
+    BedrockRepo,
     EctoRepo,
     EctoSupport,
     Profiles,
@@ -50,6 +51,7 @@ defmodule Jido.Test.Persistence.AdapterConformanceTest do
       end
     end)
 
+    start_supervised!(BedrockRepo)
     s3_store = start_supervised!({Elixir.Agent, fn -> %{} end}, id: {:s3_store, suffix})
 
     [
@@ -57,6 +59,7 @@ defmodule Jido.Test.Persistence.AdapterConformanceTest do
       {:file, FilePersistence, [path: file_path]},
       {:mnesia, Mnesia, [table: mnesia_table]},
       {:redis, Redis, [command_fn: redis_command(redis_store)]},
+      {:bedrock, Bedrock, [repo: BedrockRepo, prefix: "conformance-#{suffix}/"]},
       {:ecto, Ecto, [repo: EctoRepo]},
       {:s3, S3, [bucket: "jido-test", prefix: "contract/", request_fn: S3Client.new(s3_store)]}
     ]

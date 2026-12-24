@@ -21,7 +21,8 @@ Store. In automatic mode the authority monitors OTP node connections and
 revokes a disconnected member's grants. `Jido.Cluster.InstanceManager` and
 `Jido.Cluster.Topology` are in the same layer. They map string keys to
 Addresses and depend only on `Jido.Instance.Mesh`, `Jido.Agent.Address` and
-the `Jido` facade. The standalone `jido_cluster` package keeps the v2 runtime
+the `Jido` facade. `Jido.Cluster.Formation` builds a child specification for
+libcluster or dns_cluster at runtime; core depends on neither. The standalone `jido_cluster` package keeps the v2 runtime
 and has no core dependents.
 See [ADR 0029](../adr/0029-controlled-agent-placement.md).
 
@@ -792,6 +793,7 @@ Disposition terms:
 | `Jido.Persistence.Ecto.Agents` | Added internal | Read and conditionally replace a SQL Agent row |
 | `Jido.Persistence.Ecto.AgentRow` | Added internal | Map Agent records to SQL fields and recovery data |
 | `Jido.Persistence.Ecto.AgentState` | Added internal | Preserve Elixir types across JSON state storage |
+| `Jido.Persistence.Bedrock` | Added | Bedrock adapter through an injected repo module |
 | `Jido.Persistence.ETS` | Keep | ETS adapter |
 | `Jido.Persistence.File` | Keep | File adapter |
 | `Jido.Persistence.Identity` | Removed | The Persistence facade resolves Agent Addresses and Record owns stable key construction |

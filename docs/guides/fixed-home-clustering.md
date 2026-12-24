@@ -165,8 +165,7 @@ Keep a consumer on the v2 package if it needs any of these features:
 
 - The `:soft_owner` partition policy, which core does not provide because it
   allows two writers for one key.
-- Bedrock leases or the v2 storage adapters.
-- `ClusterFormation`.
+- Per-key Bedrock leases. Core uses one authority lease instead.
 - A workflow that has no verified state translation.
 
 The standalone [Jido Cluster](https://github.com/agentjido/jido_cluster)
@@ -300,6 +299,27 @@ A node revoked by automatic failover never rejoins. `stats/1` lists waiting
 candidates in `:joining`. v2 moved one key per tick; rendezvous placement
 moves keys only by changing membership, so core paces joins instead of keys.
 
+### Discover nodes, store in Bedrock and guard the authority
+
+Add `{Jido.Cluster.Formation, topologies: topologies}` to start libcluster,
+or `{Jido.Cluster.Formation, query: "park.internal"}` to start dns_cluster.
+Add the library you use to your dependencies. Connected nodes still own
+nothing until they are members, so discovery pairs well with `rebalance`.
+
+`Jido.Persistence.Bedrock` is a Store for a Bedrock cluster that your
+application runs. Pass your repo module as `store: {Jido.Persistence.Bedrock,
+repo: MyApp.Repo}`. Records written by the v2 Bedrock storage adapter use a
+different layout, so migrate them as for any v2 consumer.
+
+Pass `authority_lease: [ttl: 15_000]` to the manager to hold a lease for the
+namespace in its Store. A second manager on the same Store and namespace
+fails with `{:error, :authority_lease_held}` until the lease expires. The
+manager renews every third of the TTL and stops with
+`{:shutdown, :authority_lease_lost}` when another authority holds the lease
+or when it cannot renew before expiry. Expiry uses wall-clock time, so keep
+node clocks within a small fraction of the TTL. Use a Store that all
+candidate authority nodes share, such as Bedrock, PostgreSQL or Redis.
+
 ### Authority loss and recovery limits
 
 The manager process is the only authority. If it stops, calls return
@@ -313,7 +333,8 @@ the next call. A lost `create/3` reply returns
 `Jido.resolve_agent/2` before you retry. After a lost call reply, read the
 retained result with `Jido.turn_result/3` instead of replaying the Signal.
 The manager does not move timers, guarantee exactly-once external effects or
-replace its authority automatically.
+replace its authority automatically. With an authority lease, the new
+manager starts only after the old lease expires.
 
 ### Migrate from the standalone v3 profile
 

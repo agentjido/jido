@@ -19,10 +19,11 @@ defmodule Jido.Instance.Mesh do
   """
   use GenServer, restart: :temporary
   @agent_prefix "jido:agent:v3:"
+  @lease_prefix "jido:mesh-lease:v3:"
   alias Jido.Agent.Address
   alias Jido.Instance.{Cluster, RuntimeStore}
   alias Jido.Instance.Mesh.Gateway
-  alias Jido.Persistence.{Config, NamespaceManifest}
+  alias Jido.Persistence.{Config, NamespaceManifest, Store}
 
   @doc """
   Start the sole authority with :instance, :addresses, :members and :store.
@@ -49,6 +50,15 @@ defmodule Jido.Instance.Mesh do
   and retries a refused join after the cooldown. A join succeeds once the node
   runs this instance as a participant and no moving key has an admitted
   request.
+
+  Pass `authority_lease: [ttl: ms]` (at least 30) to hold a lease for the
+  namespace in the Store through compare-and-swap. Start fails with
+  `{:error, :authority_lease_held}` while another authority's lease is
+  unexpired. The authority renews every third of the TTL. It stops with
+  `{:shutdown, :authority_lease_lost}` when another authority holds the
+  record, or when a failed renewal leaves no time for another attempt before
+  expiry. Expiry uses wall-clock time, so node clocks must agree to well
+  within the TTL.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -215,6 +225,7 @@ defmodule Jido.Instance.Mesh do
          {:ok, %Config{} = config} <- Config.open(opts[:store]),
          true <- config.codec == Jido.Persistence.Codec.Term,
          :ok <- NamespaceManifest.open(config, namespace),
+         {:ok, lease} <- acquire_lease(config, namespace, opts[:authority_lease]),
          {:ok, addresses} <- load_catalogue(catalogue, addresses, namespace, config) do
       owners = Map.new(addresses, &{&1, {primary(&1, members), 1}})
       keys = Map.new(addresses, &{Jido.Persistence.agent_key(&1), &1})
@@ -235,7 +246,8 @@ defmodule Jido.Instance.Mesh do
         keys: keys,
         pending: nil,
         active: %{},
-        rebalance: rebalance
+        rebalance: rebalance,
+        lease: schedule_renewal(lease)
       }
 
       {:ok, Enum.reduce(Node.list(:connected), s, &offer(&2, &1))}
@@ -312,6 +324,72 @@ defmodule Jido.Instance.Mesh do
   # every node event twice.
   defp watch_joins(:manual, %{}), do: :net_kernel.monitor_nodes(true, node_type: :all)
   defp watch_joins(_, _), do: :ok
+
+  # The lease record names one authority per namespace and Store. Its expiry
+  # uses wall-clock time because a later authority may run on another node.
+  defp acquire_lease(_config, _namespace, nil), do: {:ok, nil}
+
+  defp acquire_lease(config, namespace, opts) do
+    with true <- Keyword.keyword?(opts),
+         ttl when is_integer(ttl) and ttl >= 30 <- opts[:ttl] do
+      lease = %{key: @lease_prefix <> namespace, token: :crypto.strong_rand_bytes(16), ttl: ttl, store: config.store}
+
+      case Store.read(config.store, lease.key) do
+        {:error, :not_found} ->
+          claim(lease, :not_found)
+
+        {:ok, bytes, condition} ->
+          if expired?(bytes), do: claim(lease, condition), else: {:error, :authority_lease_held}
+
+        {:error, _} = error ->
+          error
+      end
+    else
+      _ -> {:error, {:invalid_option, :authority_lease}}
+    end
+  end
+
+  defp claim(lease, condition) do
+    started = System.monotonic_time(:millisecond)
+    record = :erlang.term_to_binary({lease.token, node(), System.os_time(:millisecond) + lease.ttl})
+
+    case Store.compare_and_swap(lease.store, lease.key, condition, record) do
+      :ok -> {:ok, Map.put(lease, :deadline, started + lease.ttl)}
+      {:error, :conflict} -> {:error, :authority_lease_held}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp expired?(bytes) do
+    case decode_lease(bytes) do
+      {_token, _node, expires} when is_integer(expires) -> expires <= System.os_time(:millisecond)
+      _ -> false
+    end
+  end
+
+  defp decode_lease(bytes) do
+    :erlang.binary_to_term(bytes, [:safe])
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp renew(lease) do
+    with {:ok, bytes, condition} <- Store.read(lease.store, lease.key),
+         {token, _, _} when token == lease.token <- decode_lease(bytes) do
+      claim(lease, condition)
+    else
+      {:error, :not_found} -> {:error, :authority_lease_taken}
+      {:error, _} = error -> error
+      _ -> {:error, :authority_lease_taken}
+    end
+  end
+
+  defp schedule_renewal(nil), do: nil
+
+  defp schedule_renewal(lease) do
+    Process.send_after(self(), :renew_lease, div(lease.ttl, 3))
+    lease
+  end
 
   defp rebalance_option(nil), do: {:ok, nil}
 
@@ -538,6 +616,24 @@ defmodule Jido.Instance.Mesh do
   end
 
   def handle_info({:nodedown, lost, _}, s), do: {:noreply, forget(s, lost)}
+
+  # A taken lease stops the authority at once. After a failed renewal it keeps
+  # serving only while another attempt can still finish before its deadline.
+  def handle_info(:renew_lease, %{lease: lease} = s) do
+    case renew(lease) do
+      {:ok, lease} ->
+        {:noreply, %{s | lease: schedule_renewal(lease)}}
+
+      {:error, :authority_lease_taken} ->
+        {:stop, {:shutdown, :authority_lease_lost}, s}
+
+      {:error, _} ->
+        if System.monotonic_time(:millisecond) + div(lease.ttl, 3) < lease.deadline,
+          do: {:noreply, %{s | lease: schedule_renewal(lease)}},
+          else: {:stop, {:shutdown, :authority_lease_lost}, s}
+    end
+  end
+
   def handle_info({:nodeup, joined, _}, s), do: {:noreply, offer(s, joined)}
 
   def handle_info(:rebalance, %{rebalance: r} = s) do

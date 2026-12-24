@@ -58,6 +58,12 @@ defmodule Jido.Cluster.InstanceManager do
   `reconfigure/3`. Joins start at least one cooldown apart, a busy key delays
   a join until a later attempt, and an evicted node never joins. See
   `Jido.Instance.Mesh.start_link/1`.
+
+  Pass `authority_lease: [ttl: ms]` to hold a lease record in the Store. A
+  second manager for the same namespace and Store cannot start while the
+  lease is held. The manager renews it every third of the TTL and stops when
+  it cannot renew before expiry. Node clocks must agree to well within the
+  TTL. A restarted manager waits for the old lease to expire.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -75,6 +81,7 @@ defmodule Jido.Cluster.InstanceManager do
         standby: Keyword.get(opts, :standby, 0),
         on_authority_loss: Keyword.get(opts, :on_authority_loss),
         rebalance: Keyword.get(opts, :rebalance),
+        authority_lease: Keyword.get(opts, :authority_lease),
         store: Keyword.fetch!(opts, :store)
       )
     end

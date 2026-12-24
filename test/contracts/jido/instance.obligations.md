@@ -9,6 +9,7 @@ modules:
   - Jido.AgentOwnership
   - Jido.Cluster.InstanceManager
   - Jido.Cluster.Topology
+  - Jido.Cluster.Formation
 ---
 
 ## Purpose
@@ -164,5 +165,21 @@ meaning, and downstream operation results stay with their owning components.
 - **scope:** `Jido.Cluster.InstanceManager` and `Jido.Instance.Mesh` option `rebalance: [candidates: nodes_or_fun, cooldown: ms]`, and the `:joining` field of `stats/1`
 - **must:** Validate the rebalance option at authority start. Queue a connected node only when it is a candidate, not a member and not evicted, and drop it when it disconnects. Add one queued node at a time through the planned-change path, start joins at least one cooldown apart, and keep a refused node queued for a later attempt. A refused join leaves the membership version, owners and admission unchanged.
 - **why:** v2 Cluster users relied on new nodes taking work without an operator; core adds a node only through the same drain-before-publish change and never readmits a revoked node name.
+- **kind:** functional
+- **status:** active
+
+### jido.instance.I19 — Authority lease
+
+- **scope:** `Jido.Cluster.InstanceManager` and `Jido.Instance.Mesh` option `authority_lease: [ttl: ms]`
+- **must:** Validate the lease option at authority start. Hold one lease record per namespace in the authority's Store and write it only by compare-and-swap. Refuse to start while another authority holds an unexpired lease, and start once it has expired. Renew before expiry, stop at once when another authority holds the record, and after a failed renewal stop before the lease can expire.
+- **why:** Two independently started authorities on one Store would each grant ownership; the lease makes the Store refuse the second one.
+- **kind:** functional
+- **status:** active
+
+### jido.instance.I20 — Formation helper
+
+- **scope:** `Jido.Cluster.Formation.child_spec/1`
+- **must:** Start libcluster's `Cluster.Supervisor` for `:topologies` and `DNSCluster` for `:query`. Raise an `ArgumentError` that names the missing dependency when the selected library is not loaded, and when neither or both options are given.
+- **why:** v2 `ClusterFormation` users need node discovery next to the manager without Jido depending on a discovery library.
 - **kind:** functional
 - **status:** active
