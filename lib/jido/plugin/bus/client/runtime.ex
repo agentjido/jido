@@ -12,6 +12,7 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
   @default_retry_delay 1_000
   @default_timeout 5_000
 
+  @spec start_link(Init.t()) :: GenServer.on_start()
   def start_link(%Init{} = init), do: GenServer.start_link(__MODULE__, init)
 
   @impl true

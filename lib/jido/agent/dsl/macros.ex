@@ -40,6 +40,7 @@ defmodule Jido.Agent.DSL.Macros do
     end
   end
 
+  @spec expressions(Macro.t()) :: [Macro.t()]
   def expressions({:__block__, _, items}), do: items
   def expressions(item), do: [item]
 
@@ -62,6 +63,7 @@ defmodule Jido.Agent.DSL.RouteMacros do
           ])
 
   @doc false
+  @spec emit_inline_action!([term()]) :: :ok
   def emit_inline_action!([target, function, path, config, caller]) do
     InlineAction.Compiler.create_action!(target, function, path, config, caller)
 
@@ -326,6 +328,7 @@ defmodule Jido.Agent.DSL.RouteMacros do
   end
 
   @doc false
+  @spec transform_names!(String.t()) :: {atom(), atom()}
   def transform_names!(path) do
     case Jido.Agent.Schema.path(path) do
       :ok -> :ok

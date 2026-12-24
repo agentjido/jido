@@ -173,6 +173,7 @@ defmodule Jido.Persistence do
   end
 
   @doc false
+  @spec resolve_source(term(), keyword()) :: {:ok, Config.t(), atom() | nil} | {:error, term()}
   def resolve_source(source, opts) do
     {config_result, default_instance} =
       cond do
@@ -244,6 +245,7 @@ defmodule Jido.Persistence do
     do: invalid_public_input(:save_agent, %{agent: agent})
 
   @doc false
+  @spec replace_agent(adapter_config() | atom(), Agent.t(), module(), keyword()) :: :ok | {:error, term()}
   def replace_agent(source, %Agent{} = agent, previous_module, opts)
       when is_atom(previous_module) do
     with :ok <- validate_operation_options(opts, @save_options),
@@ -251,6 +253,8 @@ defmodule Jido.Persistence do
   end
 
   @doc false
+  @spec save_agent_runtime(adapter_config() | atom(), Agent.t(), keyword(), map(), [String.t()]) ::
+          :ok | {:error, term()}
   def save_agent_runtime(source, %Agent{} = agent, opts, topology_handoffs, collected_executions \\ []) do
     runtime = [topology_handoffs: topology_handoffs, collected_executions: collected_executions]
 
@@ -368,10 +372,13 @@ defmodule Jido.Persistence do
     do: invalid_public_input(:load_agent_address, %{agent_address: address})
 
   @doc false
+  @spec load_agent_for_activation(adapter_config() | atom(), Address.t(), keyword()) ::
+          {:ok, Agent.t(), non_neg_integer(), non_neg_integer(), map() | nil} | {:error, term()}
   def load_agent_for_activation(source, %Address{} = address, opts),
     do: load_address(source, address, opts, true)
 
   @doc false
+  @spec topology_destination_owner(atom(), Address.t()) :: {:ok, map() | nil} | {:error, term()}
   def topology_destination_owner(instance, %Address{} = address) do
     Store.protect(:get, fn ->
       with {:ok, %Config{} = config, ^instance} <- resolve_source(instance, []),
@@ -658,6 +665,8 @@ defmodule Jido.Persistence do
   defp record_agent_module(_record), do: {:error, :invalid_persistence_record}
 
   @doc false
+  @spec load_agent_with_server_turn(adapter_config() | atom(), module(), String.t(), keyword()) ::
+          {:ok, Agent.t(), non_neg_integer(), non_neg_integer(), map() | nil} | {:error, term()}
   def load_agent_with_server_turn(source, agent_module, agent_id, opts),
     do: observed_load(source, agent_module, agent_id, opts, opts)
 
@@ -708,6 +717,9 @@ defmodule Jido.Persistence do
   end
 
   @doc false
+  @spec open_agent(adapter_config() | atom(), Agent.t(), :create | :restore, keyword()) ::
+          {:ok, Agent.t(), non_neg_integer(), non_neg_integer(), map() | nil, map(), [String.t()]}
+          | {:error, term()}
   def open_agent(source, %Agent{} = agent, :create, opts) do
     {owner, opts} = Keyword.pop(opts, :topology_owner)
 

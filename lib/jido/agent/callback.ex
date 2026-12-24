@@ -4,6 +4,7 @@ defmodule Jido.Agent.Callback do
   alias Jido.Error
 
   @doc false
+  @spec invoke(module(), atom(), [term()]) :: term() | {:error, Error.ExecutionError.t()}
   def invoke(module, callback, args) do
     case capture(module, callback, args) do
       {:ok, result} -> result
@@ -12,6 +13,7 @@ defmodule Jido.Agent.Callback do
   end
 
   @doc false
+  @spec capture(module(), atom(), [term()]) :: {:ok, term()} | {:error, :error | :exit | :throw, term()}
   def capture(module, callback, args) do
     {:ok, apply(module, callback, args)}
   rescue

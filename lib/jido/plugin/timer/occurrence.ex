@@ -35,6 +35,7 @@ defmodule Jido.Plugin.Timer.Occurrence do
   def schema, do: @schema
 
   @doc false
+  @spec validate_utc(String.t(), term()) :: :ok | {:error, String.t()}
   def validate_utc(value, _opts) do
     case DateTime.from_iso8601(value) do
       {:ok, _datetime, 0} -> :ok
@@ -43,6 +44,7 @@ defmodule Jido.Plugin.Timer.Occurrence do
   end
 
   @doc false
+  @spec validate_template(Signal.t()) :: :ok | {:error, :reserved_occurrence_metadata}
   def validate_template(signal) do
     if Enum.any?(@reserved, &(Signal.get_context(signal, &1) != nil)),
       do: {:error, :reserved_occurrence_metadata},
@@ -50,6 +52,8 @@ defmodule Jido.Plugin.Timer.Occurrence do
   end
 
   @doc false
+  @spec attach(Signal.t(), term(), term(), non_neg_integer(), DateTime.t()) ::
+          {:ok, Signal.t()} | {:error, String.t()}
   def attach(signal, scope, job_id, generation, %DateTime{} = scheduled_at) do
     instant = DateTime.to_unix(scheduled_at, :microsecond)
     coordinates = {:jido_schedule_occurrence, 1, scope, job_id, generation, instant}

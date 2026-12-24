@@ -16,9 +16,13 @@ defmodule Jido.Plugin.BehaviorTree.StateUpdate do
                   unrecognized_keys: :error
                 )
 
+  @typedoc "A Behavior Tree state map. `validate/1` checks it against `state_schema/0`."
+  @type t() :: %__MODULE__{state: map()}
+
   @enforce_keys [:state]
   defstruct [:state]
 
+  @spec state_schema() :: Joi.schema()
   def state_schema, do: @state_schema
 
   @impl true

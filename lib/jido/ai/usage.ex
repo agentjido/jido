@@ -36,6 +36,7 @@ defmodule Jido.AI.Usage do
   end
 
   @doc false
+  @spec reported?(term(), map()) :: boolean()
   def reported?(raw, normalized) do
     case field(raw, :usage_reported) do
       nil ->
@@ -51,6 +52,7 @@ defmodule Jido.AI.Usage do
   # A normalized total can be derived from partial counters. Check the
   # provider field before treating a total by itself as a measurement.
   @doc false
+  @spec reported_total?(term()) :: boolean()
   def reported_total?(raw) do
     flags = field(raw, :usage_reported)
     total = field(raw, :total_tokens) || field(raw, :totalTokenCount)
@@ -60,6 +62,7 @@ defmodule Jido.AI.Usage do
   end
 
   @doc false
+  @spec token_count(term()) :: {:ok, integer()} | :error
   def token_count(value) when is_integer(value), do: {:ok, value}
 
   def token_count(value) when is_binary(value) do

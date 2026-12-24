@@ -192,6 +192,7 @@ defmodule Jido.Agent.DSL do
   @impl true
   def verify(_module, _opts), do: :ok
 
+  @spec verify!(module()) :: :ok
   def verify!(module) do
     case module.__jido_definition__(related?: true) do
       {:ok, _} -> :ok
@@ -226,6 +227,7 @@ defmodule Jido.Agent.DSL do
     Keyword.delete(options, :plugins) ++ [plugins: plugins]
   end
 
+  @spec definition!(map()) :: Jido.Agent.definition()
   def definition!(draft), do: draft |> definition(related?: true) |> Error.unwrap!()
 
   @doc false

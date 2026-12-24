@@ -10,12 +10,16 @@ defmodule Jido.Durable.Operation do
   @max_receive_timeout 4_294_967_295
   @max_deferred_joins 32
 
+  @spec valid_timeout?(term()) :: boolean()
   def valid_timeout?(:infinity), do: true
   def valid_timeout?(ms), do: is_integer(ms) and ms in 0..@max_receive_timeout
 
+  @spec valid_limit?(term()) :: boolean()
   def valid_limit?(:infinity), do: true
   def valid_limit?(limit), do: is_integer(limit) and limit > 0
 
+  @spec with_owner(atom(), Ref.t(), keyword(), (term() -> {:ok, Status.t()} | {:error, term()})) ::
+          {:ok, Status.t()} | {:error, term()}
   def with_owner(jido, ref, opts, work) do
     id = Ref.execution_id(ref)
     deadline = deadline(id, Keyword.get(opts, :operation_timeout, :infinity))
@@ -34,6 +38,7 @@ defmodule Jido.Durable.Operation do
     exclusive(ref, operation)
   end
 
+  @spec exclusive(Ref.t(), (-> result)) :: result | {:error, :execution_busy} when result: term()
   def exclusive(ref, operation) do
     case :global.trans({{__MODULE__, ref}, make_ref()}, operation, [node()], 0) do
       :aborted -> {:error, :execution_busy}
@@ -41,6 +46,8 @@ defmodule Jido.Durable.Operation do
     end
   end
 
+  @spec execute(atom(), Execution.t(), ContinuationStore.profile(), keyword(), term()) ::
+          {:ok, Status.t()} | {:error, term()}
   def execute(jido, %Execution{} = execution, config, opts, deadline) do
     with :ok <- check_deadline(deadline), do: execute_owned(jido, execution, config, opts, deadline)
   end

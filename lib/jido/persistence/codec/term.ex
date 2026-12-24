@@ -25,11 +25,13 @@ defmodule Jido.Persistence.Codec.Term do
   def encode(value), do: encode(value, [:deterministic])
 
   @doc false
+  @spec encode_compact(term()) :: {:ok, binary()} | {:error, term()}
   def encode_compact(value), do: encode(value, [:deterministic, {:compressed, 1}])
 
   # Keep large ref-counted binaries as individual segments until the
   # checkpoint encoder has replaced known values with references.
   @doc false
+  @spec encode_segments(term()) :: {:ok, iodata()} | {:error, term()}
   def encode_segments(value) do
     {:ok, [header(value) | :erlang.term_to_iovec(value, [:deterministic])]}
   rescue

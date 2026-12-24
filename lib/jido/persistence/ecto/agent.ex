@@ -10,6 +10,26 @@ if Code.ensure_loaded?(Ecto.Schema) do
 
     use Ecto.Schema
 
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            key: binary() | nil,
+            namespace: String.t() | nil,
+            partition: String.t() | nil,
+            agent_id: String.t() | nil,
+            agent_module: String.t() | nil,
+            record_kind: String.t() | nil,
+            revision: integer() | nil,
+            agent_revision: integer() | nil,
+            state: map() | nil,
+            state_format: String.t() | nil,
+            turn_id: String.t() | nil,
+            turn_status: String.t() | nil,
+            recovery: binary() | nil,
+            write_token: binary() | nil,
+            inserted_at: DateTime.t() | nil,
+            updated_at: DateTime.t() | nil
+          }
+
     @primary_key {:key, :binary, autogenerate: false}
     schema "jido_agents" do
       field(:namespace, :string)

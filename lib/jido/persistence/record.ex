@@ -12,6 +12,7 @@ defmodule Jido.Persistence.Record do
   @common_keys [:fmt, :kind, :namespace, :agent_module, :agent_id, :partition, :rev, :agent_rev]
   @active_keys @common_keys ++ [:vsn, :checkpoint]
 
+  @spec format_version() :: pos_integer()
   def format_version, do: @format_version
 
   @doc false
@@ -153,6 +154,7 @@ defmodule Jido.Persistence.Record do
   @spec agent_vsn(map()) :: term()
   def agent_vsn(record), do: Map.get(record, :vsn)
 
+  @spec require_active(map()) :: :ok | {:error, :deleted | {:invalid_persistence_record, :kind}}
   def require_active(record) do
     case kind(record) do
       :active -> :ok
@@ -161,6 +163,7 @@ defmodule Jido.Persistence.Record do
     end
   end
 
+  @spec require_active_for_write(map()) :: :ok | {:error, :conflict | {:invalid_persistence_record, :kind}}
   def require_active_for_write(record) do
     case kind(record) do
       :active -> :ok
@@ -228,6 +231,7 @@ defmodule Jido.Persistence.Record do
   end
 
   @doc false
+  @spec execution_cleanup_ids(map()) :: [String.t()]
   def execution_cleanup_ids(record) do
     pending = Map.get(record, :pending_execution_cleanup, [])
 
@@ -238,6 +242,7 @@ defmodule Jido.Persistence.Record do
   end
 
   @doc false
+  @spec carry_execution_cleanup(map(), map(), [String.t()]) :: map()
   def carry_execution_cleanup(record, current, collected) do
     # The latest terminal Flow already carries its own ID. Save only the
     # unfinished work that would be lost when the receipt advances.
@@ -279,6 +284,7 @@ defmodule Jido.Persistence.Record do
   defp validate_execution_cleanup(_ids), do: invalid(:pending_execution_cleanup)
 
   @doc false
+  @spec put_topology_owner(map(), map() | nil) :: map()
   def put_topology_owner(record, nil), do: record
   def put_topology_owner(record, owner), do: Map.put(record, :topology_owner, owner)
 
@@ -296,12 +302,15 @@ defmodule Jido.Persistence.Record do
   defp validate_topology_owner(_record), do: :ok
 
   @doc false
+  @spec empty_topology_handoffs() :: %{outbox: [], accepted: %{}}
   def empty_topology_handoffs, do: %{outbox: [], accepted: %{}}
 
   @doc false
+  @spec topology_handoffs(map()) :: map()
   def topology_handoffs(record), do: Map.get(record, :topology_handoffs, empty_topology_handoffs())
 
   @doc false
+  @spec put_topology_handoffs(map(), map()) :: map()
   def put_topology_handoffs(record, %{outbox: [], accepted: accepted}) when map_size(accepted) == 0,
     do: Map.delete(record, :topology_handoffs)
 

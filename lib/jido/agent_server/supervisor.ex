@@ -5,9 +5,11 @@ defmodule Jido.AgentServer.Supervisor do
   alias Runic.Runner
 
   @doc false
+  @spec start_spec(keyword(), map() | nil) :: {module(), :start_link, [term()]}
   def start_spec(opts, parent \\ nil),
     do: {__MODULE__, :start_link, [opts, parent, :atomics.new(1, [])]}
 
+  @spec start_link(keyword(), map() | nil, :atomics.atomics_ref()) :: Supervisor.on_start()
   def start_link(opts, parent \\ nil, lifetime \\ :atomics.new(1, [])) do
     with :ok <- managed_start(opts),
          {:ok, opts} <- Server.activation_options(opts) do
@@ -103,6 +105,7 @@ defmodule Jido.AgentServer.Supervisor do
   # The checkpoint is the canonical Agent and revision, not a serialized
   # runtime map. Local state rules apply; portable save/export is separate.
   @doc false
+  @spec start_worker(keyword(), pid() | nil) :: {:ok, pid()} | :ignore | {:error, term()}
   def start_worker(opts, activation) do
     state = Keyword.fetch!(opts, :activation_state)
     persistence = opts[:persistence]
@@ -143,6 +146,8 @@ defmodule Jido.AgentServer.Supervisor do
   end
 
   @doc false
+  @spec publish_checkpoint(:ets.tid() | nil, Jido.Agent.t(), non_neg_integer(), non_neg_integer()) ::
+          :ok | {:error, :checkpoint_conflict | :checkpoint_unavailable}
   def publish_checkpoint(nil, _agent, _revision, _agent_revision), do: :ok
 
   def publish_checkpoint(state, agent, revision, agent_revision) do
@@ -169,6 +174,7 @@ defmodule Jido.AgentServer.Supervisor do
     end
   end
 
+  @spec worker(Supervisor.supervisor()) :: pid() | nil
   def worker(activation) do
     case List.keyfind(Supervisor.which_children(activation), Server, 0) do
       {Server, pid, :worker, _} when is_pid(pid) -> pid
@@ -176,6 +182,7 @@ defmodule Jido.AgentServer.Supervisor do
     end
   end
 
+  @spec plugin_supervisor(Supervisor.supervisor()) :: pid() | nil
   def plugin_supervisor(activation) do
     case List.keyfind(Supervisor.which_children(activation), Jido.AgentServer.PluginSupervisor, 0) do
       {Jido.AgentServer.PluginSupervisor, pid, :supervisor, _modules} when is_pid(pid) -> pid
@@ -184,6 +191,8 @@ defmodule Jido.AgentServer.Supervisor do
   end
 
   @doc false
+  @spec start_activation(Supervisor.supervisor(), Supervisor.child_spec()) ::
+          {:ok, pid()} | {:ok, pid(), term()} | :ignore | {:error, term()}
   def start_activation(supervisor, spec) do
     with {:ok, root} <- DynamicSupervisor.start_child(supervisor, spec) do
       worker = live_worker(root)
@@ -206,15 +215,19 @@ defmodule Jido.AgentServer.Supervisor do
   end
 
   @doc false
+  @spec live_worker(pid()) :: pid() | nil
   def live_worker(root) do
     if Process.alive?(root), do: worker(root)
   catch
     :exit, _ -> nil
   end
 
+  @spec execution(:ets.tid() | nil) :: {:execution, module(), term(), pid()} | nil
   def execution(nil), do: nil
   def execution(state), do: :ets.lookup(state, :execution) |> List.first()
 
+  @spec remember_execution(:ets.tid() | nil, module(), term(), pid()) ::
+          :ok | {:error, :ownership_scope_unavailable}
   def remember_execution(nil, _runner, _id, _worker), do: :ok
 
   def remember_execution(state, runner, id, worker) do
@@ -228,6 +241,7 @@ defmodule Jido.AgentServer.Supervisor do
     end
   end
 
+  @spec forget_execution(:ets.tid() | nil) :: :ok
   def forget_execution(nil), do: :ok
 
   def forget_execution(state) do
@@ -235,6 +249,7 @@ defmodule Jido.AgentServer.Supervisor do
     :ok
   end
 
+  @spec close_execution(:ets.tid() | nil) :: :ok | {:error, term()}
   def close_execution(state) do
     case execution(state) do
       nil ->
@@ -262,10 +277,13 @@ defmodule Jido.AgentServer.Supervisor do
     end
   end
 
+  @spec parent(:ets.tid()) :: map() | nil
   def parent(state), do: :ets.lookup_element(state, :parent, 2)
 
+  @spec records(:ets.tid()) :: [{{:child, term()}, map()}]
   def records(state), do: :ets.match_object(state, {{:child, :_}, :_})
 
+  @spec reserve(:ets.tid(), term(), reference(), pid()) :: :ok | {:error, :tag_in_use}
   def reserve(state, tag, token, caller) do
     case :ets.lookup(state, {:child, tag}) do
       [] -> :ok
@@ -279,6 +297,7 @@ defmodule Jido.AgentServer.Supervisor do
     :tag_in_use -> {:error, :tag_in_use}
   end
 
+  @spec release(:ets.tid(), term(), reference()) :: :ok
   def release(state, tag, token) do
     case :ets.lookup(state, {:child, tag}) do
       [{_, %{token: ^token}}] ->
@@ -295,6 +314,7 @@ defmodule Jido.AgentServer.Supervisor do
     ArgumentError -> :ok
   end
 
+  @spec record_child(map() | nil, pid(), boolean()) :: :ok | {:error, :parent_changed}
   def record_child(parent, root, restart? \\ true)
   def record_child(nil, _root, _restart?), do: :ok
 
@@ -326,6 +346,7 @@ defmodule Jido.AgentServer.Supervisor do
       if Process.alive?(parent.activation), do: {:error, :parent_changed}, else: :ok
   end
 
+  @spec child_supervisor(Supervisor.supervisor()) :: Supervisor.on_start_child()
   def child_supervisor(activation) do
     spec = %{
       id: :owned_agents,

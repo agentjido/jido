@@ -147,6 +147,7 @@ defmodule Jido.Telemetry do
   end
 
   @doc false
+  @spec handle_semantic_event([atom()], term(), term(), term()) :: :ok
   def handle_semantic_event(event, measurements, metadata, _config) do
     metadata = Semantic.normalize_metadata(metadata)
     measurements = Semantic.normalize_measurements(measurements)

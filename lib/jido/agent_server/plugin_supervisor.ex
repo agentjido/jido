@@ -3,6 +3,7 @@ defmodule Jido.AgentServer.PluginSupervisor do
 
   use Supervisor
 
+  @spec start_link(term()) :: Supervisor.on_start()
   def start_link(_opts), do: Supervisor.start_link(__MODULE__, :ok)
 
   @impl true

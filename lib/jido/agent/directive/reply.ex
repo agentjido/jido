@@ -21,5 +21,6 @@ defmodule Jido.Agent.Directive.Reply do
   defstruct Joi.struct_fields(@schema)
 
   @doc false
+  @spec schema() :: Joi.schema()
   def schema, do: @schema
 end

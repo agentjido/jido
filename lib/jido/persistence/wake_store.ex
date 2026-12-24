@@ -10,6 +10,7 @@ defmodule Jido.Persistence.WakeStore do
   @shard_count 64
   @max_attempts 8
 
+  @spec list(atom()) :: {:ok, [map()]} | {:error, term()}
   def list(instance) do
     case config(instance) do
       {:ok, config, namespace} -> list_config(config, namespace)
@@ -47,6 +48,7 @@ defmodule Jido.Persistence.WakeStore do
     end)
   end
 
+  @spec put(atom(), [map()]) :: :ok | {:error, term()}
   def put(instance, entries) when is_list(entries) do
     with {:ok, config, namespace} <- config(instance),
          {:ok, groups} <- group_entries(entries),
@@ -55,6 +57,7 @@ defmodule Jido.Persistence.WakeStore do
     end
   end
 
+  @spec delete_turn(atom(), Address.t(), String.t()) :: :ok | {:error, term()}
   def delete_turn(instance, %Address{} = address, turn_id) do
     with {:ok, entries} <- list(instance) do
       delete_turn_entries(entries, instance, address, turn_id)
@@ -72,6 +75,7 @@ defmodule Jido.Persistence.WakeStore do
     end)
   end
 
+  @spec delete(atom(), map()) :: :ok | {:error, term()}
   def delete(instance, entry) do
     with {:ok, config, namespace} <- config(instance),
          {:ok, bucket, shard} <- location(entry),

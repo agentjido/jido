@@ -7,6 +7,8 @@ defmodule Jido.Persistence.ContinuationStore.Replay do
   alias Runic.Workflow.Events.JoinCompleted
   alias Runic.Workflow.{Fact, FactRef, FactResolver, Rehydration, RunnableCompleted, RunnableDispatched}
 
+  @spec restore_lifecycle_values(list(), FactResolver.t(), :recovery | :full | MapSet.t()) ::
+          {:ok, list()} | {:error, :invalid_execution_checkpoint}
   def restore_lifecycle_values(events, resolver, :recovery) do
     pending =
       struct(Runic.Workflow, runnable_events: events)
@@ -49,6 +51,7 @@ defmodule Jido.Persistence.ContinuationStore.Replay do
   defp lifecycle_ref(%RunnableCompleted{result_fact: %FactRef{} = ref}, :full), do: {:result_fact, ref}
   defp lifecycle_ref(_event, _selection), do: nil
 
+  @spec reference_join_values(list()) :: {:ok, list()}
   def reference_join_values(events),
     do:
       {:ok,
@@ -60,6 +63,8 @@ defmodule Jido.Persistence.ContinuationStore.Replay do
            event
        end)}
 
+  @spec workflow(list(), ContinuationStore.execution_id(), ContinuationStore.profile()) ::
+          {:ok, Runic.Workflow.t()} | {:error, :invalid_execution_checkpoint}
   def workflow(events, id, profile) do
     workflow = Runic.Workflow.from_events(events, nil, fact_mode: :ref)
 

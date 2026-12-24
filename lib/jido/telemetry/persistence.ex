@@ -6,6 +6,8 @@ defmodule Jido.Telemetry.Persistence do
   @prefix [:jido, :persistence, :operation]
 
   @doc false
+  @spec observe(:load | :compare_and_swap | :delete, term(), module() | nil, term(), term(), (-> result)) :: result
+        when result: term()
   def observe(operation, source, agent_module, agent_id, opts, fun)
       when operation in [:load, :compare_and_swap, :delete] and is_function(fun, 0) do
     Semantic.with_span(

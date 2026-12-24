@@ -11,6 +11,7 @@ defmodule Jido.Plugin.Timer.Runtime do
   alias Jido.Signal.Context, as: SignalContext
   alias Jido.Trace
 
+  @spec start_link(Init.t()) :: GenServer.on_start()
   def start_link(%Init{} = init), do: GenServer.start_link(__MODULE__, init)
 
   @impl true

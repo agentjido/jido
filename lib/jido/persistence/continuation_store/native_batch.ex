@@ -11,10 +11,15 @@ defmodule Jido.Persistence.ContinuationStore.NativeBatch do
 
   @invalid {:error, :invalid_execution_checkpoint}
 
+  @type view :: %{workflow: Workflow.t() | nil, digests: map()}
+
   # Keep this view only in the Worker. Never copy the workflow into the
   # instance registry or use it to answer an external read.
+  @spec empty() :: view()
   def empty, do: %{workflow: nil, digests: %{}}
 
+  @spec build(Jido.Persistence.ContinuationStore.Native.t(), view(), list(), [{term(), term()}], binary()) ::
+          {:ok, tuple(), view()} | {:error, term()}
   def build(scope, view, events, staged, token) do
     events = restore_staged(events, Map.new(staged))
     workflow = Workflow.from_events(events, view.workflow)
@@ -144,6 +149,8 @@ defmodule Jido.Persistence.ContinuationStore.NativeBatch do
 
   # Verify the complete prefix, including the previous write token and every
   # fact in each batch. A missing row must never look like a new execution.
+  @spec restore(Jido.Persistence.ContinuationStore.Native.t(), {list(), list(), list()}) ::
+          {:ok, list(), map()} | {:error, :invalid_execution_checkpoint}
   def restore(scope, {checkpoints, facts, waits}) do
     rows = facts ++ waits
     grouped = Enum.group_by(rows, & &1.revision)

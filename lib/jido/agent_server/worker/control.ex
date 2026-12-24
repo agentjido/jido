@@ -13,6 +13,7 @@ defmodule Jido.AgentServer.Worker.Control do
   alias Jido.Trace.Context, as: TraceContext
   alias Runic.Runner
 
+  @spec init_worker(Jido.Agent.t(), keyword()) :: :gen_statem.init_result(atom())
   def init_worker(agent, opts) do
     Process.flag(:trap_exit, true)
     Process.set_label({Jido.AgentServer, agent.id})
@@ -24,6 +25,7 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec bootstrap_timeout(map()) :: :persistence_timeout | :readiness_timeout
   def bootstrap_timeout(%{bootstrap: %{kind: :persistence}}), do: :persistence_timeout
   def bootstrap_timeout(_data), do: :readiness_timeout
 
@@ -35,6 +37,7 @@ defmodule Jido.AgentServer.Worker.Control do
 
   defp suspended_hibernation?(_data), do: false
 
+  @spec handle_bootstrap_result(term(), map()) :: :gen_statem.event_handler_result(atom())
   def handle_bootstrap_result(result, data) do
     Execution.complete_task(data.bootstrap.task)
     Process.cancel_timer(data.bootstrap.timer)
@@ -46,6 +49,7 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec control_caller?(:gen_statem.from(), map()) :: boolean()
   def control_caller?(from, data) do
     {caller, _} = from
 
@@ -56,6 +60,8 @@ defmodule Jido.AgentServer.Worker.Control do
       end)
   end
 
+  @spec handle_control_request(:gen_statem.from(), term(), :finish | :cancel, non_neg_integer(), atom(), map()) ::
+          :gen_statem.event_handler_result(atom())
   def handle_control_request(from, kind, policy, timeout, phase, data) do
     cond do
       control_caller?(from, data) ->
@@ -78,6 +84,7 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec handle_resume(:gen_statem.from(), atom(), map()) :: :gen_statem.event_handler_result(atom())
   def handle_resume(from, phase, data) do
     result =
       cond do
@@ -99,6 +106,8 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec begin_control(atom(), map(), term(), :gen_statem.from() | nil, :finish | :cancel, non_neg_integer()) ::
+          :gen_statem.event_handler_result(atom())
   def begin_control(phase, data, kind, from, policy, timeout) do
     token = make_ref()
 
@@ -149,6 +158,7 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec control_progress(map()) :: :gen_statem.event_handler_result(atom())
   def control_progress(data) do
     cond do
       data.control != nil and System.monotonic_time(:millisecond) >= data.control.deadline ->
@@ -228,6 +238,7 @@ defmodule Jido.AgentServer.Worker.Control do
       else: {:keep_state, next}
   end
 
+  @spec control_timeout(map()) :: :gen_statem.event_handler_result(atom())
   def control_timeout(data) do
     cond do
       data.control.task ->
@@ -248,6 +259,7 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec control_failed(map(), term(), boolean()) :: :gen_statem.event_handler_result(atom())
   def control_failed(data, reason, safe?) do
     control = data.control
     Process.cancel_timer(control.timer)
@@ -273,6 +285,7 @@ defmodule Jido.AgentServer.Worker.Control do
   defp failure_mode(%{prior: :open, from: from}, true) when not is_nil(from), do: :open
   defp failure_mode(_control, true), do: :quiesced
 
+  @spec handle_control_task_result(term(), map()) :: :gen_statem.event_handler_result(atom())
   def handle_control_task_result(result, data) do
     Execution.complete_task(data.control.task)
 
@@ -289,6 +302,7 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec handle_idle_timeout(atom(), map()) :: :gen_statem.event_handler_result(atom())
   def handle_idle_timeout(:idle, data) do
     data = %{data | idle_timer: nil}
 
@@ -315,11 +329,13 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec start_topology_delivery(map()) :: {:keep_state, map()}
   def start_topology_delivery(%{topology_handoffs: %{outbox: [send | _]}} = data) do
     task = Task.async(fn -> Topology.deliver_handoff(data.jido, data.agent_address, send) end)
     {:keep_state, %{data | topology_delivery: {:sending, task}}}
   end
 
+  @spec start_topology_checkpoint(map()) :: {:next_state, :saving, map(), [:gen_statem.action()]}
   def start_topology_checkpoint(data) do
     [_accepted | pending] = data.topology_handoffs.outbox
     handoffs = %{data.topology_handoffs | outbox: pending}
@@ -336,6 +352,8 @@ defmodule Jido.AgentServer.Worker.Control do
     {:next_state, :saving, next, [{{:timeout, :topology_checkpoint}, data.persistence_timeout, task.ref}]}
   end
 
+  @spec handle_topology_delivery_result(atom(), term(), Task.t(), map()) ::
+          {:keep_state, map(), [:gen_statem.action()]}
   def handle_topology_delivery_result(phase, result, task, data) do
     Execution.complete_task(task)
 
@@ -357,11 +375,15 @@ defmodule Jido.AgentServer.Worker.Control do
     end
   end
 
+  @spec retry_topology_delivery(map(), term(), non_neg_integer()) ::
+          {:keep_state, map(), [:gen_statem.action()]}
   def retry_topology_delivery(data, reason, delay \\ @topology_retry_ms) do
     {:keep_state, %{data | topology_delivery: :scheduled, topology_last_failure: reason},
      [{{:timeout, :topology_delivery}, delay, :ready}]}
   end
 
+  @spec handle_topology_checkpoint_result(term(), Task.t(), integer(), map(), map()) ::
+          :gen_statem.event_handler_result(atom())
   def handle_topology_checkpoint_result(result, task, deadline, handoffs, data) do
     Execution.complete_task(task)
 
@@ -378,6 +400,7 @@ defmodule Jido.AgentServer.Worker.Control do
 
   # A Store rejection guarantees that the write did not start. The receiver
   # has already accepted this ID, so retry only the sender checkpoint.
+  @spec topology_checkpoint_failed(map(), term()) :: :gen_statem.event_handler_result(atom())
   def topology_checkpoint_failed(data, {:rejected, _reason}) do
     Activation.idle_transition(%{data | topology_delivery: :scheduled}, [
       {{:timeout, :topology_checkpoint}, :cancel},
@@ -393,6 +416,7 @@ defmodule Jido.AgentServer.Worker.Control do
 
   # A connection destination can be mid-restart. Treat this as a failed effect,
   # as a root output does. No Turn owns this delivery.
+  @spec topology_delivery_failed(map(), Jido.Signal.t(), term()) :: map()
   def topology_delivery_failed(data, signal, reason) do
     Logger.warning(
       "AgentServer topology delivery failed: signal type #{signal.type}, " <>
@@ -403,6 +427,7 @@ defmodule Jido.AgentServer.Worker.Control do
     data
   end
 
+  @spec terminate(atom(), map()) :: :ok
   def terminate(phase, data) do
     Activation.cancel_idle(data)
 

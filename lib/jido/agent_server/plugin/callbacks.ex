@@ -11,8 +11,10 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
   @spec commit_specs([Jido.Plugin.Spec.t()]) :: [Jido.Plugin.Spec.t()]
   def commit_specs(specs), do: callback_specs(specs, :after_commit, 3)
 
+  @spec before_commit_specs([Jido.Plugin.Spec.t()]) :: [Jido.Plugin.Spec.t()]
   def before_commit_specs(specs), do: callback_specs(specs, :before_commit, 3)
 
+  @spec before_commit(Jido.Plugin.Spec.t(), term(), Commit.t()) :: :ok | {:error, term()}
   def before_commit(%{agent_server: %Spec{} = spec}, runtime_ref, %Commit{} = commit) do
     run_commit(spec, :before_commit, runtime_ref, commit, "Agent Server Plugin before_commit/3 failed")
   end
@@ -220,6 +222,8 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
     end
   end
 
+  @spec child_spec(Init.t(), Jido.Plugin.Spec.t()) ::
+          :none | {:ok, Supervisor.child_spec()} | {:error, Exception.t()}
   def child_spec(_init, %{agent_server: nil}), do: :none
   def child_spec(_init, %{agent_server: %Spec{runtime?: false}}), do: :none
 

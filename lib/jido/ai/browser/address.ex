@@ -49,6 +49,7 @@ defmodule Jido.AI.Browser.Address do
   ]
   @ipv6_global_unicast {{0x2000, 0, 0, 0, 0, 0, 0, 0}, 3}
 
+  @spec resolve(String.t()) :: {:ok, :inet.ip_address()} | {:error, :destination_blocked | :dns_failed}
   def resolve(host) do
     addresses =
       for family <- [:inet, :inet6],
@@ -65,6 +66,7 @@ defmodule Jido.AI.Browser.Address do
     end
   end
 
+  @spec public?(:inet.ip_address()) :: boolean()
   def public?(address), do: is_nil(blocked_address_reason(address))
 
   defp blocked_address_reason({_a, _b, _c, _d} = address) do

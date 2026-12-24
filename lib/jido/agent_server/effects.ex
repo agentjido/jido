@@ -6,6 +6,7 @@ defmodule Jido.AgentServer.Effects do
   alias Jido.Signal
   alias Jido.Trace.Context, as: TraceContext
 
+  @spec validate_batch([Jido.Agent.Directive.t()], map()) :: :ok | {:error, term()}
   def validate_batch(directives, config) do
     limit = config.max_directives_per_turn
 
@@ -25,6 +26,9 @@ defmodule Jido.AgentServer.Effects do
     end)
   end
 
+  @spec prepare_topology_handoffs([Jido.Agent.Directive.t()], map()) ::
+          {:ok, [Jido.Agent.Directive.t()], [%{id: String.t(), to: Jido.Agent.Address.t(), signal: Signal.t()}]}
+          | {:error, term()}
   def prepare_topology_handoffs(directives, context) do
     Enum.reduce_while(directives, {:ok, {[], []}}, fn
       %Emit{dispatch: {:durable, target}, signal: signal}, {:ok, {effects, sends}}
@@ -54,6 +58,7 @@ defmodule Jido.AgentServer.Effects do
     end
   end
 
+  @spec validate_dispatch(term()) :: :ok | {:error, :invalid_dispatch}
   def validate_dispatch(nil), do: :ok
   def validate_dispatch(:parent), do: :ok
   def validate_dispatch({:agent, name}) when is_atom(name) or is_binary(name), do: :ok
@@ -65,12 +70,14 @@ defmodule Jido.AgentServer.Effects do
     end
   end
 
+  @spec next(map(), integer()) :: :timed_out | :done | {:effect, Jido.Agent.Directive.t()}
   def next(%{effect_deadline: deadline}, now) when now >= deadline, do: :timed_out
 
   def next(%{effects: effects, effect_index: index}, _now) do
     if index == Enum.count(effects), do: :done, else: {:effect, Enum.at(effects, index)}
   end
 
+  @spec settle(map(), term(), integer()) :: :timed_out | {:reply, term()} | :continue | :failed
   def settle(%{effect_deadline: deadline}, _result, now) when now >= deadline,
     do: :timed_out
 
@@ -78,6 +85,7 @@ defmodule Jido.AgentServer.Effects do
   def settle(_active, :ok, _now), do: :continue
   def settle(_active, _result, _now), do: :failed
 
+  @spec run(Jido.Agent.Directive.t(), term(), map()) :: :ok | {:reply, Signal.t()} | {:error, term()}
   def run(directive, handler, context) do
     do_run(directive, handler, context)
   catch
@@ -85,6 +93,7 @@ defmodule Jido.AgentServer.Effects do
   end
 
   @doc false
+  @spec prepare_reply(Signal.t() | nil, map()) :: {:ok, Signal.t() | nil} | {:error, term()}
   def prepare_reply(nil, _context), do: {:ok, nil}
 
   def prepare_reply(%Signal{} = signal, context),
@@ -112,10 +121,19 @@ defmodule Jido.AgentServer.Effects do
 
   defp do_run(_directive, _handler, _context), do: {:error, :unsupported_directive}
 
+  @spec status(map() | nil) :: %{total: non_neg_integer(), completed: non_neg_integer()} | nil
   def status(nil), do: nil
   def status(%{effect_deadline: nil}), do: nil
   def status(active), do: %{total: length(active.effects), completed: active.effect_index}
 
+  @spec outcome(map(), non_neg_integer(), atom()) :: %{
+          turn_id: String.t(),
+          status: atom(),
+          completed: non_neg_integer(),
+          total: non_neg_integer(),
+          committed_version: non_neg_integer(),
+          stage: :directive | :after_commit
+        }
   def outcome(active, state_version, status) do
     %{
       turn_id: active.turn_id,

@@ -7,6 +7,8 @@ defmodule Jido.BehaviorTree.Nodes.Named do
   @enforce_keys [:child, :node_path]
   defstruct [:child, :node_path]
 
+  @type t() :: %__MODULE__{child: Node.t(), node_path: [atom()]}
+
   @spec new(Node.t(), [atom()]) :: %__MODULE__{}
   def new(child, path), do: %__MODULE__{child: child, node_path: path}
 

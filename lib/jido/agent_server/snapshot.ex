@@ -24,6 +24,7 @@ defmodule Jido.AgentServer.Snapshot do
         }
 
   @doc false
+  @spec new(map()) :: t()
   def new(data) do
     %__MODULE__{
       agent: data.agent,

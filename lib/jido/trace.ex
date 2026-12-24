@@ -155,14 +155,17 @@ defmodule Jido.Trace do
   def valid?(_value), do: false
 
   @doc false
+  @spec validate_trace_id(term(), term()) :: :ok | {:error, String.t()}
   def validate_trace_id(value, _opts),
     do: validate_id(value, @trace_id_pattern, @zero_trace_id, "trace ID")
 
   @doc false
+  @spec validate_span_id(term(), term()) :: :ok | {:error, String.t()}
   def validate_span_id(value, _opts),
     do: validate_id(value, @span_id_pattern, @zero_span_id, "span ID")
 
   @doc false
+  @spec validate_trace_flags(term(), term()) :: :ok | {:error, String.t()}
   def validate_trace_flags(value, _opts) do
     if is_binary(value) and Regex.match?(~r/\A[0-9a-f]{2}\z/, value),
       do: :ok,
@@ -170,6 +173,7 @@ defmodule Jido.Trace do
   end
 
   @doc false
+  @spec validate_tracestate(term(), term()) :: :ok | {:error, String.t()}
   def validate_tracestate(value, _opts) do
     with true <- is_binary(value) and String.valid?(value) and byte_size(value) <= 512,
          members = String.split(value, ",", trim: false),
@@ -182,6 +186,7 @@ defmodule Jido.Trace do
   end
 
   @doc false
+  @spec validate_causation_id(term(), term()) :: :ok | {:error, String.t()}
   def validate_causation_id(value, _opts) do
     if is_binary(value) and byte_size(value) > 0 and String.valid?(value) and
          not Regex.match?(~r/\p{Cc}/u, value) do

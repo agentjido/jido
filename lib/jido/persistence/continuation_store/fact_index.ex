@@ -8,9 +8,12 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
   @attempts 8
   @invalid {:error, :invalid_execution_checkpoint}
 
+  @type head :: :not_found | {non_neg_integer(), [term()], Store.condition()}
+
   # The head is the only mutable record. Seal a full head before replacing it.
   # Competing writers must seal the same contents at the same key. A crash
   # between writes leaves a duplicate that the next writer can verify and reuse.
+  @spec add(Config.t(), binary(), term()) :: :ok | {:error, term()}
   def add(config, key, hash), do: add(config, key, hash, @attempts)
 
   defp add(_config, _key, _hash, 0), do: {:error, :conflict}
@@ -65,6 +68,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
     end
   end
 
+  @spec read(Config.t(), binary()) :: {:ok, [term()]} | {:error, term()}
   def read(config, key) do
     case head(config, key) do
       {:ok, :not_found} -> {:ok, []}
@@ -73,6 +77,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
     end
   end
 
+  @spec expand(Config.t(), binary(), term()) :: {:ok, [term()]} | {:error, term()}
   def expand(config, key, record) do
     with {:ok, count, hashes} <- decode_head(record) do
       # Inspector reads must use the same safe decoding as the head.
@@ -95,6 +100,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
     end
   end
 
+  @spec head(Config.t(), binary()) :: {:ok, head()} | {:error, term()}
   def head(config, key), do: head(config, key, trusted: true)
 
   defp head(config, key, opts) do
@@ -135,6 +141,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
   # Rewind only after removing the facts in the current head. At every
   # interruption point the head still names all remaining work. A full head
   # may have a duplicate page from an interrupted seal or a previous rewind.
+  @spec collect(Config.t(), binary(), head(), ([term()] -> :ok | {:error, term()})) :: :ok | {:error, term()}
   def collect(_config, _key, :not_found, _delete), do: :ok
 
   def collect(config, key, {count, hashes, condition}, delete) do
@@ -156,6 +163,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
     end
   end
 
+  @spec check(term()) :: :ok | {:error, :invalid_execution_checkpoint | :deletion_pending}
   def check(record) do
     with {:ok, _count, _hashes} <- decode_head(record), do: :ok
   end
@@ -163,6 +171,7 @@ defmodule Jido.Persistence.ContinuationStore.FactIndex do
   # A deletion marker replaces the head and holds its record, so no writer can
   # change the pages. Remove the facts of each page before the page. A retry
   # finds the newest pages gone and continues at the first page that remains.
+  @spec drain(Config.t(), binary(), term(), ([term()] -> :ok | {:error, term()})) :: :ok | {:error, term()}
   def drain(config, key, record, delete) do
     with {:ok, count, hashes} <- decode_head(record),
          :ok <- delete.(hashes),

@@ -2,14 +2,18 @@ defmodule Jido.Statechart.Sends do
   @moduledoc false
   use GenServer
 
+  @spec start_link(term()) :: GenServer.on_start()
   def start_link(_init), do: GenServer.start_link(__MODULE__, %{})
 
+  @spec schedule(GenServer.server(), term(), non_neg_integer(), (-> term())) :: :ok
   def schedule(server, id, delay, deliver) do
     GenServer.call(server, {:schedule, id, delay, deliver})
   end
 
+  @spec cancel(GenServer.server(), term()) :: :ok
   def cancel(server, id), do: GenServer.call(server, {:cancel, id})
 
+  @spec start_task(GenServer.server(), (-> term())) :: {:ok, pid()}
   def start_task(server, work), do: GenServer.call(server, {:start_task, work})
 
   @impl true

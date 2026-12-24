@@ -9,6 +9,7 @@ defmodule Jido.Plugin.Statechart.Effects do
   alias Jido.Statechart
   alias Jido.Statechart.{BasicHTTP, SCXML, Sends}
 
+  @spec dispatch(GenServer.server(), map(), list(), map()) :: :ok | {:error, term()}
   def dispatch(runtime, session, effects, context) do
     if session.status != :active, do: Sends.cancel(runtime, :all)
 
@@ -30,6 +31,7 @@ defmodule Jido.Plugin.Statechart.Effects do
     if timer_result == :ok, do: result, else: timer_result
   end
 
+  @spec event_signal(map(), term()) :: Signal.t()
   def event_signal(%{name: name, data: data} = message, owner) do
     {data, context} =
       if is_map(data) or is_nil(data),

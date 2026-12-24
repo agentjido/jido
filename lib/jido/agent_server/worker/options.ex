@@ -5,6 +5,7 @@ defmodule Jido.AgentServer.Worker.Options do
   alias Jido.AgentServer.{Effects, Lifecycle}
   alias Runic.Runner
 
+  @spec activation_options(term()) :: {:ok, keyword()} | {:error, term()}
   def activation_options(opts) when is_list(opts) do
     if Keyword.keyword?(opts) do
       with {:ok, opts} <- runtime_options(opts),
@@ -23,6 +24,7 @@ defmodule Jido.AgentServer.Worker.Options do
 
   def activation_options(_), do: Lifecycle.invalid_options("options must be a keyword list")
 
+  @spec validate_defaults(term()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_defaults(opts) do
     if Lifecycle.unique_keyword?(opts) and Keyword.keys(opts) -- Lifecycle.runtime_keys() == [] do
       validate_runtime(Keyword.merge(Lifecycle.runtime_defaults(), opts))
@@ -31,6 +33,7 @@ defmodule Jido.AgentServer.Worker.Options do
     end
   end
 
+  @spec call_options(timeout() | keyword()) :: {:ok, keyword(), map()} | {:error, term()}
   def call_options(timeout_or_opts) do
     opts = if is_list(timeout_or_opts), do: timeout_or_opts, else: [timeout: timeout_or_opts]
 
@@ -71,6 +74,7 @@ defmodule Jido.AgentServer.Worker.Options do
     end
   end
 
+  @spec validate_result_options(keyword()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_result_options(opts) do
     with :ok <- validate_result_handoff(opts) do
       case Keyword.get(opts, :turn_id) do
@@ -81,9 +85,12 @@ defmodule Jido.AgentServer.Worker.Options do
     end
   end
 
+  @spec valid_partition?(term()) :: boolean()
   def valid_partition?(nil), do: true
   def valid_partition?(value), do: is_binary(value) and byte_size(value) > 0
 
+  @spec require_unclustered_worker(atom() | nil) ::
+          :ok | {:error, :cluster_unavailable | :cluster_requires_managed_activation}
   def require_unclustered_worker(nil), do: :ok
 
   def require_unclustered_worker(instance) do
@@ -94,6 +101,7 @@ defmodule Jido.AgentServer.Worker.Options do
     end
   end
 
+  @spec cluster_owner(atom()) :: {:ok, term()} | {:error, :cluster_unavailable}
   def cluster_owner(instance) do
     case Jido.Instance.RuntimeStore.instance_cluster(instance) do
       false -> {:ok, nil}
@@ -102,6 +110,7 @@ defmodule Jido.AgentServer.Worker.Options do
     end
   end
 
+  @spec cluster_admission_status(map()) :: :ok | {:error, :cluster_unavailable}
   def cluster_admission_status(%{cluster_owner: nil}), do: :ok
 
   def cluster_admission_status(%{jido: instance, cluster_owner: owner} = data) do
@@ -113,6 +122,7 @@ defmodule Jido.AgentServer.Worker.Options do
        else: {:error, :cluster_unavailable}
   end
 
+  @spec agent_address(Agent.t(), keyword()) :: Agent.Address.t()
   def agent_address(agent, opts) do
     namespace =
       case opts[:jido] do

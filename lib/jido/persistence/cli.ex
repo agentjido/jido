@@ -3,6 +3,7 @@ defmodule Jido.Persistence.CLI do
 
   alias Jido.Persistence.Config
 
+  @spec parse!([String.t()], keyword(atom())) :: keyword()
   def parse!(argv, extra_switches) do
     # Keep repeated switches so the duplicate check sees them; OptionParser
     # otherwise keeps only the last value.
@@ -30,6 +31,7 @@ defmodule Jido.Persistence.CLI do
     end
   end
 
+  @spec config!(keyword()) :: Config.t()
   def config!(opts) do
     case {Keyword.get(opts, :instance), Keyword.get(opts, :adapter)} do
       {instance, nil} when is_binary(instance) -> instance_config!(instance, opts)
@@ -39,12 +41,15 @@ defmodule Jido.Persistence.CLI do
     end
   end
 
+  @spec read_options(keyword()) :: [full: term()]
   def read_options(opts), do: [full: Keyword.get(opts, :full, false)]
 
+  @spec export_options(keyword()) :: [include_state: term()]
   def export_options(opts) do
     [include_state: Keyword.get(opts, :include_state, false)]
   end
 
+  @spec warn_sensitive!(keyword()) :: term()
   def warn_sensitive!(opts) do
     cond do
       Keyword.get(opts, :full, false) ->
@@ -58,6 +63,7 @@ defmodule Jido.Persistence.CLI do
     end
   end
 
+  @spec required!(keyword(), atom()) :: term()
   def required!(opts, key) do
     case Keyword.fetch(opts, key) do
       {:ok, value} -> value

@@ -11,6 +11,10 @@ defmodule Jido.Persistence.Codec do
   @callback encode(term()) :: {:ok, binary()} | {:error, term()}
   @callback decode(binary(), keyword()) :: {:ok, term()} | {:error, term()}
 
+  @doc """
+  Check that a module implements this codec behaviour with a nonempty `id/0`
+  and a positive `version/0`, and return it.
+  """
   @spec open(module()) :: {:ok, module()} | {:error, term()}
   def open(codec) when is_atom(codec) and not is_nil(codec) do
     with {:module, ^codec} <- Code.ensure_loaded(codec),

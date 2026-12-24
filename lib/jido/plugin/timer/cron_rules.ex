@@ -81,6 +81,7 @@ defmodule Jido.Plugin.Timer.CronRules do
   defp error_message(:invalid_message), do: "Cron Signal must be portable data"
   defp error_message(:reserved_occurrence_metadata), do: "Cron Signal uses reserved occurrence metadata"
 
+  @spec validate_cron_syntax(String.t()) :: :ok | {:error, {:invalid_cron, term()}}
   def validate_cron_syntax(cron_expression), do: validate_cron_syntax(cron_expression, :new)
 
   defp validate_cron_syntax(cron_expression, source) do
@@ -93,6 +94,7 @@ defmodule Jido.Plugin.Timer.CronRules do
     end
   end
 
+  @spec reboot?(term()) :: boolean()
   def reboot?("@" <> identifier), do: String.downcase(identifier) == "reboot"
   def reboot?(_expression), do: false
 

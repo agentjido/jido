@@ -8,6 +8,7 @@ defmodule Jido.Plugin.SensorManager.Runtime.Controller do
 
   @default_retry_delay 1_000
 
+  @spec start_link({PluginInit.t(), pid()}) :: GenServer.on_start()
   def start_link({%PluginInit{} = init, root}), do: GenServer.start_link(__MODULE__, {init, root})
 
   @impl true

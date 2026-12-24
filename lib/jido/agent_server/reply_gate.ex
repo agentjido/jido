@@ -1,14 +1,18 @@
 defmodule Jido.AgentServer.ReplyGate do
   @moduledoc false
 
+  @spec start(pid(), GenServer.server()) :: pid()
   def start(owner, server) when is_pid(owner) do
     server = GenServer.whereis(server)
     spawn(fn -> init(owner, server) end)
   end
 
+  @spec open(pid()) :: :ok
   def open(gate), do: request(gate, :open)
+  @spec abandon(pid()) :: :ok
   def abandon(gate), do: request(gate, :abandon)
 
+  @spec deliver(pid() | nil, term()) :: :ok
   def deliver(nil, _signal), do: :ok
 
   def deliver(gate, signal) when is_pid(gate) do
@@ -16,6 +20,7 @@ defmodule Jido.AgentServer.ReplyGate do
     :ok
   end
 
+  @spec done(pid() | nil) :: :ok
   def done(nil), do: :ok
 
   def done(gate) when is_pid(gate) do

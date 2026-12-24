@@ -42,12 +42,14 @@ defmodule Jido.Exec.Result do
   defp recorded_fact?(_outcome, _vertices), do: true
 
   @doc false
+  @spec runnable_order(Runic.Workflow.Runnable.t()) :: {term(), term(), term()}
   def runnable_order(runnable) do
     {elem(Runic.Workflow.Runnable.order_key(runnable), 0), Map.get(runnable.node, :name),
      Runic.Workflow.Runnable.activation_id(runnable)}
   end
 
   @doc false
+  @spec normalize(term()) :: Exception.t()
   def normalize(error) when is_exception(error), do: error
 
   def normalize({:timeout, timeout}) do

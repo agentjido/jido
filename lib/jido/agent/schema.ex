@@ -26,18 +26,23 @@ defmodule Jido.Agent.Schema do
             end)
 
   @doc false
+  @spec agent_module() :: module()
   def agent_module, do: @agent_module
 
   @doc false
+  @spec agent?(term()) :: boolean()
   def agent?(%{__struct__: @agent_module}), do: true
   def agent?(_value), do: false
 
   @doc false
+  @spec agent_schema() :: Joi.schema()
   def agent_schema, do: @agent_schema
 
   @doc false
+  @spec defaults() :: map()
   def defaults, do: @defaults
 
+  @spec attrs(term()) :: {:ok, map()} | {:error, Error.ValidationError.t()}
   def attrs(value) do
     case to_attrs(value, :reject) do
       {:ok, attrs} -> {:ok, attrs}
@@ -47,6 +52,7 @@ defmodule Jido.Agent.Schema do
   end
 
   # Public boundaries keep their own duplicate policy and error context.
+  @spec to_attrs(term(), :last | :reject) :: {:ok, map()} | :error
   def to_attrs(value, duplicates \\ :last)
   def to_attrs(value, _duplicates) when is_map(value) and not is_struct(value), do: {:ok, value}
 
@@ -59,6 +65,7 @@ defmodule Jido.Agent.Schema do
 
   def to_attrs(_value, _duplicates), do: :error
 
+  @spec keys(map(), [term()]) :: :ok | {:error, Error.ValidationError.t()}
   def keys(map, allowed) do
     case Map.keys(map) -- allowed do
       [] -> :ok
@@ -66,6 +73,8 @@ defmodule Jido.Agent.Schema do
     end
   end
 
+  @spec traverse([term()], (term() -> {:ok, term()} | {:error, term()})) ::
+          {:ok, [term()]} | {:error, term()}
   def traverse(values, fun), do: traverse(values, fun, [])
   defp traverse([], _fun, acc), do: {:ok, Enum.reverse(acc)}
 
@@ -78,9 +87,11 @@ defmodule Jido.Agent.Schema do
 
   defp traverse(_tail, _fun, _acc), do: authoring_error("Expected a proper list")
 
+  @spec authoring_error(String.t(), map()) :: {:error, Error.ValidationError.t()}
   def authoring_error(message, details \\ %{}),
     do: {:error, Error.validation_error(message, kind: :config, details: details)}
 
+  @spec fields(term(), [term()], map()) :: {:ok, map()} | {:error, Error.ValidationError.t()}
   def fields(value, allowed, defaults \\ %{}) do
     with :ok <- plain_map(value),
          [] <- Map.keys(value) -- allowed do
@@ -91,18 +102,24 @@ defmodule Jido.Agent.Schema do
     end
   end
 
+  @spec plain_map(term()) :: :ok | {:error, Error.ValidationError.t()}
   def plain_map(value) when is_map(value) and not is_struct(value), do: :ok
   def plain_map(_), do: Error.validation_result(:invalid_map, [], "Expected a plain Map")
 
+  @spec nonempty(term()) :: :ok | {:error, Error.ValidationError.t()}
   def nonempty(value) when is_binary(value) and byte_size(value) > 0, do: :ok
   def nonempty(_), do: Error.validation_result(:invalid_string, [], "Expected a nonempty string")
 
+  @spec name(term()) :: :ok | {:error, Error.ValidationError.t()}
   def name(value) when is_atom(value) and value not in [nil, true, false], do: :ok
   def name(_), do: Error.validation_result(:invalid_name, [], "Expected a name atom")
 
+  @spec positive(term()) :: :ok | {:error, Error.ValidationError.t()}
   def positive(value) when is_integer(value) and value > 0, do: :ok
   def positive(_), do: Error.validation_result(:invalid_positive, [], "Expected a positive integer")
 
+  @spec list(term(), (term() -> {:ok, term()} | {:error, term()})) ::
+          {:ok, [term()]} | {:error, term()}
   def list(values, fun), do: walk(values, fun, 0, [])
   defp walk([], _fun, _index, acc), do: {:ok, Enum.reverse(acc)}
 
@@ -113,6 +130,7 @@ defmodule Jido.Agent.Schema do
 
   defp walk(_, _, _, _), do: Error.validation_result(:invalid_list, [], "Expected a proper list")
 
+  @spec unique([term()], (term() -> term())) :: :ok | {:error, Error.ValidationError.t()}
   def unique(values, key) do
     keys = Enum.map(values, key)
 
@@ -121,6 +139,7 @@ defmodule Jido.Agent.Schema do
       else: Error.validation_result(:duplicate, [], "Duplicate declaration", %{values: keys})
   end
 
+  @spec static(term()) :: :ok | {:error, Error.ValidationError.t()}
   def static(value) do
     case Joi.validate_static(value) do
       :ok ->
@@ -131,6 +150,7 @@ defmodule Jido.Agent.Schema do
     end
   end
 
+  @spec schema(term()) :: :ok | {:error, Error.ValidationError.t()}
   def schema(schema) do
     case {Joi.Schema.kind(schema), Joi.Schema.fields(schema)} do
       {:map, {:ok, fields}} when is_list(fields) ->
@@ -144,11 +164,13 @@ defmodule Jido.Agent.Schema do
     end
   end
 
+  @spec initialize(Joi.schema(), term()) :: {:ok, term()} | {:error, Error.ValidationError.t()}
   def initialize(schema, state) do
     with :ok <- plain_map(state),
          do: parse_value(Joi.Schema.close(schema), state)
   end
 
+  @spec parse_value(Joi.schema(), Joi.input()) :: {:ok, term()} | {:error, Error.ValidationError.t()}
   def parse_value(schema, input) do
     case Joi.initialize(schema, input) do
       {:ok, initialized} ->
@@ -167,6 +189,7 @@ defmodule Jido.Agent.Schema do
     end
   end
 
+  @spec complete(Joi.schema(), term()) :: :ok | {:error, Error.ValidationError.t()}
   def complete(schema, state) do
     with :ok <- plain_map(state) do
       case Joi.validate(Joi.Schema.close(schema), state) do
@@ -197,6 +220,7 @@ defmodule Jido.Agent.Schema do
   defp invalid_stored_schema?(issue),
     do: Joi.error_code(issue) == :joi_invalid_stored_schema
 
+  @spec path(term()) :: :ok | {:error, Error.ValidationError.t()}
   def path(value) when is_binary(value) do
     case Jido.Signal.Router.Route.validate_path(value, []) do
       :ok -> :ok
@@ -206,6 +230,7 @@ defmodule Jido.Agent.Schema do
 
   def path(_), do: Error.validation_result(:invalid_path, [], "Expected a Signal path string")
 
+  @spec exact(term()) :: :ok | {:error, Error.ValidationError.t()}
   def exact(value) do
     with :ok <- path(value) do
       if wildcard?(value),
@@ -214,9 +239,12 @@ defmodule Jido.Agent.Schema do
     end
   end
 
+  @spec wildcard?(String.t()) :: boolean()
   def wildcard?(value), do: String.contains?(value, "*")
+  @spec matches?(String.t(), String.t()) :: boolean()
   def matches?(type, path), do: Jido.Signal.Router.matches?(type, path)
 
+  @spec options(term(), [term()]) :: {:ok, map()} | {:error, Error.ValidationError.t()}
   def options(opts, allowed) when is_list(opts) do
     if Keyword.keyword?(opts) and
          length(Keyword.keys(opts)) == length(Enum.uniq(Keyword.keys(opts))),

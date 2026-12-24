@@ -21,6 +21,7 @@ defmodule Jido.Plugin.Blackboard.Client.Patch do
             coerce: true
           )
 
+  @type t() :: unquote(Joi.type_spec(@schema))
   @enforce_keys Joi.enforce_keys(@schema)
   defstruct Joi.struct_fields(@schema)
 

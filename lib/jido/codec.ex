@@ -459,6 +459,7 @@ defmodule Jido.Codec do
   end
 
   @doc false
+  @spec current_catalog!() :: Catalog.t()
   def current_catalog! do
     case :persistent_term.get(@catalog_publication_key, :not_ready) do
       %{catalog: %Catalog{} = catalog} -> catalog

@@ -7,6 +7,7 @@ defmodule Jido.AgentServer.RegistrationGuard do
   @registry_restart_wait 1_000
 
   @doc false
+  @spec registry_child_spec(keyword()) :: Supervisor.child_spec()
   def registry_child_spec(opts) do
     opts
     |> Registry.child_spec()
@@ -14,16 +15,19 @@ defmodule Jido.AgentServer.RegistrationGuard do
   end
 
   @doc false
+  @spec start_registry_link(keyword()) :: {:ok, pid()} | {:error, term()}
   def start_registry_link(opts) do
     deadline = System.monotonic_time(:millisecond) + @registry_restart_wait
     start_registry_until_ready(opts, deadline)
   end
 
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     instance = Keyword.fetch!(opts, :jido)
     GenServer.start_link(__MODULE__, instance, name: Jido.Instance.Names.registration_guard(instance))
   end
 
+  @spec claim(atom(), term(), pid(), pid() | nil) :: :ok | {:error, term()}
   def claim(instance, key, pid, activation) do
     GenServer.call(
       Jido.Instance.Names.registration_guard(instance),
@@ -147,6 +151,7 @@ defmodule Jido.AgentServer.RegistrationGuard do
     %{state | claims: claims, refs: Map.delete(state.refs, ref)}
   end
 
+  @spec registry_key(String.t(), term()) :: {:agent, term()}
   def registry_key(id, partition),
     do: {:agent, Jido.Instance.Names.partition_key(id, partition)}
 

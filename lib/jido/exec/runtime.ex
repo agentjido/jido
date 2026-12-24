@@ -267,9 +267,11 @@ defmodule Jido.Exec.Runtime do
   def caller_context(context), do: Map.drop(context, @reserved)
 
   @doc false
+  @spec tool_recorder() :: term()
   def tool_recorder, do: Process.get({__MODULE__, :tool_recorder})
 
   @doc false
+  @spec inherit_tool_recorder(map()) :: map()
   def inherit_tool_recorder(context) do
     case tool_recorder() do
       nil -> context
@@ -278,6 +280,7 @@ defmodule Jido.Exec.Runtime do
   end
 
   @doc false
+  @spec with_tool_recorder(term(), (-> result)) :: result when result: term()
   def with_tool_recorder(nil, work), do: work.()
 
   def with_tool_recorder(recorder, work) do
@@ -475,6 +478,8 @@ defmodule Jido.Exec.Runtime do
   end
 
   @doc false
+  @spec first_success([term()], (term() -> {:ok, term(), [term()]} | {:error, term()})) ::
+          {:ok, term(), [term()]} | {:error, term()}
   def first_success(items, work) do
     limit = max_concurrency()
     trace = Jido.Trace.Context.capture()

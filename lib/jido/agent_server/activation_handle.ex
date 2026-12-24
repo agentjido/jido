@@ -26,12 +26,15 @@ defmodule Jido.AgentServer.ActivationHandle do
   end
 
   @doc false
+  @spec register_name(term(), pid()) :: :no
   def register_name(_activation, _pid), do: :no
 
   @doc false
+  @spec unregister_name(term()) :: :ok
   def unregister_name(_activation), do: :ok
 
   @doc false
+  @spec send(name(), term()) :: term()
   def send(activation, message) do
     case whereis_name(activation) do
       pid when is_pid(pid) -> Kernel.send(pid, message)

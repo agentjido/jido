@@ -34,6 +34,7 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   alias Jido.Exec.Validation
 
   @doc false
+  @spec capture(term(), term()) :: {:ok, %{optional(atom()) => module()}} | {:error, :invalid_react_guards}
   def capture(%{id: "jido.ai/reasoning/react"}, %{agent_module: module}) when is_atom(module) do
     if function_exported?(module, :jido_react_guards, 0),
       do: validate(module.jido_react_guards()),
@@ -43,9 +44,11 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   def capture(_flow, _context), do: {:ok, %{}}
 
   @doc false
+  @spec output?(map()) :: boolean()
   def output?(turn), do: not is_nil(get_in(turn, [:react_guards, :output]))
 
   @doc false
+  @spec check(term(), atom(), map(), map()) :: term()
   def check({:ok, %{allowed: true} = default}, kind, %{turn: turn} = params, context) do
     case get_in(turn, [:react_guards, kind]) do
       nil ->
@@ -71,6 +74,7 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   def check(default, _kind, _params, _context), do: default
 
   @doc false
+  @spec check_tool(module() | nil, map(), map()) :: :ok | {:reject, String.t(), boolean()} | :error
   def check_tool(nil, _params, _context), do: :ok
 
   def check_tool(action, params, context) do
@@ -103,6 +107,8 @@ defmodule Jido.AI.Reasoning.ReAct.Guards do
   defp tool_decision(_), do: :error
 
   @doc false
+  @spec release(map(), map(), map(), map()) ::
+          {:ok, map()} | {:ok, map(), [Directive.t() | map() | {:error, term()}]} | {:error, term()}
   def release(envelope, %{stream: true} = turn, %{status: :completed} = result, %{jido_ai_dispatch: dispatch} = context)
       when not is_nil(dispatch) do
     if output?(turn) do

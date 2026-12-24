@@ -21,12 +21,14 @@ defmodule Jido.Joi.Schema do
           | :other
           | :not_schema
 
+  @spec schema?(term()) :: boolean()
   def schema?(value), do: is_struct(value) and not is_nil(Zoi.Type.impl_for(value))
 
   # Map iteration depends on the VM's atom table. Object field order must not
   # enter generated module code or durable fingerprints. Keep ordered schema
   # branches, keyword fields, effects, and default data in their original order.
   @doc false
+  @spec canonicalize_fields(term()) :: term()
   def canonicalize_fields(%module{fields: fields} = schema)
       when module in [Zoi.Types.Map, Zoi.Types.Struct] and is_list(fields) do
     normalized =
@@ -55,6 +57,7 @@ defmodule Jido.Joi.Schema do
   defp canonicalize_struct(%module{} = schema),
     do: module |> struct!(schema |> Map.from_struct() |> canonicalize_fields())
 
+  @spec kind(term()) :: kind()
   def kind(%Zoi.Types.Any{}), do: :any
   def kind(%Zoi.Types.Array{}), do: :array
   def kind(%Zoi.Types.Atom{}), do: :atom
@@ -73,6 +76,7 @@ defmodule Jido.Joi.Schema do
   def kind(%Zoi.Types.Union{}), do: :union
   def kind(value), do: if(schema?(value), do: :other, else: :not_schema)
 
+  @spec map_shaped?(term()) :: boolean()
   def map_shaped?(%Zoi.Types.Map{}), do: true
   def map_shaped?(%Zoi.Types.Struct{}), do: true
   def map_shaped?(%Zoi.Types.Any{}), do: true
@@ -100,67 +104,85 @@ defmodule Jido.Joi.Schema do
 
   def map_shaped?(_), do: false
 
+  @spec fields(term()) :: {:ok, term()} | :error
   def fields(%Zoi.Types.Map{fields: fields}), do: {:ok, fields}
   def fields(%Zoi.Types.Struct{fields: fields}), do: {:ok, fields}
   def fields(%Zoi.Types.Keyword{fields: fields}), do: {:ok, fields}
   def fields(_), do: :error
 
+  @spec map_types(term()) :: {:ok, Zoi.schema(), Zoi.schema()} | :error
   def map_types(%Zoi.Types.Map{key_type: key_type, value_type: value_type}),
     do: {:ok, key_type, value_type}
 
   def map_types(_), do: :error
 
+  @spec unknown_keys(term()) :: term()
   def unknown_keys(%{unrecognized_keys: mode}), do: mode
   def unknown_keys(_), do: :error
 
+  @spec literal(term()) :: {:ok, term()} | :error
   def literal(%Zoi.Types.Literal{value: value}), do: {:ok, value}
   def literal(_), do: :error
 
+  @spec put_fields(schema, term()) :: schema when schema: Zoi.schema()
   def put_fields(%Zoi.Types.Map{} = schema, fields), do: %{schema | fields: fields}
   def put_fields(%Zoi.Types.Struct{} = schema, fields), do: %{schema | fields: fields}
   def put_fields(%Zoi.Types.Keyword{} = schema, fields), do: %{schema | fields: fields}
 
+  @spec inner(term()) :: {:ok, Zoi.schema()} | :error
   def inner(%Zoi.Types.Array{inner: inner}), do: {:ok, inner}
   def inner(%Zoi.Types.Codec{to: inner}), do: {:ok, inner}
   def inner(_), do: :error
 
+  @spec put_inner(schema, Zoi.schema()) :: schema when schema: Zoi.schema()
   def put_inner(%Zoi.Types.Array{} = schema, inner), do: %{schema | inner: inner}
 
+  @spec branches(term()) :: {:ok, [Zoi.schema()]} | :error
   def branches(%Zoi.Types.Union{schemas: schemas}), do: {:ok, schemas}
   def branches(%Zoi.Types.Intersection{schemas: schemas}), do: {:ok, schemas}
   def branches(%Zoi.Types.DiscriminatedUnion{schemas: schemas}), do: {:ok, schemas}
   def branches(_), do: :error
 
+  @spec enum(term()) :: {:ok, term(), term()} | :error
   def enum(%Zoi.Types.Enum{enum_type: type, values: values}), do: {:ok, type, values}
   def enum(_), do: :error
 
+  @spec struct_module(term()) :: {:ok, module()} | :error
   def struct_module(%Zoi.Types.Struct{module: module}), do: {:ok, module}
   def struct_module(_), do: :error
 
+  @spec coerce?(map()) :: term()
   def coerce?(schema), do: Map.get(schema, :coerce, false)
 
+  @spec effects(term()) :: term()
   def effects(%Zoi.Types.Meta{effects: effects}), do: effects
   def effects(%{meta: %Zoi.Types.Meta{effects: effects}}), do: effects
   def effects(_), do: []
 
+  @spec forbidden_state_type?(term()) :: boolean()
   def forbidden_state_type?(schema), do: kind(schema) in [:codec, :lazy, :string_boolean]
 
+  @spec transform_effect?(term()) :: boolean()
   def transform_effect?({:transform, _}), do: true
   def transform_effect?(_), do: false
 
+  @spec validate_stored(term()) :: :ok | {:error, String.t()}
   def validate_stored(schema) do
     if schema?(schema),
       do: validate_stored_value(schema, []),
       else: stored_error("expected a Joi schema", [])
   end
 
+  @spec close(term()) :: term()
   def close(schema), do: rewrite_unknown_keys(schema, :error)
 
   # Resolve JSON field names in the branch that parses them. Global coercion
   # also converts scalar values and can select the wrong union alternative.
+  @spec close_json(term()) :: term()
   def close_json(schema), do: rewrite_unknown_keys(schema, :json)
 
   @doc false
+  @spec validate_closed_fields(map(), [term()], term()) :: :ok | {:error, Zoi.Error.t()}
   def validate_closed_fields(value, allowed, _opts) when is_map(value) do
     case Map.keys(value) -- allowed do
       [] -> :ok

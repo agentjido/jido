@@ -339,6 +339,7 @@ defmodule Jido.Signal do
   end
 
   @doc false
+  @spec __new_from_normalized_attrs__(map()) :: {:ok, t()} | {:error, term()}
   def __new_from_normalized_attrs__(attrs) do
     attrs
     |> Map.put_new_lazy("id", &Jido.Id.uuid7/0)
@@ -473,6 +474,7 @@ defmodule Jido.Signal do
   def normalize_extension_name(name), do: {:error, "invalid extension name #{inspect(name)}"}
 
   @doc false
+  @spec validate_uri_reference(term(), term()) :: :ok | {:error, String.t()}
   def validate_uri_reference(value, _opts) when is_binary(value) do
     if valid_uri_text?(value) do
       case URI.new(value) do
@@ -487,6 +489,7 @@ defmodule Jido.Signal do
   def validate_uri_reference(_value, _opts), do: {:error, "must be a URI-reference"}
 
   @doc false
+  @spec validate_absolute_uri(term(), term()) :: :ok | {:error, String.t()}
   def validate_absolute_uri(value, opts) when is_binary(value) do
     if :binary.match(value, "#") == :nomatch do
       validate_existing_schema_uri(value, opts)
@@ -498,6 +501,7 @@ defmodule Jido.Signal do
   def validate_absolute_uri(_value, _opts), do: {:error, "must be an absolute URI"}
 
   @doc false
+  @spec validate_existing_schema_uri(term(), term()) :: :ok | {:error, String.t()}
   def validate_existing_schema_uri(value, _opts) when is_binary(value) do
     with true <- valid_uri_text?(value),
          {:ok, %URI{scheme: scheme}} when is_binary(scheme) and scheme != "" <- URI.new(value) do
@@ -510,9 +514,11 @@ defmodule Jido.Signal do
   def validate_existing_schema_uri(_value, _opts), do: {:error, "must be an absolute URI"}
 
   @doc false
+  @spec __definition_dataschema_schema__() :: Joi.schema()
   def __definition_dataschema_schema__, do: @definition_dataschema |> Joi.nullable() |> Joi.optional()
 
   @doc false
+  @spec validate_rfc3339(term(), term()) :: :ok | {:error, String.t()}
   def validate_rfc3339(value, _opts) when is_binary(value) do
     with true <- String.valid?(value),
          [prefix, second, fraction, offset] <-
@@ -531,6 +537,7 @@ defmodule Jido.Signal do
   def validate_rfc3339(_value, _opts), do: {:error, "must be an RFC 3339 timestamp"}
 
   @doc false
+  @spec validate_utf8_string(term(), term()) :: :ok | {:error, String.t()}
   def validate_utf8_string(value, _opts) when is_binary(value) do
     cond do
       not String.valid?(value) ->
@@ -547,11 +554,13 @@ defmodule Jido.Signal do
   def validate_utf8_string(_value, _opts), do: {:error, "must be valid UTF-8"}
 
   @doc false
+  @spec __from_wire_map__(map()) :: {:ok, t()} | {:error, term()}
   def __from_wire_map__(map) when is_map(map) do
     with {:ok, attrs} <- normalize_attribute_keys(Map.to_list(map)), do: parse_attrs(attrs, :wire)
   end
 
   @doc false
+  @spec __validate_envelope__(t()) :: Joi.result() | {:error, term()}
   def __validate_envelope__(%__MODULE__{} = signal) do
     with {:ok, extensions} <- normalize_extensions(signal.extensions),
          :ok <- validate_existing_presence(signal) do
@@ -571,6 +580,7 @@ defmodule Jido.Signal do
   defp validate_existing_presence(%__MODULE__{}), do: :ok
 
   @doc false
+  @spec __replace_data__(t(), term()) :: t()
   def __replace_data__(%__MODULE__{data: data} = signal, data), do: signal
 
   def __replace_data__(%__MODULE__{} = signal, data) do
@@ -701,6 +711,7 @@ defmodule Jido.Signal do
   defp normalize_specversion(value), do: value
 
   @doc false
+  @spec __normalize_time__(DateTime.t() | term()) :: String.t() | term()
   def __normalize_time__(%DateTime{} = time), do: DateTime.to_iso8601(time)
   def __normalize_time__(time), do: time
 
@@ -751,6 +762,7 @@ defmodule Jido.Signal do
   end
 
   @doc false
+  @spec validate_media_type(term(), term()) :: :ok | {:error, String.t()}
   def validate_media_type(value, _opts) when is_binary(value) do
     if String.valid?(value) and Regex.match?(@media_type_pattern, value) do
       :ok

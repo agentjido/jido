@@ -36,6 +36,7 @@ defmodule Jido.Signal.Bus.Selector do
   end
 
   @doc false
+  @spec validate_value_size(term(), term()) :: :ok | {:error, String.t()}
   def validate_value_size(value, _opts) when byte_size(value) in 1..@max_value_bytes, do: :ok
 
   def validate_value_size(_value, _opts),

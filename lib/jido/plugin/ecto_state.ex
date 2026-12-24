@@ -23,6 +23,9 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
     defmodule Update do
       @moduledoc "Proposes one Ecto row update in the current Turn."
       use Jido.Agent.Directive
+
+      @type t() :: %__MODULE__{attrs: map()}
+
       @enforce_keys [:attrs]
       defstruct [:attrs]
 

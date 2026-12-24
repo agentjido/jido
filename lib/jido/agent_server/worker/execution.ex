@@ -38,8 +38,10 @@ defmodule Jido.AgentServer.Worker.Execution do
     effect: :effects
   }
 
+  @spec operation(atom(), map(), (-> term())) :: {:next_state, atom(), map()}
   def operation(kind, data, fun), do: start_operation(kind, data, fun, nil)
 
+  @spec durable_operation(atom(), map(), (-> term())) :: {:next_state, atom(), map()}
   def durable_operation(kind, data, fun), do: start_operation(kind, data, fun, data.persistence_timeout)
 
   defp start_operation(kind, data, fun, timeout) do
@@ -59,6 +61,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     {timer, deadline}
   end
 
+  @spec complete_operation(map()) :: :ok | :expired
   def complete_operation(%{task: task, storage_timeout: storage_timeout}) do
     complete_task(task)
 
@@ -72,6 +75,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     end
   end
 
+  @spec shutdown_operation(map() | nil) :: :ok | {:ok, term()} | {:exit, term()} | nil
   def shutdown_operation(nil), do: :ok
 
   def shutdown_operation(%{task: task, storage_timeout: storage_timeout}) do
@@ -79,21 +83,26 @@ defmodule Jido.AgentServer.Worker.Execution do
     Task.shutdown(task, :brutal_kill)
   end
 
+  @spec cancel_timer(map()) :: :ok | non_neg_integer() | false
   def cancel_timer(%{timer: nil}), do: :ok
   def cancel_timer(active), do: Process.cancel_timer(active.timer)
 
+  @spec remaining_wait(:infinity | integer()) :: timeout()
   def remaining_wait(:infinity), do: :infinity
   def remaining_wait(deadline), do: max(0, deadline - System.monotonic_time(:millisecond))
 
+  @spec complete_task(Task.t()) :: :ok
   def complete_task(task) do
     Process.demonitor(task.ref, [:flush])
     Process.unlink(task.pid)
     :ok
   end
 
+  @spec expired?(map()) :: boolean()
   def expired?(%{deadline: :infinity}), do: false
   def expired?(active), do: System.monotonic_time(:millisecond) >= active.deadline
 
+  @spec arm_turn_timer(String.t(), timeout()) :: {:infinity, nil} | {integer(), reference()}
   def arm_turn_timer(_turn_id, :infinity), do: {:infinity, nil}
 
   def arm_turn_timer(turn_id, timeout) do
@@ -102,6 +111,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     {deadline, timer}
   end
 
+  @spec arm_storage_timer(map(), atom(), non_neg_integer()) :: {reference(), integer()}
   def arm_storage_timer(active, event_tag, timeout) do
     cancel_timer(active)
     deadline = System.monotonic_time(:millisecond) + timeout
@@ -109,12 +119,15 @@ defmodule Jido.AgentServer.Worker.Execution do
     {timer, deadline}
   end
 
+  @spec durable_write(atom(), map(), Agent.t(), term()) :: {:next_state, atom(), map()}
   def durable_write(kind, data, agent, receipt) do
     durable_operation(kind, data, fn ->
       Lifecycle.save(data, agent, data.state_version + 1, data.state_version, receipt)
     end)
   end
 
+  @spec publish_durable_revision(map()) ::
+          {:ok, map()} | {:error, :checkpoint_conflict | :checkpoint_unavailable}
   def publish_durable_revision(data) do
     case ServerSupervisor.publish_checkpoint(
            data.activation_state,
@@ -131,6 +144,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     end
   end
 
+  @spec start_durable_worker(map()) :: {:next_state, atom(), map()}
   def start_durable_worker(data) do
     data = put_in(data.active.worker_id, Lifecycle.execution_identity(data))
     owner = self()
@@ -142,6 +156,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     end)
   end
 
+  @spec durable_advance(map()) :: {:next_state, atom(), map()} | {:keep_state, map()}
   def durable_advance(%{active: %{operation: nil} = active} = data) do
     durable_operation(:durable_advance, data, fn ->
       advance_owned_execution(data.runner, active.worker_id, active.worker)
@@ -150,6 +165,7 @@ defmodule Jido.AgentServer.Worker.Execution do
 
   def durable_advance(data), do: {:keep_state, put_in(data.active.advance_pending, true)}
 
+  @spec cleanup(map(), term()) :: {:next_state, atom(), map()}
   def cleanup(data, result) do
     runner = data.runner
     id = data.active.worker_id
@@ -168,6 +184,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     end)
   end
 
+  @spec settle_running_worker(map()) :: {:next_state, atom(), map()}
   def settle_running_worker(data) do
     active = data.active
     runner = data.runner
@@ -194,6 +211,8 @@ defmodule Jido.AgentServer.Worker.Execution do
     operation(:settle, data, fn -> settle_worker(runner, active, config, context) end)
   end
 
+  @spec prepare_turn(Agent.t(), Jido.Signal.t(), map(), map()) ::
+          {:ok, AgentRunner.Prepared.t()} | {:error, term()}
   def prepare_turn(agent, signal, context, data) do
     with {:ok, admitted} <- admit_turn(agent, signal, context, data),
          {:ok, prepared} <- AgentRunner.prepare_admitted(admitted, signal, [], data.plugin_specs) do
@@ -204,6 +223,8 @@ defmodule Jido.AgentServer.Worker.Execution do
     end
   end
 
+  @spec release_handoff(map()) ::
+          {:ok, Jido.Durable.Continuation.released_handoff()} | {:error, term()}
   def release_handoff(data) do
     receipt = data.active.handoff_receipt
     signal = receipt.signal
@@ -226,6 +247,8 @@ defmodule Jido.AgentServer.Worker.Execution do
     end
   end
 
+  @spec start_runic_worker(module(), term(), pid(), AgentRunner.Prepared.t(), keyword(), atom()) ::
+          {:ok, pid(), term(), map()} | {:error, term()}
   def start_runic_worker(runner, id, owner, prepared, exec_opts, kind) do
     instruction = prepared.instruction
 
@@ -245,6 +268,8 @@ defmodule Jido.AgentServer.Worker.Execution do
     end
   end
 
+  @spec topology_acceptance(map(), String.t(), Agent.Address.t() | true) ::
+          {:ok, map()} | {:error, :topology_receipt_capacity}
   def topology_acceptance(accepted, id, sender) do
     # A sender advances its durable outbox before sending a new ID. Any
     # delayed attempt for the previous ID has already passed its admission deadline.
@@ -255,6 +280,7 @@ defmodule Jido.AgentServer.Worker.Execution do
       else: {:error, :topology_receipt_capacity}
   end
 
+  @spec acknowledge_topology_acceptance(map()) :: map()
   def acknowledge_topology_acceptance(%{active: %{topology_acceptance: nil}} = data), do: data
 
   def acknowledge_topology_acceptance(data) do
@@ -266,6 +292,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     |> put_in([:active, :topology_acceptance], nil)
   end
 
+  @spec commit_topology_options(map()) :: keyword()
   def commit_topology_options(data) do
     opts = [agent_revision: data.agent_revision + 1]
 
@@ -275,8 +302,10 @@ defmodule Jido.AgentServer.Worker.Execution do
     end
   end
 
+  @spec append_topology_sends(map(), [map()]) :: map()
   def append_topology_sends(handoffs, sends), do: %{handoffs | outbox: handoffs.outbox ++ sends}
 
+  @spec register_wakes(map()) :: :ok | {:error, term()}
   def register_wakes(%{jido: nil}), do: :ok
 
   def register_wakes(data) do
@@ -288,6 +317,7 @@ defmodule Jido.AgentServer.Worker.Execution do
     )
   end
 
+  @spec durable_wake?(term()) :: boolean()
   def durable_wake?(%Jido.Signal{type: "jido.durable.wake", data: data}) do
     is_map(data) and is_binary(data[:turn_id]) and is_binary(data[:wait_id]) and
       is_integer(data[:deadline])

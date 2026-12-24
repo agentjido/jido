@@ -113,6 +113,7 @@ defmodule Jido.Signal.Bus.DurableSubscription do
   end
 
   @doc false
+  @spec recover(map(), %{optional(String.t()) => Subscriber.t()}) :: map()
   def recover(state, saved) do
     state =
       Enum.reduce(state.subscriptions, state, fn

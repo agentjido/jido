@@ -10,6 +10,10 @@ defmodule Jido.Plugin.Statechart do
   defmodule Commit do
     @moduledoc false
     use Jido.Agent.Directive
+
+    @typedoc "The stable chart session and the effects to run after commit."
+    @type t() :: %__MODULE__{session: map() | nil, effects: list()}
+
     defstruct [:session, effects: []]
   end
 

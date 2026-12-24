@@ -3,8 +3,10 @@ defmodule Jido.Persistence.ETS.Owner do
 
   use GenServer
 
+  @spec start_link(term()) :: GenServer.on_start()
   def start_link(_opts), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
+  @spec ensure_table(atom()) :: :ok
   def ensure_table(name) do
     case GenServer.call(__MODULE__, {:ensure_table, name}) do
       :ok -> :ok

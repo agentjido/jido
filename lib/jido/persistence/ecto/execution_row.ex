@@ -9,6 +9,13 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
 
   # The text columns support SQL queries. The exact binary key includes the
   # distinction between standalone executions and Agent Turns.
+  @spec identity(Jido.Persistence.ContinuationStore.execution_id()) :: %{
+          namespace: binary() | nil,
+          execution_kind: String.t(),
+          execution_id: binary() | nil,
+          agent_id: binary() | nil,
+          partition: binary() | nil
+        }
   def identity({:jido_execution, ns, :durable, :flow, id}) do
     %{
       namespace: AgentRow.text(ns),
@@ -29,6 +36,7 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
     }
   end
 
+  @spec root(Config.t(), Jido.Persistence.ContinuationStore.execution_id(), map()) :: {:ok, map()} | {:error, term()}
   def root(config, id, metadata) do
     {input, rest} = split_input(metadata)
     {json, shape} = AgentState.dump(input)
@@ -51,6 +59,8 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
     end
   end
 
+  @spec metadata(Config.t(), Jido.Persistence.ContinuationStore.execution_id(), map()) ::
+          {:ok, map()} | {:error, :invalid_execution_checkpoint}
   def metadata(config, id, row) do
     with <<_::128>> <- row.run_id,
          <<_::128>> <- row.write_token,
@@ -96,6 +106,7 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
   defp restore_input({:signal, metadata}, data), do: put_in(metadata.signal.data, data)
   defp restore_input({:other, metadata}, _), do: metadata
 
+  @spec fact(Config.t(), binary(), pos_integer(), term(), term(), map()) :: {:ok, map()} | {:error, term()}
   def fact(config, run, revision, hash, value, kind) do
     with :ok <- portable(value),
          {:ok, json, recovery} <- split(config, value) do
@@ -112,6 +123,7 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
     end
   end
 
+  @spec value(Config.t(), map()) :: {:ok, term()} | {:error, :invalid_execution_checkpoint}
   def value(config, row) do
     with {:ok, value} <- restore(config, row.value, row.recovery),
          true <- digest(value) == row.digest,
@@ -127,6 +139,7 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
 
   defp wait_matches?(_, _), do: true
 
+  @spec wait(map()) :: map()
   def wait(%{type: :jido_wait_request} = request) do
     deadline = Jido.Exec.Wait.next_deadline([Jido.Exec.Wait.from_record!(request)])
     wait_fields("request", request.id, deadline, nil, nil)
@@ -148,6 +161,7 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
     }
   end
 
+  @spec tool(Config.t(), term(), binary(), {map(), list()}) :: {:ok, map()} | {:error, term()}
   def tool(config, slot, signature, {%{normalized: _} = output, effects} = result) do
     with :ok <- portable(result),
          {:ok, json, recovery} <- split(config, %{output: output, effects: effects}) do
@@ -163,6 +177,8 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
     end
   end
 
+  @spec tool_result(Config.t(), term(), binary(), map()) ::
+          {:ok, {map(), list()}} | {:error, :invalid_execution_checkpoint | :tool_call_changed_on_replay}
   def tool_result(config, slot, signature, %{signature: signature} = row) do
     with {:ok, %{output: %{normalized: normalized} = output, effects: effects}}
          when is_map(normalized) and is_list(effects) <- restore(config, row.result, row.recovery),
@@ -199,16 +215,22 @@ defmodule Jido.Persistence.Ecto.ExecutionRow do
     end
   end
 
+  @spec json(term()) :: map()
   def json(value), do: value |> box() |> elem(1) |> AgentState.dump() |> elem(0)
 
   defp box(value) when is_map(value) and not is_struct(value), do: {false, value}
   defp box(value), do: {true, %{value: value}}
 
+  @spec encode(Config.t(), term()) :: {:ok, binary()} | {:error, term()}
   def encode(%Config{codec: Term, execution_compression: true}, value), do: Term.encode_compact(value)
   def encode(config, value), do: Config.encode(config, value)
 
+  @spec decode(Config.t(), binary()) :: {:ok, term()} | {:error, term()}
   def decode(config, bytes), do: Config.decode(config, bytes, trusted: true)
+  @spec key(term()) :: binary()
   def key(value), do: :erlang.term_to_binary(value, [:deterministic])
+  @spec digest(term()) :: binary()
   def digest(value), do: :crypto.hash(:sha256, key(value))
+  @spec token() :: binary()
   def token, do: :crypto.strong_rand_bytes(16)
 end

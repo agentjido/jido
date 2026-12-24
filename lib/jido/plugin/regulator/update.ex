@@ -1,6 +1,10 @@
 defmodule Jido.Plugin.Regulator.Update do
   @moduledoc false
   use Jido.Agent.Directive
+
+  @typedoc "Control results completed after the previous tick, or `nil`."
+  @type t() :: %__MODULE__{completed: map() | nil}
+
   defstruct [:completed]
 end
 

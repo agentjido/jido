@@ -7,6 +7,7 @@ defmodule Jido.Plugin.Timer.WallClock do
   end
 
   @doc false
+  @spec wait_until(DateTime.t(), (-> DateTime.t()), (pos_integer() -> :ok | :cancelled)) :: :ok | :cancelled
   def wait_until(time, now, wait_fun) do
     remaining = DateTime.diff(time, now.(), :microsecond)
 

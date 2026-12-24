@@ -1,6 +1,14 @@
 defmodule Jido.Regulator.DSL.Entry do
   @moduledoc false
   defstruct [:name, :check, :fix, :params, :__spark_metadata__]
+
+  @type t() :: %__MODULE__{
+          name: atom() | nil,
+          check: module() | nil,
+          fix: module() | nil,
+          params: term(),
+          __spark_metadata__: Spark.Dsl.Entity.spark_meta() | nil
+        }
 end
 
 defmodule Jido.Regulator.DSL do
@@ -32,6 +40,7 @@ defmodule Jido.Regulator.DSL do
   }
   use Spark.Dsl.Extension, sections: [@section]
 
+  @spec lower!(map()) :: map()
   def lower!(dsl) do
     %{
       every: Extension.get_opt(dsl, [:regulation], :every),
@@ -42,6 +51,7 @@ defmodule Jido.Regulator.DSL do
     |> Jido.Error.unwrap!()
   end
 
+  @spec normalize(term()) :: {:ok, map()} | {:error, term()}
   def normalize(config) do
     with {:ok, config} <- Schema.fields(config, [:every, :mode, :controls], %{mode: :observe, every: nil}),
          true <- config.mode in [:observe, :enforce],
@@ -69,6 +79,7 @@ defmodule Jido.Regulator.DSL do
     end
   end
 
+  @spec verify(map()) :: :ok | {:error, term()}
   def verify(config) do
     with {:ok, _} <- Schema.list(config.controls, &verify_targets/1), do: :ok
   end

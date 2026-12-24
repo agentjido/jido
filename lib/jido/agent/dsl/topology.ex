@@ -33,6 +33,7 @@ defmodule Jido.Agent.DSL.Topology do
   }
   use Spark.Dsl.Extension, sections: [@topology]
 
+  @spec lower(map()) :: %{agents: [map()], connections: [map()]}
   def lower(dsl) do
     alias Spark.Dsl.Extension, as: E
 

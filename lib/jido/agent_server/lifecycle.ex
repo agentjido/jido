@@ -49,16 +49,22 @@ defmodule Jido.AgentServer.Lifecycle do
   alias Jido.Persistence.ContinuationStore
   alias Jido.Trace.Context, as: TraceContext
 
+  @spec max_timeout() :: pos_integer()
   def max_timeout, do: @max_timeout
+  @spec runtime_defaults() :: keyword()
   def runtime_defaults, do: @runtime_defaults
+  @spec runtime_keys() :: [atom()]
   def runtime_keys, do: @runtime_keys
+  @spec startup_keys() :: [atom()]
   def startup_keys, do: @startup_keys
 
+  @spec unique_keyword?(term()) :: boolean()
   def unique_keyword?(value) do
     is_list(value) and Keyword.keyword?(value) and
       Keyword.keys(value) == Enum.uniq(Keyword.keys(value))
   end
 
+  @spec with_turn_timeout(keyword()) :: {:ok, keyword()} | {:error, Jido.Error.ValidationError.t()}
   def with_turn_timeout(opts) do
     if Keyword.has_key?(opts, :turn_timeout) do
       {:ok, opts}
@@ -86,6 +92,7 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec validate_runtime(keyword()) :: :ok | {:error, term()}
   def validate_runtime(opts) do
     with :ok <-
            validate_setting(
@@ -120,25 +127,31 @@ defmodule Jido.AgentServer.Lifecycle do
        else: :ok
   end
 
+  @spec validate_timeout(keyword(), atom(), boolean()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_timeout(opts, key, finite? \\ true) do
     value = Keyword.fetch!(opts, key)
     validate_setting((not finite? or value != :infinity) and validate_wait(value) == :ok, key)
   end
 
+  @spec validate_limit(keyword(), atom()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_limit(opts, key) do
     value = Keyword.fetch!(opts, key)
     validate_setting(value == :infinity or (is_integer(value) and value >= 0), key)
   end
 
+  @spec validate_setting(boolean(), atom()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_setting(true, _key), do: :ok
   def validate_setting(false, key), do: invalid_options("invalid #{key}")
 
+  @spec validate_wait(term()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_wait(:infinity), do: :ok
   def validate_wait(timeout) when is_integer(timeout) and timeout in 0..@max_timeout, do: :ok
 
   def validate_wait(_timeout),
     do: invalid_options("timeout must be in 0..#{@max_timeout} milliseconds or :infinity")
 
+  @spec control_options(term()) ::
+          {:ok, :finish | :cancel, timeout()} | {:error, Jido.Error.ValidationError.t()}
   def control_options(opts) do
     if unique_keyword?(opts) and Keyword.keys(opts) -- [:active, :timeout] == [] do
       active = Keyword.get(opts, :active, :finish)
@@ -152,8 +165,10 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec control_wait(non_neg_integer()) :: non_neg_integer()
   def control_wait(timeout), do: min(@max_timeout, timeout + 1_000)
 
+  @spec turn_context(term(), [atom()]) :: {:ok, map()} | {:error, term()}
   def turn_context(opts, allowed) do
     if unique_keyword?(opts) and Keyword.keys(opts) -- allowed == [] do
       validate_turn_context(opts)
@@ -171,6 +186,8 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec admission_deadline(keyword()) ::
+          {:ok, :infinity | {node(), integer()}} | {:error, Jido.Error.ValidationError.t()}
   def admission_deadline(opts) do
     with {:ok, timeout} <- admission_timeout(opts) do
       deadline =
@@ -182,11 +199,14 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec admission_timeout(keyword()) :: {:ok, timeout()} | {:error, Jido.Error.ValidationError.t()}
   def admission_timeout(opts) do
     timeout = Keyword.get(opts, :admission_timeout, 5_000)
     with :ok <- validate_wait(timeout), do: {:ok, timeout}
   end
 
+  @spec admission_status(:infinity | {node(), integer()}) ::
+          :ok | {:error, :admission_clock_unavailable | :admission_timeout}
   def admission_status(:infinity), do: :ok
 
   def admission_status({origin, _deadline}) when origin != node(),
@@ -198,6 +218,8 @@ defmodule Jido.AgentServer.Lifecycle do
       else: :ok
   end
 
+  @spec queue_decision(map(), term(), non_neg_integer() | :infinity) ::
+          :duplicate | {:overloaded, non_neg_integer()} | :accept
   def queue_decision(postponed, token, limit) do
     count = map_size(postponed)
 
@@ -208,8 +230,10 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec execution_policy(keyword()) :: map()
   def execution_policy(opts), do: opts |> Keyword.delete(:hooks) |> DurableRuntime.execution_policy()
 
+  @spec execution_hooks(keyword(), term()) :: keyword()
   def execution_hooks(hooks, trace) do
     hooks = Enum.map(hooks, fn {name, fun} -> {name, safe_hook(name, fun)} end)
     dispatch = Keyword.get(hooks, :on_dispatch)
@@ -230,6 +254,7 @@ defmodule Jido.AgentServer.Lifecycle do
     end)
   end
 
+  @spec reentrant?(:gen_statem.event_type(), map()) :: boolean()
   def reentrant?(:cast, _data), do: false
   def reentrant?(_type, %{active: nil}), do: false
 
@@ -240,11 +265,13 @@ defmodule Jido.AgentServer.Lifecycle do
     )
   end
 
+  @spec bootstrap_caller?(GenServer.from(), map()) :: boolean()
   def bootstrap_caller?(_from, %{bootstrap: nil}), do: false
 
   def bootstrap_caller?({caller, _}, data),
     do: owned_process?(caller, data.bootstrap.task.pid, [], 0)
 
+  @spec owned_process?(pid(), pid(), [pid()], non_neg_integer()) :: boolean()
   def owned_process?(pid, root, _visited, _depth) when pid == root, do: true
   def owned_process?(pid, _root, _visited, _depth) when pid == self(), do: false
 
@@ -268,10 +295,12 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec outcome_status(term()) :: :cancelled | :timed_out | :failed
   def outcome_status(:cancelled), do: :cancelled
   def outcome_status(:turn_timeout), do: :timed_out
   def outcome_status(_reason), do: :failed
 
+  @spec outcome(map(), non_neg_integer(), atom(), atom(), boolean(), non_neg_integer()) :: map()
   def outcome(active, state_version, status, stage, committed, count) do
     outcome = %{
       turn_id: active.turn_id,
@@ -306,11 +335,17 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec start(map(), :create | :restore) ::
+          {:ok, Jido.Agent.t(), non_neg_integer(), non_neg_integer(), Jido.Persistence.Config.t() | nil, map() | nil,
+           map(), [String.t()]}
+          | {:error, term()}
+          | {:error, Jido.Agent.Runner.stage(), term()}
   def start(data, mode) do
     data |> open_activation(mode) |> remember_start_failure(data)
   end
 
   @doc false
+  @spec init_start_failures() :: :ok
   def init_start_failures do
     :ets.new(@start_failures, [:named_table, :set, :public, read_concurrency: true])
     :ok
@@ -321,6 +356,7 @@ defmodule Jido.AgentServer.Lifecycle do
   # them. Keep the reason by pid in a fixed set of slots, so it stays readable
   # after both exit and the storage stays bounded. A later failure in the same
   # slot replaces it.
+  @spec start_failure(pid()) :: {:ok, term()} | :error
   def start_failure(pid) when is_pid(pid) do
     case :ets.lookup(@start_failures, start_failure_slot(pid)) do
       [{_slot, ^pid, reason}] -> {:ok, reason}
@@ -331,6 +367,7 @@ defmodule Jido.AgentServer.Lifecycle do
   end
 
   @doc false
+  @spec ready_exit(term(), term()) :: {:error, term()}
   def ready_exit(_server, {:timeout, _call}), do: {:error, :timeout}
   def ready_exit(_server, {{:shutdown, reason}, _call}), do: {:error, reason}
 
@@ -395,6 +432,8 @@ defmodule Jido.AgentServer.Lifecycle do
 
   defp topology_owner(_data), do: nil
 
+  @spec save(map(), Jido.Agent.t(), non_neg_integer(), non_neg_integer(), term(), keyword()) ::
+          :ok | {:error, term()}
   def save(data, agent, revision, expected_revision, server_turn, opts \\ []) do
     persistence_opts =
       persistence_options(data) ++
@@ -424,20 +463,25 @@ defmodule Jido.AgentServer.Lifecycle do
     ArgumentError -> :ok
   end
 
+  @spec write_result(result, integer()) :: result | {:error, :indeterminate} when result: term()
   def write_result(result, deadline) do
     if System.monotonic_time(:millisecond) >= deadline,
       do: {:error, :indeterminate},
       else: result
   end
 
+  @spec resumable?(term()) :: boolean()
   def resumable?(reason),
     do: reason not in [:conflict, :indeterminate] and not match?({:indeterminate, _}, reason)
 
+  @spec error(term(), boolean()) :: {:error, %{reason: term(), resumable?: boolean()}}
   def error(reason, resumable?), do: {:error, %{reason: reason, resumable?: resumable?}}
 
+  @spec snapshot(Jido.Agent.t(), non_neg_integer()) :: %{agent: Jido.Agent.t(), state_version: non_neg_integer()}
   def snapshot(agent, revision), do: %{agent: agent, state_version: revision}
 
   @doc false
+  @spec persistence_mode(:ets.tid(), :create | :restore) :: :create | :restore
   def persistence_mode(state, requested) do
     lifetime = :ets.lookup_element(state, :durable_lifetime, 2)
 
@@ -447,6 +491,7 @@ defmodule Jido.AgentServer.Lifecycle do
   end
 
   @doc false
+  @spec restore(:ets.tid(), Jido.Agent.t(), non_neg_integer(), non_neg_integer()) :: true
   def restore(state, agent, revision, agent_revision) do
     # The parent child specification retains this reference across root loss.
     # A separate start has a new reference and still enforces strict :create.
@@ -455,12 +500,16 @@ defmodule Jido.AgentServer.Lifecycle do
     :ets.insert(state, [{:checkpoint, agent, revision}, {:agent_revision, agent_revision}])
   end
 
+  @spec durable_instruction(term()) ::
+          {:ok, Jido.Instruction.t()} | {:error, Jido.Error.ValidationError.t()}
   def durable_instruction(%{instruction: %Jido.Instruction{} = instruction}),
     do: {:ok, instruction}
 
   def durable_instruction(_prepared),
     do: Jido.Error.validation_result(:invalid_prepared_instruction, [], "Prepared Agent work has no instruction")
 
+  @spec accept_continuation(map(), Jido.Agent.Runner.Prepared.t()) ::
+          {:ok, Continuation.direct()} | {:error, term()}
   def accept_continuation(data, prepared) do
     with {:ok, instruction} <- durable_flow_instruction(prepared),
          {:ok, _params} <-
@@ -491,6 +540,10 @@ defmodule Jido.AgentServer.Lifecycle do
            })
   end
 
+  @spec restore_continuation(Jido.Agent.t(), map(), map(), term()) ::
+          {:ok, Jido.Agent.Runner.Prepared.t()}
+          | {:error, term()}
+          | {:error, Jido.Agent.Runner.stage(), term()}
   def restore_continuation(agent, receipt, context, specs) do
     with {:ok, command} <-
            Jido.AgentServer.Command.new_trusted_agent(agent, receipt.admitted_signal, context),
@@ -507,6 +560,8 @@ defmodule Jido.AgentServer.Lifecycle do
          do: {:ok, prepared}
   end
 
+  @spec accept_handoff(map(), Jido.Instruction.t()) ::
+          {:ok, Continuation.accepted_handoff()} | {:error, term()}
   def accept_handoff(data, %Jido.Instruction{} = instruction) do
     with {:ok, receipt} <-
            Continuation.accept_handoff(%{
@@ -522,6 +577,8 @@ defmodule Jido.AgentServer.Lifecycle do
          do: validate_continuation_receipt(data, receipt)
   end
 
+  @spec release_handoff(map(), Continuation.accepted_handoff(), Jido.Agent.Runner.Prepared.t()) ::
+          {:ok, Continuation.released_handoff()} | {:error, term()}
   def release_handoff(data, receipt, prepared) do
     with {:ok, released} <-
            Continuation.release_handoff(receipt, %{
@@ -532,6 +589,10 @@ defmodule Jido.AgentServer.Lifecycle do
          do: validate_continuation_receipt(data, released)
   end
 
+  @spec restore_handoff(Jido.Agent.t(), map(), map(), term()) ::
+          {:ok, Jido.Agent.Runner.Prepared.t()}
+          | {:error, term()}
+          | {:error, Jido.Agent.Runner.stage(), term()}
   def restore_handoff(agent, receipt, context, specs) do
     with {:ok, command} <-
            Jido.AgentServer.Command.new_trusted_agent(agent, receipt.admitted_signal, context),
@@ -549,6 +610,8 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec validate_continuation(Jido.Agent.t(), map() | nil) ::
+          :ok | {:error, term()} | {:error, Jido.Agent.Runner.stage(), term()}
   def validate_continuation(agent, %{status: status} = receipt)
       when status in [:running, :released] do
     with {:ok, specs} <- Jido.Plugin.Normalizer.normalize_all(Jido.Agent.Plugin.declarations(agent)),
@@ -562,12 +625,14 @@ defmodule Jido.AgentServer.Lifecycle do
 
   def validate_continuation(_agent, _receipt), do: :ok
 
+  @spec collect_execution(map()) :: :ok | {:error, term()}
   def collect_execution(data) do
     state = data.activation_state
     turn_id = data.active.turn_id
     ContinuationStore.collect(data.jido, data.active.worker_id, fn -> mark_execution_collected(state, turn_id) end)
   end
 
+  @spec retry_execution_cleanup(map(), [String.t()]) :: :ok | DynamicSupervisor.on_start_child()
   def retry_execution_cleanup(_data, []), do: :ok
 
   def retry_execution_cleanup(data, turn_ids) do
@@ -594,6 +659,7 @@ defmodule Jido.AgentServer.Lifecycle do
     ArgumentError -> :ok
   end
 
+  @spec execution_identity(map()) :: {:jido_execution, term(), term(), String.t(), String.t()}
   def execution_identity(data), do: execution_identity(data, data.active.turn_id)
 
   defp execution_identity(data, turn_id),
@@ -601,6 +667,7 @@ defmodule Jido.AgentServer.Lifecycle do
       {:jido_execution, Jido.Instance.RuntimeStore.instance_namespace(data.jido), data.partition, data.agent.id,
        turn_id}
 
+  @spec prepare_execution(map(), map(), pid()) :: :ok | {:error, term()}
   def prepare_execution(data, receipt, owner) do
     id = execution_identity(data)
 
@@ -616,6 +683,7 @@ defmodule Jido.AgentServer.Lifecycle do
          do: ContinuationStore.prepare(data.jido, id, preparation)
   end
 
+  @spec start_execution(map(), pid(), keyword(), map()) :: term()
   def start_execution(data, owner, hooks, policy) do
     id = execution_identity(data)
 
@@ -641,10 +709,13 @@ defmodule Jido.AgentServer.Lifecycle do
     end
   end
 
+  @spec advance_execution(module(), term()) :: term()
   defdelegate advance_execution(runner, id), to: DurableRuntime, as: :advance
 
+  @spec suspend_execution(module(), term()) :: :ok | {:error, term()}
   defdelegate suspend_execution(runner, id), to: DurableRuntime, as: :suspend
 
+  @spec deliver_wait_input(map(), term()) :: :ok | {:error, term()}
   def deliver_wait_input(data, input) do
     DurableRuntime.accept_input(
       data.jido,
@@ -655,6 +726,7 @@ defmodule Jido.AgentServer.Lifecycle do
     )
   end
 
+  @spec invalid_options(String.t()) :: {:error, Jido.Error.ValidationError.t()}
   def invalid_options(message),
     do: {:error, Jido.Error.validation_error(message, kind: :config)}
 

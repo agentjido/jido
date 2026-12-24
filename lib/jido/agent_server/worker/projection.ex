@@ -5,6 +5,7 @@ defmodule Jido.AgentServer.Worker.Projection do
   alias Jido.AgentServer.{Effects, Status, TurnResult}
   alias Jido.Durable.Continuation
 
+  @spec public_status(atom(), map()) :: Status.t()
   def public_status(phase, data) do
     status = Status.new(phase, data)
 
@@ -14,6 +15,7 @@ defmodule Jido.AgentServer.Worker.Projection do
     end
   end
 
+  @spec redact_status({term(), term()}) :: {term(), term()}
   def redact_status({:data, %{agent: agent} = data}) do
     {:data,
      %{
@@ -37,6 +39,7 @@ defmodule Jido.AgentServer.Worker.Projection do
   defp redact_event(_event), do: :redacted
 
   # Logs name a failure without carrying the values inside its reason.
+  @spec log_reason(term()) :: atom()
   def log_reason(reason) when is_atom(reason), do: reason
   def log_reason(%{code: code}) when is_atom(code) and not is_nil(code), do: code
   def log_reason(%{details: %{code: code}}) when is_atom(code) and not is_nil(code), do: code
@@ -44,17 +47,22 @@ defmodule Jido.AgentServer.Worker.Projection do
   def log_reason(reason) when is_tuple(reason) and is_atom(elem(reason, 0)), do: elem(reason, 0)
   def log_reason(_reason), do: :unknown
 
+  @spec execution_error(String.t(), term()) :: Jido.Error.ExecutionError.t()
   def execution_error(message, reason),
     do: Jido.Error.execution_error(message, %{reason: reason})
 
+  @spec commit_replies(map()) :: [:gen_statem.reply_action()]
   def commit_replies(%{active: %{result: {:handoff, _, _, _}}}), do: []
   def commit_replies(data), do: accepted_reply(data) ++ cancel_replies(data.active, :ok)
 
+  @spec accepted_reply(map()) :: [:gen_statem.reply_action()]
   def accepted_reply(%{active: %{from: nil}}), do: []
   def accepted_reply(data), do: reply(data.active.from, {:ok, reply_turn_result(data)})
+  @spec accepted_reply(map(), TurnResult.status() | nil) :: [:gen_statem.reply_action()]
   def accepted_reply(%{active: %{from: nil}}, _status), do: []
   def accepted_reply(data, status), do: reply(data.active.from, {:ok, turn_result(data, status)})
 
+  @spec turn_result(map(), TurnResult.status() | nil, integer() | nil) :: TurnResult.t()
   def turn_result(data, status \\ nil, completed_at \\ nil) do
     active = data.active
     status = status || turn_status(active.result)
@@ -82,6 +90,7 @@ defmodule Jido.AgentServer.Worker.Projection do
     }
   end
 
+  @spec reply_turn_result(map()) :: TurnResult.t()
   def reply_turn_result(data) do
     turn_id = data.active.turn_id
 
@@ -97,6 +106,7 @@ defmodule Jido.AgentServer.Worker.Projection do
     end
   end
 
+  @spec completed_retry_result(map(), String.t()) :: TurnResult.t()
   def completed_retry_result(data, turn_id) do
     %TurnResult{
       turn_id: turn_id,
@@ -114,6 +124,8 @@ defmodule Jido.AgentServer.Worker.Projection do
     }
   end
 
+  @spec projected_turn_result(map(), tuple(), non_neg_integer(), non_neg_integer() | nil) ::
+          TurnResult.t()
   def projected_turn_result(data, result, agent_revision, persistence_revision) do
     {reply_signal, effects} =
       case result do
@@ -139,6 +151,7 @@ defmodule Jido.AgentServer.Worker.Projection do
     )
   end
 
+  @spec take_reply([Jido.Agent.Directive.t()]) :: {Jido.Signal.t() | nil, [Jido.Agent.Directive.t()]}
   def take_reply(directives) do
     {replies, effects} = Enum.split_with(directives, &match?(%Reply{}, &1))
 
@@ -151,6 +164,7 @@ defmodule Jido.AgentServer.Worker.Projection do
     {reply, effects}
   end
 
+  @spec prepared_reply(Jido.Signal.t() | nil, map()) :: Jido.Signal.t() | nil
   def prepared_reply(nil, _context), do: nil
 
   def prepared_reply(signal, context) do
@@ -160,6 +174,7 @@ defmodule Jido.AgentServer.Worker.Projection do
     end
   end
 
+  @spec effect_context(map()) :: map()
   def effect_context(data) do
     active = data.active
 
@@ -183,21 +198,30 @@ defmodule Jido.AgentServer.Worker.Projection do
     }
   end
 
+  @spec success_candidate_and_directives(
+          {:ok, Jido.Agent.t(), [Jido.Agent.Directive.t()]}
+          | {:handoff, Jido.Agent.t(), Jido.Instruction.t(), [Jido.Agent.Directive.t()]}
+        ) :: {Jido.Agent.t(), [Jido.Agent.Directive.t()]}
   def success_candidate_and_directives({:ok, candidate, directives}), do: {candidate, directives}
   def success_candidate_and_directives({:handoff, candidate, _instruction, directives}), do: {candidate, directives}
 
+  @spec handoff_result?(term()) :: boolean()
   def handoff_result?({:handoff, _candidate, %Jido.Instruction{}, _directives}), do: true
   def handoff_result?(_result), do: false
 
+  @spec handoff_turn_id(map()) :: String.t() | nil
   def handoff_turn_id(%{handoff_receipt: %{id: id}}), do: id
   def handoff_turn_id(_active), do: nil
 
+  @spec handoff_predecessor_id(map()) :: String.t() | nil
   def handoff_predecessor_id(%{handoff_predecessor_id: id}), do: id
   def handoff_predecessor_id(_active), do: nil
 
+  @spec reply(:gen_statem.from() | nil, term()) :: [:gen_statem.reply_action()]
   def reply(nil, _result), do: []
   def reply(from, result), do: [{:reply, from, result}]
 
+  @spec cancel_replies(map(), term()) :: [:gen_statem.reply_action()]
   def cancel_replies(active, result),
     do: Enum.flat_map(active.cancel_waiters, &reply(&1, result))
 

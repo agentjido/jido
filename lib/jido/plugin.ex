@@ -135,11 +135,10 @@ defmodule Jido.Plugin do
   commands do not invoke it.
 
   Agent Server runs each hook in an owned task. All hooks of one Turn share the
-  finite `commit_timeout`. Failure or timeout skips later hooks and Directives.
-  It does not use the Server error policy, and the Server stays ready for the
-  next Turn. Read the failure from `last_effect_outcome` in
-  `Jido.AgentServer.status/2`, with stage `:after_commit`, or from the
-  `[:jido, :agent_server, :effects, :stop]` Telemetry event. The commit and the
+  finite `commit_timeout`. Failure or timeout skips later hooks and Directives,
+  and the Server stays ready for the next Turn. Read the failure from the
+  `[:jido, :agent_server, :effects, :stop]` Telemetry event, whose outcome has
+  stage `:after_commit`. The commit and the
   result already sent to the caller stay intact.
   Hooks are not replayed. Rebuild live state from `Jido.Plugin.Init` on startup
   and runtime replacement. Use Telemetry for optional observation.
@@ -169,6 +168,7 @@ defmodule Jido.Plugin do
   @use_options [:vsn, :option_keys, :id, :sections, :imports]
 
   @doc false
+  @spec owner_callbacks() :: [{:agent | :agent_server | :persistence, keyword(arity())}]
   def owner_callbacks, do: @owner_callbacks
 
   @doc "Defines a Plugin. Implement only the callbacks it needs."

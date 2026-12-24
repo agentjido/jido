@@ -5,12 +5,20 @@ defmodule Jido.Persistence.ContinuationStore.ToolPayload do
   @min_bytes 256
   @tag :jido_tool_payload_refs
 
+  @type payloads :: %{optional(binary()) => binary()}
+  @type catalogue :: {%{optional(binary()) => {term(), binary()}}, :binary.cp() | nil}
+  @type packed :: binary() | {:jido_tool_payload_refs, 1, [binary() | {term(), binary()}]}
+
+  @spec new() :: catalogue()
   def new, do: {%{}, nil}
 
+  @spec add(catalogue(), term(), payloads()) :: catalogue()
   def add(catalogue, slot, payloads), do: add_references(catalogue, payloads, fn _digest -> slot end)
 
+  @spec add_shared(catalogue(), payloads()) :: catalogue()
   def add_shared(catalogue, payloads), do: add_references(catalogue, payloads, &{:shared, &1})
 
+  @spec without_source(catalogue(), term()) :: catalogue()
   def without_source({known, _pattern} = catalogue, source) do
     kept = Map.reject(known, fn {_bytes, {candidate, _digest}} -> candidate == source end)
     if map_size(kept) == map_size(known), do: catalogue, else: compile(kept)
@@ -30,6 +38,7 @@ defmodule Jido.Persistence.ContinuationStore.ToolPayload do
   defp compile(known) when map_size(known) == 0, do: new()
   defp compile(known), do: {known, :binary.compile_pattern(Map.keys(known))}
 
+  @spec payloads(term(), payloads()) :: payloads()
   def payloads(outcome, acc \\ %{}), do: collect(outcome, acc)
 
   defp collect(bytes, acc) when is_binary(bytes) and byte_size(bytes) >= @min_bytes,
@@ -42,8 +51,10 @@ defmodule Jido.Persistence.ContinuationStore.ToolPayload do
   defp collect(tuple, acc) when is_tuple(tuple), do: collect(Tuple.to_list(tuple), acc)
   defp collect(_other, acc), do: acc
 
+  @spec digest(iodata()) :: binary()
   def digest(bytes), do: :crypto.hash(:sha256, bytes)
 
+  @spec pack(binary(), catalogue()) :: packed()
   def pack(bytes, {_refs, nil}), do: bytes
 
   def pack(bytes, {refs, pattern}) do
@@ -65,6 +76,8 @@ defmodule Jido.Persistence.ContinuationStore.ToolPayload do
     Enum.reverse(reversed, [:binary.part(bytes, offset, byte_size(bytes) - offset)])
   end
 
+  @spec unpack(term(), (term() -> {:ok, payloads()} | {:error, term()})) ::
+          {:ok, binary()} | {:error, :invalid_execution_checkpoint}
   def unpack(bytes, _load) when is_binary(bytes), do: {:ok, bytes}
 
   def unpack({@tag, 1, segments}, load) when is_list(segments) do

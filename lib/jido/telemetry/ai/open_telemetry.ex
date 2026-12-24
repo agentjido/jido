@@ -63,10 +63,12 @@ defmodule Jido.Telemetry.AI.OpenTelemetry do
     with_stored_span({:otel, :reasoning, operation_id}, fun)
   end
 
+  @spec with_tool_span(map(), (-> result)) :: result when result: term()
   def with_tool_span(metadata, fun) do
     with_stored_span(span_key(:tool, metadata), fun)
   end
 
+  @spec handle_event([atom(), ...], map(), map(), term()) :: :ok
   def handle_event([:jido, :ai, kind, :start], measurements, metadata, _config)
       when kind in [:agent, :tool] do
     start_owned_span(kind, measurements, metadata)

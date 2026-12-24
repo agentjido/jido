@@ -15,6 +15,7 @@ defmodule Jido.Instance.Cluster do
 
   def configured?(_opts), do: false
 
+  @spec validate(term(), term(), term()) :: {:ok, false | map()} | {:error, Jido.Error.ValidationError.t()}
   def validate(false, _namespace, _persistence), do: {:ok, false}
 
   def validate([mesh: pid] = mesh, namespace,
@@ -49,10 +50,12 @@ defmodule Jido.Instance.Cluster do
     end
   end
 
+  @spec ingress?(term()) :: boolean()
   def ingress?(%{home: home}), do: home != node()
   def ingress?({_owner, cluster}), do: ingress?(cluster)
   def ingress?(_), do: false
 
+  @spec ready?(atom(), pid()) :: boolean()
   def ready?(instance, owner) do
     match?({^owner, %{home: home}} when home == node(), RuntimeStore.instance_cluster(instance)) and
       RuntimeStore.wake_ready?(instance) and
@@ -69,6 +72,7 @@ defmodule Jido.Instance.Cluster do
       )
   end
 
+  @spec local_address?(atom(), Jido.Agent.Address.t()) :: boolean()
   def local_address?(instance, address) do
     case RuntimeStore.instance_cluster(instance) do
       {_, %{mesh: pid}} -> match?({:ok, host, _} when host == node(), Jido.Instance.Mesh.owner(pid, address))
@@ -77,6 +81,7 @@ defmodule Jido.Instance.Cluster do
     end
   end
 
+  @spec require_start(atom(), String.t(), term()) :: :ok | {:error, :cluster_not_home}
   def require_start(instance, id, partition) do
     case RuntimeStore.instance_cluster(instance) do
       {_, %{mesh: _, namespace: namespace}} ->
@@ -87,11 +92,14 @@ defmodule Jido.Instance.Cluster do
     end
   end
 
+  @spec require_local_address(atom(), Jido.Agent.Address.t()) :: :ok | {:error, :cluster_not_home}
   def require_local_address(instance, address) do
     if local_address?(instance, address), do: :ok, else: {:error, :cluster_not_home}
   end
 
+  @spec require_home(term()) :: :ok | {:error, :cluster_not_home | :cluster_unavailable}
   def require_home(instance), do: require_home(instance, false)
+  @spec require_ready_home(term()) :: :ok | {:error, :cluster_not_home | :cluster_unavailable}
   def require_ready_home(instance), do: require_home(instance, true)
 
   defp require_home(instance, ready?) when is_atom(instance) do
@@ -111,6 +119,8 @@ defmodule Jido.Instance.Cluster do
     if ready?(instance, owner), do: :ok, else: {:error, :cluster_unavailable}
   end
 
+  @spec require_managed_activation(term()) ::
+          :ok | {:error, :cluster_not_home | :cluster_unavailable | :cluster_requires_managed_activation}
   def require_managed_activation(nil), do: :ok
 
   def require_managed_activation(instance) when is_atom(instance) do
@@ -159,6 +169,7 @@ defmodule Jido.Instance.Cluster do
 
   defp supervised_by?(_child, _supervisor, []), do: false
 
+  @spec require_instance(term(), atom()) :: :ok | {:error, :cluster_unavailable}
   def require_instance(%{mesh: mesh, namespace: namespace}, name) do
     case Jido.Instance.Mesh.options(mesh) do
       [name: ^name, namespace: ^namespace, cluster: _, persistence: _] -> :ok
@@ -168,6 +179,9 @@ defmodule Jido.Instance.Cluster do
 
   def require_instance(_, _), do: :ok
 
+  @spec require_record(term(), Config.t() | nil, String.t()) ::
+          :ok
+          | {:error, :cluster_home_mismatch | :cluster_home_not_provisioned | {:cluster_home_unavailable, term()}}
   def require_record(%{mesh: _}, _config, _namespace), do: :ok
   def require_record(false, _config, _namespace), do: :ok
   def require_record(_cluster, nil, _namespace), do: :ok
@@ -183,6 +197,7 @@ defmodule Jido.Instance.Cluster do
     end
   end
 
+  @spec change_home(term(), term(), :not_found | {node(), String.t()}, term()) :: :ok | {:error, term()}
   def change_home(profile, namespace, expected, {home, generation} = next)
       when is_binary(namespace) and byte_size(namespace) > 0 do
     with true <- valid_home?(home) and valid_generation?(generation, :required),
@@ -199,6 +214,7 @@ defmodule Jido.Instance.Cluster do
 
   def change_home(_profile, _namespace, _expected, _next), do: {:error, :invalid_cluster_home}
 
+  @spec check_home(term(), term(), term()) :: :ok | {:error, term()}
   def check_home(profile, namespace, {home, generation})
       when is_binary(namespace) and byte_size(namespace) > 0 do
     with true <- valid_home?(home) and valid_generation?(generation, :required),
@@ -267,6 +283,7 @@ defmodule Jido.Instance.Cluster do
   defp valid_generation?(nil, persistence) when persistence in [nil, false], do: true
   defp valid_generation?(value, _persistence), do: is_binary(value) and byte_size(value) > 0
 
+  @spec remote(node(), module(), [term()], atom(), timeout()) :: term()
   def remote(home, module, args, operation, timeout) do
     case :erpc.call(home, module, :__cluster_dispatch__, args, timeout) do
       {:jido_cluster_v1, result} -> result
@@ -285,6 +302,7 @@ defmodule Jido.Instance.Cluster do
 
   # This work can open persistence or wait for an activation. It must never
   # send a Signal. A timeout here proves that the Signal was not dispatched.
+  @spec before_dispatch(timeout(), (-> result), term()) :: result | {:error, term()} when result: term()
   def before_dispatch(timeout, fun, timeout_error \\ :cluster_unavailable) do
     :erpc.call(node(), fun, timeout)
   catch
@@ -294,11 +312,14 @@ defmodule Jido.Instance.Cluster do
     :exit, {:signal, _reason} -> {:error, :cluster_unavailable}
   end
 
+  @spec transport_failure(term(), term()) ::
+          {:error, {:cluster_outcome_unknown, term()} | :cluster_unavailable}
   def transport_failure(operation, reason) when operation in [:call, :cast],
     do: {:error, {:cluster_outcome_unknown, reason}}
 
   def transport_failure(_operation, _reason), do: {:error, :cluster_unavailable}
 
+  @spec portable(term(), term()) :: :ok | {:error, term()}
   def portable(value, error) do
     if Status.process_neutral?(value), do: :ok, else: {:error, error}
   end

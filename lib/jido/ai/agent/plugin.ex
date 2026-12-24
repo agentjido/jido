@@ -1,16 +1,26 @@
 defmodule Jido.AI.Agent.Plugin.Reasoning do
   @moduledoc false
   defstruct [:target, :defaults, :__spark_metadata__]
+
+  @type t() :: %__MODULE__{
+          target: module() | nil,
+          defaults: term(),
+          __spark_metadata__: Spark.Dsl.Entity.spark_meta() | nil
+        }
 end
 
 defmodule Jido.AI.Agent.Plugin.Tool do
   @moduledoc false
   defstruct [:target, :__spark_metadata__]
+
+  @type t() :: %__MODULE__{target: module() | nil, __spark_metadata__: Spark.Dsl.Entity.spark_meta() | nil}
 end
 
 defmodule Jido.AI.Agent.Plugin.Browser do
   @moduledoc false
   defstruct [:config, :__spark_metadata__]
+
+  @type t() :: %__MODULE__{config: term(), __spark_metadata__: Spark.Dsl.Entity.spark_meta() | nil}
 end
 
 defmodule Jido.AI.Agent.Plugin do
@@ -524,6 +534,7 @@ defmodule Jido.AI.Agent.Plugin do
   end
 
   @doc false
+  @spec __schema_defaults__!(map(), term(), term(), Macro.Env.t()) :: map()
   def __schema_defaults__!(defaults, schema, target, caller) do
     case StructuredOutput.normalize_schema(schema) do
       {:ok, wire} -> validate_defaults!(Map.put(defaults, :output_schema, wire), target, caller)

@@ -154,6 +154,7 @@ defmodule Jido.Joi do
     do: fields |> Zoi.object(open_options(opts)) |> Jido.Joi.Schema.canonicalize_fields()
 
   @doc "Extends a schema with deterministic object field order."
+  @spec extend(schema(), schema() | map(), options()) :: schema()
   def extend(schema, fields, opts \\ []),
     do: schema |> Zoi.extend(fields, opts) |> Jido.Joi.Schema.canonicalize_fields()
 
@@ -176,17 +177,28 @@ defmodule Jido.Joi do
     do: module |> Zoi.struct(fields, closed_options(opts)) |> Jido.Joi.Schema.canonicalize_fields()
 
   @doc "Creates an open map schema."
+  @spec map() :: schema()
   def map, do: Zoi.map(open_options([]))
+
+  @doc "Creates an open map schema from options, or from a map of field schemas."
+  @spec map(options() | map()) :: schema()
   def map(opts) when is_list(opts), do: Zoi.map(open_options(opts))
 
   def map(fields),
     do: fields |> Zoi.map(open_options([])) |> Jido.Joi.Schema.canonicalize_fields()
 
+  @doc """
+  Creates an open map schema from field schemas and options, or a map schema
+  from a key schema and a value schema.
+  """
+  @spec map(map() | schema(), options() | schema()) :: schema()
   def map(fields, opts) when is_list(opts),
     do: fields |> Zoi.map(open_options(opts)) |> Jido.Joi.Schema.canonicalize_fields()
 
   def map(key_type, value_type), do: map(key_type, value_type, [])
 
+  @doc "Creates a map schema from a key schema, a value schema and options."
+  @spec map(schema(), schema(), options()) :: schema()
   def map(key_type, value_type, opts),
     do: key_type |> Zoi.map(value_type, open_options(opts)) |> Jido.Joi.Schema.canonicalize_fields()
 
@@ -258,9 +270,11 @@ defmodule Jido.Joi do
   def changed_value?(_error), do: false
 
   @doc false
+  @spec invalid_type_issue(atom()) :: error()
   def invalid_type_issue(type), do: Zoi.Error.invalid_type(type)
 
   @doc false
+  @spec unrecognized_key_issue(atom() | binary() | integer()) :: error()
   def unrecognized_key_issue(key), do: Zoi.Error.unrecognized_key(key)
 
   @doc """

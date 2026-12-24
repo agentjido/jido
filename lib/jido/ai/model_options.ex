@@ -8,10 +8,12 @@ defmodule Jido.AI.ModelOptions do
                 [:output, :output_validation]
   @keys_by_name Map.new(@known_keys, &{Atom.to_string(&1), &1})
 
+  @spec schema() :: Joi.schema()
   def schema do
     Joi.map() |> Joi.transform({__MODULE__, :normalize, []})
   end
 
+  @spec normalize(term(), term()) :: {:ok, %{optional(atom()) => term()}} | {:error, String.t()}
   def normalize(options, _context \\ [])
 
   def normalize(options, _context) when is_map(options) and not is_struct(options) do
