@@ -208,6 +208,19 @@ signal = Jido.Signal.new!("park.visit", %{}, source: "/gate")
 {:ok, result} = Manager.call(manager, "guest-1", signal, turn_id: signal.id, result_handoff: true)
 ```
 
+A call with `result_handoff: true` keeps its result until you acknowledge it.
+Until then, every call to that key returns
+`{:error, :result_acknowledgement_required}`. Read the result by Turn ID,
+record it, and acknowledge it on the key's owner node.
+`Jido.acknowledge_turn_result/3` is not routed and returns
+`{:error, :cluster_not_home}` on other nodes.
+
+```elixir
+{:ok, ^result} = Jido.turn_result(MyApp.Park, address, signal.id)
+owner = Manager.owner_node(manager, "guest-1")
+:ok = :erpc.call(owner, Jido, :acknowledge_turn_result, [MyApp.Park, address, signal.id])
+```
+
 `Manager.owner_node/2` returns the key's current owner, or
 `{:error, :not_found}` for a key outside the catalogue.
 `Jido.Cluster.Topology.owner_node/3` previews the owner for a membership
