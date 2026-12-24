@@ -20,10 +20,12 @@ defmodule Jido.Examples.ReleaseReview.ExperimentTest do
     assert careless == %{control | unsupported_claims: 2}
   end
 
-  test "replay the exact requests and reject a reordered discussion" do
+  test "replay accepts the original review and rejects a change to any one input" do
     assert {:ok, {:ok, metrics}, recording} = Experiment.record()
     saved = recording |> Jason.encode!() |> Jason.decode!()
     assert {:ok, {:ok, ^metrics}} = Experiment.replay(saved)
     assert {:error, {:request_mismatch, [:messages]}} = Experiment.replay(saved, order: :warning_first)
+    assert {:error, {:request_mismatch, [:messages]}} = Experiment.replay(saved, ops: :cautious)
+    assert {:error, {:request_mismatch, [:model]}} = Experiment.replay(saved, model: "offline:invent")
   end
 end
