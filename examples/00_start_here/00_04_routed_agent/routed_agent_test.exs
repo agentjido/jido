@@ -3,6 +3,7 @@ Code.require_file("routed_agent.ex", __DIR__)
 defmodule Jido.Examples.StartHere.RoutedExpenseTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.StartHere.RoutedExpense
 

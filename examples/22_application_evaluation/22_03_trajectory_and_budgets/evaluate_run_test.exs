@@ -3,6 +3,7 @@ Code.require_file("evaluate_run.ex", __DIR__)
 defmodule Jido.Examples.Evaluation.RunChecksTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Evaluation.RunChecks
 

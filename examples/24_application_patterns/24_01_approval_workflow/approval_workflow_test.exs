@@ -9,6 +9,7 @@ Code.require_file("approval_workflow.ex", __DIR__)
 defmodule Jido.Examples.Applications.ApprovalWorkflowTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ApprovalWorkflow, as: Example
 

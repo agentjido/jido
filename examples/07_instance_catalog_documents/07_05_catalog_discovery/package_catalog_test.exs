@@ -3,6 +3,7 @@ Code.require_file("package_catalog.ex", __DIR__)
 defmodule Jido.Examples.PackageCatalogTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Catalog
   alias Jido.Catalog.Discovery

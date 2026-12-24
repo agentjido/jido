@@ -3,6 +3,7 @@ Code.require_file("human_review.ex", __DIR__)
 defmodule Jido.Examples.Guardrails.HumanReviewTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Durable
   alias Jido.Durable.Status

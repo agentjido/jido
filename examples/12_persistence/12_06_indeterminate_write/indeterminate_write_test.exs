@@ -4,6 +4,7 @@ Code.require_file("indeterminate_write_probe.ex", __DIR__)
 defmodule Jido.Examples.Persistence.IndeterminateWriteTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Persistence.IndeterminateWrite, as: Probe
   alias Jido.Examples.Persistence.IndeterminateStore

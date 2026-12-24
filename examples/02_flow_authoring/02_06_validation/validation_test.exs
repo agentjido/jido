@@ -3,6 +3,7 @@ Code.require_file("validation.ex", __DIR__)
 defmodule Jido.Examples.Compilation.ValidationTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "rejects missing result references and dependency cycles" do
     module = Jido.Examples.Compilation.Validation

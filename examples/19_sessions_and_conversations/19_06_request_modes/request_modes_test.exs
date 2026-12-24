@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.RequestModesTest do
   use ExUnit.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer, as: Server
   alias Jido.Examples.AI.RequestModes

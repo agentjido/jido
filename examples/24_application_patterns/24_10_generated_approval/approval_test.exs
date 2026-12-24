@@ -3,6 +3,7 @@ Code.require_file("approval.ex", __DIR__)
 defmodule Jido.Examples.GeneratedApprovalTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer, as: Server
   alias Jido.Examples.GeneratedApproval.{Release, Review}

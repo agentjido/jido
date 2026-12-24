@@ -3,6 +3,7 @@ Code.require_file("pure_hosted_parity.ex", __DIR__)
 defmodule Jido.Examples.AgentServer.PureHostedParityTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Directive.Reply
   alias Jido.AgentServer

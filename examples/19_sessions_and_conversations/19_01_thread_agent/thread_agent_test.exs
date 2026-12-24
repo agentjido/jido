@@ -4,6 +4,7 @@ defmodule Jido.Examples.Conversation.ThreadValueTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Conversation.ThreadValue
   alias Jido.Thread

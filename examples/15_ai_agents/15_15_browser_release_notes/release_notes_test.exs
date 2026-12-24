@@ -10,6 +10,7 @@ defmodule Jido.Examples.AI.BrowserReleaseNotesTest do
   alias Jido.Examples.AI.BrowserReleaseNotes.{OfflineBrowser, ScriptedClient}
 
   @moduletag :integration
+  @moduletag :example
 
   defmodule TransportProbe do
     @behaviour Jido.AI.Browser

@@ -4,6 +4,7 @@ Code.require_file("trim_and_compact.ex", __DIR__)
 defmodule Jido.Examples.ContextMemory.TrimAndCompactTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ContextMemory.TrimAndCompact
   alias Jido.Examples.Support.OfflineInferenceClient

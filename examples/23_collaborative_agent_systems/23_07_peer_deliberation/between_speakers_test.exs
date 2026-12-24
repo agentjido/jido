@@ -4,6 +4,7 @@ Code.require_file("between_speakers.ex", __DIR__)
 defmodule Jido.Examples.ReleaseReview.BetweenSpeakersTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ReleaseReview.{BetweenSpeakers, Panel}
 

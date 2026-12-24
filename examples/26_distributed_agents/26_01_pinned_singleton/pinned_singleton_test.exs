@@ -6,6 +6,7 @@ defmodule Jido.Examples.DistributedAgents.PinnedSingletonTest do
   use Jido.Test.AgentServer.PeerCase, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer

@@ -4,6 +4,7 @@ Code.require_file("flow_directives.ex", __DIR__)
 defmodule Jido.Examples.Workflow.FlowDirectivesTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.FlowDirectives, as: Example
   alias Jido.Examples.FlowDirectives.Effects

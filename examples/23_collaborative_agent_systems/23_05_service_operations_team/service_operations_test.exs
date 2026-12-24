@@ -3,6 +3,7 @@ Code.require_file("service_operations.ex", __DIR__)
 defmodule Jido.Examples.Collaboration.ServiceOperationsTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Durable
   alias Jido.Durable.Status

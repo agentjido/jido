@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.OfflineTestingTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.AI.OfflineTesting.{Agent, ScriptedClient}

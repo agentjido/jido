@@ -4,6 +4,7 @@ defmodule Jido.Examples.AI.ModelHelpersTest do
   use Jido.Test.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.ModelHelpers.{FastAgent, PinnedAgent}
 

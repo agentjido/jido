@@ -4,6 +4,7 @@ Code.require_file("persistent_agent.ex", __DIR__)
 defmodule Jido.Examples.Persistence.CheckpointIdentityTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Persistence.CheckpointIdentity, as: Probe
   alias Jido.Persistence

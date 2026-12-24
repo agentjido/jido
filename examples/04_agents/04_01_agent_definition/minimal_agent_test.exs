@@ -3,6 +3,7 @@ Code.require_file("minimal_agent.ex", __DIR__)
 defmodule Jido.Examples.Basic.MinimalAgentTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.MinimalAgent
 
   test "direct and live execution agree on route defaults and Signal overrides", %{jido: jido} do

@@ -5,6 +5,7 @@ Code.require_file("../support/durable_peer.exs", __DIR__)
 defmodule Jido.Examples.Durable.SavedAgentTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   @moduletag :peer
   @moduletag :tmp_dir

@@ -3,6 +3,7 @@ Code.require_file("definition_changes.ex", __DIR__)
 defmodule Jido.Examples.Runtime.DefinitionChangesTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer.{Snapshot, TurnResult}

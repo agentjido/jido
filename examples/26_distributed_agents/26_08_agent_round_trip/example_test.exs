@@ -7,6 +7,7 @@ defmodule Jido.Examples.DistributedAgents.RoundTripTest do
   use Jido.Test.AgentServer.PeerCase, async: false
 
   @moduletag :integration
+  @moduletag :example
   @moduletag :tmp_dir
 
   alias Jido.Agent.Address

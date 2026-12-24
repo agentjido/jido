@@ -4,6 +4,7 @@ Code.require_file("offline_model_judge.ex", __DIR__)
 defmodule Jido.Examples.Evaluation.OfflineJudgeTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Evaluation.OfflineJudge
   alias Jido.Examples.Support.OfflineInferenceClient

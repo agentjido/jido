@@ -3,6 +3,7 @@ Code.require_file("compiled_program.ex", __DIR__)
 defmodule Jido.Examples.Compilation.CompiledProgramTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "keeps Map and Choice as two shallow named components" do
     flow = apply(Jido.Examples.Compilation.CompiledProgram, :flow, [])

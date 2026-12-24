@@ -3,6 +3,7 @@ Code.require_file("data_defined_agent.ex", __DIR__)
 defmodule Jido.Examples.Basic.DataDefinedAgentTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent
   alias Jido.AgentServer, as: Server

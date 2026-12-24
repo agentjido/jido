@@ -4,6 +4,7 @@ Code.require_file("persisted_state.ex", __DIR__)
 defmodule Jido.Examples.Persistence.PluginStateConversionTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Persistence.PluginStateConversion.Agent, as: ExampleAgent
   alias Jido.Persistence

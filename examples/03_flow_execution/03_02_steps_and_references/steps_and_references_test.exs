@@ -3,6 +3,7 @@ Code.require_file("steps_and_references.ex", __DIR__)
 defmodule Jido.Examples.Execution.StepsAndReferencesTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "references connect three Action nodes" do
     flow = Jido.Examples.Execution.StepsAndReferences

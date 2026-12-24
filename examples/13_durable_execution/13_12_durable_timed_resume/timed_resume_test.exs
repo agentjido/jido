@@ -3,6 +3,7 @@ Code.require_file("timed_resume.ex", __DIR__)
 defmodule Jido.Examples.Durability.TimedResumeTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Durable
   alias Jido.Durable.Status

@@ -40,6 +40,7 @@ end
 defmodule Jido.Examples.Runtime.TurnControlTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.TurnControl
   alias Jido.Test.Examples.Runtime.TurnControlBlockingAgent

@@ -4,6 +4,7 @@ defmodule Jido.Examples.AI.JSONAgentTest do
   use Jido.Test.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.JSONAgent
 

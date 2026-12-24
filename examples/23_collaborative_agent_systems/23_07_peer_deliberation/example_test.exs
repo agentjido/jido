@@ -3,6 +3,7 @@ Code.require_file("example.ex", __DIR__)
 defmodule Jido.Examples.ReleaseReview.PanelTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ReleaseReview.Panel
 

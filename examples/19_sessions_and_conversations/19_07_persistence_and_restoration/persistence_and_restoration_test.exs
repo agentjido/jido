@@ -5,6 +5,7 @@ defmodule Jido.Examples.Conversation.RestorationTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Conversation.{RestorableAgent, Restoration}
   alias Jido.Examples.Support.OfflineInferenceClient

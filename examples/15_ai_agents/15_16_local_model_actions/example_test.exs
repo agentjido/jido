@@ -4,6 +4,7 @@ Code.require_file("example.ex", __DIR__)
 defmodule Jido.Examples.ReleaseReview.LocalVoteTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ReleaseReview.LocalVote
   alias Jido.Examples.Support.ScriptedObject

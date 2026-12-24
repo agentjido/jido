@@ -4,6 +4,7 @@ defmodule Jido.Examples.Conversation.FailedAndIncompleteTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AI.Thread.Projection
   alias Jido.Examples.Conversation.FailedAndIncomplete

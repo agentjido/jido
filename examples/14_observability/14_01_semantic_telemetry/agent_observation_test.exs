@@ -4,6 +4,7 @@ Code.require_file("turn_observation.ex", __DIR__)
 defmodule Jido.Examples.Runtime.AgentObservationTest do
   use Jido.Test.Agent.Case
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :runtime
   alias Jido.Examples.TurnObservation, as: Example

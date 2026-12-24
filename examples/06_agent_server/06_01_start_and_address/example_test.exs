@@ -4,6 +4,7 @@ Code.require_file("application.ex", __DIR__)
 defmodule Jido.Examples.OTPSupervisionTest do
   use Jido.Test.Agent.BasicSDKCase
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.OTPSupervision.{Application, Counter}
   alias Jido.Examples.OTPSupervision.Jido, as: Runtime
   alias Jido.AgentServer.Supervisor, as: ServerSupervisor

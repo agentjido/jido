@@ -4,6 +4,7 @@ Code.require_file("plugin_dsl.ex", __DIR__)
 defmodule Jido.Examples.Plugins.DSLTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent, as: CoreAgent
   alias Jido.Catalog

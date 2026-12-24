@@ -4,6 +4,7 @@ Code.require_file("inbox.ex", __DIR__)
 defmodule Jido.Examples.Applications.InboxTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Applications.Inbox.{Agent, Sensor}
   alias Jido.Plugin.SensorManager
   alias Jido.Plugin.SensorManager.Runtime

@@ -3,6 +3,7 @@ Code.require_file("testing_actions.ex", __DIR__)
 defmodule Jido.Examples.Actions.TestingActionsTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Actions.TestingActions.ApplyDiscount
 

@@ -3,6 +3,7 @@ Code.require_file("compensation.ex", __DIR__)
 defmodule Jido.Examples.Patterns.CompensationTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   setup do
     ledger = Module.concat(__MODULE__, Ledger)

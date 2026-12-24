@@ -3,6 +3,7 @@ Code.require_file("session_rollover.ex", __DIR__)
 defmodule Jido.Examples.ContextMemory.SessionRolloverTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ContextMemory.SessionRollover
 

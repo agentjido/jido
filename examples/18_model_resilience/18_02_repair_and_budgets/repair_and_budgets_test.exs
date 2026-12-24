@@ -4,6 +4,7 @@ Code.require_file("../support/resilient_agent.ex", __DIR__)
 defmodule Jido.Examples.ModelResilience.RepairAndBudgetsTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ModelResilience.{ResilientAgent, ScriptedInferenceClient}
 

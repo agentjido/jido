@@ -3,6 +3,7 @@ Code.require_file("pure_counter.ex", __DIR__)
 defmodule Jido.Examples.PureCounterTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.PureCounter
 

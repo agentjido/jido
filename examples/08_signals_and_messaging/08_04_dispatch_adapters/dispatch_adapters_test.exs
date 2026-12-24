@@ -3,6 +3,7 @@ Code.require_file("dispatch_adapters.ex", __DIR__)
 defmodule Jido.Examples.Signals.DispatchAdaptersTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.DispatchAdapters
   alias Jido.Signal.Dispatch

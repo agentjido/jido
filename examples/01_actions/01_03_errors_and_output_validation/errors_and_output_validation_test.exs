@@ -3,6 +3,7 @@ Code.require_file("errors_and_output_validation.ex", __DIR__)
 defmodule Jido.Examples.Actions.ErrorsAndOutputValidationTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Actions.ErrorsAndOutputValidation.CheckShipment
 

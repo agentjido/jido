@@ -10,6 +10,7 @@ defmodule Jido.Examples.SharedBlackboardSwarmTest do
   alias Jido.Plugin.Blackboard.Client
 
   @moduletag :integration
+  @moduletag :example
   @timeout 15_000
 
   for counter_count <- [20, 100] do

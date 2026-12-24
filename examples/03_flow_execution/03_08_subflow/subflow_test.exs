@@ -3,6 +3,7 @@ Code.require_file("subflow.ex", __DIR__)
 defmodule Jido.Examples.Execution.SubflowTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one child Flow compiles to one Subflow node" do
     flow = Jido.Examples.Execution.Subflow

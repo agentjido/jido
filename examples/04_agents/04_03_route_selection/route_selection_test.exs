@@ -3,6 +3,7 @@ Code.require_file("route_selection.ex", __DIR__)
 defmodule Jido.Examples.Basic.RouteSelectionTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.RouteSelection, as: Router
 

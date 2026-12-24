@@ -57,6 +57,7 @@ end
 defmodule Jido.Examples.Runtime.BusDeliveryTest do
   use Jido.Test.Agent.FeatureSDKCase
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :runtime
   alias Jido.Examples.BusDelivery

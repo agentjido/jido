@@ -4,6 +4,7 @@ Code.require_file("chat_application.ex", __DIR__)
 defmodule Jido.Examples.Patterns.LiveChatTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Patterns.LiveChat
 

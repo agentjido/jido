@@ -3,6 +3,7 @@ Code.require_file("runtime_admission.ex", __DIR__)
 defmodule Jido.Examples.Plugins.RuntimeAdmissionTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Plugins.RuntimeAdmission.{Agent, Plugin}
   alias Jido.Signal
 

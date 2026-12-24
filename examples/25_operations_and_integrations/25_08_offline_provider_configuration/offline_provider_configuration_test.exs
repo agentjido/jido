@@ -6,6 +6,7 @@ defmodule Jido.Examples.Operations.ProviderConfigurationTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Operations.{MissingCredentialsClient, ProviderConfiguration}
   alias Jido.Examples.Support.OfflineInferenceClient

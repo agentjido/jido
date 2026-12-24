@@ -3,6 +3,7 @@ Code.require_file("ordered_batch.ex", __DIR__)
 defmodule Jido.Examples.Workflow.OrderedBatchTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.OrderedBatch, as: Example
 

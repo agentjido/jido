@@ -7,6 +7,7 @@ defmodule Jido.Examples.AI.Streaming.ToolProgressTest do
   alias Jido.Test.Examples.AIModel
 
   @moduletag :integration
+  @moduletag :example
   setup :set_mimic_global
   setup :verify_on_exit!
 

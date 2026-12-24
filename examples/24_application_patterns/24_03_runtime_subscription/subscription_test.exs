@@ -4,6 +4,7 @@ Code.require_file("subscription.ex", __DIR__)
 defmodule Jido.Examples.Applications.SubscriptionTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Applications.Subscription.{Agent, Plugin, Runtime}
 
   test "committed state and version rebuild resources after replacement", %{jido: jido} do

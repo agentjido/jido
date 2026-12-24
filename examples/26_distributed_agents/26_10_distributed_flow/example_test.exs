@@ -6,6 +6,7 @@ Code.require_file("../support/peer_hosts.exs", __DIR__)
 defmodule Jido.Examples.DistributedAgents.DistributedFlowTest do
   use Jido.Test.AgentServer.PeerCase, async: false
   @moduletag :integration
+  @moduletag :example
   @moduletag peer_count: 3
 
   alias Jido.Examples.DistributedAgents.{DistributedFlow, PeerHosts}

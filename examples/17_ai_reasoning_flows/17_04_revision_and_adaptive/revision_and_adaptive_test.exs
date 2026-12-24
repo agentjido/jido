@@ -6,6 +6,7 @@ defmodule Jido.Examples.AI.Reasoning.RevisionAndAdaptiveTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.Reasoning.{RevisionAndAdaptive, StructuredReasoningClient}
 

@@ -3,6 +3,7 @@ Code.require_file("queue.ex", __DIR__)
 defmodule Jido.Examples.QueueTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Queue.{Controls, SetLimit, Watcher}
 

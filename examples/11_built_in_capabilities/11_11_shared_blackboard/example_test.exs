@@ -9,6 +9,7 @@ defmodule Jido.Examples.SharedBlackboardTest do
   alias Jido.Examples.SharedBlackboard.{Counter, Desk, JobBoard, StoreFixture}
 
   @moduletag :integration
+  @moduletag :example
 
   for adapter <- [:ets, :mnesia, :ecto] do
     test "a job board restores its count when the owner reopens with #{adapter}" do

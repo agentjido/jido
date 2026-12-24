@@ -6,6 +6,7 @@ Code.require_file("example.ex", __DIR__)
 defmodule Jido.Examples.ModelResilience.SharedBudgetTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AI
   alias Jido.Examples.ModelResilience.SharedBudget

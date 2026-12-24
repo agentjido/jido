@@ -3,6 +3,7 @@ Code.require_file("isolation.ex", __DIR__)
 defmodule Jido.Examples.InstanceIsolationTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.InstanceIsolation

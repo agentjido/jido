@@ -3,6 +3,7 @@ Code.require_file("compile_to_runic.ex", __DIR__)
 defmodule Jido.Examples.Execution.CompileToRunicTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "compile exposes the Runic workflow and direct execution projects a Jido result" do
     example = Jido.Examples.Execution.CompileToRunic

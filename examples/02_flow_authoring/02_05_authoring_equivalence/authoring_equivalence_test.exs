@@ -3,6 +3,7 @@ Code.require_file("authoring_equivalence.ex", __DIR__)
 defmodule Jido.Examples.Compilation.AuthoringEquivalenceTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "DSL, data, and JSON produce equal values and identities" do
     module = Jido.Examples.Compilation.AuthoringEquivalence

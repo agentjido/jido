@@ -6,6 +6,7 @@ Code.require_file("scripted_client.ex", __DIR__)
 defmodule Jido.Examples.Patterns.SupportDeskTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Patterns.SupportDesk

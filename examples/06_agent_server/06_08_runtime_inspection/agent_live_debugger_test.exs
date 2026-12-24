@@ -32,6 +32,7 @@ end
 defmodule Jido.Examples.Runtime.AgentLiveDebuggerTest do
   use Jido.Test.Agent.FeatureSDKCase
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :runtime
   @moduletag complexity: 3

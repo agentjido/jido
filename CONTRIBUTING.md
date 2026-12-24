@@ -33,6 +33,10 @@ mix test.ci
 mix quality
 ```
 
+On Elixir 1.20, `mix plumbline` runs the Plumbline standard in `.plumbline.exs`,
+as CI does. A change to a public module's functions, specs, types or struct
+fields also needs a matching change to its contract under `test/plumbline/`.
+
 Use the focused commands in [AGENTS.md](AGENTS.md) for authoring, property,
 system, performance, service, and live-provider changes. External-service and
 paid-provider checks require an approved test environment.

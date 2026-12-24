@@ -3,6 +3,7 @@ Code.require_file("choice.ex", __DIR__)
 defmodule Jido.Examples.Execution.ChoiceTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Choice compiles to one Choice node" do
     flow = Jido.Examples.Execution.Choice

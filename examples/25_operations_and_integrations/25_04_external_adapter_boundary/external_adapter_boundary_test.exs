@@ -4,6 +4,7 @@ defmodule Jido.Examples.Operations.ExternalAdapterBoundaryTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Operations.{ExternalDeliveryFlow, LocalDeliveryService}
 

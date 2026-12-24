@@ -417,12 +417,7 @@ defmodule Jido.MixProject do
       # Development and test tools
       {:covenant, "~> 0.2.0", only: [:dev, :test], runtime: false},
       {:credence, "~> 0.8.1", only: [:dev, :test], runtime: false},
-      # Use the same Plumbline revision for full and required-only CI.
-      {:plumbline,
-       github: "agentjido/plumbline",
-       ref: "0bf2c484f1c608a85fc547763d8e55b5b3e2af49",
-       only: plumbline_envs(),
-       runtime: false},
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_dna, "~> 1.5", only: [:dev, :test], runtime: false},

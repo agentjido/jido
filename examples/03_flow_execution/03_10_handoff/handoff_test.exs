@@ -3,6 +3,7 @@ Code.require_file("handoff.ex", __DIR__)
 defmodule Jido.Examples.Execution.HandoffTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Handoff compiles to one Handoff node and returns its successor" do
     flow = Jido.Examples.Execution.Handoff

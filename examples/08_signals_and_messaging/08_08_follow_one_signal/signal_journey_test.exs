@@ -3,6 +3,7 @@ Code.require_file("signal_journey.ex", __DIR__)
 defmodule Jido.Examples.Signals.SignalJourneyTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer

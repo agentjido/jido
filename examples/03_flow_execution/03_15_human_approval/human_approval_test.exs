@@ -3,6 +3,7 @@ Code.require_file("human_approval.ex", __DIR__)
 defmodule Jido.Examples.Patterns.HumanApprovalTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   test "completes one addressed approval" do
     host = Jido.Test.Exec.WaitHost

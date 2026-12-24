@@ -3,6 +3,7 @@ Code.require_file("portable_values.ex", __DIR__)
 defmodule Jido.Examples.PortableValuesTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.PortableValues
 

@@ -4,6 +4,7 @@ Code.require_file("../support/durable_completion_probe.exs", __DIR__)
 defmodule Jido.Examples.Durable.SavedCompletionTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   @moduletag :tmp_dir
   alias Jido.Examples.Durable.SavedCompletion, as: Example

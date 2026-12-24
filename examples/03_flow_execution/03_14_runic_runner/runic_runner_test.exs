@@ -3,6 +3,7 @@ Code.require_file("runic_runner.ex", __DIR__)
 defmodule Jido.Examples.Execution.RunicRunnerTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   test "Runic Runner can dispatch one compiled workflow unit at a time" do
     flow = Jido.Examples.Execution.RunicRunner

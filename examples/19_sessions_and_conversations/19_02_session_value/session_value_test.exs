@@ -4,6 +4,7 @@ defmodule Jido.Examples.AI.SessionValueTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.SessionValue
 

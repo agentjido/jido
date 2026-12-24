@@ -3,6 +3,7 @@ Code.require_file("map.ex", __DIR__)
 defmodule Jido.Examples.Execution.MapTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Map compiles to one Map node and keeps item order" do
     flow = Jido.Examples.Execution.Map

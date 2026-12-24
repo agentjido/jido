@@ -3,6 +3,7 @@ Code.require_file("support/concurrency_probe.exs", __DIR__)
 defmodule Jido.Examples.Workflow.OrderedBatchConcurrencyTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   test "keeps four Map items active and returns ordered output" do
     input = Enum.to_list(1..100)

@@ -3,6 +3,7 @@ Code.require_file("nested_flow.ex", __DIR__)
 defmodule Jido.Examples.Workflow.NestedFlowTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.NestedFlow, as: Example
 

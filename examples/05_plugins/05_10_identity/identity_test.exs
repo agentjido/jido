@@ -5,6 +5,7 @@ Code.require_file("identity.ex", __DIR__)
 defmodule Jido.Examples.Plugins.IdentityTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer, as: Server
   alias Jido.Signal

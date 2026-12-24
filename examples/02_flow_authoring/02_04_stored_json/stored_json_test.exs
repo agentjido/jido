@@ -3,6 +3,7 @@ Code.require_file("stored_json.ex", __DIR__)
 defmodule Jido.Examples.Compilation.StoredJSONTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   setup do
     publication = :persistent_term.get({:jido, :catalog}, :not_ready)

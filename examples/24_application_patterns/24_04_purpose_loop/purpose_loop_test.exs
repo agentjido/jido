@@ -4,6 +4,7 @@ Code.require_file("purpose_loop.ex", __DIR__)
 defmodule Jido.Examples.Applications.PurposeLoopTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
   alias Jido.Persistence
   alias Jido.Plugin.Timer
   alias Jido.Examples.Applications.PurposeLoop.{Agent, Signals}

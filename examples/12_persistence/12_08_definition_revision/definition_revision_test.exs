@@ -3,6 +3,7 @@ Code.require_file("definition_revision.ex", __DIR__)
 defmodule Jido.Examples.Persistence.DefinitionRevisionTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.DefinitionRevision, as: Example
   alias Jido.Persistence

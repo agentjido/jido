@@ -4,6 +4,7 @@ defmodule Jido.Examples.Operations.PersistenceSelectionTest do
   use ExUnit.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Operations.PersistenceSelection
   alias Jido.Persistence.Config

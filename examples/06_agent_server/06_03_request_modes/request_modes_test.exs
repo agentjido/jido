@@ -40,6 +40,7 @@ end
 defmodule Jido.Examples.Runtime.RequestModesTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.RequestModes
   alias Jido.Test.Examples.Runtime.RequestModesBlockingAgent

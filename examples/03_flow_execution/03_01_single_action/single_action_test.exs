@@ -3,6 +3,7 @@ Code.require_file("single_action.ex", __DIR__)
 defmodule Jido.Examples.Execution.SingleActionTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Action compiles and runs as one Action node" do
     action = Jido.Examples.Execution.SingleAction.Add

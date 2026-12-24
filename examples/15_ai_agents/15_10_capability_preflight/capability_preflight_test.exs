@@ -6,6 +6,7 @@ defmodule Jido.Examples.AI.CapabilityPreflightTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.CapabilityPreflight
   alias Jido.Examples.Support.OfflineInferenceClient

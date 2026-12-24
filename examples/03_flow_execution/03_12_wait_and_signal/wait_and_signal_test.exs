@@ -3,6 +3,7 @@ Code.require_file("wait_and_signal.ex", __DIR__)
 defmodule Jido.Examples.Execution.WaitAndSignalTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   test "one Selection compiles to one Wait node and resumes through a host" do
     flow = Jido.Examples.Execution.WaitAndSignal

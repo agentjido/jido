@@ -3,6 +3,7 @@ Code.require_file("invoke.ex", __DIR__)
 defmodule Jido.Examples.Execution.InvokeTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Invoke compiles to one Invoke node and selects its target at run time" do
     flow = Jido.Examples.Execution.Invoke

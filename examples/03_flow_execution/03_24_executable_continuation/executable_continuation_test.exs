@@ -3,6 +3,7 @@ Code.require_file("executable_continuation.ex", __DIR__)
 defmodule Jido.Examples.Workflow.ExecutableContinuationTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ExecutableContinuation, as: Example
 

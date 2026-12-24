@@ -3,6 +3,7 @@ Code.require_file("parallel.ex", __DIR__)
 defmodule Jido.Examples.Execution.ParallelTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Parallel block compiles to one Parallel node" do
     flow = Jido.Examples.Execution.Parallel

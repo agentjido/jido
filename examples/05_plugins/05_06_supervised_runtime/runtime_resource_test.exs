@@ -3,6 +3,7 @@ Code.require_file("runtime_resource.ex", __DIR__)
 defmodule Jido.Examples.Plugins.RuntimeResourceTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Plugins.RuntimeResource.Agent

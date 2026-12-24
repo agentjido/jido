@@ -7,6 +7,7 @@ defmodule Jido.Examples.DistributedAgents.FixedHomeTest do
   use Jido.Test.AgentServer.PeerCase, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer

@@ -3,6 +3,7 @@ Code.require_file("effects_as_data.ex", __DIR__)
 defmodule Jido.Examples.Actions.EffectsAsDataTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Actions.EffectsAsData.PrepareEmail
 

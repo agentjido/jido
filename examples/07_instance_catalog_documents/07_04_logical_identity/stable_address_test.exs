@@ -3,6 +3,7 @@ Code.require_file("stable_address.ex", __DIR__)
 defmodule Jido.Examples.Runtime.StableAddressTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.Examples.StableAddress

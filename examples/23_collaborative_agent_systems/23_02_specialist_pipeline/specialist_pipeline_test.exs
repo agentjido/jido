@@ -3,6 +3,7 @@ Code.require_file("specialist_pipeline.ex", __DIR__)
 defmodule Jido.Examples.Collaboration.SpecialistPipelineTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Collaboration.SpecialistPipeline
 

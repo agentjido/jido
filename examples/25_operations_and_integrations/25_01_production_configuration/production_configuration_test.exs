@@ -4,6 +4,7 @@ defmodule Jido.Examples.Operations.ProductionConfigurationTest do
   use ExUnit.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Operations.{ConfiguredRuntime, RuntimeAgent}

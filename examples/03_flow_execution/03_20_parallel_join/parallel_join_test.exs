@@ -3,6 +3,7 @@ Code.require_file("parallel_join.ex", __DIR__)
 defmodule Jido.Examples.Workflow.ParallelJoinTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ParallelJoin, as: Example
 

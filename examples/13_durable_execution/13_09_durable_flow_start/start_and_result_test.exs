@@ -3,6 +3,7 @@ Code.require_file("start_and_result.ex", __DIR__)
 defmodule Jido.Examples.Durability.StartAndResultTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Durable
   alias Jido.Durable.Status

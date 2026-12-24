@@ -4,6 +4,7 @@ Code.require_file("vm_recovery.ex", __DIR__)
 defmodule Jido.Examples.Durable.DetsStoreTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   @moduletag :tmp_dir
   alias Jido.Examples.Durable.VMRecovery.DetsStore

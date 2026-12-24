@@ -6,6 +6,7 @@ defmodule Jido.Examples.AI.MediaOperationsTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.MediaOperations
   alias Jido.Examples.Support.OfflineInferenceClient

@@ -4,6 +4,7 @@ Code.require_file("../support/worker.ex", __DIR__)
 defmodule Jido.Examples.AgentShutdownTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer

@@ -3,6 +3,7 @@ Code.require_file("signal_schema_and_context.ex", __DIR__)
 defmodule Jido.Examples.Signals.SignalSchemaAndContextTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.SignalSchemaAndContext.TenantRequest
   alias Jido.Signal.Context

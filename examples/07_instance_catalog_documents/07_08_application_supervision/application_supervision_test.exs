@@ -3,6 +3,7 @@ Code.require_file("application_supervision.ex", __DIR__)
 defmodule Jido.Examples.ApplicationSupervisionTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ApplicationSupervision
 

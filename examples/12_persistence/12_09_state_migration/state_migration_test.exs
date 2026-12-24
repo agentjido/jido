@@ -3,6 +3,7 @@ Code.require_file("state_migration.ex", __DIR__)
 defmodule Jido.Examples.Runtime.StateMigrationTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.StateMigration
   alias Jido.Examples.StateMigration.WalletV1ToV2

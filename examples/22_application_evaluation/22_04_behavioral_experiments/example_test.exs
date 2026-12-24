@@ -3,6 +3,7 @@ Code.require_file("example.ex", __DIR__)
 defmodule Jido.Examples.ReleaseReview.ExperimentTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.ReleaseReview.Experiment
 
   test "move the warning first without changing the reviewers or the model" do

@@ -4,6 +4,7 @@ Code.require_file("working_memory_and_recall.ex", __DIR__)
 defmodule Jido.Examples.ContextMemory.WorkingMemoryRecallTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ContextMemory.WorkingMemoryRecall
   alias Jido.Examples.Support.OfflineInferenceClient
