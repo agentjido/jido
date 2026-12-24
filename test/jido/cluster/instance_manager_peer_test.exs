@@ -1,13 +1,11 @@
 defmodule Jido.Cluster.InstanceManagerPeerTest do
   use Jido.Test.AgentServer.PeerCase, async: false
-  use Covenant.Case, component: "jido.instance", async: false
 
   alias Jido.Cluster.{InstanceManager, Topology}
   alias Jido.Test.ClusterGuest
 
   @instance __MODULE__.Park
   @moduletag :tmp_dir
-  @moduletag obligation: "jido.instance.I14"
 
   setup c do
     %{peer_a: a, peer_b: b, node_a: na, node_b: nb} = c
