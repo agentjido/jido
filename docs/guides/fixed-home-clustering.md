@@ -158,7 +158,6 @@ Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
 Keep a consumer on the v2 package if it needs any of these features:
 
-- Arbitrary term keys created on first use.
 - Standby replicas with acknowledgements.
 - Automatic rebalance on join.
 - The `:freeze` or `:soft_owner` partition policies.
@@ -247,6 +246,16 @@ valid until the key moves, so route later work by key. `Manager.stop/2` stops
 the resident activation after its running Turn and keeps the saved record.
 `Manager.stats/1` reports the version, members, evicted nodes and key count
 per owner from the authority.
+
+Pass `keys: :dynamic` instead of a key list to admit each key when
+`Manager.create/3` creates it. Keys are not created on lookup, because an
+Agent record needs its module. A new manager rebuilds the key list by
+scanning the Store for the namespace's Agent records, so a dynamic catalogue
+needs a Store that supports `scan`, such as `Jido.Persistence.File` or
+`Jido.Persistence.ETS`. Keys are strings unless you pass
+`key_id: {module, function}`. That function turns an application key, such
+as `{:ticket, 42}`, into a stable, nonempty string ID. `create/3` refuses a
+second Agent for an ID that already exists.
 
 `Manager.owner_node/2` returns the key's current owner, or
 `{:error, :not_found}` for a key outside the catalogue.

@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 157,
+      "active": 158,
       "coverage": 1.0,
-      "covered": 157
+      "covered": 158
     },
     "jido.action": {
       "active": 8,
@@ -5366,10 +5366,10 @@
       }
     },
     "jido.instance": {
-      "active": 15,
+      "active": 16,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 15,
+      "covered": 16,
       "form": "light",
       "obligations": {
         "jido.instance.I1": {
@@ -5475,6 +5475,18 @@
             "test a manager is reachable by name on its node and on each participant",
             "test get, whereis and stop manage the resident activation and keep the saved state",
             "test stats count the keys each owner holds"
+          ]
+        },
+        "jido.instance.I16": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a fixed catalogue still rejects unknown keys and invalid encoders fail at start",
+            "test a key encoder maps application terms to stable IDs and rejects collisions",
+            "test create admits new keys and a new authority recovers them from the Store"
           ]
         },
         "jido.instance.I2": {
@@ -8139,8 +8151,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 335,
+    "active": 336,
     "coverage": 1.0,
-    "covered": 335
+    "covered": 336
   }
 }

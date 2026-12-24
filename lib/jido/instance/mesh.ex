@@ -18,6 +18,7 @@ defmodule Jido.Instance.Mesh do
   `Jido.Persistence.upgrade_agent/5`.
   """
   use GenServer, restart: :temporary
+  @agent_prefix "jido:agent:v3:"
   alias Jido.Agent.Address
   alias Jido.Instance.{Cluster, RuntimeStore}
   alias Jido.Instance.Mesh.Gateway
@@ -25,6 +26,12 @@ defmodule Jido.Instance.Mesh do
 
   @doc """
   Start the sole authority with :instance, :addresses, :members and :store.
+
+  Pass `addresses: :dynamic` with a `:namespace` to admit Addresses through
+  `register/2`. The authority then rebuilds its catalogue at start by scanning
+  the Store's Agent records, so the Store must support `scan`. The optional
+  `key_id: {module, function}` is returned by `catalogue/1` for callers that
+  encode application keys as Address IDs.
 
   Connect all members before starting with `failover: :automatic`. Only the
   authority can change the owner. Loss of the authority stops progress.
@@ -47,6 +54,21 @@ defmodule Jido.Instance.Mesh do
   @doc "Return the current owner and the generation of this Address."
   @spec owner(pid(), Address.t()) :: {:ok, node(), pos_integer()} | {:error, term()}
   def owner(mesh, address), do: request(mesh, {:owner, address})
+
+  @doc """
+  Return the instance name, namespace, catalogue mode (`:fixed` or `:dynamic`)
+  and key encoder of this authority.
+  """
+  @spec catalogue(pid()) :: {:ok, map()} | {:error, term()}
+  def catalogue(mesh), do: request(mesh, :catalogue)
+
+  @doc """
+  Add an Address to a dynamic catalogue and return its owner and generation.
+
+  A fixed catalogue returns `{:error, :not_found}` for an unknown Address.
+  """
+  @spec register(pid(), Address.t()) :: {:ok, node(), pos_integer()} | {:error, term()}
+  def register(mesh, %Address{} = address), do: request(mesh, {:register, address})
 
   @doc "Return the membership version and sorted nodes. An empty list means all owners were lost."
   @spec topology(pid()) :: {:ok, pos_integer(), [node()]} | {:error, term()}
@@ -166,15 +188,15 @@ defmodule Jido.Instance.Mesh do
 
   @impl true
   def init(opts) do
-    with [%Address{namespace: namespace} | _] = addresses when is_list(addresses) <- opts[:addresses],
-         true <- length(addresses) == length(Enum.uniq(addresses)),
-         true <- Enum.all?(addresses, &match?({:ok, _}, Address.validate_namespace(&1, namespace))),
+    with {:ok, catalogue, namespace, addresses} <- catalogue_option(opts),
+         {:ok, key_id} <- key_id_option(opts[:key_id]),
          {:ok, members} <- validate_members(opts[:members]),
          mode = Keyword.get(opts, :failover, :manual),
          :ok <- watch_members(mode, members),
          {:ok, %Config{} = config} <- Config.open(opts[:store]),
          true <- config.codec == Jido.Persistence.Codec.Term,
-         :ok <- NamespaceManifest.open(config, namespace) do
+         :ok <- NamespaceManifest.open(config, namespace),
+         {:ok, addresses} <- load_catalogue(catalogue, addresses, namespace, config) do
       owners = Map.new(addresses, &{&1, {primary(&1, members), 1}})
       keys = Map.new(addresses, &{Jido.Persistence.agent_key(&1), &1})
 
@@ -182,6 +204,8 @@ defmodule Jido.Instance.Mesh do
        %{
          instance: opts[:instance],
          namespace: namespace,
+         catalogue: catalogue,
+         key_id: key_id,
          config: config,
          members: members,
          failover: mode,
@@ -196,6 +220,51 @@ defmodule Jido.Instance.Mesh do
       {:error, reason} -> {:stop, reason}
       _ -> {:stop, :invalid_mesh}
     end
+  end
+
+  defp catalogue_option(opts) do
+    case opts[:addresses] do
+      :dynamic ->
+        case Address.new(namespace: opts[:namespace], id: "catalogue") do
+          {:ok, %Address{namespace: namespace}} -> {:ok, :dynamic, namespace, []}
+          _ -> {:error, :invalid_namespace}
+        end
+
+      [%Address{namespace: namespace} | _] = addresses ->
+        if length(addresses) == length(Enum.uniq(addresses)) and
+             Enum.all?(addresses, &match?({:ok, _}, Address.validate_namespace(&1, namespace))),
+           do: {:ok, :fixed, namespace, addresses},
+           else: {:error, :invalid_mesh}
+
+      _ ->
+        {:error, :invalid_mesh}
+    end
+  end
+
+  defp key_id_option(nil), do: {:ok, nil}
+  defp key_id_option({module, function} = key_id) when is_atom(module) and is_atom(function), do: {:ok, key_id}
+  defp key_id_option(_), do: {:error, :invalid_key_id}
+
+  # The Store is the durable catalogue of a dynamic namespace. Every created
+  # Agent has a record, so a new authority recovers its Addresses by scanning.
+  defp load_catalogue(:fixed, addresses, _namespace, _config), do: {:ok, addresses}
+  defp load_catalogue(:dynamic, [], namespace, config), do: scan_catalogue(config, namespace, nil, [])
+
+  defp scan_catalogue(config, namespace, cursor, acc) do
+    with {:ok, entries, next} <- Jido.Persistence.Store.scan(config.store, @agent_prefix, cursor: cursor, limit: 500) do
+      acc = for({key, _} <- entries, %Address{namespace: ^namespace} = a <- [stored_address(key)], do: a) ++ acc
+      if next, do: scan_catalogue(config, namespace, next, acc), else: {:ok, Enum.uniq(acc)}
+    end
+  end
+
+  defp stored_address(@agent_prefix <> encoded) do
+    with {:ok, bytes} <- Base.url_decode64(encoded, padding: false),
+         {namespace, partition, id} <- :erlang.binary_to_term(bytes, [:safe]),
+         {:ok, address} <- Address.new(namespace: namespace, partition: partition, id: id) do
+      address
+    end
+  rescue
+    ArgumentError -> nil
   end
 
   defp primary(address, members), do: List.first(rank(address.namespace, {address.partition, address.id}, members))
@@ -236,6 +305,21 @@ defmodule Jido.Instance.Mesh do
   end
 
   def handle_call(:topology, _, s), do: {:reply, {:ok, s.version, s.members}, s}
+
+  def handle_call(:catalogue, _, s) do
+    {:reply, {:ok, %{instance: s.instance, namespace: s.namespace, catalogue: s.catalogue, key_id: s.key_id}}, s}
+  end
+
+  def handle_call({:register, address}, _, s) do
+    cond do
+      Map.has_key?(s.owners, address) -> {:reply, grant(s, address), s}
+      s.catalogue == :fixed -> {:reply, {:error, :not_found}, s}
+      not match?(%Address{namespace: ns} when ns == s.namespace, address) -> {:reply, {:error, :invalid_address}, s}
+      s.pending != nil -> {:reply, {:error, :cluster_busy}, s}
+      s.members == [] -> {:reply, {:error, :cluster_unavailable}, s}
+      true -> add_address(s, address)
+    end
+  end
 
   def handle_call(:stats, _, s) do
     stats = %{
@@ -342,6 +426,20 @@ defmodule Jido.Instance.Mesh do
 
   defp check_eligible(s, members) do
     if Enum.any?(members, &MapSet.member?(s.evicted, &1)), do: {:error, :evicted_member}, else: connected(members)
+  end
+
+  # A new Address takes the current version as its epoch, so no earlier grant
+  # can match it. Registration waits for any planned change to finish.
+  defp add_address(s, address) do
+    host = primary(address, s.members)
+
+    s = %{
+      s
+      | owners: Map.put(s.owners, address, {host, s.version}),
+        keys: Map.put(s.keys, Jido.Persistence.agent_key(address), address)
+    }
+
+    {:reply, {:ok, host, s.version}, s}
   end
 
   # Store operations and placement changes run in this same mailbox. No old
