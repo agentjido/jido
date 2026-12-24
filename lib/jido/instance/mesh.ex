@@ -39,6 +39,16 @@ defmodule Jido.Instance.Mesh do
   Address on its new owner at once. With `on_authority_loss: :stop`, each
   participant stops its resident activations while it cannot reach the
   authority.
+
+  Pass `rebalance: [candidates: nodes_or_fun, cooldown: ms]` to add a
+  candidate node to the membership when it connects. `:candidates` is a list
+  of node names or a function that receives a node and returns `true`. The
+  authority queues each connected candidate that is neither a member nor
+  evicted, including those connected at start. It runs the `reconfigure/3`
+  path for one node at a time, at most once per cooldown (default 5000 ms),
+  and retries a refused join after the cooldown. A join succeeds once the node
+  runs this instance as a participant and no moving key has an admitted
+  request.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -84,7 +94,8 @@ defmodule Jido.Instance.Mesh do
   The map holds the membership `:version`, the sorted `:members`, the
   `:failover` mode, the sorted `:evicted` node names, the number of
   `:addresses`, the Address count per owner in `:owners`, the number of
-  admitted requests in `:active` and whether a planned change is `:pending`.
+  admitted requests in `:active`, whether a planned change is `:pending` and
+  the rebalance candidates waiting to join in `:joining`.
   """
   @spec stats(pid()) :: {:ok, map()} | {:error, term()}
   def stats(mesh), do: request(mesh, :stats)
@@ -196,9 +207,11 @@ defmodule Jido.Instance.Mesh do
          {:ok, key_id} <- key_id_option(opts[:key_id]),
          {:ok, on_loss} <- choice(opts, :on_authority_loss, [nil, :stop]),
          {:ok, standby} <- choice(opts, :standby, [0, 1]),
+         {:ok, rebalance} <- rebalance_option(opts[:rebalance]),
          {:ok, members} <- validate_members(opts[:members]),
          mode = Keyword.get(opts, :failover, :manual),
          :ok <- watch_members(mode, members),
+         :ok <- watch_joins(mode, rebalance),
          {:ok, %Config{} = config} <- Config.open(opts[:store]),
          true <- config.codec == Jido.Persistence.Codec.Term,
          :ok <- NamespaceManifest.open(config, namespace),
@@ -206,24 +219,26 @@ defmodule Jido.Instance.Mesh do
       owners = Map.new(addresses, &{&1, {primary(&1, members), 1}})
       keys = Map.new(addresses, &{Jido.Persistence.agent_key(&1), &1})
 
-      {:ok,
-       %{
-         instance: opts[:instance],
-         namespace: namespace,
-         catalogue: catalogue,
-         key_id: key_id,
-         on_authority_loss: on_loss,
-         standby: standby,
-         config: config,
-         members: members,
-         failover: mode,
-         evicted: MapSet.new(),
-         version: 1,
-         owners: owners,
-         keys: keys,
-         pending: nil,
-         active: %{}
-       }}
+      s = %{
+        instance: opts[:instance],
+        namespace: namespace,
+        catalogue: catalogue,
+        key_id: key_id,
+        on_authority_loss: on_loss,
+        standby: standby,
+        config: config,
+        members: members,
+        failover: mode,
+        evicted: MapSet.new(),
+        version: 1,
+        owners: owners,
+        keys: keys,
+        pending: nil,
+        active: %{},
+        rebalance: rebalance
+      }
+
+      {:ok, Enum.reduce(Node.list(:connected), s, &offer(&2, &1))}
     else
       {:error, reason} -> {:stop, reason}
       _ -> {:stop, :invalid_mesh}
@@ -293,6 +308,25 @@ defmodule Jido.Instance.Mesh do
 
   defp watch_members(_, _), do: {:error, :invalid_failover}
 
+  # Automatic failover already subscribes. A second subscription would deliver
+  # every node event twice.
+  defp watch_joins(:manual, %{}), do: :net_kernel.monitor_nodes(true, node_type: :all)
+  defp watch_joins(_, _), do: :ok
+
+  defp rebalance_option(nil), do: {:ok, nil}
+
+  defp rebalance_option(opts) when is_list(opts) do
+    candidates = if Keyword.keyword?(opts), do: opts[:candidates]
+    cooldown = if Keyword.keyword?(opts), do: Keyword.get(opts, :cooldown, 5_000)
+
+    if (is_function(candidates, 1) or (is_list(candidates) and Enum.all?(candidates, &is_atom/1))) and
+         is_integer(cooldown) and cooldown > 0,
+       do: {:ok, %{candidates: candidates, cooldown: cooldown, queue: [], task: nil, last: nil, timer: nil}},
+       else: {:error, {:invalid_option, :rebalance}}
+  end
+
+  defp rebalance_option(_), do: {:error, {:invalid_option, :rebalance}}
+
   defp connected(members) do
     if members -- [node() | Node.list(:connected)] == [], do: :ok, else: {:error, :cluster_unavailable}
   end
@@ -344,7 +378,8 @@ defmodule Jido.Instance.Mesh do
       addresses: map_size(s.owners),
       owners: Enum.frequencies_by(s.owners, fn {_, {host, _}} -> host end),
       active: map_size(s.active),
-      pending: s.pending != nil
+      pending: s.pending != nil,
+      joining: if(s.rebalance, do: Enum.sort(s.rebalance.queue), else: [])
     }
 
     {:reply, {:ok, stats}, s}
@@ -496,15 +531,76 @@ defmodule Jido.Instance.Mesh do
       moves = for {address, {^lost, _}} <- s.owners, into: %{}, do: {address, lost}
       s = publish(%{s | evicted: MapSet.put(s.evicted, lost)}, List.delete(s.members, lost), moves)
       warm_standby(s, Map.keys(moves))
-      {:noreply, s}
+      {:noreply, forget(s, lost)}
     else
-      {:noreply, s}
+      {:noreply, forget(s, lost)}
     end
   end
 
-  def handle_info({:nodeup, _, _}, s), do: {:noreply, s}
+  def handle_info({:nodedown, lost, _}, s), do: {:noreply, forget(s, lost)}
+  def handle_info({:nodeup, joined, _}, s), do: {:noreply, offer(s, joined)}
+
+  def handle_info(:rebalance, %{rebalance: r} = s) do
+    case Enum.filter(r.queue, &joinable?(s, &1)) do
+      [] ->
+        {:noreply, %{s | rebalance: %{r | queue: [], timer: nil}}}
+
+      [joined | rest] ->
+        # The join drains through this mailbox, so it runs in its own process.
+        # Its exit reason carries the result. Checking the candidate first
+        # keeps an unready node from holding moving keys busy.
+        {authority, instance, version, members} = {self(), s.instance, s.version, [joined | s.members]}
+
+        {_, ref} =
+          spawn_monitor(fn ->
+            result =
+              with :ok <- remote(joined, :check_member, [authority, instance]),
+                   do: reconfigure(authority, version, members)
+
+            exit({:rebalanced, result})
+          end)
+
+        last = System.monotonic_time(:millisecond)
+        {:noreply, %{s | rebalance: %{r | queue: rest ++ [joined], task: {ref, joined}, last: last, timer: nil}}}
+    end
+  end
+
+  def handle_info({:DOWN, ref, :process, _, reason}, %{rebalance: %{task: {ref, joined}} = r} = s) do
+    queue = if match?({:rebalanced, {:ok, _}}, reason), do: List.delete(r.queue, joined), else: r.queue
+    {:noreply, schedule(%{s | rebalance: %{r | queue: queue, task: nil}})}
+  end
+
   def handle_info({:DOWN, ref, :process, _, _}, %{pending: %{monitor: ref}} = s), do: {:noreply, %{s | pending: nil}}
   def handle_info({:DOWN, ref, :process, _, _}, s), do: {:noreply, update_in(s.active, &Map.delete(&1, ref))}
+
+  defp offer(%{rebalance: %{} = r} = s, joined) do
+    if joinable?(s, joined) and joined not in r.queue and candidate?(r.candidates, joined),
+      do: schedule(%{s | rebalance: %{r | queue: r.queue ++ [joined]}}),
+      else: s
+  end
+
+  defp offer(s, _), do: s
+
+  defp forget(%{rebalance: %{} = r} = s, lost), do: %{s | rebalance: %{r | queue: List.delete(r.queue, lost)}}
+  defp forget(s, _), do: s
+
+  defp joinable?(s, joined), do: joined not in s.members and not MapSet.member?(s.evicted, joined)
+
+  defp candidate?(candidates, joined) when is_list(candidates), do: joined in candidates
+
+  defp candidate?(candidates, joined) do
+    candidates.(joined) == true
+  catch
+    _, _ -> false
+  end
+
+  # One join runs at a time, and joins start at least one cooldown apart.
+  defp schedule(%{rebalance: %{queue: [_ | _], task: nil, timer: nil} = r} = s) do
+    wait = if r.last, do: max(r.last + r.cooldown - System.monotonic_time(:millisecond), 0), else: 0
+    %{s | rebalance: %{r | timer: Process.send_after(self(), :rebalance, wait)}}
+  end
+
+  defp schedule(s), do: s
 
   @doc false
   def grant(s, address, operation \\ :admit) do

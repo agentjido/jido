@@ -162,7 +162,6 @@ Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
 Keep a consumer on the v2 package if it needs any of these features:
 
-- Automatic rebalance on join.
 - The `:soft_owner` partition policy, which core does not provide because it
   allows two writers for one key.
 - Bedrock leases or the v2 storage adapters.
@@ -286,6 +285,19 @@ transfer: the state comes from the Store, not from a copied process. With
 their new owners at once. The new owner is the next-ranked member, and the
 Store already holds every acknowledged state, so no standby copy is needed.
 A failed warm activation leaves the published change in place.
+
+### Add nodes when they join
+
+Pass `rebalance: [candidates: [:"park@host-c"], cooldown: 5_000]` to the
+manager to add a candidate node to the membership once it connects and runs
+the instance. `:candidates` can also be a function that receives a node name
+and returns `true`. The manager adds one node at a time through the same
+drain as `reconfigure/3`, so only the keys that the new node wins move and
+unaffected activations keep running. Joins start at least one cooldown
+apart. A key with an admitted request delays the join until a later attempt.
+A node revoked by automatic failover never rejoins. `stats/1` lists waiting
+candidates in `:joining`. v2 moved one key per tick; rendezvous placement
+moves keys only by changing membership, so core paces joins instead of keys.
 
 ### Authority loss and recovery limits
 
