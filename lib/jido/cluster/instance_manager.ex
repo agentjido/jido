@@ -118,16 +118,22 @@ defmodule Jido.Cluster.InstanceManager do
   defp run_local(:whereis, _mesh, instance, address, []), do: Jido.resolve_agent(instance, address)
 
   defp run_local(:stop, mesh, instance, address, []) do
-    with {:ok, host, epoch} when host == node() <- Mesh.owner(mesh, address) do
-      Mesh.admitted(mesh, address, epoch, fn ->
-        case Jido.resolve_agent(instance, address) do
-          {:ok, pid} -> Jido.stop_agent(instance, pid, partition: address.partition)
-          {:error, :not_found} -> :ok
-        end
-      end)
-    else
-      {:ok, _other, _epoch} -> {:error, :cluster_not_home}
-      error -> error
+    case Mesh.owner(mesh, address) do
+      {:ok, host, epoch} when host == node() ->
+        Mesh.admitted(mesh, address, epoch, fn -> stop_resident(instance, address) end)
+
+      {:ok, _other, _epoch} ->
+        {:error, :cluster_not_home}
+
+      error ->
+        error
+    end
+  end
+
+  defp stop_resident(instance, address) do
+    case Jido.resolve_agent(instance, address) do
+      {:ok, pid} -> Jido.stop_agent(instance, pid, partition: address.partition)
+      {:error, :not_found} -> :ok
     end
   end
 
