@@ -66,9 +66,9 @@ prove it. Three verdicts are possible:
   instance. The grant moves from the caller to that task, so a planned move
   still waits for the Turn, and a revoked owner still cannot commit.
 - *Proof:* peer tests cover a cast from a non-owner that commits on the owner;
-  a cast in flight that blocks a planned move with `:cluster_busy`; a cast to
-  an evicted owner that is rejected; and the absence of a duplicate Turn after
-  the owner is lost.
+  a cast in flight that blocks a planned move with `:cluster_busy`; and a cast
+  after the owner is lost that commits exactly once on the survivor. The
+  Waterpark example checks that a cast commits on a Mesh owner.
 
 **2. `stop/2` by key. Fits.**
 
@@ -78,7 +78,7 @@ prove it. Three verdicts are possible:
   `create/3`. It drains the activation and lets the next call restore it, as a
   planned move does for one Address.
 - *Proof:* stopping from a non-owner, then calling the key, restores the saved
-  state. Stopping a key with a Turn in progress returns `:cluster_busy`.
+  state. A running Turn finishes before the stop, as `Jido.stop_agent/3` does.
 
 **3. `stats/1`. Fits.**
 

@@ -12,5 +12,12 @@ defmodule Jido.Test.ClusterGuest do
         {:ok, %{context.agent_state | visits: context.agent_state.visits + 1}}
       end
     end
+
+    route "park.slow_visit" do
+      action input, context: context do
+        Process.sleep(Map.get(input, :ms, 0))
+        {:ok, %{context.agent_state | visits: context.agent_state.visits + 1}}
+      end
+    end
   end
 end

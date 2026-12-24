@@ -52,6 +52,17 @@ defmodule Jido.Instance.Mesh do
   @spec topology(pid()) :: {:ok, pos_integer(), [node()]} | {:error, term()}
   def topology(mesh), do: request(mesh, :topology)
 
+  @doc """
+  Summarize the authority's placement state.
+
+  The map holds the membership `:version`, the sorted `:members`, the
+  `:failover` mode, the sorted `:evicted` node names, the number of
+  `:addresses`, the Address count per owner in `:owners`, the number of
+  admitted requests in `:active` and whether a planned change is `:pending`.
+  """
+  @spec stats(pid()) :: {:ok, map()} | {:error, term()}
+  def stats(mesh), do: request(mesh, :stats)
+
   @doc "Rank candidate nodes by the Jido Cluster rendezvous score, with stable ties."
   @spec rank(term(), term(), [node()]) :: [node()]
   def rank(manager, key, nodes) do
@@ -225,6 +236,22 @@ defmodule Jido.Instance.Mesh do
   end
 
   def handle_call(:topology, _, s), do: {:reply, {:ok, s.version, s.members}, s}
+
+  def handle_call(:stats, _, s) do
+    stats = %{
+      version: s.version,
+      members: s.members,
+      failover: s.failover,
+      evicted: Enum.sort(s.evicted),
+      addresses: map_size(s.owners),
+      owners: Enum.frequencies_by(s.owners, fn {_, {host, _}} -> host end),
+      active: map_size(s.active),
+      pending: s.pending != nil
+    }
+
+    {:reply, {:ok, stats}, s}
+  end
+
   def handle_call({:owner, address}, _, s), do: {:reply, grant(s, address), s}
 
   def handle_call({:enter, address, epoch}, {pid, _}, s) do

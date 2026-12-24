@@ -155,8 +155,7 @@ Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
 Keep a consumer on the v2 package if it needs any of these features:
 
-- PID lookup, get-or-start, or arbitrary term keys.
-- `cast/3`, `stop/2` or `stats/1` by key.
+- Arbitrary term keys created on first use.
 - Standby replicas with acknowledgements.
 - Automatic rebalance on join.
 - The `:freeze` or `:soft_owner` partition policies.
@@ -234,6 +233,17 @@ record it, and acknowledge it on the key's owner node.
 owner = Manager.owner_node(manager, "guest-1")
 :ok = :erpc.call(owner, Jido, :acknowledge_turn_result, [MyApp.Park, address, signal.id])
 ```
+
+Pass the manager PID or its `:name`. The name works on the manager's node
+and on every participant that runs the Jido instance it configures.
+`Manager.cast/3` returns after the owner admits the Signal. The owner holds
+that admission until the Turn settles, so a planned move waits for it.
+`Manager.get/2` activates a key on its owner and returns the PID, and
+`Manager.whereis/2` returns the resident PID without starting it. A PID is
+valid until the key moves, so route later work by key. `Manager.stop/2` stops
+the resident activation after its running Turn and keeps the saved record.
+`Manager.stats/1` reports the version, members, evicted nodes and key count
+per owner from the authority.
 
 `Manager.owner_node/2` returns the key's current owner, or
 `{:error, :not_found}` for a key outside the catalogue.

@@ -470,8 +470,6 @@ defmodule Jido.Instance.AddressRuntime do
   defp route_address(instance, address, operation, args),
     do: local_address_operation(operation, instance, address, args)
 
-  defp route_cluster(%{mesh: _}, _, _, _, :cast, _, _), do: {:error, :unsupported_mesh_operation}
-
   defp route_cluster(%{mesh: mesh}, _owner, instance, address, operation, args, timeout) do
     with {:ok, home, epoch} <- Mesh.owner(mesh, address) do
       request = [:jido_mesh_v1, instance, home, {mesh, epoch}, address, operation, args]
@@ -491,15 +489,13 @@ defmodule Jido.Instance.AddressRuntime do
   @doc false
   @spec __cluster_dispatch__(term(), atom(), node(), term(), Address.t(), atom(), list()) :: {:jido_cluster_v1, term()}
   def __cluster_dispatch__(:jido_mesh_v1, instance, home, {mesh, epoch}, %Address{} = address, operation, args)
-      when is_atom(instance) and home == node() and operation in [:call, :status, :turn_result] do
+      when is_atom(instance) and home == node() and operation in [:call, :cast, :status, :turn_result] do
     result =
       with {owner, %{mesh: ^mesh} = cluster} <- RuntimeStore.instance_cluster(instance),
            {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
            {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
            :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
-        Mesh.admitted(mesh, address, epoch, fn ->
-          serve_cluster_address(instance, address, operation, args, timeout, owner)
-        end)
+        serve_mesh_address(mesh, epoch, instance, address, operation, args, timeout, owner)
       else
         {:error, _} = error -> error
         _ -> {:error, :cluster_unavailable}
@@ -527,6 +523,42 @@ defmodule Jido.Instance.AddressRuntime do
 
   def __cluster_dispatch__(_protocol, _instance, _home, _generation, _address, _operation, _args),
     do: {:jido_cluster_v1, {:error, :cluster_unavailable}}
+
+  # A cast returns before its Turn ends. A supervised task on the owner holds
+  # the admission grant until the Turn settles, so a planned move waits for it
+  # and a revoked owner cannot commit it. The cast returns after admission.
+  defp serve_mesh_address(mesh, epoch, instance, address, :cast, [signal], timeout, owner) do
+    parent = self()
+    tag = make_ref()
+    {:ok, call_args, call_timeout} = cluster_request(:call, [signal, []], timeout)
+
+    turn = fn ->
+      send(parent, {tag, :ok})
+      serve_cluster_address(instance, address, :call, call_args, call_timeout, owner)
+    end
+
+    case Task.Supervisor.start_child(Names.task_supervisor(instance), fn ->
+           result = Mesh.admitted(mesh, address, epoch, turn)
+           send(parent, {tag, result})
+         end) do
+      {:ok, _pid} ->
+        receive do
+          {^tag, :ok} -> :ok
+          {^tag, {:error, _} = error} -> error
+        after
+          timeout -> Cluster.transport_failure(:cast, :timeout)
+        end
+
+      {:error, _reason} ->
+        {:error, :cluster_unavailable}
+    end
+  end
+
+  defp serve_mesh_address(mesh, epoch, instance, address, operation, args, timeout, owner) do
+    Mesh.admitted(mesh, address, epoch, fn ->
+      serve_cluster_address(instance, address, operation, args, timeout, owner)
+    end)
+  end
 
   defp cluster_request(:call, [signal, opts], limit) do
     with {:ok, signal} <- Jido.Agent.Validation.normalize_signal(signal),
