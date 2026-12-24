@@ -546,20 +546,7 @@ defmodule Jido.Instance.Mesh do
         {:noreply, %{s | rebalance: %{r | queue: [], timer: nil}}}
 
       [joined | rest] ->
-        # The join drains through this mailbox, so it runs in its own process.
-        # Its exit reason carries the result. Checking the candidate first
-        # keeps an unready node from holding moving keys busy.
-        {authority, instance, version, members} = {self(), s.instance, s.version, [joined | s.members]}
-
-        {_, ref} =
-          spawn_monitor(fn ->
-            result =
-              with :ok <- remote(joined, :check_member, [authority, instance]),
-                   do: reconfigure(authority, version, members)
-
-            exit({:rebalanced, result})
-          end)
-
+        ref = start_join(s, joined)
         last = System.monotonic_time(:millisecond)
         {:noreply, %{s | rebalance: %{r | queue: rest ++ [joined], task: {ref, joined}, last: last, timer: nil}}}
     end
@@ -572,6 +559,24 @@ defmodule Jido.Instance.Mesh do
 
   def handle_info({:DOWN, ref, :process, _, _}, %{pending: %{monitor: ref}} = s), do: {:noreply, %{s | pending: nil}}
   def handle_info({:DOWN, ref, :process, _, _}, s), do: {:noreply, update_in(s.active, &Map.delete(&1, ref))}
+
+  # The join drains through this mailbox, so it runs in its own process. Its
+  # exit reason carries the result. Checking the candidate first keeps an
+  # unready node from holding moving keys busy.
+  defp start_join(s, joined) do
+    {authority, instance, version, members} = {self(), s.instance, s.version, [joined | s.members]}
+
+    {_, ref} =
+      spawn_monitor(fn ->
+        result =
+          with :ok <- remote(joined, :check_member, [authority, instance]),
+               do: reconfigure(authority, version, members)
+
+        exit({:rebalanced, result})
+      end)
+
+    ref
+  end
 
   defp offer(%{rebalance: %{} = r} = s, joined) do
     if joinable?(s, joined) and joined not in r.queue and candidate?(r.candidates, joined),
