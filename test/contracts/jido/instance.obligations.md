@@ -150,3 +150,11 @@ meaning, and downstream operation results stay with their owning components.
 - **kind:** functional
 - **status:** active
 
+### jido.instance.I17 — Keyed failure handling
+
+- **scope:** `Jido.Cluster.InstanceManager` options `standby` and `on_authority_loss`, `reconfigure/4` with `warm: true`, `Jido.Instance.Mesh.Watch`, and the `cluster: [mesh: pid, on_authority_loss: :stop]` participant option
+- **must:** Validate the failure options at authority start. Tell participants to stop resident activations on authority loss only when the authority opted in, stop them while the authority is unreachable, and restore them only through a later admitted call. After a warm planned move or a standby failover, activate each reassigned key on its new owner from the Store without undoing the published change when an activation fails.
+- **why:** v2 Cluster users relied on freezing a cut-off side and on fast failover; core provides both without a second source of state.
+- **kind:** functional
+- **status:** active
+

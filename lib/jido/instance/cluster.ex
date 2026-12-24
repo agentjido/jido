@@ -18,6 +18,11 @@ defmodule Jido.Instance.Cluster do
   @spec validate(term(), term(), term()) :: {:ok, false | map()} | {:error, Jido.Error.ValidationError.t()}
   def validate(false, _namespace, _persistence), do: {:ok, false}
 
+  def validate([mesh: pid, on_authority_loss: :stop], namespace, persistence) when is_pid(pid) do
+    with {:ok, cluster} <- validate([mesh: pid], namespace, persistence),
+         do: {:ok, Map.put(cluster, :on_authority_loss, :stop)}
+  end
+
   def validate([mesh: pid] = mesh, namespace,
         store: {Jido.Instance.Mesh.Gateway, [authority: pid]} = store,
         execution_layout: :native,

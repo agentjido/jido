@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 158,
+      "active": 159,
       "coverage": 1.0,
-      "covered": 158
+      "covered": 159
     },
     "jido.action": {
       "active": 8,
@@ -5366,10 +5366,10 @@
       }
     },
     "jido.instance": {
-      "active": 16,
+      "active": 17,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 16,
+      "covered": 17,
       "form": "light",
       "obligations": {
         "jido.instance.I1": {
@@ -5487,6 +5487,18 @@
             "test a fixed catalogue still rejects unknown keys and invalid encoders fail at start",
             "test a key encoder maps application terms to stable IDs and rejects collisions",
             "test create admits new keys and a new authority recovers them from the Store"
+          ]
+        },
+        "jido.instance.I17": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a participant stops its activations when its authority goes away",
+            "test a participant without the option keeps its activations when the authority goes away",
+            "test failure options are validated and only an opted-in authority tells participants to stop"
           ]
         },
         "jido.instance.I2": {
@@ -8151,8 +8163,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 336,
+    "active": 337,
     "coverage": 1.0,
-    "covered": 336
+    "covered": 337
   }
 }

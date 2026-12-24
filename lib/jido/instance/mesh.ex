@@ -35,6 +35,10 @@ defmodule Jido.Instance.Mesh do
 
   Connect all members before starting with `failover: :automatic`. Only the
   authority can change the owner. Loss of the authority stops progress.
+  With `standby: 1`, automatic failover also activates each reassigned
+  Address on its new owner at once. With `on_authority_loss: :stop`, each
+  participant stops its resident activations while it cannot reach the
+  authority.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -190,6 +194,8 @@ defmodule Jido.Instance.Mesh do
   def init(opts) do
     with {:ok, catalogue, namespace, addresses} <- catalogue_option(opts),
          {:ok, key_id} <- key_id_option(opts[:key_id]),
+         {:ok, on_loss} <- choice(opts, :on_authority_loss, [nil, :stop]),
+         {:ok, standby} <- choice(opts, :standby, [0, 1]),
          {:ok, members} <- validate_members(opts[:members]),
          mode = Keyword.get(opts, :failover, :manual),
          :ok <- watch_members(mode, members),
@@ -206,6 +212,8 @@ defmodule Jido.Instance.Mesh do
          namespace: namespace,
          catalogue: catalogue,
          key_id: key_id,
+         on_authority_loss: on_loss,
+         standby: standby,
          config: config,
          members: members,
          failover: mode,
@@ -239,6 +247,11 @@ defmodule Jido.Instance.Mesh do
       _ ->
         {:error, :invalid_mesh}
     end
+  end
+
+  defp choice(opts, key, allowed) do
+    value = Keyword.get(opts, key, hd(allowed))
+    if value in allowed, do: {:ok, value}, else: {:error, {:invalid_option, key}}
   end
 
   defp key_id_option(nil), do: {:ok, nil}
@@ -301,7 +314,8 @@ defmodule Jido.Instance.Mesh do
         do: [store: gateway, execution_layout: :native, execution_compression: s.config.execution_compression],
         else: gateway
 
-    {:reply, [name: s.instance, namespace: s.namespace, cluster: [mesh: self()], persistence: profile], s}
+    cluster = if s.on_authority_loss, do: [mesh: self(), on_authority_loss: :stop], else: [mesh: self()]
+    {:reply, [name: s.instance, namespace: s.namespace, cluster: cluster, persistence: profile], s}
   end
 
   def handle_call(:topology, _, s), do: {:reply, {:ok, s.version, s.members}, s}
@@ -442,6 +456,21 @@ defmodule Jido.Instance.Mesh do
     {:reply, {:ok, host, s.version}, s}
   end
 
+  # The next-ranked member takes over a lost member's Addresses. With a warm
+  # standby it restores them at once from the Store instead of on first call.
+  # Activation runs outside this mailbox and needs a grant like any other.
+  defp warm(instance, grants) do
+    Task.start(fn ->
+      for {{host, _epoch}, address} <- grants, host != nil do
+        try do
+          :erpc.call(host, Jido, :activate_agent, [instance, address], 10_000)
+        catch
+          _, _ -> {:error, :cluster_unavailable}
+        end
+      end
+    end)
+  end
+
   # Store operations and placement changes run in this same mailbox. No old
   # owner can pass a write check between revocation and the new grant.
   defp publish(s, members, moves) do
@@ -462,8 +491,9 @@ defmodule Jido.Instance.Mesh do
       # A failed owner cannot acknowledge a drain. Invalidate any competing
       # planned change and keep every surviving Address at its current epoch.
       moves = for {address, {^lost, _}} <- s.owners, into: %{}, do: {address, lost}
-      s = %{s | evicted: MapSet.put(s.evicted, lost)}
-      {:noreply, publish(s, List.delete(s.members, lost), moves)}
+      s = publish(%{s | evicted: MapSet.put(s.evicted, lost)}, List.delete(s.members, lost), moves)
+      if s.standby == 1, do: warm(s.instance, for(address <- Map.keys(moves), do: {s.owners[address], address}))
+      {:noreply, s}
     else
       {:noreply, s}
     end
