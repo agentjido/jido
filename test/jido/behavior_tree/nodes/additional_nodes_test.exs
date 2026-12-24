@@ -5,6 +5,22 @@ defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest do
   alias Jido.BehaviorTree.Nodes.{Failer, Inverter, Repeat, SetBlackboard, Succeeder, Wait}
   alias Jido.BehaviorTree.Test.Nodes.{ErrorNode, FailureNode, RunningNode, SimpleNode}
 
+  defmodule GuardedSelector do
+    use Jido.BehaviorTree.Nodes.Support,
+      kind: :composite,
+      mode: :selector,
+      children_doc: "Children tried in order until one does not fail",
+      new_doc: "Creates a selector over the children."
+  end
+
+  defmodule AlwaysSucceed do
+    use Jido.BehaviorTree.Nodes.Support,
+      kind: :decorator,
+      mode: :succeeder,
+      child_doc: "The child whose terminal status becomes success",
+      new_doc: "Wraps the child."
+  end
+
   describe "Wait" do
     test "returns running initially" do
       wait = Wait.new(100)
@@ -272,6 +288,71 @@ defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest do
       {status2, _updated2, tick2} = Repeat.tick_with_context(updated1, tick1)
       assert status2 == :success
       assert Tick.get(tick2, :repeat_key) == "value"
+    end
+  end
+
+  describe "Support-generated nodes" do
+    test "a composite resumes from the running child and resets after a terminal status" do
+      selector = GuardedSelector.new([FailureNode.new(), RunningNode.new(2), SimpleNode.new()])
+      tick = Tick.new(Blackboard.new())
+
+      assert %GuardedSelector{current_index: 0, children: [_, _, _]} = selector
+      assert {:running, %GuardedSelector{current_index: 1} = running} = GuardedSelector.tick(selector, tick)
+
+      assert {:success, %GuardedSelector{current_index: 0, children: [_, %RunningNode{tick_count: 2}, simple]}} =
+               GuardedSelector.tick(running, tick)
+
+      assert simple == SimpleNode.new()
+
+      assert %GuardedSelector{current_index: 0, children: [_, %RunningNode{tick_count: 0}, _]} =
+               GuardedSelector.halt(running)
+
+      assert {:failure, %GuardedSelector{current_index: 0}} =
+               GuardedSelector.tick(GuardedSelector.new([FailureNode.new(), FailureNode.new()]), tick)
+
+      assert {{:error, "boom"}, %GuardedSelector{current_index: 0}} =
+               GuardedSelector.tick(GuardedSelector.new([FailureNode.new(), ErrorNode.new("boom")]), tick)
+
+      assert {:ok, %GuardedSelector{children: [], current_index: 0}} =
+               Zoi.parse(GuardedSelector.schema(), %{children: []})
+    end
+
+    test "a decorator maps terminal statuses and passes running and errors through" do
+      tick = Tick.new(Blackboard.new())
+
+      assert {:success, %AlwaysSucceed{child: %FailureNode{}}} =
+               AlwaysSucceed.tick(AlwaysSucceed.new(FailureNode.new()), tick)
+
+      assert {:success, %AlwaysSucceed{child: %SimpleNode{tick_count: 1}}} =
+               AlwaysSucceed.tick(AlwaysSucceed.new(SimpleNode.new()), tick)
+
+      assert {:running, %AlwaysSucceed{child: %RunningNode{tick_count: 1}} = running} =
+               AlwaysSucceed.tick(AlwaysSucceed.new(RunningNode.new()), tick)
+
+      assert %AlwaysSucceed{child: %RunningNode{tick_count: 0}} = AlwaysSucceed.halt(running)
+
+      assert {{:error, "test error"}, %AlwaysSucceed{}} =
+               AlwaysSucceed.tick(AlwaysSucceed.new(ErrorNode.new()), tick)
+    end
+
+    test "the macro requires its kind, mode, and documentation options" do
+      for {options, key} <- [
+            {[mode: :selector, new_doc: "", children_doc: ""], :kind},
+            {[kind: :composite, new_doc: "", children_doc: ""], :mode},
+            {[kind: :composite, mode: :selector, children_doc: ""], :new_doc},
+            {[kind: :composite, mode: :selector, new_doc: ""], :children_doc},
+            {[kind: :decorator, mode: :inverter, new_doc: ""], :child_doc}
+          ] do
+        assert_raise KeyError, ~r/key #{inspect(key)} not found/, fn ->
+          Code.eval_quoted(
+            quote do
+              defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest.InvalidSupportNode do
+                use Jido.BehaviorTree.Nodes.Support, unquote(options)
+              end
+            end
+          )
+        end
+      end
     end
   end
 end

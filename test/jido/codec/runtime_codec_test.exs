@@ -81,6 +81,68 @@ defmodule Jido.Codec.RuntimeCodecTest do
     def encode(_value, _registry), do: {:ok, %{}}
   end
 
+  defmodule ForeignError do
+    defexception [:message, :class, :code, :reason, :details, :path]
+  end
+
+  defmodule ProbeValue do
+    defstruct [:mode]
+  end
+
+  defmodule ProbeCodec do
+    @behaviour Jido.Codec.Contract
+    alias Jido.Codec.Error
+    alias Jido.Codec.RuntimeCodecTest.{Captured, ForeignError, ProbeValue}
+
+    def type, do: "tests.probe"
+    def version, do: 1
+    def target, do: ProbeValue
+
+    def encode(%ProbeValue{mode: mode}, _registry), do: encoded(mode)
+
+    defp encoded(:not_ok), do: :not_ok
+    defp encoded(:raise), do: raise("encode bug")
+    defp encoded(:throw), do: throw(:encode_bug)
+    defp encoded(:invalid), do: {:error, Error.invalid(:bad_value, "bad value", %{field: "mode"})}
+    defp encoded(:internal), do: {:error, Error.internal(:store_down, "store down")}
+
+    defp encoded(:foreign_internal),
+      do: {:error, %ForeignError{message: "foreign", class: :internal, code: :foreign, details: %{a: 1}, path: ["x"]}}
+
+    defp encoded(:foreign_reason),
+      do: {:error, %ForeignError{message: "reason only", reason: :because, details: :not_a_map}}
+
+    defp encoded(:foreign_plain), do: {:error, %ForeignError{message: "plain", details: %{}, path: []}}
+    defp encoded(:wrong_type), do: {:ok, %{"type" => "tests.other", "vsn" => 1}}
+    defp encoded(:not_json), do: {:ok, %{"type" => "tests.probe", "vsn" => 1, "value" => {:tuple}}}
+    defp encoded(:no_type), do: {:ok, %{"vsn" => 1}}
+
+    def decode(%{"mode" => mode}, _registry) do
+      case mode do
+        "bad_issues" -> {:error, [:not_an_issue]}
+        "internal" -> raise Error.internal(:catalog_not_ready, "Catalog is not ready", %{source: "probe"})
+        "raise" -> raise ArgumentError, "decode bug"
+        "ok" -> {:ok, %Captured{value: "probe"}}
+      end
+    end
+  end
+
+  defmodule ThrowingMetadataCodec do
+    @behaviour Jido.Codec.Contract
+    def type, do: throw(:metadata_bug)
+    def version, do: 1
+    def target, do: nil
+    def decode(_document, _registry), do: {:ok, %URI{}}
+  end
+
+  defmodule InvalidMetadataCodec do
+    @behaviour Jido.Codec.Contract
+    def type, do: ""
+    def version, do: 1
+    def target, do: nil
+    def decode(_document, _registry), do: {:ok, %URI{}}
+  end
+
   setup do
     previous = :persistent_term.get({:jido, :catalog}, :not_ready)
 
@@ -345,6 +407,166 @@ defmodule Jido.Codec.RuntimeCodecTest do
 
     for {validate, code} <- cases do
       assert {:error, [%Issue{code: ^code}]} = validate.()
+    end
+  end
+
+  test "classifies encode callback failures and invalid documents", %{catalog: catalog} do
+    alias Jido.Codec.Error.{InternalError, InvalidError}
+
+    encode = &Jido.Codec.encode(%ProbeValue{mode: &1}, catalog: catalog, codec: ProbeCodec)
+
+    assert {:error,
+            %InternalError{
+              code: :invalid_codec_return,
+              message: "document codec returned an invalid value",
+              details: %{codec: ProbeCodec}
+            }} = encode.(:not_ok)
+
+    assert {:error,
+            %InternalError{
+              code: :codec_failure,
+              details: %{codec: ProbeCodec, failure_kind: :error, reason: "encode bug"}
+            }} = encode.(:raise)
+
+    assert {:error,
+            %InternalError{
+              code: :codec_failure,
+              details: %{codec: ProbeCodec, failure_kind: :throw, reason: ":encode_bug"}
+            }} = encode.(:throw)
+
+    assert {:error, %InvalidError{code: :bad_value, message: "bad value", details: %{field: "mode"}}} =
+             encode.(:invalid)
+
+    assert {:error, %InternalError{code: :store_down, message: "store down"}} = encode.(:internal)
+
+    assert {:error, %InternalError{code: :foreign, message: "foreign", details: %{a: 1, path: ["x"]}}} =
+             encode.(:foreign_internal)
+
+    assert {:error, %InvalidError{code: :because, message: "reason only", details: %{}}} =
+             encode.(:foreign_reason)
+
+    assert {:error, %InvalidError{code: :invalid_value, message: "plain", details: %{}}} =
+             encode.(:foreign_plain)
+
+    assert {:error,
+            %InvalidError{
+              code: :unsupported_document,
+              message: "document codec returned the wrong type or vsn"
+            }} = encode.(:wrong_type)
+
+    assert {:error, %InvalidError{code: :invalid_document}} = encode.(:not_json)
+
+    assert {:error, %InvalidError{code: :invalid_document, message: "codec returned an invalid document"}} =
+             encode.(:no_type)
+  end
+
+  test "classifies decode callback failures", %{catalog: catalog} do
+    decode =
+      &Jido.Codec.decode(%{"type" => "tests.probe", "vsn" => 1, "mode" => &1}, catalog: catalog, codec: ProbeCodec)
+
+    assert {:ok, %Captured{value: "probe"}} = decode.("ok")
+
+    assert {:error,
+            [
+              %Issue{
+                code: :invalid_codec_return,
+                path: [],
+                message: "document codec returned an invalid value",
+                details: %{codec: ProbeCodec}
+              }
+            ]} = decode.("bad_issues")
+
+    assert {:error,
+            [%Issue{code: :catalog_not_ready, path: [], message: "Catalog is not ready", details: %{source: "probe"}}]} =
+             decode.("internal")
+
+    assert {:error,
+            [
+              %Issue{
+                code: :codec_failure,
+                details: %{codec: ProbeCodec, failure_kind: :error, reason: "decode bug"}
+              }
+            ]} = decode.("raise")
+
+    assert {:error,
+            [
+              %Issue{
+                code: :unsupported_document,
+                path: ["vsn"],
+                details: %{type: "tests.probe", vsn: 2, supported_vsns: [1]}
+              }
+            ]} = Jido.Codec.decode(%{"type" => "tests.probe", "vsn" => 2}, catalog: catalog, codec: ProbeCodec)
+
+    assert {:error,
+            [
+              %Issue{
+                code: :unsupported_document,
+                path: ["type"],
+                details: %{type: "tests.other", vsn: 1, supported_vsns: []}
+              }
+            ]} = Jido.Codec.decode(%{"type" => "tests.other", "vsn" => 1}, catalog: catalog, codec: ProbeCodec)
+  end
+
+  test "routes unknown published types and versions with their supported versions", %{catalog: catalog} do
+    assert {:error,
+            [
+              %Issue{
+                code: :unsupported_document,
+                path: ["type"],
+                message: "codec document type or vsn is not supported",
+                details: %{type: "tests.unknown", vsn: 1, supported_vsns: []}
+              }
+            ]} = Jido.Codec.decode(%{"type" => "tests.unknown", "vsn" => 1}, catalog: catalog)
+
+    assert {:error,
+            [
+              %Issue{
+                code: :unsupported_document,
+                path: ["vsn"],
+                details: %{type: "tests.issue", vsn: 2, supported_vsns: [1]}
+              }
+            ]} = Jido.Codec.decode(%{"type" => "tests.issue", "vsn" => 2}, catalog: catalog)
+
+    assert {:error,
+            [%Issue{code: :invalid_document_type, path: ["type"], message: "codec document type must be a string"}]} =
+             Jido.Codec.decode(%{"type" => 1, "vsn" => 1}, catalog: catalog)
+  end
+
+  test "reports invalid explicit codecs and options", %{catalog: catalog} do
+    assert {:error,
+            [
+              %Issue{
+                code: :codec_failure,
+                message: "codec metadata failed",
+                details: %{codec: ThrowingMetadataCodec, failure_kind: :throw, reason: ":metadata_bug"}
+              }
+            ]} = Jido.Codec.decode(%{"type" => "tests.any", "vsn" => 1}, catalog: catalog, codec: ThrowingMetadataCodec)
+
+    assert {:error, [%Issue{code: :invalid_codec, message: "codec metadata is invalid"}]} =
+             Jido.Codec.decode(%{"type" => "tests.any", "vsn" => 1}, catalog: catalog, codec: InvalidMetadataCodec)
+
+    assert {:error, [%Issue{code: :invalid_codec, message: "codec contract is invalid"}]} =
+             Jido.Codec.decode(%{"type" => "tests.any", "vsn" => 1}, catalog: catalog, codec: Not.A.Codec)
+
+    assert {:error, [%Issue{code: :missing_document_vsn, details: %{supported_vsns: []}}]} =
+             Jido.Codec.decode(%{"type" => "tests.any"}, catalog: catalog, codec: InvalidMetadataCodec)
+
+    assert {:error, %Jido.Codec.Error.InternalError{code: :invalid_codec, message: "codec contract is invalid"}} =
+             Jido.Codec.encode(flow(), catalog: catalog, codec: CaptureCodec)
+
+    assert {:error, %Jido.Codec.Error.InvalidError{code: :unsupported_value, message: "no codec supports this value"}} =
+             Jido.Codec.encode(flow(), catalog: catalog, codec: "jido.flow")
+
+    assert_raise ArgumentError, "codec options must be a keyword list, got: %{}", fn ->
+      Jido.Codec.decode(%{}, %{})
+    end
+
+    assert_raise ArgumentError, "maximum_json_bytes must be a positive integer", fn ->
+      Jido.Codec.encode(flow(), catalog: catalog, maximum_json_bytes: 0)
+    end
+
+    assert_raise ArgumentError, "Catalog is invalid: :wrong", fn ->
+      Jido.Codec.encode(flow(), catalog: :wrong)
     end
   end
 
