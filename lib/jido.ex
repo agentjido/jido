@@ -925,7 +925,6 @@ defmodule Jido do
     opts =
       opts
       |> Keyword.put(:id, agent_id)
-      |> Keyword.put_new(:persistence, :inherit)
       |> Keyword.put(:persistence_mode, :restore)
 
     start_agent(instance, agent_module, opts)
