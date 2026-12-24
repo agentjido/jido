@@ -333,21 +333,18 @@ defmodule Jido.Instance.Mesh do
     with true <- Keyword.keyword?(opts),
          ttl when is_integer(ttl) and ttl >= 30 <- opts[:ttl] do
       lease = %{key: @lease_prefix <> namespace, token: :crypto.strong_rand_bytes(16), ttl: ttl, store: config.store}
-
-      case Store.read(config.store, lease.key) do
-        {:error, :not_found} ->
-          claim(lease, :not_found)
-
-        {:ok, bytes, condition} ->
-          if expired?(bytes), do: claim(lease, condition), else: {:error, :authority_lease_held}
-
-        {:error, _} = error ->
-          error
-      end
+      claim_free(lease, Store.read(config.store, lease.key))
     else
       _ -> {:error, {:invalid_option, :authority_lease}}
     end
   end
+
+  defp claim_free(lease, {:error, :not_found}), do: claim(lease, :not_found)
+
+  defp claim_free(lease, {:ok, bytes, condition}),
+    do: if(expired?(bytes), do: claim(lease, condition), else: {:error, :authority_lease_held})
+
+  defp claim_free(_lease, {:error, _} = error), do: error
 
   defp claim(lease, condition) do
     started = System.monotonic_time(:millisecond)

@@ -78,11 +78,7 @@ defmodule Jido.Persistence.Bedrock do
     stored = full(key, opts)
 
     with :ok <- check_size(key, value, opts) do
-      transact(repo, fn ->
-        if matches?(repo.get(stored), expected),
-          do: repo.put(stored, value),
-          else: {:error, :conflict}
-      end)
+      transact(repo, fn -> swap(repo, stored, expected, value) end)
     end
   end
 
@@ -110,6 +106,10 @@ defmodule Jido.Persistence.Bedrock do
       next = if length(entries) > limit, do: page |> List.last() |> elem(0)
       {:ok, page, next}
     end
+  end
+
+  defp swap(repo, stored, expected, value) do
+    if matches?(repo.get(stored), expected), do: repo.put(stored, value), else: {:error, :conflict}
   end
 
   defp matches?(nil, :not_found), do: true

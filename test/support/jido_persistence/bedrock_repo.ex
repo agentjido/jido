@@ -59,7 +59,14 @@ defmodule Jido.Test.Persistence.BedrockRepo do
     case Enum.find(Process.get(@buffer, []), &(elem(&1, 1) == key)) do
       {:put, ^key, value} -> value
       {:clear, ^key} -> nil
-      nil -> with [{^key, value}] <- :ets.lookup(@table, key), do: value, else: (_ -> nil)
+      nil -> stored(key)
+    end
+  end
+
+  defp stored(key) do
+    case :ets.lookup(@table, key) do
+      [{^key, value}] -> value
+      [] -> nil
     end
   end
 
