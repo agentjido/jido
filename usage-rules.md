@@ -5,22 +5,22 @@ Build reliable multi-agent systems by keeping decision logic pure and runtime ef
 <!-- package.jido.pure_cmd package.jido.runtime_separation -->
 
 ## Core Contracts
-- Treat `cmd/2` as the core agent contract: `{updated_agent, directives}`.
+- Treat `cmd/2` as the core agent contract: `{:ok, agent, directives}` or `{:error, reason}`.
 - Keep agent logic pure; directives describe external effects only.
-- Use **Zoi-first** schemas for new agents, directives, plugins, and signals.
+- Use `Jido.Joi` schemas (built on Zoi) for agent state, Actions, Plugins, and Signals.
 - Preserve tagged tuple and structured error contracts at public boundaries.
 - Use AgentServer/runtime modules for process concerns, not agent module internals.
 
 ## Library Author Patterns
 - Author actions for domain behavior; let agents orchestrate state + directive emission.
-- Use `Directive.SpawnAgent` / `Directive.StopChild` for hierarchy, not ad-hoc child tracking.
+- Declare fixed members with Agent topology and start request-scoped Agents with `Jido.start_agent/3`, not ad-hoc child tracking.
 - Use signals for cross-agent communication instead of direct process coupling.
 - Keep plugin/sensor concerns isolated and composable.
 
 ## QA Patterns
 - Start with pure `cmd/2` tests, then add AgentServer integration tests.
 - Start an isolated Jido instance per runtime test and prefer await/polling assertions over fixed sleeps.
-- Run `mix q` (`mix quality`) and coverage checks before release.
+- Run `mix quality` and coverage checks before release.
 
 ## Avoid
 - Embedding runtime side effects directly in core state transition code.

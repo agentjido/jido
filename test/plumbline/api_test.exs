@@ -61,7 +61,7 @@ defmodule Jido.PublicAPI.JidoTest do
             Jido.AgentServer.Status.t() | {:error, term()}
     @spec stop(atom()) :: :ok
     @spec stop_agent(atom(), Jido.AgentServer.server() | String.t(), keyword()) ::
-            :ok | {:error, :not_found | Jido.Error.ValidationError.t()}
+            :ok | {:error, term()}
     @spec submit(atom(), Jido.Agent.Address.t(), Jido.Signal.t(), keyword()) ::
             Jido.AgentServer.Pending.t() | {:error, term()}
     @spec thaw(atom(), module(), String.t(), keyword()) :: DynamicSupervisor.on_start_child()

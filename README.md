@@ -24,7 +24,7 @@ The main work is:
 - keep one `Jido.Application` composition root;
 - use `Jido.Flow` as the Agent behavior boundary;
 - compile Actions and Flows to Runic workflows; and
-- keep Joi schemas as the Jido data boundary.
+- keep `Jido.Joi` schemas as the Jido data boundary.
 
 The repository keeps its architecture and consolidation decisions in
 [`docs/architecture/module-dependency-map.md`](docs/architecture/module-dependency-map.md).
@@ -91,7 +91,10 @@ workflow runs each required offline surface as a named job. Its
 scheduled or manual extended jobs run longer fuzz, load burn-in, and benchmark
 checks. Service and live jobs are manual only.
 
-Start with the [example catalog](examples/README.md) or run the
+To build your first Agent, follow
+[Getting Started](guides/start-here/getting-started.livemd) and
+[Build Your First Agent](guides/start-here/first-agent.livemd). Then browse the
+[example catalog](examples/README.md) or run the
 [offline ReAct tool loop](examples/17_ai_reasoning_flows/17_01_react_tool_loop/README.md).
 
 ## Runic ReAct memory benchmark
