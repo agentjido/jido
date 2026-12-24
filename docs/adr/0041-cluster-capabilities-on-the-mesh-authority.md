@@ -1,7 +1,11 @@
 # ADR 0041 Cluster capabilities on the Mesh authority
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
+- Decision: Mike approved the six-PR delivery split and every verdict as
+  written. The Changed-form entries enter core in the form described here.
+  `:soft_owner` and per-key Bedrock leases stay out of core, and the
+  authority lease replaces the leases.
 
 ## Context
 
@@ -46,8 +50,8 @@ prove it. Three verdicts are possible:
 - **Fits** means the capability enters core as described.
 - **Changed form** means it enters core with different semantics from v2, for
   the stated reason.
-- **Conflicts** means I recommend against bringing it into core and propose an
-  alternative. Mike decides each Changed-form and Conflicts entry in review.
+- **Conflicts** means the capability stays out of core and the entry gives
+  the alternative.
 
 ### Calls and lifecycle by key
 
@@ -233,7 +237,7 @@ prove it. Three verdicts are possible:
   Membership in a Mesh is explicit, so connecting nodes never grants
   ownership.
 - *API:* the guide shows libcluster and dns_cluster children next to the
-  manager. If Mike wants a helper, `Jido.Cluster.Formation.child_spec/1`
+  manager. The helper `Jido.Cluster.Formation.child_spec/1`
   starts whichever of the two libraries is present, using
   `Code.ensure_loaded?/1`, and raises a clear error when neither is.
 - *Proof:* a unit test covers the missing-library error. A test-only
@@ -263,8 +267,7 @@ The v2 package stays available until consumers verify the core path.
 
 ### Delivery
 
-The work is too large to review as one pull request. Mike decides the split;
-the proposal is:
+The work ships as six stacked pull requests:
 
 1. agentjido/jido#692: the keyed facade from #691 and this ADR.
 2. Calls and lifecycle by key: references by name, `cast/3`, `stop/2`,
@@ -273,8 +276,8 @@ the proposal is:
 3. Dynamic keys: `keys: :dynamic`, `:key_id` and the Store-scanned catalogue.
 4. Failure handling: `on_authority_loss: :stop`, warm moves and warm standby.
 5. Rebalance on join, with candidates and cooldown.
-6. Providers: the Bedrock Store, the authority lease and, if approved, the
-   formation helper.
+6. Providers: the Bedrock Store, the authority lease and the formation
+   helper.
 
 Each pull request adds its obligations to `jido.instance` and its
 peer tests, and updates this ADR's status for its entries.
