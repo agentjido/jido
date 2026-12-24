@@ -79,6 +79,7 @@ on the current owner can commit. Reconcile a lost reply by retained Turn ID.
 ## References
 
 - [Fixed home](0020-fixed-home-instance-clustering.md)
+- [Cluster capabilities on the Mesh authority](0041-cluster-capabilities-on-the-mesh-authority.md)
 - [Operations and recovery](../guides/fixed-home-clustering.md#place-individual-agents-on-different-nodes)
 - [Distributed Waterpark](../../examples/26_distributed_agents/26_09_distributed_waterpark/README.md)
 - [Jido Cluster topology](https://github.com/agentjido/jido_cluster/blob/ecef1c2/lib/jido_cluster/topology.ex)

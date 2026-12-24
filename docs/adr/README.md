@@ -45,6 +45,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0038](0038-share-local-inference-limits.md) | Proposed | Reserve model attempts for one local run |
 | [0039](0039-structured-call-replay.md) | Proposed | Check prepared structured requests on replay |
 | [0040](0040-regulator-packs.md) | Proposed | Run control packs through existing Agent effects |
+| [0041](0041-cluster-capabilities-on-the-mesh-authority.md) | Proposed | Bring the Jido Cluster v2 capabilities to core on the Mesh authority |
 
 ## Backlog
 
