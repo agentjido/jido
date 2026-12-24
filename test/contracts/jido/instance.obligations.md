@@ -7,6 +7,8 @@ modules:
   - Jido.Instance.RuntimeStore
   - Jido.Instance.Ownership
   - Jido.AgentOwnership
+  - Jido.Cluster.InstanceManager
+  - Jido.Cluster.Topology
 ---
 
 ## Purpose
@@ -121,5 +123,13 @@ meaning, and downstream operation results stay with their owning components.
 - **scope:** `Jido.Instance.Mesh`, `cluster: [mesh: pid]`, Address routing and the mesh Store gateway
 - **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Stop displaced activations before publishing a planned move. In automatic mode, revoke a disconnected member before granting its Addresses to survivors. Reject its later writes and reuse of its node name. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
 - **why:** Each Agent has one writer even when another node can receive a Signal.
+- **kind:** functional
+- **status:** active
+
+### jido.instance.I14 — Keyed placement manager
+
+- **scope:** `Jido.Cluster.InstanceManager`, `Jido.Cluster.Topology`
+- **must:** Map each configured string key to the stable Address with the manager's namespace and the key as its ID. Start one `Jido.Instance.Mesh` authority as a temporary child named by the manager. Keep planned moves as the default and automatic member failover opt-in. Create an Agent only on its current owner, report a lost create reply as `{:cluster_outcome_unknown, :create}`, and route calls only from a participant of the same authority. Return the moved keys of a planned change and preserve Mesh errors, including `:conflict`, `:evicted_member`, `:cluster_unavailable` and `:not_found`. The placement preview must name the owner the authority selects for the same membership.
+- **why:** Applications that address Agents by string key need the standalone v3 manager API in core without a second placement authority.
 - **kind:** functional
 - **status:** active

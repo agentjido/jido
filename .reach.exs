@@ -92,6 +92,7 @@
       "Jido.AgentOwnership",
       "Jido.AgentServer",
       "Jido.AgentServer.*",
+      "Jido.Cluster.*",
       "Jido.Durable",
       "Jido.Durable.*",
       "Jido.Instance",

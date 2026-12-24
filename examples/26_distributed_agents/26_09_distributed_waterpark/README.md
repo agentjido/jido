@@ -117,7 +117,7 @@ The test measures correctness, not capacity.
 Core owns Address placement, admission, checkpoint access, controlled
 shutdown and automatic removal of disconnected owners. The application
 owns provisioning, planned membership changes and recovery
-of the authority. A separate manager can map string keys to this API.
+of the authority. `Jido.Cluster.InstanceManager` maps string keys to this API.
 A replicated authority and transfer of scheduled wakes require
 separate work. See [ADR 0029](../../../docs/adr/0029-controlled-agent-placement.md).
 

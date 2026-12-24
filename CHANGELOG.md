@@ -4,6 +4,15 @@
 
 ## Unreleased
 
+### Features
+
+- `Jido.Cluster.InstanceManager` and `Jido.Cluster.Topology` place and call
+  durable Agents by string key across connected nodes. They use
+  `Jido.Instance.Mesh` and keep the API of the experimental `jido_cluster`
+  v3 profile. Remove `:jido_cluster` and its path overrides when you switch.
+  The standalone package keeps the v2 runtime. See the
+  [clustering guide](docs/guides/fixed-home-clustering.md#place-keyed-agents-with-the-cluster-manager).
+
 ### Fixes
 
 - `codec/2` accepts aliased modules in `{module, function}` and

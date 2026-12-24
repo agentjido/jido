@@ -51,3 +51,10 @@
   decision: Select a new Turn timeout from explicit start options, the exact Address, the instance, the application or the built-in default, in that order. Apply the Address policy again after passivation, result acknowledgement or restart. Keep idle residency under instance control.
   driver: Two Agents can have the same ID in different partitions and need different execution limits. Acknowledgement must restore the correct Agent and its policy.
   approved_by: User request for issue 676
+
+- id: instance-keyed-manager
+  date: 2026-12-24
+  decision: Own Jido.Cluster.InstanceManager and Jido.Cluster.Topology under jido.instance as obligation I14. Keep their standalone jido_cluster v3 names, child specification, return values and errors, and implement them only over Jido.Instance.Mesh.
+  driver: agentjido/jido#691 moves the experimental v3 keyed API into core. The facade adds only string-key mapping, so it belongs with the Mesh placement contract in the live_runtime layer.
+  approved_by: agentjido/jido#691 (pending review)
+

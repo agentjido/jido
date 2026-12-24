@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 155,
+      "active": 156,
       "coverage": 1.0,
-      "covered": 155
+      "covered": 156
     },
     "jido.action": {
       "active": 8,
@@ -5366,10 +5366,10 @@
       }
     },
     "jido.instance": {
-      "active": 13,
+      "active": 14,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 13,
+      "covered": 14,
       "form": "light",
       "obligations": {
         "jido.instance.I1": {
@@ -5449,6 +5449,21 @@
             "test automatic placement requires an explicit mode and connected members",
             "test draining an Address blocks execution writes and deletes but preserves checkpoint reads",
             "test rendezvous ranking depends on the set and moves only keys won by a joining node"
+          ]
+        },
+        "jido.instance.I14": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a single participant creates, calls and keeps keys through a planned move",
+            "test an unplanned owner loss restores the keyed guest on the surviving node and evicts the lost node",
+            "test each key maps to the Address the authority places and the preview predicts",
+            "test routes by key across two nodes and restores a guest after a planned move",
+            "test the child specification keeps the authority identity and never restarts it",
+            "test unreachable owners and missing participants return errors without side effects"
           ]
         },
         "jido.instance.I2": {
@@ -8113,8 +8128,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 333,
+    "active": 334,
     "coverage": 1.0,
-    "covered": 333
+    "covered": 334
   }
 }
