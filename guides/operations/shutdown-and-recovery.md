@@ -4,7 +4,7 @@ Follow this guide to stop a Jido instance without losing work you can save, and 
 
 ## What a stop does to running work
 
-Stopping an AgentServer does not wait for its Turn. These apply whether you call `Jido.stop/1`, stop your application, or receive a shutdown from a supervisor:
+A supervisor shutdown does not wait for the running Turn. These apply whether you call `Jido.stop/1`, stop your application, or a supervisor shuts the Agent down. `Jido.AgentServer.stop/3` and `Jido.stop_agent/3` drain first, as [Drain an instance](#drain-an-instance) describes.
 
 - The running Turn ends. Telemetry reports `status: :indeterminate`, and its caller gets an error.
 - Queued requests are dropped, and their callers get errors.
@@ -70,14 +70,14 @@ end
 
 ## Drain an instance
 
-To let work finish, close admission first. `Jido.AgentServer.quiesce/2` rejects new and queued requests with `:quiesced` and waits for the running Turn and its effects. `Jido.AgentServer.hibernate/2` does the same, and then saves the Agent and stops it.
+To let work finish, close admission first. `Jido.AgentServer.quiesce/2` rejects new and queued requests with `:quiesced` and waits for the running Turn and its effects. `Jido.AgentServer.stop/3` closes admission the same way, lets accepted work finish, and then stops the activation.
 
-| Call | After it returns `:ok` | Use it for |
+| Call | After it succeeds | Use it for |
 | --- | --- | --- |
-| `Jido.AgentServer.quiesce/2` | The server is alive, settled, and closed. | Non-durable Agents, or a pause you may undo with `Jido.AgentServer.resume/2`. |
-| `Jido.AgentServer.hibernate/2` | The record is saved and the activation has stopped. | Durable Agents. |
+| `Jido.AgentServer.quiesce/2` | It returns `{:ok, status}`. The server is alive, settled, and closed. | Non-durable Agents, or a pause you may undo with `Jido.AgentServer.resume/2`. |
+| `Jido.AgentServer.stop/3` | It returns `{:ok, snapshot}`. The activation has stopped. | Durable Agents. Each commit already saved the record. |
 
-Both accept `timeout:`, which defaults to 5,000 ms, and `active: :cancel`, which cancels pre-commit work and lets accepted saves and effects finish.
+`quiesce/2` accepts `timeout:`, which defaults to 5,000 ms, and `active: :cancel`, which cancels pre-commit work and lets accepted saves and effects finish. `stop/3` takes a reason and a timeout, which also defaults to 5,000 ms.
 
 Jido has no drain function for a whole instance, so write one. Drain Agents at the same time, because each one can use its full budget. A status call or control call can exit if a server does not answer, so handle that case too. Pass each partition you use, because `Jido.list_agents/2` reads one at a time.
 
@@ -100,9 +100,15 @@ defmodule ShutdownGuide.Drain do
   end
 
   defp drain(server, timeout, opts) do
-    if Keyword.get(opts, :durable, false),
-      do: Jido.AgentServer.hibernate(server, timeout: timeout),
-      else: Jido.AgentServer.quiesce(server, timeout: timeout)
+    result =
+      if Keyword.get(opts, :durable, false),
+        do: Jido.AgentServer.stop(server, :shutdown, timeout),
+        else: Jido.AgentServer.quiesce(server, timeout: timeout)
+
+    case result do
+      {:ok, _status_or_snapshot} -> :ok
+      {:error, _reason} = error -> error
+    end
   catch
     :exit, reason -> {:exit, reason}
   end
@@ -124,7 +130,8 @@ An expired budget leaves admission closed and returns `{:error, :quiesce_timeout
 {:error, :quiesced} = Jido.AgentServer.call(busy, ship.("late"))
 
 send(action, :finish)
-{:ok, %{state: %{shipped: ["open"]}}, []} = Jido.AgentServer.await(busy_turn)
+{:ok, %{status: :committed}} = Jido.AgentServer.await(busy_turn)
+%{shipped: ["open"]} = Jido.AgentServer.snapshot(busy).agent.state
 
 {2, []} = ShutdownGuide.Drain.run(ShutdownGuide.Drained, timeout: 1_000)
 
@@ -133,7 +140,7 @@ send(action, :finish)
 
 During a drain, `Jido.AgentServer.cast/3` still returns `:ok`, and the Signal is dropped. Stop sending work to the node before you drain it.
 
-For a durable Agent, read each `hibernate` failure. Its error is `%{reason: reason, resumable?: boolean}`. A conflict or an uncertain save keeps the Agent closed, and a later resume returns `{:error, :unsafe_resume}`. The stored record is still the source of truth, so let it stop and activate it on restart.
+For a durable Agent, read each `stop/3` failure. An Agent that a conflict or an uncertain save blocked returns `{:error, :unsafe_resume}`. The stored record is still the source of truth, so activate the Agent again on restart.
 
 ### Run the drain when your application stops
 
@@ -195,10 +202,7 @@ This example shows the first two rows for a non-durable Agent.
 ```elixir
 {:ok, _pid} = Jido.start_link(name: ShutdownGuide.Crashes)
 {:ok, crashing} = Jido.start_agent(ShutdownGuide.Crashes, ShutdownGuide.Dock, id: "dock-1")
-{:ok, _agent, []} = Jido.AgentServer.call(crashing, ship.("first"))
-
-activation = Jido.AgentServer.activation(crashing)
-activation_monitor = Process.monitor(activation)
+{:ok, %{status: :committed}} = Jido.AgentServer.call(crashing, ship.("first"))
 
 await_worker = fn await_worker, old, attempts ->
   case Jido.whereis_agent(ShutdownGuide.Crashes, "dock-1") do
@@ -216,23 +220,18 @@ restarted = await_worker.(await_worker, crashing, 200)
 %{shipped: ["first"]} = Jido.AgentServer.snapshot(restarted).agent.state
 1 = Jido.AgentServer.status(restarted).agent_revision
 
-Enum.reduce_while(1..10, restarted, fn _attempt, worker ->
-  Process.exit(worker, :kill)
+:stopped =
+  Enum.reduce_while(1..10, restarted, fn _attempt, worker ->
+    Process.exit(worker, :kill)
 
-  case await_worker.(await_worker, worker, 40) do
-    nil -> {:halt, :stopped}
-    next -> {:cont, next}
-  end
-end)
-
-:shutdown =
-  receive do
-    {:DOWN, ^activation_monitor, :process, ^activation, reason} -> reason
-  after
-    1_000 -> :still_running
-  end
+    case await_worker.(await_worker, worker, 40) do
+      nil -> {:halt, :stopped}
+      next -> {:cont, next}
+    end
+  end)
 
 nil = Jido.whereis_agent(ShutdownGuide.Crashes, "dock-1")
+0 = Jido.resident_agent_count(ShutdownGuide.Crashes)
 :ok = Jido.stop(ShutdownGuide.Crashes)
 ```
 
@@ -258,7 +257,7 @@ defmodule ShutdownGuide.Recovery do
   def run(ids) do
     for id <- ids do
       {:ok, address} = Jido.agent_address(ShutdownGuide.Instance, id)
-      {:ok, _server} = Jido.activate_agent(ShutdownGuide.Instance, address, ShutdownGuide.Dock)
+      {:ok, _server} = Jido.activate_agent(ShutdownGuide.Instance, address)
     end
   end
 end
@@ -289,7 +288,7 @@ end
 
 durable = await_agent.(await_agent, nil, 200)
 :ok = Jido.AgentServer.await_ready(durable)
-{:ok, _agent, []} = Jido.AgentServer.call(durable, ship.("kept"))
+{:ok, %{status: :committed}} = Jido.AgentServer.call(durable, ship.("kept"))
 
 Process.exit(Process.whereis(ShutdownGuide.Instance), :kill)
 
@@ -300,13 +299,13 @@ recovered = await_agent.(await_agent, durable, 500)
 Supervisor.stop(runtime)
 ```
 
-In a real system, read the list of IDs from your own data inside `run/1`, and handle an activation error for one Agent without failing the others. A Flow Turn that was running resumes when its Agent activates. An Action route Turn does not. See [Recovery Limits](../durability/recovery-and-effect-limits.md).
+In a real system, read the list of IDs from your own data inside `run/1`, and handle an activation error for one Agent without failing the others. A Turn that was running on a durable Agent resumes when its Agent activates. See [Recovery Limits](../durability/recovery-and-effect-limits.md).
 
 ## Recovery checklist
 
 After a crash or an unplanned restart:
 
-1. Check that the instance runs, and compare `Jido.agent_count/2` for each partition with what you expect.
+1. Check that the instance runs, and compare `Jido.resident_agent_count/2` for each partition with what you expect.
 2. Check activation errors. A record that fails its checks is not replaced, so it needs your attention.
 3. Check the store for `conflict` and `indeterminate` results. See [Metrics and OTel](metrics-and-open-telemetry.md#what-to-alert-on).
 4. Check external systems for repeated or missing work. A step can run again after a crash, and an effect may not have run.

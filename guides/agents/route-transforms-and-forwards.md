@@ -44,11 +44,11 @@ router = ForwardGuide.TicketRouter.instantiate!(id: "router-1")
 billing = Jido.Signal.new!("ticket.billing", %{ticket_id: "t-7"}, source: "/helpdesk")
 {:ok, same, [send_to_member]} = ForwardGuide.TicketRouter.cmd(router, billing)
 
-%Jido.Agent.Directive.AgentSend{name: :billing, signal: ^billing} = send_to_member
+%Jido.Agent.Directive.Emit{dispatch: {:agent, :billing}, signal: ^billing} = send_to_member
 true = same.state == router.state
 
 escalate = Jido.Signal.new!("ticket.escalate", %{ticket_id: "t-7"}, source: "/helpdesk")
-{:ok, _same, [%Jido.Agent.Directive.ParentSend{signal: ^escalate}]} =
+{:ok, _same, [%Jido.Agent.Directive.Emit{dispatch: :parent, signal: ^escalate}]} =
   ForwardGuide.TicketRouter.cmd(router, escalate)
 ```
 
@@ -69,7 +69,7 @@ member_route = fn name -> %{path: "ticket.down", handler: %{kind: :forward, targ
 {:ok, _definition} = Jido.Agent.define(%{name: "good_router", routes: [parent_route]})
 ```
 
-Delivery is a runtime step. `Jido.Agent.cmd/3` returns the Directive and sends nothing. An AgentServer rejects a Turn whose `ParentSend` has no parent or whose `AgentSend` has no activation to look up members. See [Parent and Child Agents](../composition/parent-and-child-agents.md).
+Delivery is a runtime step. `Jido.Agent.cmd/3` returns the Directive and sends nothing. The forward returns an `Emit` with an `{:agent, name}` or `:parent` dispatch. An AgentServer rejects a Turn whose `:parent` Emit has no parent or whose `{:agent, name}` Emit has no activation to look up members. See [Parent and Child Agents](../composition/parent-and-child-agents.md).
 
 ## Transform a Signal
 

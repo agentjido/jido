@@ -73,7 +73,7 @@ alias MakeDurableGuide.Invoice
 
 :ok = Server.await_ready(server)
 
-%{state_version: 0} = Server.snapshot(server)
+%{agent_revision: 0, persistence_revision: 0} = Server.snapshot(server)
 store_path |> Path.join("records/*.bin") |> Path.wildcard() |> length()
 ```
 
@@ -83,16 +83,16 @@ JSONL export.
 
 ## Commit a Turn
 
-A successful Turn saves the new state before the call returns. If the save fails, the caller gets an error and the activation stops, so an `{:ok, agent, directives}` result means the record holds that state.
+A successful Turn saves the new state before the call returns. If the save fails, the `TurnResult` does not have `status: :committed`, so a committed result means the record holds that state.
 
 ```elixir
 alias Jido.AgentServer, as: Server
 alias MakeDurableGuide.Invoice
 
 {:ok, signal} = Invoice.record_payment_signal(%{cents: 1_500})
-{:ok, agent, []} = Server.call(server, signal)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Server.call(server, signal)
 
-{agent.state, Server.snapshot(server).agent_revision}
+{Server.snapshot(server).agent.state, Server.snapshot(server).agent_revision}
 ```
 
 The cell returns `{%{paid_cents: 1500}, 1}`.
@@ -162,9 +162,9 @@ alias Jido.AgentServer, as: Server
 alias MakeDurableGuide.Invoice
 
 {:ok, signal} = Invoice.record_payment_signal(%{cents: 500})
-{:ok, agent, []} = Server.call(restored, signal)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Server.call(restored, signal)
 
-{agent.state, Server.snapshot(restored).agent_revision}
+{Server.snapshot(restored).agent.state, Server.snapshot(restored).agent_revision}
 ```
 
 The cell returns `{%{paid_cents: 2000}, 2}`.
@@ -177,7 +177,7 @@ The cell returns `{%{paid_cents: 2000}, 2}`.
 alias Jido.AgentServer, as: Server
 alias MakeDurableGuide.Invoice
 
-:ok = Server.stop(restored)
+{:ok, _final_snapshot} = Server.stop(restored)
 
 {:ok, saved, revision} =
   Jido.Persistence.load_agent_with_revision(MakeDurableGuide.Jido, Invoice, "invoice-42")
@@ -185,7 +185,7 @@ alias MakeDurableGuide.Invoice
 {saved.state, revision}
 ```
 
-The cell returns `{%{paid_cents: 2000}, 2}`.
+The cell returns `{%{paid_cents: 2000}, 4}`. This is the persistence revision, which counts writes to the record. Each Turn writes twice, once to accept the work and once to commit it, so two Turns moved it from 0 to 4. The Agent revision counts commits and is 2. [Durability Model](durability-model.md#what-each-turn-writes) explains both.
 
 ## Choose a start mode
 
@@ -202,12 +202,12 @@ result =
   end
 
 true = match?({:error, _reason}, result)
-{:ok, _agent, 2} = Jido.Persistence.load_agent_with_revision(MakeDurableGuide.Jido, Invoice, "invoice-42")
+{:ok, _agent, 4} = Jido.Persistence.load_agent_with_revision(MakeDurableGuide.Jido, Invoice, "invoice-42")
 
 result
 ```
 
-The existing record stays at revision 2. For an Agent that may or may not exist yet, use `Jido.activate_agent/4`.
+The existing record keeps its revision. For an Agent that may or may not exist yet, call `Jido.create_agent/4`, which returns `{:error, :conflict}` for an existing record, and then `Jido.activate_agent/3`. See [Durable Agent Activation](durable-agent-activation.livemd).
 
 ## Clean up
 

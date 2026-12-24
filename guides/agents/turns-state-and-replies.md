@@ -80,10 +80,10 @@ request = TurnGuide.QuoteAgent.request_signal!(%{quantity: 4})
 {:ok, server} = Jido.start_agent(TurnGuide.Jido, TurnGuide.QuoteAgent, id: "desk-live")
 :ok = Jido.AgentServer.await_ready(server)
 
-{:ok, committed, [%Jido.Agent.Directive.Reply{}]} = Jido.AgentServer.call(server, request)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, agent_revision: 1}} =
+  Jido.AgentServer.call(server, request)
 
-true = committed.state == candidate.state
-%{state_version: 1} = Jido.AgentServer.snapshot(server)
+true = Jido.AgentServer.snapshot(server).agent.state == candidate.state
 ```
 
 Pure or Live Execution compares the two paths. The live path adds Plugin admission and outbound Signal preparation.
@@ -116,9 +116,13 @@ A failure at any step leaves the source value alone. A live Agent keeps its comm
 bad = Jido.Signal.new!("quote.bad_price", %{}, source: "/sales/api")
 
 {:error, %Jido.Error.ValidationError{code: :invalid_state}} = Jido.Agent.cmd(desk, bad)
-{:error, %Jido.Error.ValidationError{code: :invalid_state}} = Jido.AgentServer.call(server, bad)
+{:ok,
+ %Jido.AgentServer.TurnResult{
+   status: :failed,
+   error: %Jido.Error.ValidationError{code: :invalid_state}
+ }} = Jido.AgentServer.call(server, bad)
 
-%{state_version: 1} = Jido.AgentServer.snapshot(server)
+%{agent_revision: 1} = Jido.AgentServer.snapshot(server)
 ```
 
 This protection covers Agent data. An Action runs ordinary application code, so an HTTP call or a database write it made before the failure stays done. Use a Directive for work that must wait for commit.
@@ -150,18 +154,14 @@ Callers can add other keys with the `:context` option. A reserved key returns an
 
 A reply is one Signal that answers the Signal that started the Turn. A `reply` declaration on a route is the normal way to create one. Jido builds the Signal from the selected output, sets its source to `signal_source`, and adds trace and causation data from the request.
 
-The caller of `Jido.AgentServer.call/3` gets the Agent and the Directives as the return value. The reply Signal arrives as a message.
+The caller of `Jido.AgentServer.call/3` gets `{:ok, %Jido.AgentServer.TurnResult{}}`. The reply Signal is in its `reply` field, and it does not arrive as a separate message. `Jido.AgentServer.await/2` returns the same result for a submitted Turn. A Turn with no reply has `reply: nil`.
 
 ```elixir
-reply =
-  receive do
-    %Jido.Signal{type: "quote.ready"} = signal -> signal
-  after
-    1_000 -> :no_reply
-  end
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: reply}} =
+  Jido.AgentServer.call(server, request)
 
-%{total_cents: 1000} = reply.data
-"/sales/quote" = reply.source
+%Jido.Signal{type: "quote.ready", source: "/sales/quote", data: %{total_cents: 1000}} = reply
+true = Jido.Signal.get_context(reply, "jidocausationid") == request.id
 ```
 
 The batch can hold at most one `Jido.Agent.Directive.Reply`, and its causation must point at the current request. To build one in an Action, use `Jido.Agent.build_signal/3`, which sets the correlation from the Action context:
@@ -175,14 +175,14 @@ true = Jido.Signal.get_context(signal, "jidocausationid") == ack.id
 
 A generated reply is placed last in the batch.
 
-A reply needs a caller who can receive it. `Jido.AgentServer.cast/3` has none, so a cast that produces a reply fails before commit. `cast/3` itself still returns `:ok`, because it only confirms submission. A durable Turn can outlive its caller, and Jido drops the reply if that caller is gone.
+The reply is part of the accepted Turn result, so the Turn does not need a caller who can receive it. `Jido.AgentServer.cast/3` has no caller. A cast that produces a reply still commits, and the server discards the reply. A caller that abandons its pending Turn or stops does not undo the commit either. A durable Turn can outlive its caller, and Jido drops the reply if that caller is gone.
 
 ```elixir
 :ok = Jido.AgentServer.cast(server, request)
 
-# A later call runs after the cast. The cast changed nothing.
-{:error, _} = Jido.AgentServer.call(server, bad)
-%{state_version: 1} = Jido.AgentServer.snapshot(server)
+# A later call runs after the cast. The cast committed, and its reply was discarded.
+{:ok, %Jido.AgentServer.TurnResult{status: :failed}} = Jido.AgentServer.call(server, bad)
+%{agent: %{state: %{quoted: 3}}, agent_revision: 3} = Jido.AgentServer.snapshot(server)
 ```
 
 ## Managed and durable Turns

@@ -101,7 +101,7 @@ defmodule Jido.MixProject do
       "Agents and Agent Servers": ~r/^Jido\.(?:Agent|AgentOwnership|AgentServer)(?:\.|$)/,
       "Actions and Flows": ~r/^Jido\.(?:Action|Exec|Flow|Instruction)(?:\.|$)/,
       Signals: ~r/^Jido\.Signal(?:\.|$)/,
-      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|Plugin|Regulator|Statechart)(?:\.|$)/,
+      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|OpenWorkflow|Plugin|Regulator|Statechart)(?:\.|$)/,
       "AI Agents": ~r/^Jido\.AI(?:\.|$)/,
       "Persistence and Durability": ~r/^Jido\.(?:Durable|Persistence)(?:\.|$)/,
       "Data and Contracts": ~r/^Jido\.(?:Catalog|Codec|Error|Expr|Id|Joi|Session|Thread)(?:\.|$)/,
@@ -147,12 +147,21 @@ defmodule Jido.MixProject do
          {"Build Your First Agent", "guides/start-here/first-agent.livemd"},
          {"Test Jido Code", "guides/start-here/testing-jido-code.livemd"}
        ]},
+      {:"Core Concepts",
+       [
+         {"Definitions and Runtime", "guides/core-concepts/definitions-instances-activations.md"},
+         {"OTP Concepts for Jido", "guides/core-concepts/otp-concepts-for-jido.md"},
+         {"Pure or Live Execution", "guides/core-concepts/pure-or-live-execution.md"},
+         {"Life of a Signal", "guides/core-concepts/signal-to-effects.md"},
+         {"Turns and Effects", "guides/core-concepts/turns-commits-and-effects.md"}
+       ]},
       {:"From TypeScript",
        [
          {"Node.js and the BEAM", "guides/from-typescript/nodejs-and-the-beam.md"},
          {"TypeScript Concept Map", "guides/from-typescript/typescript-concept-map.md"},
          {"Types and Validation", "guides/from-typescript/types-and-validation.md"},
-         {"Effects as Data", "guides/from-typescript/effects-as-data.md"}
+         {"Effects as Data", "guides/from-typescript/effects-as-data.md"},
+         {"Errors and Async", "guides/from-typescript/errors-and-async.md"}
        ]},
       {:Actions,
        [
@@ -206,6 +215,8 @@ defmodule Jido.MixProject do
          {"Agent State and Schemas", "guides/agents/agent-state-and-schemas.md"},
          {"Routes and Handlers", "guides/agents/build-agent-routes.livemd"},
          {"Agent Turns and Replies", "guides/agents/turns-state-and-replies.md"},
+         {"State and Directives", "guides/agents/agent-results-and-directives.md"},
+         {"Transforms and Forwards", "guides/agents/route-transforms-and-forwards.md"},
          {"Documents and Views", "guides/agents/agent-documents-and-views.md"},
          {"Agent Callbacks", "guides/agents/agent-callbacks.md"},
          {"Test Agent Definitions", "guides/agents/testing-agent-definitions.livemd"}
@@ -234,6 +245,9 @@ defmodule Jido.MixProject do
          {"Plugin Design", "guides/plugins/plugin-design.md"},
          {"Write a Stateful Plugin", "guides/plugins/write-a-stateful-plugin.livemd"},
          {"Plugin Routing", "guides/plugins/plugin-input-and-routes.md"},
+         {"Plugin State", "guides/plugins/plugin-state-and-directives.md"},
+         {"Plugin Persistence", "guides/plugins/plugin-persistence.md"},
+         {"Post-Commit Work", "guides/plugins/plugin-post-commit-work.md"},
          {"Custom Directives", "guides/plugins/plugin-custom-directives.livemd"},
          {"Supervised Resources", "guides/plugins/plugin-supervised-resources.livemd"},
          {"Test Plugins", "guides/plugins/testing-plugins.livemd"}
@@ -241,6 +255,7 @@ defmodule Jido.MixProject do
       {:"Built-In Plugins",
        [
          {"Behavior Trees", "guides/built-in-plugins/behavior-trees.md"},
+         {"Audit Records", "guides/built-in-plugins/audit-records.md"},
          {"Shared Blackboard", "guides/built-in-plugins/shared-blackboard.md"},
          {"Signal Bus Plugin", "guides/built-in-plugins/signal-bus-plugin.livemd"},
          {"Statecharts", "guides/built-in-plugins/statecharts.md"},
@@ -258,22 +273,33 @@ defmodule Jido.MixProject do
          {"Status and Snapshots", "guides/agent-servers/status-and-history.md"},
          {"Cancel Turns", "guides/agent-servers/cancel-turns.livemd"},
          {"Control Activations", "guides/agent-servers/inspect-and-control-activations.livemd"},
-         {"Start and Transfer Child Agents", "guides/agent-servers/child-agents-and-adoption.md"}
+         {"Start and Transfer Child Agents", "guides/agent-servers/child-agents-and-adoption.md"},
+         {"Agent Lifecycle", "guides/agent-servers/agent-activation-control.md"},
+         {"Hibernate and Thaw", "guides/agent-servers/hibernate-thaw-and-activate.md"},
+         {"Runtime Effects", "guides/agent-servers/runtime-directives-and-effects.md"},
+         {"Upgrade a Running Agent", "guides/agent-servers/upgrade-live-agents.md"}
        ]},
       {:Durability,
        [
+         {"Durability Model", "guides/durability/durability-model.md"},
+         {"Make an Agent Durable", "guides/durability/make-an-agent-durable.livemd"},
          {"Durable Agent Activation", "guides/durability/durable-agent-activation.livemd"},
          {"Durable Turns and Flows", "guides/durability/durable-turns-and-flows.livemd"},
          {"Durable Topology", "guides/durability/durable-topology.md"},
-         {"Deletion and Tombstones", "guides/durability/deletion-and-tombstones.md"}
+         {"Deletion and Tombstones", "guides/durability/deletion-and-tombstones.md"},
+         {"Checkpoints and Upgrades", "guides/durability/checkpoints-and-data-upgrades.md"},
+         {"Revisions and Conflicts", "guides/durability/durable-revisions-and-conflicts.md"},
+         {"Recovery Limits", "guides/durability/recovery-and-effect-limits.md"}
        ]},
       {:Storage,
        [
          {"Storage Model", "guides/storage/persistence-storage-model.md"},
          {"Local Stores", "guides/storage/local-persistence-adapters.md"},
+         {"Persistence Adapters", "guides/storage/persistence-adapters.livemd"},
          {"Ecto Storage", "guides/storage/ecto-persistence.md"},
          {"Redis and S3 Stores", "guides/storage/redis-and-s3-persistence.md"},
-         {"Continuation Storage", "guides/storage/flow-continuations.md"}
+         {"Continuation Storage", "guides/storage/flow-continuations.md"},
+         {"Custom Adapters", "guides/storage/custom-persistence-adapter.md"}
        ]},
       {:"AI Agents",
        [
@@ -314,6 +340,11 @@ defmodule Jido.MixProject do
          {"Production Setup", "guides/operations/production-configuration.md"},
          {"Observe Agent Turns", "guides/operations/observe-agent-turns.livemd"},
          {"Metrics and OTel", "guides/operations/metrics-and-open-telemetry.md"},
+         {"Telemetry and Tracing", "guides/operations/telemetry-tracing-and-logs.md"},
+         {"Runtime Debugging", "guides/operations/runtime-state-and-debugging.md"},
+         {"Shutdown and Recovery", "guides/operations/shutdown-and-recovery.md"},
+         {"Test Jido Systems", "guides/operations/test-jido-systems.livemd"},
+         {"Load Testing", "guides/operations/load-and-performance-testing.md"},
          {"Deployment and Sizing", "guides/operations/deployment-and-performance.md"},
          {"Security Model", "guides/operations/security.md"},
          {"Jido v3 Recovery Gate", "guides/operations/jido-v3-recovery.md"}
@@ -321,6 +352,8 @@ defmodule Jido.MixProject do
       {:Reference,
        [
          {"Behavior Tree Migration", "guides/reference/behavior-tree-migration.md"},
+         {"Configuration Reference", "guides/reference/configuration-reference.md"},
+         {"Package Consolidation", "guides/reference/consolidated-package-migration.md"},
          {"Public API Guide", "guides/reference/public-api-reference.md"},
          {"Module and Namespace Map", "guides/reference/module-and-namespace-map.md"},
          {"Telemetry Events", "guides/reference/telemetry-event-reference.md"},

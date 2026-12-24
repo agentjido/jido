@@ -59,7 +59,7 @@ defmodule DirectiveGuide.OrderBook do
     route "order.archive" do
       action _input, schema: Jido.Joi.object(%{}), context: context do
         notice = Jido.Signal.new!("order.archived", %{}, source: "/orders/book")
-        {:ok, context.agent_state, [emit(notice), Directive.server_stop(:normal)]}
+        {:ok, context.agent_state, [emit(notice), Directive.emit(notice, :parent)]}
       end
     end
   end
@@ -97,12 +97,11 @@ Each Directive is a struct with a constructor on `Jido.Agent.Directive`. The Age
 | --- | --- | --- |
 | `Jido.Agent.Directive.emit/2` | `Jido.Agent.Directive.Emit` | Delivers one Signal. |
 | `Jido.Agent.Directive.reply/1` | `Jido.Agent.Directive.Reply` | Answers the current request. See [Agent Turns and Replies](turns-state-and-replies.md). |
-| `Jido.Agent.Directive.agent_send/2` | `Jido.Agent.Directive.AgentSend` | Sends one Signal to a tracked child Agent. |
-| `Jido.Agent.Directive.parent_send/1` | `Jido.Agent.Directive.ParentSend` | Sends one Signal to the parent Agent. |
-| `Jido.Agent.Directive.server_stop/1` | `Jido.Agent.Directive.ServerStop` | Stops the AgentServer. The default reason is `:normal`. |
 
-Agent Directives request runtime work after the state commit. Runtime child
-Directives such as `Jido.AgentServer.Directive.AgentStart` are covered in
+Agent Directives request runtime work after the state commit. To send a Signal
+to a child or a topology member, use `emit(signal, {:agent, name})`. To send it
+to the parent, use `emit(signal, :parent)`. No Directive starts or stops an
+AgentServer. Start and stop Agents from application code. See
 [Runtime Effects](../agent-servers/runtime-directives-and-effects.md).
 
 ### Emit a Signal
@@ -110,7 +109,7 @@ Directives such as `Jido.AgentServer.Directive.AgentStart` are covered in
 `emit/2` has two forms:
 
 - `emit("type", %{data})` builds the Signal when the Turn finishes, using the Agent's `signal_source`. The type must be exact, and the data must be a plain static Map.
-- `emit(signal)` or `emit(signal, dispatch)` keeps the Signal you built. The optional second argument is a Signal dispatch configuration.
+- `emit(signal)` or `emit(signal, dispatch)` keeps the Signal you built. The optional second argument is a Signal dispatch configuration, `{:agent, name}`, `:parent`, or a `{:durable, target}` topology destination.
 
 The first form fails the Turn when the Agent has no `signal_source`.
 
@@ -121,7 +120,7 @@ An AgentServer delivers an `Emit` with no dispatch by looking for connections, t
 {:ok, server} = Jido.start_agent(DirectiveGuide.Jido, DirectiveGuide.OrderBook, id: "book-live")
 :ok = Jido.AgentServer.await_ready(server)
 
-{:ok, %{state: %{sent: 0}}, [_emit]} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, agent_revision: 1}} =
   Jido.AgentServer.call(server, DirectiveGuide.OrderBook.close_signal!(%{order_id: "o-2"}))
 
 # The follow-up Turn runs after the first Turn commits, so wait for it.
@@ -161,7 +160,7 @@ ask = Jido.Signal.new!("order.ask", %{}, source: "/orders/api")
 
 An AgentServer then follows this order:
 
-1. It validates the batch for the runtime. A `ServerStop` that is not last fails the Turn, and so does a batch larger than the `:max_directives_per_turn` option.
+1. It validates the batch for the runtime. An `emit(signal, :parent)` on an Agent with no parent fails the Turn, and so does a batch larger than the `:max_directives_per_turn` option.
 2. It commits the candidate.
 3. It runs the Directives one at a time, in order.
 
@@ -172,18 +171,16 @@ Commit comes first, so a later dispatch failure does not undo the state. That fa
 ```elixir
 archive = Jido.Signal.new!("order.archive", %{}, source: "/orders/api")
 
-{:ok, _agent, [%Jido.Agent.Directive.Emit{}, %Jido.Agent.Directive.ServerStop{reason: :normal}]} =
+{:ok, _agent, [%Jido.Agent.Directive.Emit{}, %Jido.Agent.Directive.Emit{dispatch: :parent}]} =
   DirectiveGuide.OrderBook.cmd(book, archive)
 
-monitor = Process.monitor(server)
-{:ok, _stopped, _batch} = Jido.AgentServer.call(server, archive)
+{:ok, %Jido.AgentServer.TurnResult{status: :failed, error: :parent_not_found}} =
+  Jido.AgentServer.call(server, archive)
 
-receive do
-  {:DOWN, ^monitor, :process, ^server, :normal} -> :stopped
-after
-  1_000 -> raise "the server did not stop"
-end
+%{closed: ["o-2"]} = Jido.AgentServer.snapshot(server).agent.state
 ```
+
+The live Agent has no parent, so the server rejects the batch before commit, and no Directive runs.
 
 [Runtime Effects](../agent-servers/runtime-directives-and-effects.md) covers failure handling for each effect.
 

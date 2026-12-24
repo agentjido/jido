@@ -6,7 +6,7 @@ The commit divides a Turn on a live Agent into two parts. This guide explains wh
 
 Before commit, a Turn produces a candidate: a complete next Agent and an ordered batch of Directives. The candidate is a value that no one else can see. Any failure discards it, and the Agent keeps its state and revision.
 
-At commit, the server replaces its Agent with the candidate and adds 1 to `state_version`. With persistence, the write happens first, so a commit always exists in the store before anyone can read it.
+At commit, the server replaces its Agent with the candidate and adds 1 to `agent_revision`. With persistence, the write happens first, so a commit always exists in the store before anyone can read it.
 
 After commit, the server answers the caller and then runs the effects. No effect can undo the commit.
 
@@ -14,11 +14,11 @@ After commit, the server answers the caller and then runs the effects. No effect
 | --- | --- | --- |
 | Agent state | Unchanged | The candidate |
 | A failure | Fails the Turn, with no change | Leaves the commit in place |
-| `Jido.AgentServer.cancel/2` | Stops the Turn | `{:error, :not_running}` |
+| `Jido.AgentServer.cancel_turn/3` | Stops the Turn | `{:error, :not_running}` |
 | Time limit | `:turn_timeout` | `:commit_timeout`, then `:directive_timeout` |
 | Crash | The Turn is lost, or resumes if durable | The remaining effects are lost |
 
-While the server writes the candidate to its store, `cancel/2` returns `{:error, :commit_in_progress}`. For a Turn that ends in a Handoff, `cancel/2` during effects stops the successor and leaves the commit in place.
+While the server writes the candidate to its store, `cancel_turn/3` returns `{:error, :commit_in_progress}`. For a Turn that ends in a Handoff, `cancel_turn/3` during effects stops the successor and leaves the commit in place.
 
 A Turn that returns unchanged state still commits. The revision still rises, and the Directives and hooks still run.
 
@@ -98,7 +98,7 @@ ship = fn order_id, modes ->
   Jido.AgentServer.call(server, signal, context: %{observer: self()})
 end
 
-{:ok, %{state: %{shipped: ["o-1"]}}, [_pause, _deliver]} = ship.("o-1", [:pause, :deliver])
+{:ok, %{status: :committed, turn_id: turn_id, effects: :pending}} = ship.("o-1", [:pause, :deliver])
 
 effect =
   receive do
@@ -112,14 +112,15 @@ The call has returned and the first effect is still paused. The commit is alread
 
 ```elixir
 %{
-  phase: :running,
-  state_version: 1,
-  active: %{stage: :effects, committed_version: 1},
-  effects: %{total: 2, completed: 0},
+  work_state: :running,
+  agent_revision: 1,
+  active_turn_id: ^turn_id,
+  effects: :pending,
   last_outcome: %{status: :succeeded, committed?: true}
 } = Jido.AgentServer.status(server)
 
-{:error, :not_running} = Jido.AgentServer.cancel(server)
+%{shipped: ["o-1"]} = Jido.AgentServer.snapshot(server).agent.state
+{:error, :not_running} = Jido.AgentServer.cancel_turn(server, turn_id)
 ```
 
 The server still answers reads, but the next Turn waits in the queue until the batch ends. Effects therefore run in order, with no overlap, across Turns as well as within one.
@@ -129,7 +130,7 @@ queued = Jido.AgentServer.submit(server, TurnEffectsGuide.Shipping.count_signal!
 
 Enum.find(1..200, fn _attempt ->
   Process.sleep(5)
-  Jido.AgentServer.status(server).admission.postponed == 1
+  Jido.AgentServer.status(server).queue_depth == 1
 end)
 
 send(effect, :release)
@@ -140,43 +141,49 @@ after
   1_000 -> raise "the second effect did not run"
 end
 
-{:ok, %{state: %{shipped: ["o-1"]}}, []} = Jido.AgentServer.await(queued)
-%{state_version: 2} = Jido.AgentServer.snapshot(server)
+{:ok, %{status: :committed, agent_revision: 2}} = Jido.AgentServer.await(queued)
+%{agent: %{state: %{shipped: ["o-1"]}}, agent_revision: 2} = Jido.AgentServer.snapshot(server)
 ```
 
 ## When an effect fails
 
-A failed effect stops the rest of its batch and leaves the commit in place. The caller has already received `{:ok, agent, directives}`, so that return value does not tell you the effects worked. Read `last_effect_outcome` from `Jido.AgentServer.status/2`.
+A failed effect stops the rest of its batch and leaves the commit in place. The caller has already received a committed `TurnResult`, so that return value does not tell you the effects worked. `Jido.AgentServer.status/2` reports only whether effects are still `:pending`. Read the effect outcome from the `[:jido, :agent_server, :effects, :stop]` Telemetry event.
 
 ```elixir
-wait_for_idle = fn ->
-  Enum.find(1..200, fn _attempt ->
-    Process.sleep(5)
-    Jido.AgentServer.status(server).phase == :idle
-  end)
-end
+observer = self()
 
-{:ok, %{state: %{shipped: ["o-2", "o-1"]}}, [_, _, _]} = ship.("o-2", [:deliver, :fail, :deliver])
+:telemetry.attach(
+  "turn-effects-guide",
+  [:jido, :agent_server, :effects, :stop],
+  fn _event, measurements, metadata, _config ->
+    send(observer, {:effects, metadata.status, metadata.stage, measurements.directive_completed, measurements.directive_count})
+  end,
+  nil
+)
 
-wait_for_idle.()
+{:ok, %{status: :committed, agent_revision: 3}} = ship.("o-2", [:deliver, :fail, :deliver])
+
+{:effects, :error, :directive, 1, 3} =
+  receive do
+    {:effects, _status, _stage, _completed, _total} = outcome -> outcome
+  after
+    1_000 -> raise "the effects did not finish"
+  end
 
 %{
-  state_version: 3,
-  error_count: 0,
-  last_outcome: %{status: :succeeded},
-  last_effect_outcome: %{status: :failed, stage: :directive, completed: 1, total: 3, committed_version: 3}
+  agent_revision: 3,
+  effects: :none,
+  last_outcome: %{status: :succeeded, committed?: true}
 } = Jido.AgentServer.status(server)
 ```
 
-The first Directive ran, the second failed, and the third never ran. `error_count` stayed at 0 because the Turn succeeded, so `:error_policy` did not run. Jido does not retry an effect or run the rest of the batch later.
+The first Directive ran, the second failed, and the third never ran. The Turn outcome stays `:succeeded` because the commit happened. Jido does not retry an effect or run the rest of the batch later.
 
-| Event after commit | Result | Rest of the batch | Server |
+| Event after commit | Effects stop `status` | Rest of the batch | Server |
 | --- | --- | --- | --- |
-| A Directive returns an error or raises | `last_effect_outcome.status` is `:failed` | Skipped | Keeps running |
-| A Plugin `after_commit/3` fails | `:failed`, with `stage: :after_commit` | Skipped, with later hooks | Keeps running |
+| A Directive returns an error or raises | `:error` | Skipped | Keeps running |
+| A Plugin `after_commit/3` fails | `:error`, with `stage: :after_commit` | Skipped, with later hooks | Keeps running |
 | The time limit passes | `:timed_out` | Skipped | Keeps running |
-| A `Jido.AgentServer.Directive.error_report/2` Directive runs | `:failed`, and `:error_policy` runs | Skipped | Follows the policy |
-| A `Jido.Agent.Directive.server_stop/1` Directive runs | `:succeeded` | It must be last | Stops with the given reason |
 | The task running the effect dies | `:indeterminate` | Skipped | Stops with `{:shutdown, :effect_lifecycle_failed}` |
 | A composition change is not ready in time | `:indeterminate` | Not started | Stops with `{:shutdown, :effect_lifecycle_failed}` |
 | The server crashes | No record, because the status starts empty after a restart | Lost | Restarts from the last commit |

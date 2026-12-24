@@ -15,7 +15,7 @@ The old side of each table comes from these sources. A version on another branch
 | `jido_signal` | Branch `release/v3`, commit `7b825f1` | `3.0.0-beta.5` |
 | `jido_ai` | Branch `release/v3`, commit `2d3cac67` | `2.3.0` |
 
-The new package's `mix.exs` version is `0.1.0`. This guide states no Hex version, because none is recorded in the source.
+The new package's `mix.exs` version is `3.0.0-beta.3`. This guide states no Hex version, because none is recorded in the source.
 
 ## Change your dependencies
 
@@ -104,9 +104,9 @@ These modules moved or merged. Each row is checked against the current build.
 | Jido.Tracing.Trace | `jido` | `Jido.Trace` |
 | Jido.Tracing.Context | `jido` | `Jido.Trace.Context` |
 | Jido.Agent.Command | `jido` | `Jido.AgentServer.Command` |
-| Jido.AgentServer.Directive.AgentSend | `jido` | `Jido.Agent.Directive.AgentSend` |
-| Jido.AgentServer.Directive.ParentSend | `jido` | `Jido.Agent.Directive.ParentSend` |
-| Jido.AgentServer.Directive.ServerStop | `jido` | `Jido.Agent.Directive.ServerStop` |
+| Jido.AgentServer.Directive.AgentSend | `jido` | `Jido.Agent.Directive.Emit` with an `{:agent, name}` dispatch |
+| Jido.AgentServer.Directive.ParentSend | `jido` | `Jido.Agent.Directive.Emit` with a `:parent` dispatch |
+| Jido.AgentServer.Directive.ServerStop | `jido` | None. Call `Jido.stop_agent/3` or `Jido.AgentServer.stop/3` from application code. |
 | Jido.Config | `jido` | `Jido.Plugin.Config` |
 | Jido.Persistence.Adapter | `jido` | `Jido.Persistence.Store` |
 | Jido.Plugin.Bus | `jido` | `Jido.Plugin.Bus.Manager` and `Jido.Plugin.Bus.Client`, which it only described |
@@ -153,13 +153,14 @@ signal = Jido.Signal.new!("order.unknown", %{}, source: "/orders")
 | Old | New |
 | --- | --- |
 | `MyApp.Jido.start_agent(agent, opts)` | `Jido.start_agent(MyApp.Jido, agent, opts)` |
-| `MyApp.Jido.stop_agent(id)`, `whereis_agent(id)`, `list_agents()`, `agent_count()` | `Jido.stop_agent/3`, `Jido.whereis_agent/3`, `Jido.list_agents/2`, `Jido.agent_count/2`, each with the instance first |
+| `MyApp.Jido.stop_agent(id)`, `whereis_agent(id)`, `list_agents()`, `agent_count()` | `Jido.stop_agent/3`, `Jido.whereis_agent/3`, `Jido.list_agents/2`, `Jido.resident_agent_count/2`, each with the instance first |
 | `MyApp.Jido.call(address, signal)` and the other Address functions | `Jido.call(MyApp.Jido, address, signal)` and the same pattern |
-| `MyApp.Jido.hibernate(server)`, `thaw(module, id)` | `Jido.hibernate(MyApp.Jido, server)`, `Jido.thaw(MyApp.Jido, module, id)` |
+| `MyApp.Jido.hibernate(server)`, `thaw(module, id)` | `Jido.stop_agent(MyApp.Jido, server)`, because each commit already saves a persistent Agent, and `Jido.thaw(MyApp.Jido, module, id)` |
 | Jido.await, Jido.abandon, and `MyApp.Jido.await/2` | `Jido.AgentServer.await/2`, `Jido.AgentServer.abandon/1` |
 | Jido.debug and `MyApp.Jido.debug/1` | The `:debug` [instance option](configuration-reference.md#instance-options) |
 | Jido.registry_name, `task_supervisor_name`, and the other name functions | None. These names are private. |
-| Jido.AgentServer.Directive.agent_send, parent_send, server_stop | `Jido.Agent.Directive.agent_send/2`, `Jido.Agent.Directive.parent_send/1`, `Jido.Agent.Directive.server_stop/1` |
+| Jido.AgentServer.Directive.agent_send, parent_send | `Jido.Agent.Directive.emit/2` with an `{:agent, name}` or `:parent` dispatch |
+| Jido.AgentServer.Directive.server_stop | None. Call `Jido.stop_agent/3` or `Jido.AgentServer.stop/3` from application code. |
 | Jido.Signal.to_map, from_map, serialize, deserialize | `Jido.Signal.Codec.to_map/1`, `Jido.Signal.Codec.from_map/1`, `Jido.Signal.Codec.serialize/2`, `Jido.Signal.Codec.deserialize/2` |
 | Jido.AI.InferenceClient.client! | `Jido.AI.InferenceClient.Selection.client!/1` |
 | Jido.AI.Toolset.from_context | `Jido.AI.ToolSource.from_context/1`, which returns tool specs |
@@ -169,10 +170,10 @@ signal = Jido.Signal.new!("order.unknown", %{}, source: "/orders")
 
 {:ok, server} = Jido.start_agent(PackageGuide.Jido, PackageGuide.Counter, id: "counter-2")
 ^server = Jido.whereis_agent(PackageGuide.Jido, "counter-2")
-1 = Jido.agent_count(PackageGuide.Jido)
+1 = Jido.resident_agent_count(PackageGuide.Jido)
 
 {:ok, address} = Jido.agent_address(PackageGuide.Jido, "counter-2")
-%{id: "counter-2"} = Jido.agent(PackageGuide.Jido, address)
+{:ok, ^server} = Jido.resolve_agent(PackageGuide.Jido, address)
 
 signal = Jido.Signal.new!("order.placed", %{id: "o-1"}, source: "/orders")
 %{"type" => "order.placed"} = Jido.Signal.Codec.to_map(signal)

@@ -38,7 +38,7 @@ invoice = Invoice.instantiate!(id: "invoice-1", state: %{total_cents: 1_200})
 
 {:ok, ^invoice} = Jido.Persistence.restore(snapshot)
 
-%{format: 3, state_format: :default, agent: ^invoice} = snapshot
+%{format: 1, state_format: :default, agent: ^invoice} = snapshot
 [AddLine] = Map.keys(snapshot.references)
 ```
 
@@ -46,7 +46,7 @@ The snapshot has four fields:
 
 | Field | Meaning |
 | --- | --- |
-| `:format` | Snapshot format. Version 3 is the only supported format |
+| `:format` | Snapshot format. Version 1 is the only supported format |
 | `:agent` | The complete Agent, with its definition and state as data |
 | `:references` | A map from each module the definition depends on to its 16-byte BEAM MD5 |
 | `:state_format` | `:default`, or `:custom` when the Agent has a `checkpoint/2` callback |
@@ -66,7 +66,7 @@ Restore also compares every saved fingerprint with the loaded module, and it ret
 | `:changed_reference` | A referenced module now has a different MD5 |
 | `:unavailable_reference` | A referenced module cannot be loaded |
 | `:snapshot_references` | The reference map is incomplete |
-| `:unsupported_snapshot_format` | The snapshot format is not 3 |
+| `:unsupported_snapshot_format` | The snapshot format is not 1 |
 
 ## Deploy changed code
 
@@ -190,10 +190,10 @@ alias UpgradesGuide.{AddCurrency, Invoice}
 :ok = Server.await_ready(server)
 
 {:ok, signal} = Invoice.add_line_signal(%{cents: 100})
-{:ok, agent, []} = Server.call(server, signal)
-%{total_cents: 1_310, currency: "USD"} = agent.state
+{:ok, %{status: :committed}} = Server.call(server, signal)
+%{total_cents: 1_310, currency: "USD"} = Server.snapshot(server).agent.state
 
-:ok = Server.stop(server)
+{:ok, _final_snapshot} = Server.stop(server)
 ```
 
 The restored Agent ran the new Action, which added 100 cents and a 10-cent tax line.
@@ -226,7 +226,7 @@ module that defines those values until the upgrade finishes.
 
 The pending Turn cannot resume on changed code either. A changed Flow or Action makes the activation stop with `:changed_reference`, so a Turn left running across a deploy blocks both paths until the old code runs again. The only other exits are `Jido.Persistence.save_agent/3` with a fresh instance at the next revision or `Jido.Persistence.delete_agent/4`, and both discard saved state. Follow this order:
 
-1. On the old release, finish or cancel durable Turns. `Jido.AgentServer.quiesce/2` closes admission and waits, and `active: :cancel` cancels the current Turn. `Jido.AgentServer.cancel/2` also works.
+1. On the old release, finish or cancel durable Turns. `Jido.AgentServer.quiesce/2` closes admission and waits, and `active: :cancel` cancels the current Turn. `Jido.AgentServer.cancel_turn/3` also works.
 2. Stop the Agents.
 3. Deploy the new release.
 4. Run the upgrade Action for each saved Agent that needs it.
@@ -238,7 +238,7 @@ The pending Turn cannot resume on changed code either. A changed Flow or Action 
 | --- | --- | --- |
 | `Jido.Persistence.upgrade_agent/5` | The Agent is stopped and saved | The next revision, with compare-and-swap |
 | `Jido.Persistence.upgrade/3` | You hold a snapshot value, such as an export | Nothing. It returns the upgraded Agent |
-| `Jido.AgentServer.upgrade/3` | One supervised activation is idle | A complete trusted definition and state at the next revision, followed by activation restart. See [Upgrade Live Agents](../agent-servers/upgrade-live-agents.md) |
+| `Jido.upgrade_agent/4` | You address the Agent by its stable Address, and any resident activation is idle | The next revision, then a new activation if one was resident. See [Upgrade Live Agents](../agent-servers/upgrade-live-agents.md) |
 
 `Jido.Persistence.upgrade/3` runs the same contract with no store.
 
@@ -299,5 +299,5 @@ To convert only one Plugin's state field, use its Persistence facet instead. See
 ## Next steps
 
 - [Revisions and Conflicts](durable-revisions-and-conflicts.md) explains the compare-and-swap write.
-- [Upgrade Live Agents](../agent-servers/upgrade-live-agents.md) upgrades through a running server.
+- [Upgrade Live Agents](../agent-servers/upgrade-live-agents.md) upgrades an Agent through its stable Address.
 - [Flow Identity](../flow-data/flow-identity-and-versioning.md) explains Flow fingerprints.

@@ -162,21 +162,21 @@ tampering = PluginStateGuide.Ticket.instantiate!(id: "t-3", state: %{reply_log: 
 
 | Reader | Call |
 |---|---|
-| A process outside the Agent | `Jido.AgentServer.plugin_state/3` with the server and the Plugin module |
+| A process outside the Agent | `Jido.AgentServer.snapshot/2`, then the Plugin's key in `snapshot.agent.state` |
 | A process that a Plugin runtime owns | `Jido.AgentServer.Plugin.state/2` with its `Jido.Plugin.Init` value |
 | A pure test | `agent.state[key]` |
 
-Both server calls return `{:ok, value}` with the committed value, or `{:error, :plugin_not_found}` for a Plugin that the Agent does not declare. A declared Plugin with no state returns `{:ok, nil}`.
+The snapshot holds the committed value under the key from `state_spec/1`. `Jido.AgentServer.Plugin.state/2` returns `{:ok, value}` with the committed value. A declared Plugin with no state returns `{:ok, nil}`.
 
 ```elixir
 {:ok, _instance} = Jido.start(name: PluginStateGuide.Jido)
 {:ok, server} = Jido.start_agent(PluginStateGuide.Jido, PluginStateGuide.Ticket, id: "t-live")
 :ok = Jido.AgentServer.await_ready(server)
 
-{:ok, _agent, []} = Jido.AgentServer.call(server, PluginStateGuide.Ticket.reply_signal!(%{text: "hello"}))
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
+  Jido.AgentServer.call(server, PluginStateGuide.Ticket.reply_signal!(%{text: "hello"}))
 
-{:ok, %{count: 1, recent: ["hello"]}} = Jido.AgentServer.plugin_state(server, PluginStateGuide.ReplyLog)
-{:error, :plugin_not_found} = Jido.AgentServer.plugin_state(server, PluginStateGuide.BadCounter)
+%{reply_log: %{count: 1, recent: ["hello"]}} = Jido.AgentServer.snapshot(server).agent.state
 ```
 
 ## Next steps

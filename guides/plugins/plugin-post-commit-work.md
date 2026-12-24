@@ -64,18 +64,19 @@ end
 wait_for_idle = fn server ->
   Enum.find(1..200, fn _attempt ->
     Process.sleep(10)
-    Jido.AgentServer.status(server).phase == :idle
+    %{work_state: work_state, effects: effects} = Jido.AgentServer.status(server)
+    work_state == :idle and effects == :none
   end)
 end
 
-{:ok, %{state: %{title: "Refunds"}}, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(article, PostCommitGuide.Article.rename_signal!(%{title: "Refunds"}))
 
 wait_for_idle.(article)
 [{"a-1", 1, "Refunds"}] = Agent.get(PostCommitGuide.SearchIndex, & &1)
 ```
 
-`Jido.AgentServer.call/3` replies when the Turn commits. The hook may still be running at that point, which is why the example waits for `:idle`. The next Turn waits in the queue until post-commit work finishes.
+`Jido.AgentServer.call/3` replies when the Turn commits. The hook may still be running at that point, which is why the example waits until the status reports `work_state: :idle` and `effects: :none`. The next Turn waits in the queue until post-commit work finishes.
 
 `Jido.Plugin.Context.Commit` holds the Plugin's committed value and the revision of the same commit, plus identity:
 
@@ -93,9 +94,20 @@ Use a hook when the work follows every commit and reads only the Plugin's own fi
 
 ## What happens on failure
 
-A commit is final. A failure after commit stops the remaining post-commit work and leaves the commit and the caller's result in place.
+A commit is final. A failure after commit stops the remaining post-commit work and leaves the commit and the caller's result in place. The status does not keep the effect outcome, so this example reads it from Telemetry.
 
 ```elixir
+observer = self()
+
+:telemetry.attach(
+  "post-commit-guide",
+  [:jido, :agent_server, :effects, :stop],
+  fn _event, _measurements, metadata, _config ->
+    if metadata.agent_id == "a-2", do: send(observer, {:effects, metadata.status, metadata.stage})
+  end,
+  nil
+)
+
 {:ok, failing} =
   Jido.start_agent(PostCommitGuide.Jido, PostCommitGuide.Article,
     id: "a-2",
@@ -104,14 +116,18 @@ A commit is final. A failure after commit stops the remaining post-commit work a
 
 :ok = Jido.AgentServer.await_ready(failing)
 
-{:ok, %{state: %{title: "Refunds"}}, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(failing, PostCommitGuide.Article.rename_signal!(%{title: "Refunds"}))
 
-wait_for_idle.(failing)
+receive do
+  {:effects, :error, :after_commit} -> :hook_failed
+after
+  1_000 -> raise "no effects stop event"
+end
 
-%{last_outcome: %{status: :succeeded}, last_effect_outcome: %{status: :failed, stage: :after_commit}} =
-  Jido.AgentServer.status(failing)
+%{last_outcome: %{status: :succeeded}} = Jido.AgentServer.status(failing)
 
+:telemetry.detach("post-commit-guide")
 :ok = Jido.stop_agent(PostCommitGuide.Jido, failing)
 ```
 
@@ -119,9 +135,9 @@ The rules are:
 
 - Hooks run in declaration order, one at a time, each in a task the server owns.
 - A hook that returns an error, returns an invalid value, or raises skips later hooks and all Directives.
-- `last_effect_outcome` in `Jido.AgentServer.status/1` reports `:failed` or `:timed_out`, the `:stage` (`:after_commit` or `:directive`), and how many Directives completed.
-- The telemetry event `[:jido, :agent_server, :effects, :stop]` reports the same status and stage.
-- The server does not pass this failure to its `error_policy`, and it stays ready for the next Turn.
+- The telemetry event `[:jido, :agent_server, :effects, :stop]` reports `status: :error` or `:timed_out`, the `stage` (`:after_commit` or `:directive`), and how many Directives completed.
+- `last_outcome` in `Jido.AgentServer.status/2` still reports the committed Turn as `:succeeded`.
+- The server stays ready for the next Turn.
 - Hooks are not replayed. A server that restarts or thaws does not call them for past commits.
 
 Because hooks are not replayed, a resource that needs to match committed state must rebuild from `Jido.Plugin.Init` when it starts. See [Supervised Resources](plugin-supervised-resources.livemd).
@@ -138,7 +154,7 @@ Set them as options to `Jido.start_agent/3`, or as `agent_server:` defaults on t
 
 ## Prepare outbound Signals
 
-`prepare_outbound/4` sees each Signal that an Emit, Reply, AgentSend, or ParentSend Directive sends, before delivery. It takes the runtime process or `nil`, the Signal, a `Jido.Plugin.Context` with `phase: :signal`, and the options. It returns `{:ok, signal}` to continue or `{:error, reason}` to stop delivery.
+`prepare_outbound/4` sees each Signal that an Emit or Reply Directive sends, before delivery. It takes the runtime process or `nil`, the Signal, a `Jido.Plugin.Context` with `phase: :signal`, and the options. It returns `{:ok, signal}` to continue or `{:error, reason}` to stop delivery.
 
 Plugins run in reverse declaration order. This lets a Plugin declared first, such as encryption, wrap what later Plugins produce. `context.plugin_state` holds each Plugin's own committed value. `context.target` holds the Emit's dispatch configuration, `{:agent, name}`, `:reply`, or `:parent`.
 
@@ -184,7 +200,7 @@ end
 {:ok, publisher} = Jido.start_agent(PostCommitGuide.Jido, PostCommitGuide.Publisher, id: "p-1")
 :ok = Jido.AgentServer.await_ready(publisher)
 
-{:ok, _agent, [_emit]} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(publisher, PostCommitGuide.Publisher.publish_signal!(%{}), context: %{observer: self()})
 
 stamps =
@@ -206,4 +222,4 @@ A rejection or an invalid Signal counts as a failed Directive, and the Turn's re
 
 - [Custom Directives](plugin-custom-directives.livemd) covers `dispatch/4`.
 - [Turns and Effects](../core-concepts/turns-commits-and-effects.md) explains the commit boundary.
-- [Status and Turn History](../agent-servers/status-and-history.md) describes `last_effect_outcome`.
+- [Status and Snapshots](../agent-servers/status-and-history.md) describes the status fields.

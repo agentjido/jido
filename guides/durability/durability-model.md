@@ -21,18 +21,16 @@ Jido does not save caller handles, queued Signals, process state, timers, or the
 
 ## What each Turn writes
 
-Each successful commit writes one new revision before the server publishes the new state. A route to an authored Flow also saves the accepted work first. A route to an Action is an ordinary Turn, so it has no acceptance write and no recovery point.
+A durable server tracks two revisions. `agent_revision` counts commits of the Agent. `persistence_revision` counts writes to the record. On a server with persistence, every routed Turn saves the accepted work first. An Action route runs as a one-step Flow, so it follows the same path as a route to an authored Flow.
 
-| Turn | Writes | Revision change | After a crash before commit |
-| --- | --- | --- | --- |
-| Action route succeeds | Agent with new state | +1 | The Turn is gone |
-| Action route fails | None | 0 | The Turn is gone |
-| Flow route succeeds | Acceptance, then Agent with `:completed` receipt | +2 | The same Turn resumes |
-| Flow route fails or is cancelled | Acceptance, then unchanged Agent with terminal receipt | +2 | The same Turn resumes |
+| Turn | Writes | `persistence_revision` | `agent_revision` | After a crash before commit |
+| --- | --- | --- | --- | --- |
+| Route succeeds | Acceptance, then Agent with `:completed` receipt | +2 | +1 | The same Turn resumes |
+| Route fails or is cancelled | Acceptance, then unchanged Agent with terminal receipt | +2 | 0 | The same Turn resumes |
 
-Completion saves the candidate Agent and the terminal receipt in one write. Step checkpoints go to the execution keys and do not change the revision.
+Completion saves the candidate Agent and the terminal receipt in one write. Step checkpoints go to the execution keys and do not change either revision.
 
-The next example runs all four rows against an in-memory adapter.
+The next example runs an Action route and a Flow route, each with a success and a failure, against an in-memory adapter.
 
 ```elixir
 {:ok, _ets_supervisor} = Supervisor.start_link([Jido.Persistence.ETS], strategy: :one_for_one)
@@ -90,32 +88,33 @@ alias Jido.AgentServer, as: Server
 
 :ok = Server.await_ready(server)
 
-revision = fn -> Server.snapshot(server).agent_revision end
+revisions = fn ->
+  snapshot = Server.snapshot(server)
+  {snapshot.agent_revision, snapshot.persistence_revision}
+end
 
-0 = revision.()
+{0, 0} = revisions.()
 
 {:ok, signal} = Invoice.charge_signal(%{cents: 500})
-{:ok, _agent, []} = Server.call(server, signal)
-1 = revision.()
+{:ok, %{status: :committed, durability: :durable}} = Server.call(server, signal)
+{1, 2} = revisions.()
 
 {:ok, signal} = Invoice.charge_signal(%{cents: -1})
-{:error, _reason} = Server.call(server, signal)
-1 = revision.()
+{:ok, %{status: :failed}} = Server.call(server, signal)
+{1, 4} = revisions.()
 
 {:ok, signal} = Invoice.charge_flow_signal(%{cents: 250})
-{:ok, _agent, []} = Server.call(server, signal)
-3 = revision.()
-%{status: :completed} = Server.status(server).durable_turn
+{:ok, %{status: :committed}} = Server.call(server, signal)
+{2, 6} = revisions.()
 
 {:ok, signal} = Invoice.charge_flow_signal(%{cents: -1})
-{:error, _reason} = Server.call(server, signal)
-5 = revision.()
-%{status: :failed} = Server.status(server).durable_turn
+{:ok, %{status: :failed}} = Server.call(server, signal)
+{2, 8} = revisions.()
 
 %{balance_cents: 750} = Server.snapshot(server).agent.state
 ```
 
-A revision counts writes to the record. It does not count successful Turns, and an unchanged state can still produce a new revision. [Revisions and Conflicts](durable-revisions-and-conflicts.md) has the exact rules.
+The persistence revision counts writes to the record. It does not count successful Turns, and an unchanged state can still produce a new persistence revision. [Revisions and Conflicts](durable-revisions-and-conflicts.md) has the exact rules.
 
 ## What recovery does
 
@@ -130,7 +129,7 @@ Every activation start follows the same path:
 Two different things can start this path:
 
 - **OTP restarts within a live BEAM.** The activation supervisor restarts a killed AgentServer. The supervisor allows three restarts in five seconds and then stops the activation. The record stays intact.
-- **The application activates after BEAM loss.** Jido has no recovery scanner. Your application must know which Agents to activate, and it must call `Jido.activate_agent/4` or `Jido.thaw/4` for each one.
+- **The application activates after BEAM loss.** Jido has no recovery scanner. Your application must know which Agents to activate, and it must call `Jido.activate_agent/3` or `Jido.thaw/4` for each one.
 
 Recovery never falls back to fresh state. A missing, deleted, or invalid record, or changed code, stops the activation with a reason. `Jido.create_agent/4` is the durable creation boundary. It creates revision zero before it returns and does not start an activation.
 

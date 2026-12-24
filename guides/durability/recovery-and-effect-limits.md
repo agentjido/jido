@@ -4,24 +4,24 @@ This reference lists what survives each failure, which work can repeat, and what
 
 ## What survives each failure
 
-The table assumes persistence is on. BEAM loss also assumes an adapter that keeps data outside the BEAM.
+The table assumes persistence is on. BEAM loss also assumes an adapter that keeps data outside the BEAM. With persistence, an Action route runs as a one-step durable Flow, so a pending Turn resumes whether its route targets an Action or a Flow.
 
-| Failure | Who restarts it | Committed Agent | Pending Flow Turn | Action route Turn in progress | Queued Signals | Caller handles |
-| --- | --- | --- | --- | --- | --- | --- |
-| AgentServer killed | Activation supervisor | Restored | Resumes | Lost | Lost | Return an error |
-| Flow worker killed | Activation supervisor, after the server stops | Restored | Resumes | Not applicable | Lost | Return an error |
-| Activation killed | Instance supervisor, or the root for a member | Restored | Resumes | Lost | Lost | Return an error |
-| `Jido.AgentServer.stop/3` or `Jido.stop/1` | Your application | Saved | Resumes after activation | Lost | Lost | Return an error |
-| `Jido.AgentServer.hibernate/2` | Your application | Saved | Finished or cancelled first, unless waiting | Finished or cancelled first | Rejected | Return an error for a Turn saved while waiting |
-| BEAM loss | Your application | Restored after activation | Resumes after activation | Lost | Lost | Gone |
-| Required write fails | Your application | The last stored revision | Resumes after activation, if its receipt is `:running` | Lost | Lost | Return an error |
+| Failure | Who restarts it | Committed Agent | Pending Turn | Queued Signals | Caller handles |
+| --- | --- | --- | --- | --- | --- |
+| AgentServer killed | Activation supervisor | Restored | Resumes | Lost | Return an error |
+| Flow worker killed | Activation supervisor, after the server stops | Restored | Resumes | Lost | Return an error |
+| Activation killed | Instance supervisor, or the root for a member | Restored | Resumes | Lost | Return an error |
+| `Jido.AgentServer.stop/3` or `Jido.stop/1` | Your application | Saved | Resumes after activation | Lost | Return an error |
+| Idle timeout on a persistent instance | Your application, or the next Address call | Saved | A waiting Turn stays saved and resumes after activation | None, because the Agent was idle | None |
+| BEAM loss | Your application | Restored after activation | Resumes after activation | Lost | Gone |
+| Required write fails | Your application | The last stored revision | Resumes after activation, if its receipt is `:running` | Lost | Return an error |
 
 The ETS adapter loses every record when the BEAM stops. Node, disk, and power loss depend on your store. [Persistence Matrix](../reference/persistence-adapter-matrix.md) compares adapters.
 
 ## Limits on automatic restart
 
 - An activation allows three restarts in five seconds. After that it stops and stays stopped. The record is intact, so activate the Agent again.
-- Recovery after a failed required write, or after BEAM loss, is not automatic. Jido has no recovery scanner. Your application must keep the list of Agents and call `Jido.activate_agent/4` or `Jido.thaw/4`.
+- Recovery after a failed required write, or after BEAM loss, is not automatic. Jido has no recovery scanner. Your application must keep the list of Agents and call `Jido.activate_agent/3` or `Jido.thaw/4`.
 - After a BEAM loss, a Turn resumes when its Agent activates. If you never activate that Agent, its Turn never finishes and its deadline has no effect.
 
 ## Work that can repeat

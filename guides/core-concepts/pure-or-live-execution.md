@@ -40,7 +40,7 @@ defmodule PureLiveGuide.Invoice do
     route "invoice.report_up", as: :report_up do
       action _input, schema: Jido.Joi.object(%{}), context: context do
         report = Jido.Signal.new!("invoice.reported", %{}, source: "/billing/invoice")
-        {:ok, context.agent_state, [Jido.Agent.Directive.parent_send(report)]}
+        {:ok, context.agent_state, [Jido.Agent.Directive.emit(report, :parent)]}
       end
     end
   end
@@ -93,13 +93,15 @@ The evaluation matches, but the live path applies more rules. A Signal that pass
 
 ### The server checks the batch against its situation
 
-The pure path checks that each Directive is well formed. The live path also asks whether this server can carry it out. A `ParentSend` needs a parent, a `Reply` needs a caller, and the batch must fit `:max_directives_per_turn`. A batch that fails here fails the Turn before commit.
+The pure path checks that each Directive is well formed. The live path also asks whether this server can carry it out. An `Emit` with a `:parent` dispatch needs a parent, an `{:agent, name}` dispatch needs an activation, and the batch must fit `:max_directives_per_turn`. A batch that fails here fails the Turn before commit.
 
 ```elixir
 report_up = PureLiveGuide.Invoice.report_up_signal!(%{})
 
-{:ok, _agent, [%Jido.Agent.Directive.ParentSend{}]} = Jido.Agent.cmd(invoice, report_up)
-{:error, :parent_not_found} = Jido.AgentServer.call(server, report_up)
+{:ok, _agent, [%Jido.Agent.Directive.Emit{dispatch: :parent}]} = Jido.Agent.cmd(invoice, report_up)
+
+{:ok, %Jido.AgentServer.TurnResult{status: :failed, error: :parent_not_found}} =
+  Jido.AgentServer.call(server, report_up)
 ```
 
 Test these cases against a live server.
@@ -122,7 +124,7 @@ A Flow whose steps have overlapping side effects can therefore behave differentl
 
 ### Each path handles failures in its own way
 
-A failure on the pure path is a return value. Your code holds the old value and decides what to do. A failure on the live path also records a `last_outcome`, raises `error_count`, and runs `:error_policy`, which can stop the server.
+A failure on the pure path is a return value. Your code holds the old value and decides what to do. A failure on the live path is an accepted `TurnResult` with `status: :failed`. The server keeps its last committed Agent, records the failure in `last_outcome`, and takes the next Turn.
 
 ## Where `Jido.Exec` fits
 

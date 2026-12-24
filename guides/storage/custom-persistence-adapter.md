@@ -219,10 +219,11 @@ end
 :ok = Jido.AgentServer.await_ready(order)
 
 refund = Jido.Signal.new!("order.refund", %{cents: 700}, source: "/orders")
-{:ok, _agent, _directives} = Jido.AgentServer.call(order, refund)
-:ok = Jido.hibernate(CustomAdapterGuide.Jido, order)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.call(order, refund)
+:ok = Jido.stop_agent(CustomAdapterGuide.Jido, order)
 
-{:ok, %{state: %{refunded_cents: 700}}, 1} =
+# Revision 0 is the created record. The Turn wrote revisions 1 and 2.
+{:ok, %{state: %{refunded_cents: 700}}, 2} =
   Jido.Persistence.load_agent_with_revision(
     CustomAdapterGuide.Jido,
     CustomAdapterGuide.Order,

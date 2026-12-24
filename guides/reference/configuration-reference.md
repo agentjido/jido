@@ -8,7 +8,7 @@ Jido reads the `:jido` application environment and your own application's entry 
 
 Jido uses the first applicable value for each AgentServer option.
 
-1. An option passed to `Jido.start_agent/3` or `Jido.AgentServer.start_link/1`.
+1. An option passed to `Jido.start_agent/3` or `Jido.AgentServer.child_spec/1`.
 2. For `:turn_timeout` only, the exact Address in `activation: [turn_timeouts: limits]`.
 3. The instance's `:agent_server` option.
 4. For `:turn_timeout` only, `config :jido, Jido.AgentServer`.
@@ -106,29 +106,24 @@ milliseconds from `0` to `4_294_967_295`.
 | --- | --- | --- | --- |
 | `:turn_timeout` | `60_000` | Non-negative integer or `:infinity` | The bound from Turn start to commit. |
 | `:exec_opts` | `[]` | See [Execution options](#execution-options) | Execution settings for each Turn. |
-| `:error_policy` | `:log_only` | `:log_only`, `:stop_on_error`, `{:max_errors, n}`, `{:emit_signal, dispatch}`, or a two-argument function | The response to a failed Turn. See [Agent Lifecycle](../agent-servers/agent-activation-control.md). |
-| `:error_policy_timeout` | `5_000` | A finite timeout | The bound on one policy run. |
-| `:debug` | `false` | A boolean | Keeps Turn history for `Jido.AgentServer.history/1`. |
-| `:debug_max_events` | `100` | `1` to `10_000` | The history limit. |
 | `:max_postponed_signals` | `1_000` | Non-negative integer or `:infinity` | The queue limit. Past it, callers get `{:error, {:overloaded, details}}`. |
 | `:max_directives_per_turn` | `1_000` | Non-negative integer or `:infinity` | The Directive batch limit. |
 | `:directive_timeout` | `5_000` | A finite timeout | The bound on one Directive batch. |
-| `:directive_handler` | `nil` | `nil` or a two-argument function | Runs Directives that no Plugin dispatches. |
 | `:default_dispatch` | `nil` | `nil` or a dispatch target | The target for an Emit with no target. |
 | `:readiness_timeout` | `5_000` | A finite timeout | The bound on Plugin startup and composition changes. |
 | `:commit_timeout` | `5_000` | A finite timeout | The bound on Plugin `after_commit/3` callbacks in one Turn. |
 | `:persistence` | Resolved from the instance | `:inherit`, `nil`, or `false` | Pass `false` to `Jido.start_agent/3` or `Jido.AgentServer.child_spec/1` to start an Agent without checkpoints. It uses `:stop` when its idle budget expires. |
 | `:persistence_mode` | `:create` | `:create`, `:restore` | What startup does with a stored record. Restore requires persistence. |
 | `:persistence_timeout` | `5_000` | A finite timeout | The bound on one durable save or restore. |
-| `:idle_timeout` | `:infinity` | A timeout or `:infinity` | The idle budget. |
-| `:idle_policy` | `:stop` | `:stop`, or `:hibernate` with persistence | The action when the idle budget ends. |
+| `:idle_timeout` | `:infinity` | A timeout or `:infinity` | The idle budget of a standalone worker. An instance replaces it with `activation: [idle_residency_timeout: ms]`. |
+| `:idle_policy` | `:stop` | `:stop`, or `:hibernate` with persistence | The action when a standalone worker's idle budget ends. An instance selects `:hibernate` with persistence and `:stop` without it. |
 | `:plugin_runtime_options` | `[]` | A keyword list per Plugin | See [Supervised Resources](../plugins/plugin-supervised-resources.livemd). |
 
 These options are valid at startup only, not in the instance's `:agent_server`:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `:agent` | Set by `Jido.start_agent/3` | The Agent instance. Required by `Jido.AgentServer.start_link/1`. |
+| `:agent` | Set by `Jido.start_agent/3` | The Agent instance. Required by `Jido.AgentServer.child_spec/1`. |
 | `:jido` | Set by `Jido.start_agent/3` | The instance. |
 | `:partition` | `nil` | A nonempty string that separates IDs within an instance. |
 | `:name` | `nil` | An OTP name: an atom, `{:global, term}`, or `{:via, module, term}`. |

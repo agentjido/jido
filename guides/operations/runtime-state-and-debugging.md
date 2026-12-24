@@ -1,6 +1,6 @@
 # Runtime Debugging
 
-Use this guide when a live Agent is slow, stuck, rejecting work, or gone. It starts from the symptom and tells you what to read. For each status field, see [Status and Turn History](../agent-servers/status-and-history.md).
+Use this guide when a live Agent is slow, stuck, rejecting work, or gone. It starts from the symptom and tells you what to read. For each status field, see [Status and Snapshots](../agent-servers/status-and-history.md).
 
 Run these calls from a remote `IEx` shell on the node that hosts the Agent. Registries are local to a node. Status and read calls stay available while a Turn runs, and they do not read Agent state unless you ask for it.
 
@@ -47,8 +47,7 @@ end
   Jido.start_agent(DebugGuide.Jido, DebugGuide.Dispatch,
     id: "depot-1",
     partition: "north",
-    max_postponed_signals: 1,
-    debug: true
+    max_postponed_signals: 1
   )
 
 route = fn truck -> DebugGuide.Dispatch.route_truck_signal!(%{truck: truck}) end
@@ -79,7 +78,7 @@ nil = Jido.whereis_agent(DebugGuide.Jido, "depot-1")
 | Result | Meaning | Do this |
 | --- | --- | --- |
 | `{:ok, pid}` | The Agent is ready. | Read its status. |
-| `{:error, :recovering}` | It is registered and still starting, often while it restores from storage. | Wait, or call `Jido.await_ready/3`. |
+| `{:error, :recovering}` | It is registered and still starting, often while it restores from storage. | Wait and resolve again, or call `Jido.activate_agent/3`, which waits for the worker to be ready. |
 | `{:error, :not_found}` | No live process has this Address. | See [The Agent is gone](#the-agent-is-gone). |
 | `{:error, :unavailable}` | The instance Registry cannot be read. | See [The Agent is gone](#the-agent-is-gone). |
 
@@ -97,24 +96,28 @@ nil = Jido.whereis_agent(DebugGuide.Jido, "depot-1")
 
 ```elixir
 %Jido.AgentServer.Status{
-  phase: :running,
-  active: %{turn_id: turn_id, stage: :running, signal_id: signal_id},
-  admission: %{mode: :open, postponed: 0, limit: 1, message_queue_len: _mailbox},
-  error_count: 0
+  work_state: :running,
+  active_turn_id: turn_id,
+  admission: :open,
+  queue_depth: 0,
+  effects: :none
 } = Jido.AgentServer.status(dispatch)
 
-{is_binary(turn_id), is_binary(signal_id)}
+{:message_queue_len, _mailbox} = Process.info(dispatch, :message_queue_len)
+is_binary(turn_id)
 ```
 
 | Field | Question it answers |
 | --- | --- |
-| `phase`, `active.stage` | Is a Turn running, and which stage has it reached? |
-| `admission.mode` | Is the Agent accepting work? |
-| `admission.postponed`, `limit` | How much work waits in the queue? |
-| `admission.message_queue_len` | Is the process falling behind its mailbox? |
-| `last_outcome`, `error_count` | Did the last Turn commit? How many have failed since the last commit? |
-| `last_effect_outcome` | Did the last Directive batch finish? |
-| `waits`, `durable_turn` | Is a durable Flow waiting? |
+| `work_state` | Is a Turn running or waiting, or is the activation faulted? |
+| `active_turn_id` | Which Turn is active? |
+| `admission` | Is the Agent accepting work? |
+| `queue_depth` | How much work waits in the queue? |
+| `last_outcome` | Did the last Turn commit, and at which stage did it end? |
+| `effects` | Is a committed Turn still running its Directives? |
+| `waits` | Is a durable Flow waiting? |
+
+The status has no mailbox length. Read it with `Process.info/2` to see whether the process is falling behind its mailbox.
 
 The process also carries a label, which `:observer` and crash reports show.
 
@@ -131,7 +134,8 @@ busiest =
   |> Enum.map(fn {id, pid} ->
     try do
       status = Jido.AgentServer.status(pid, 1_000)
-      {id, status.phase, status.admission.postponed, status.admission.message_queue_len}
+      {:message_queue_len, mailbox} = Process.info(pid, :message_queue_len)
+      {id, status.work_state, status.queue_depth, mailbox}
     catch
       :exit, reason -> {id, :no_answer, reason}
     end
@@ -144,30 +148,30 @@ busiest =
 
 ### A call times out
 
-A caller's timeout exits the caller, and it does not stop the Turn. The Turn can still commit after the caller gives up. Read `active` to see the Turn, and use `last_outcome` later to see how it ended. Use `Jido.AgentServer.submit/3` and `Jido.AgentServer.await/2` if a caller should stay alive while it waits.
+A caller's timeout exits the caller, and it does not stop the Turn. The Turn can still commit after the caller gives up. Read `active_turn_id` to see the Turn, and use `last_outcome` later to see how it ended. Use `Jido.AgentServer.submit/3` and `Jido.AgentServer.await/2` if a caller should stay alive while it waits.
 
 ### A Turn is stuck
 
-Check `active.stage`:
+Check `work_state` and `effects`:
 
-| Stage | Usually waiting on | Next step |
+| Status | Usually waiting on | Next step |
 | --- | --- | --- |
-| `:starting`, `:running`, `:settling` | Your Action or Flow | Check its external calls. Set a `:timeout` in `:exec_opts`. |
-| `:saving` | Your store | Check the store and the persistence metrics. |
-| `:effects` | Directive delivery or a Plugin hook. The Turn has committed. | Check the dispatch target. It stops at `:directive_timeout` or `:commit_timeout`. |
-| `:waiting` | Input for a durable Flow wait | See [Flow Waits](../flow-runtime/flow-waits.md). |
+| `work_state: :running`, `effects: :none` | Your Action or Flow, or your store | Check its external calls. Set a `:timeout` in `:exec_opts`. Check the store and the persistence metrics. |
+| `work_state: :running`, `effects: :pending` | Directive delivery or a Plugin hook. The Turn has committed. | Check the dispatch target. It stops at `:directive_timeout` or `:commit_timeout`. |
+| `work_state: :waiting` | Input for a durable Flow wait | See [Flow Waits](../flow-runtime/flow-waits.md). |
+| `work_state: :faulted` | Reconciliation after a conflict or an uncertain write | Call `Jido.reconcile_agent/3`. See [Revisions and Conflicts](../durability/durable-revisions-and-conflicts.md). |
 
-A stuck Turn ends at `:turn_timeout`, which defaults to 60 seconds. To end it now, cancel that exact Turn. `Jido.AgentServer.cancel_turn/3` waits for its work to stop, and the Turn's caller gets `{:error, :cancelled}`. The ID check protects you from cancelling a later Turn by mistake.
+A stuck Turn ends at `:turn_timeout`, which defaults to 60 seconds. To end it now, cancel that exact Turn. `Jido.AgentServer.cancel_turn/3` waits for its work to stop, and the Turn's caller gets a `TurnResult` with `status: :cancelled`. The ID check protects you from cancelling a later Turn by mistake.
 
 ```elixir
 {:error, :stale_turn} = Jido.AgentServer.cancel_turn(dispatch, "older-turn-id")
 :ok = Jido.AgentServer.cancel_turn(dispatch, turn_id)
 
-{:error, :cancelled} = Jido.AgentServer.await(open_turn)
+{:ok, %Jido.AgentServer.TurnResult{status: :cancelled}} = Jido.AgentServer.await(open_turn)
 false = Process.alive?(action)
 
 %{status: :cancelled, committed?: false} = Jido.AgentServer.status(dispatch).last_outcome
-{:error, :not_running} = Jido.AgentServer.cancel(dispatch)
+{:error, :not_running} = Jido.AgentServer.cancel_turn(dispatch, turn_id)
 ```
 
 Cancel works before commit only. Work after a commit runs to its own limit. See [Cancel Turns](../agent-servers/cancel-turns.livemd).
@@ -178,22 +182,22 @@ Cancel works before commit only. Work after a commit runs to its own limit. See 
 | --- | --- | --- |
 | `{:overloaded, %{limit: limit, postponed: count}}` | The queue is full. | Find the slow Turn. Add Agents, or raise `:max_postponed_signals` only if callers can wait. |
 | `:admission_timeout` | The request waited too long for its Turn. | Same as above. No work started. |
-| `:quiesced` | Admission is closed. | Read `admission.mode`. Call `Jido.AgentServer.resume/2` if the drain is over. |
+| `:quiesced` | Admission is closed. | Read `admission`. Call `Jido.AgentServer.resume/2` if the drain is over. |
 | `:not_ready` | The server is still starting. | Call `Jido.AgentServer.await_ready/2`. |
 | `:reentrant_turn` | The running Turn called its own Agent. | Fix the code. Return a Directive in place of the call. |
 
-`message_queue_len` covers what the queue limit does not, because the limit bounds postponed Turns and not the mailbox. A cast also rejects silently: it returns `:ok` even when the Turn is not admitted. Use `call` or `submit` if the sender must know.
+The mailbox length covers what the queue limit does not, because the limit bounds postponed Turns and not the mailbox. A cast also rejects silently: it returns `:ok` even when the Turn is not admitted. Use `call` or `submit` if the sender must know.
 
-If `admission.mode` is `:blocked`, an uncertain hibernation save closed the Agent. `Jido.AgentServer.resume/2` returns `{:error, :unsafe_resume}`. Stop it and activate it again, which reads the stored record.
+If `admission` is `:blocked`, a conflict or an uncertain save closed the Agent. `Jido.AgentServer.resume/2` returns `{:error, :unsafe_resume}`. Call `Jido.reconcile_agent/3`, which replaces the activation from the stored record.
 
 ### Turns fail or effects are lost
 
-Read `last_outcome` and `last_effect_outcome` together. A successful Turn with a failed effect has `last_outcome.status` `:succeeded` and `last_effect_outcome.status` `:failed`. The state is committed, and the Signal did not arrive.
+Read `last_outcome` for the latest Turn. It does not report effects. A successful Turn with a failed effect has `last_outcome.status` `:succeeded`, and the `[:jido, :agent_server, :effects, :stop]` Telemetry event reports `status: :error`. The state is committed, and the Signal did not arrive.
 
-Each failed Turn's error goes to its caller. A cast has no caller, so set an `:error_policy` that reports failures, or watch telemetry. History gives you the recent pattern. It is opt-in, so start the Agent with `debug: true` before you need it, and raise `:debug_max_events` if the default 100 entries are too few.
+Each failed Turn's error goes to its caller in the `TurnResult`. A cast has no caller, so watch telemetry. An AgentServer keeps no Turn history. Record the Turn and effects events to see the recent pattern. See [Telemetry and Tracing](telemetry-tracing-and-logs.md).
 
 ```elixir
-[%{status: :cancelled, stage: stage}] = Jido.AgentServer.history(dispatch)
+%{status: :cancelled, stage: stage} = Jido.AgentServer.status(dispatch).last_outcome
 is_atom(stage)
 ```
 
@@ -202,8 +206,8 @@ is_atom(stage)
 Status cannot help when no process exists. Check these causes:
 
 1. **Restart limit.** An activation allows three restarts in five seconds, and then it stops for good. Look for repeated crash reports. In-memory state is gone. A durable Agent can be activated again.
-2. **Idle stop.** An Agent with `:idle_timeout` stops when unused. Check its options.
-3. **Terminal Turn.** A `:stop_on_error` or `{:max_errors, count}` policy, a `Jido.Agent.Directive.server_stop/1`, or a failed required write stops the activation.
+2. **Idle stop.** An instance stops an idle Agent after `activation: [idle_residency_timeout: ms]`. A persistent Agent saves first. Check the instance options.
+3. **Failed required write.** A failed required write stops the activation, unless it is a conflict or an uncertain result, which faults it instead.
 4. **Instance restart.** If the instance Registry, Runner, or Agent supervisor dies, every Agent in that instance stops. See [Shutdown and Recovery](shutdown-and-recovery.md#what-happens-on-each-failure).
 
 If an activation fails to start again, its error reports why. Common causes are a missing or deleted record and changed Agent code. See [Durability Model](../durability/durability-model.md).
@@ -228,6 +232,6 @@ Use `Jido.AgentServer.snapshot/2` to read Agent state and Jido revisions. The sn
 
 ## Next steps
 
-- [Status and Turn History](../agent-servers/status-and-history.md)
+- [Status and Snapshots](../agent-servers/status-and-history.md)
 - [Control Activations](../agent-servers/inspect-and-control-activations.livemd)
 - [Debug Flows](../flow-runtime/debugging-flows.md)

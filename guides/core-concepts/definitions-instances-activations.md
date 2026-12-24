@@ -77,8 +77,8 @@ A Jido instance is the host. Start one for each isolated set of Agents. It has i
 {:ok, server} = Jido.start_agent(LayersGuide.Jido, LayersGuide.Queue, id: "queue-a")
 :ok = Jido.AgentServer.await_ready(server)
 
-activation = Jido.AgentServer.activation(server)
-true = activation != server
+%Jido.AgentServer.Status{agent_activation_id: activation} = Jido.AgentServer.status(server)
+true = is_binary(activation)
 
 # A value you built keeps its ID and state.
 {:ok, seeded} = Jido.start_agent(LayersGuide.Jido, second)
@@ -88,11 +88,11 @@ true = activation != server
 The server takes a copy of the value. Later Turns change the server's Agent, and your variable stays as it was.
 
 ```elixir
-{:ok, _committed, []} =
+{:ok, %{status: :committed}} =
   Jido.AgentServer.call(server, LayersGuide.Queue.add_signal!(%{subject: "Refund"}))
 
 %{open: []} = first.state
-%{agent: %{state: %{open: ["Refund"]}}, state_version: 1} = Jido.AgentServer.snapshot(server)
+%{agent: %{state: %{open: ["Refund"]}}, agent_revision: 1} = Jido.AgentServer.snapshot(server)
 ```
 
 One definition can back many live Agents. The ID must be unique within a Jido instance and partition, and the same ID can repeat across either boundary.
@@ -100,8 +100,11 @@ One definition can back many live Agents. The ID must be unique within a Jido in
 ```elixir
 {:ok, _other_host} = Jido.start(name: LayersGuide.OtherJido)
 
-{:error, {:already_started, ^server}} =
+# The error carries the PID of the existing activation supervisor.
+{:error, {:already_started, existing_activation}} =
   Jido.start_agent(LayersGuide.Jido, LayersGuide.Queue, id: "queue-a")
+
+true = existing_activation != server
 
 {:ok, tenant_copy} =
   Jido.start_agent(LayersGuide.Jido, LayersGuide.Queue, id: "queue-a", partition: "acme")
@@ -142,28 +145,29 @@ Without a store, the Agent ends with its activation. With a store, the logical A
   Jido.start_agent(LayersGuide.DurableJido, LayersGuide.Queue, id: "queue-d")
 
 :ok = Jido.AgentServer.await_ready(durable)
-first_activation = Jido.AgentServer.activation(durable)
+first_activation = Jido.AgentServer.status(durable).agent_activation_id
 
-{:ok, _committed, []} =
+# The commit saves the Agent.
+{:ok, %{status: :committed}} =
   Jido.AgentServer.call(durable, LayersGuide.Queue.add_signal!(%{subject: "Lost parcel"}))
 
-# Save and stop. No process remains.
-:ok = Jido.hibernate(LayersGuide.DurableJido, durable)
+# Stop the activation. No process remains, and the record stays.
+:ok = Jido.stop_agent(LayersGuide.DurableJido, durable)
 nil = Jido.whereis_agent(LayersGuide.DurableJido, "queue-d")
 
 # The same logical Agent starts on a new activation.
 {:ok, thawed} = Jido.thaw(LayersGuide.DurableJido, LayersGuide.Queue, "queue-d")
 :ok = Jido.AgentServer.await_ready(thawed)
 
-true = Jido.AgentServer.activation(thawed) != first_activation
-%{agent: %{state: %{open: ["Lost parcel"]}}, state_version: 1} = Jido.AgentServer.snapshot(thawed)
+true = Jido.AgentServer.status(thawed).agent_activation_id != first_activation
+%{agent: %{state: %{open: ["Lost parcel"]}}, agent_revision: 1} = Jido.AgentServer.snapshot(thawed)
 ```
 
 The thawed Agent uses the definition in its save. Changing the module does not change a saved Agent until you upgrade it. See [Upgrade Live Agents](../agent-servers/upgrade-live-agents.md).
 
 ## What survives what
 
-| Event | Worker PID | Activation PID | Committed Agent | Queue and Turn in progress |
+| Event | Worker PID | Activation ID | Committed Agent | Queue and Turn in progress |
 | --- | --- | --- | --- | --- |
 | Turn fails | Same | Same | Unchanged | The next Turn runs |
 | Worker crashes | New | Same | Restored from the checkpoint or store | Lost, except that a durable Flow resumes |

@@ -107,7 +107,7 @@ Do this only for an Agent with no running server. The next section shows why.
 
 ## Let the server own its revision
 
-An AgentServer writes each commit with its current revision as `:expected_revision`. It is the only writer of that record while it runs. If something else changes the record, the server's next commit conflicts, the caller gets an error, and the activation stops. It stops because its live state is stale. OTP does not restart it, so nothing keeps accepting work on old state.
+An AgentServer writes each commit with its current revision as `:expected_revision`. It is the only writer of that record while it runs. If something else changes the record, the server's next write conflicts. The caller gets a `TurnResult` with `status: :uncertain`, and the activation becomes faulted. Its live state is stale, so it blocks admission and rejects new work with `{:error, :reconciliation_required}`. Reads still work.
 
 ```elixir
 alias Jido.AgentServer, as: Server
@@ -123,7 +123,6 @@ alias RevisionsGuide.Ticket
 
 {:ok, server} = Jido.start_agent(RevisionsGuide.Jido, Ticket, id: "ticket-2")
 :ok = Server.await_ready(server)
-monitor = Process.monitor(server)
 
 # Another writer commits behind the server.
 :ok =
@@ -133,19 +132,25 @@ monitor = Process.monitor(server)
   )
 
 close = Jido.Signal.new!("ticket.close", %{}, source: "/guides/revisions")
-{:error, %Jido.Error.ExecutionError{details: %{reason: :conflict}}} = Server.call(server, close)
+{:ok, %Jido.AgentServer.TurnResult{status: :uncertain, error: :conflict}} = Server.call(server, close)
 
-receive do
-  {:DOWN, ^monitor, :process, ^server, _reason} -> :ok
-end
-
-nil = Jido.whereis_agent(RevisionsGuide.Jido, "ticket-2")
+%{work_state: :faulted, admission: :blocked} = Server.status(server)
+{:error, :reconciliation_required} = Server.call(server, close)
 
 {:ok, %{state: %{status: "open"}}, 1} =
   Persistence.load_agent_with_revision(RevisionsGuide.Jido, Ticket, "ticket-2")
 ```
 
-To continue, activate the Agent again. The new activation reads the winning record.
+To continue, call `Jido.reconcile_agent/3` with the stable Address. It stops the faulted activation and starts a new one from the winning record.
+
+```elixir
+{:ok, address} = Jido.agent_address(RevisionsGuide.Jido, "ticket-2")
+{:ok, replacement} = Jido.reconcile_agent(RevisionsGuide.Jido, address)
+
+false = Process.alive?(server)
+%{persistence_revision: 1} = Jido.AgentServer.snapshot(replacement)
+{:ok, %{status: :committed}} = Jido.AgentServer.call(replacement, close)
+```
 
 Compare-and-swap protects the record, but it is not a writer lease. Two activations on separate nodes can both run against a shared store. The first commit wins, and the other activation stops at its next write, so it can run an Action before it learns it lost. See [Recovery Limits](recovery-and-effect-limits.md).
 
@@ -166,18 +171,21 @@ Any other adapter error, an invalid reply, a raised exception, or an exit is rep
 
 The server treats a required Turn write and a hibernation save differently.
 
-**Turn writes** include Flow acceptance, step checkpoints, terminal receipts, and commits. Any failure stops the activation without a success reply, whatever the reason. Hooks and post-commit effects do not run. If the result is uncertain and the write did land, the next activation restores that revision without replaying its effects.
+**Turn writes** include Flow acceptance, step checkpoints, terminal receipts, and commits. No failure produces a success reply. Hooks and post-commit effects do not run.
+
+- A conflict or an indeterminate result faults the activation, as shown above. The caller gets `status: :uncertain`. Call `Jido.reconcile_agent/3` to replace the activation from the stored record. If the write did land, the new activation restores that revision without replaying its effects.
+- Any other failure stops the activation.
 
 `persistence_timeout:` bounds each required write and defaults to 5,000 ms. A write that finishes after this deadline counts as indeterminate, even if its reply arrives before the timer fires.
 
-**A hibernation save** reports its failure to the caller, as `{:error, %{reason: reason, resumable?: boolean}}` from `Jido.AgentServer.hibernate/2`.
+**A hibernation save** runs when the instance idle timeout passivates a persistent Agent. It has no caller, so read the result from `Jido.AgentServer.status/2`.
 
-| `resumable?` | Reasons | Server state | Next step |
-| --- | --- | --- | --- |
-| `true` | A known no-write failure such as `{:rejected, :disk_full}` | Live, with prior admission restored | Fix the cause and retry |
-| `false` | `:conflict` or an indeterminate result | Live for reads, admission `:blocked` | `Jido.AgentServer.resume/2` returns `{:error, :unsafe_resume}`. Stop the server and activate again |
+| Reasons | Server state | Next step |
+| --- | --- | --- |
+| A known no-write failure such as `{:rejected, :disk_full}` | Live, with admission `:quiesced` | Fix the cause, then call `Jido.AgentServer.resume/2` |
+| `:conflict` or an indeterminate result | Live for reads, admission `:blocked` | `Jido.AgentServer.resume/2` returns `{:error, :unsafe_resume}`. Call `Jido.reconcile_agent/3` |
 
-The block survives a restart of the same activation. Only a new activation, which reads the stored record, clears it. An idle-policy hibernation that fails closes admission and does not retry on its own.
+The block survives a restart of the same activation. Only a new activation, which reads the stored record, clears it. A hibernation that fails does not retry on its own.
 
 ## Next steps
 
