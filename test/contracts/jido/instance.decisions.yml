@@ -56,5 +56,5 @@
   date: 2026-12-24
   decision: Own Jido.Cluster.InstanceManager and Jido.Cluster.Topology under jido.instance as obligation I14. Keep their standalone jido_cluster v3 names, child specification, return values and errors, and implement them only over Jido.Instance.Mesh.
   driver: agentjido/jido#691 moves the experimental v3 keyed API into core. The facade adds only string-key mapping, so it belongs with the Mesh placement contract in the live_runtime layer.
-  approved_by: agentjido/jido#691 (pending review)
+  approved_by: Mike Hostetler, accepting ADR 0029 for agentjido/jido#691 on 2026-12-25
 

@@ -1,8 +1,8 @@
 # ADR 0029 Placement and member failover for durable Agents
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-12
-- Last reviewed: 2026-12-24
+- Last reviewed: 2026-12-25
 
 ## Context
 
