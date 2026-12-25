@@ -153,6 +153,7 @@ calls to core:
 | Standby replicas | `standby: 1` with `failover: :automatic`. The Store holds the state, so no replica copy exists. |
 | Live transfer | `reconfigure/4` with `warm: true`. |
 | The `:freeze` partition policy | `on_authority_loss: :stop`. |
+| The v2 `Rebalancer` | `rebalance: [candidates: nodes_or_fun, cooldown: ms]`. Core paces joins, not keys. |
 | `InstanceManager.stats/1` | `stats/1`. The counts come from the authority's placement. |
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |

@@ -43,8 +43,11 @@ Agent on demand. If no owner remains, reject calls until a new member joins.
 Treat the node name as revoked for the authority's lifetime. The Store
 gateway identifies callers by node. Reusing a revoked name could authorize
 a surviving worker with stale state. A reconnected node can still route
-requests. Start replacement owners under fresh names. Never add members
-automatically on connection.
+requests. Start replacement owners under fresh names. A connection alone
+never adds a member. With the opt-in `rebalance` option, the authority adds
+only a listed candidate that runs the instance, through the same
+drain-before-publish change as a planned move, and never a revoked name
+([ADR 0041](0041-cluster-capabilities-on-the-mesh-authority.md)).
 
 ### Keyed manager in core
 
@@ -56,7 +59,7 @@ authority as a temporary child and adds no placement, admission or Store
 logic. Its names, child specification, return values and errors match the
 standalone profile, so a consumer removes `:jido_cluster` instead of renaming
 calls. Core keeps no dependency on the standalone package. That package keeps
-the v2 runtime: the `:soft_owner` partition policy, automatic rebalance, leases and its storage adapters.
+the v2 runtime: the `:soft_owner` partition policy, leases and its storage adapters.
 
 ## Consequences
 
