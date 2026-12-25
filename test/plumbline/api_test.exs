@@ -1,26 +1,6 @@
 defmodule Jido.PublicAPI.JidoTest do
   use Plumbline.APICase, async: true
 
-  test "ID lookup is local and Address operations keep their AgentServer result shapes" do
-    instance = __MODULE__.Instance
-    start_supervised!({Jido, name: instance, namespace: "api/result-shapes"})
-    assert {:ok, address} = Jido.agent_address(instance, "worker")
-    assert is_nil(Jido.whereis_agent(instance, address.id))
-    assert {:error, :not_found} = Jido.resolve_agent(instance, address)
-
-    assert {:ok, pid} = Jido.start_agent(instance, Jido.Test.AgentServer.RuntimeFixtures.RuntimeAgent, id: address.id)
-    assert :ok = Jido.AgentServer.await_ready(pid)
-    assert ^pid = Jido.whereis_agent(instance, address.id)
-    assert {:ok, ^pid} = Jido.resolve_agent(instance, address)
-    assert %Jido.AgentServer.Status{} = Jido.status(instance, address)
-    assert {:ok, nil} = Jido.agent_ownership(instance, address)
-
-    signal = Jido.Signal.new!("cron.tick", %{}, source: "/test/results")
-    assert %Jido.AgentServer.Pending{} = pending = Jido.submit(instance, address, signal)
-    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.await(pending)
-    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.call(instance, address, signal)
-  end
-
   public_api Jido do
     @function activate_agent: 2
     @function agent_address: 2

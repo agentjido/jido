@@ -39,6 +39,7 @@ would require callers to change these patterns and unwrap the handle.
 ## References
 
 - [Issue 682](https://github.com/agentjido/jido/issues/682)
-- [Public API checks](../../test/plumbline/api_test.exs)
+- [Public API specifications](../../test/plumbline/api_test.exs)
+- [Runtime result checks](../../test/jido/public_api_test.exs)
 - [Instance obligations I7 and I8](../../test/contracts/jido/instance.obligations.md)
 - [Jido functions](../../lib/jido.ex)
