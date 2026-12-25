@@ -20,6 +20,12 @@ defmodule Jido.Test.Persistence.Profiles do
       status: :active,
       description: "Application-owned Mnesia table"
     },
+    bedrock: %{
+      adapter: Jido.Persistence.Bedrock,
+      tier: :local,
+      status: :active,
+      description: "Bedrock through an in-memory repo double"
+    },
     ecto_sqlite: %{
       adapter: Jido.Persistence.Ecto,
       tier: :local,

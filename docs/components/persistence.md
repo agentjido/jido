@@ -99,6 +99,7 @@ continuation paths use keyed reads independently of inspection scans.
 | Mnesia | Existing set table with key/value fields; transactional CAS. Rejects use inside an existing transaction. |
 | Redis | Injected command function and prefix; Lua owns atomic comparison and update. The adapter has no automatic TTL. |
 | Ecto | Repo, schema and repo options; write token separates equal-value writes. Writes reject an outer Repo transaction. PostgreSQL and SQLite support is conditional on dependencies. |
+| Bedrock (experimental) | Injected repo module and key prefix; one serializable transaction reads, compares and writes. Values over 128 KiB are rejected before a transaction. Tested with an in-memory repo double, not a live cluster. |
 | S3 | Conditional object write with ETag token, checksum and size limit. Monitored worker and watchdog bound the adapter call. No hidden write retry. |
 
 ## Defects

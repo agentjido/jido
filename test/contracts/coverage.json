@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 160,
+      "active": 162,
       "coverage": 1.0,
-      "covered": 160
+      "covered": 162
     },
     "jido.action": {
       "active": 8,
@@ -5366,10 +5366,10 @@
       }
     },
     "jido.instance": {
-      "active": 18,
+      "active": 20,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 18,
+      "covered": 20,
       "form": "light",
       "obligations": {
         "jido.instance.I1": {
@@ -5513,6 +5513,19 @@
             "test rebalance options are validated at authority start"
           ]
         },
+        "jido.instance.I19": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a second authority on the same Store is refused until the first lease expires",
+            "test an authority that cannot renew stops before its lease expires",
+            "test an authority whose lease was taken stops at its next renewal",
+            "test lease options are validated at authority start"
+          ]
+        },
         "jido.instance.I2": {
           "failing": 0,
           "kind": "functional",
@@ -5543,6 +5556,17 @@
             "test starts the Agent runtime supervision tree",
             "test the default instance identity owns its runtime names",
             "test works as a child in another Supervisor"
+          ]
+        },
+        "jido.instance.I20": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a missing library or an ambiguous option raises a clear error",
+            "test topologies start libcluster and a query starts dns_cluster"
           ]
         },
         "jido.instance.I3": {
@@ -8175,8 +8199,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 338,
+    "active": 340,
     "coverage": 1.0,
-    "covered": 338
+    "covered": 340
   }
 }

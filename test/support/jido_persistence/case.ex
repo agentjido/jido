@@ -64,6 +64,12 @@ defmodule Jido.Test.Persistence.Case do
     {Jido.Persistence.Mnesia, table: table}
   end
 
+  defp start_store!(:bedrock, _context) do
+    repo = Jido.Test.Persistence.BedrockRepo
+    ExUnit.Callbacks.start_supervised!(repo)
+    {Jido.Persistence.Bedrock, repo: repo, prefix: "jido-#{System.unique_integer([:positive])}/"}
+  end
+
   defp start_store!(:ecto_sqlite, _context) do
     path = EctoSupport.database_path(:persistence_contract)
 
