@@ -143,7 +143,8 @@ calls to core:
 | v2 call | Core call |
 | --- | --- |
 | `InstanceManager.child_spec/1`, `start_link/1` | Same names. Pass `:name`, `:namespace`, `:keys`, `:members` and `:store`. |
-| `InstanceManager.get/3` (get or start) | `create/3` once, then `get/2` to activate the Agent and return its PID. |
+| `InstanceManager.get/3` (get or start) | `create/3` once, then `get/2` to activate the Agent and return its PID. With `keys: :dynamic`, `create/3` also admits a new key. |
+| Term keys | Pass `key_id: {module, function}` to encode each key as a stable string ID. |
 | `InstanceManager.call/4` | `call/4`. It returns a `Jido.AgentServer.TurnResult`. |
 | `InstanceManager.owner_node/2` | `owner_node/2`. |
 | `InstanceManager.lookup/2` | `whereis/2`. It returns `{:ok, pid}` or `{:error, :not_found}` instead of `:error`. |
