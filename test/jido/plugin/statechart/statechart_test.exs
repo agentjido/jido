@@ -856,7 +856,7 @@ defmodule Jido.StatechartTest do
       agent = start_chart(xml, http_location: "http://127.0.0.1:1/")
 
       assert effects(agent) == [
-               {:http_post, "http://example.test/hook", %{name: "posted", data: []}, 0},
+               {:http_post, "http://example.test/hook", %{name: "posted", data: nil}, 0},
                {:log, "error", "error.communication"},
                {:log, "error", "error.execution"}
              ]
