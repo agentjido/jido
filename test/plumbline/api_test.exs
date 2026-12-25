@@ -45,13 +45,13 @@ defmodule Jido.PublicAPI.JidoTest do
             {:error, term()} | {:ok, Jido.Agent.Address.t()}
     @spec delete_agent(atom(), Jido.Agent.Address.t(), keyword()) :: :ok | {:error, term()}
     @spec list_agents(atom(), keyword()) ::
-            [{String.t(), pid()}] | {:error, Jido.Error.ValidationError.t()}
+            [{String.t(), pid()}] | {:error, :unavailable | Jido.Error.ValidationError.t()}
     @spec reconcile_agent(atom(), Jido.Agent.Address.t(), keyword()) ::
             DynamicSupervisor.on_start_child() | {:error, term()}
     @spec replace_agent(atom(), Jido.Agent.Address.t(), Jido.Agent.t() | module(), keyword()) ::
             {:error, term()} | {:ok, Jido.Agent.Address.t()}
     @spec resident_agent_count(atom(), keyword()) ::
-            non_neg_integer() | {:error, Jido.Error.ValidationError.t()}
+            non_neg_integer() | {:error, :unavailable | Jido.Error.ValidationError.t()}
     @spec resolve_agent(atom(), Jido.Agent.Address.t()) :: {:error, term()} | {:ok, pid()}
     @spec start(term()) :: {:error, term()} | {:ok, pid()}
     @spec start_agent(atom(), Jido.Agent.t() | module(), keyword()) ::

@@ -5,7 +5,7 @@ defmodule Jido.Persistence.ContinuationStore do
   alias Jido.Persistence.Codec.Term
   alias Jido.Persistence.{Config, Store}
   alias __MODULE__.{BinaryDictionary, FactIndex, Native, Packed, Replay, SharedToolPayload, ToolPayload, ToolReceipt}
-  alias Jido.Instance.RuntimeStore
+  alias __MODULE__.Registration
   alias Runic.Workflow.Events.{FactProduced, JoinCompleted, JoinFactReceived}
   alias Runic.Workflow.{Fact, FactRef, FactResolver, RunnableCompleted, RunnableDispatched}
 
@@ -34,7 +34,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   @impl true
   def save_fact(hash, value, {{:jido_execution, _, _, _, _} = id, jido}) do
-    with {:ok, _owner, %{config: profile}} <- registration(jido, id) do
+    with {:ok, _owner, %{config: profile}} <- Registration.live(jido, id) do
       if match?(%Native{}, profile) or Packed.packed?(profile),
         do: Packed.stage_fact(id, hash, value),
         else: save_fact(id, hash, value, jido)
@@ -55,7 +55,7 @@ defmodule Jido.Persistence.ContinuationStore do
   @spec claim(atom(), execution_id(), term(), term(), term()) ::
           {:new, profile(), map()} | :lookup | :aborted | {:error, term()}
   def claim(jido, id, %Config{execution_layout: :native} = config, _metadata, execution) do
-    with_collection_lock(jido, id, fn ->
+    Registration.with_lock(jido, id, fn ->
       case Native.insert(config, id, execution) do
         {:ok, scope} -> {:new, scope, %{config: Native.compact(scope)}}
         {:error, :conflict} -> :lookup
@@ -75,7 +75,7 @@ defmodule Jido.Persistence.ContinuationStore do
     entry = registration_entry(packed, ToolPayload.new())
     save = fn -> save_fact_value(entry, id, metadata, execution, fact_digest(execution), nil) end
 
-    with_collection_lock(jido, id, fn ->
+    Registration.with_lock(jido, id, fn ->
       with :ok <- portable_fact(execution),
            {:ok, cursor} <- Packed.claim(packed, fact_index_key(id), save) do
         {:new, packed, Map.put(entry, :initial_cursor, cursor)}
@@ -125,34 +125,34 @@ defmodule Jido.Persistence.ContinuationStore do
   def register(jido, id, config, owner \\ self())
 
   def register(jido, id, %Native{id: id} = scope, owner) do
-    with_collection_lock(jido, id, fn -> register_native(jido, id, scope, owner) end)
+    Registration.with_lock(jido, id, fn -> register_native(jido, id, scope, owner) end)
   end
 
   def register(jido, id, config, owner) do
     with {:ok, %Config{} = profile} <- Config.open(config) do
-      with_collection_lock(jido, id, fn -> register_execution(jido, id, profile, owner) end)
+      Registration.with_lock(jido, id, fn -> register_execution(jido, id, profile, owner) end)
     end
   end
 
   @spec register_new(atom(), execution_id(), pid(), map()) :: :ok | :aborted | {:error, term()}
   def register_new(jido, id, owner, entry) do
-    with_collection_lock(jido, id, fn -> RuntimeStore.put(jido, __MODULE__, id, {owner, entry}) end)
+    Registration.with_lock(jido, id, fn -> Registration.put(jido, id, owner, entry) end)
   end
 
   defp registration_entry(profile, catalogue),
     do: %{config: profile, catalogue: catalogue, facts: [], binary_sources: []}
 
   @spec release_registration(atom(), execution_id()) :: :ok | {:error, :not_running | :timeout}
-  def release_registration(jido, id), do: RuntimeStore.delete_owned(jido, __MODULE__, id, self())
+  def release_registration(jido, id), do: Registration.release(jido, id, self())
 
   defp register_native(jido, id, scope, owner) do
     # Accepting a Signal may already have advanced this operation's cursor.
-    case RuntimeStore.fetch(jido, __MODULE__, id) do
+    case Registration.fetch(jido, id) do
       {:ok, {^owner, %{config: %Native{} = current}}} ->
         Native.same_run(current, scope)
 
       _ ->
-        RuntimeStore.put(jido, __MODULE__, id, {owner, %{config: scope}})
+        Registration.put(jido, id, owner, %{config: scope})
     end
   end
 
@@ -161,7 +161,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp register_execution(jido, id, profile, owner) do
-    case RuntimeStore.fetch(jido, __MODULE__, id) do
+    case Registration.fetch(jido, id) do
       {:ok, {^owner, %{config: ^profile}}} ->
         :ok
 
@@ -171,7 +171,7 @@ defmodule Jido.Persistence.ContinuationStore do
              {:ok, catalogue} <- restore_tool_catalogue(view, id, hashes),
              {:ok, catalogue} <- restore_prepared_catalogue(view, id, catalogue) do
           entry = registration_entry(profile, catalogue)
-          RuntimeStore.put(jido, __MODULE__, id, {owner, entry})
+          Registration.put(jido, id, owner, entry)
         end
     end
   end
@@ -181,7 +181,7 @@ defmodule Jido.Persistence.ContinuationStore do
   def tool_recorder(jido, id) do
     # The recorder can outlive its Worker in an asynchronous tool task.
     expected =
-      case registration(jido, id) do
+      case Registration.live(jido, id) do
         {:ok, owner, %{config: %Native{cursor: %{run_id: run}}}} -> {owner, run}
         _ -> nil
       end
@@ -190,7 +190,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp record_tool(jido, id, slot, signature, execute, expected) do
-    case registration(jido, id) do
+    case Registration.live(jido, id) do
       {:ok, owner, %{config: %Native{cursor: %{run_id: run}} = scope}} when {owner, run} == expected ->
         Native.tool(scope, slot, signature, execute)
 
@@ -213,40 +213,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp update_tool_catalogue(jido, id, owner, update) do
-    update_registration(jido, id, owner, &Map.update!(&1, :catalogue, update))
-  end
-
-  defp update_registration(jido, id, owner, update) do
-    case registration(jido, id) do
-      {:ok, ^owner, current} ->
-        next = update.(current)
-
-        if next == current do
-          :ok
-        else
-          replace_registration(jido, id, owner, current, next, update)
-        end
-
-      {:ok, _replaced, _entry} ->
-        {:error, :execution_owner_replaced}
-
-      error ->
-        error
-    end
-  end
-
-  defp replace_registration(jido, id, owner, current, next, update) do
-    case RuntimeStore.compare_and_swap_owned(
-           jido,
-           __MODULE__,
-           id,
-           owner,
-           current,
-           next
-         ) do
-      {:error, :conflict} -> update_registration(jido, id, owner, update)
-      result -> result
-    end
+    Registration.update(jido, id, owner, &Map.update!(&1, :catalogue, update))
   end
 
   defp fetch_or_record_tool(profile, id, slot, signature, execute) do
@@ -320,7 +287,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   @spec prepare(atom(), execution_id(), map()) :: :ok | {:error, term()}
   def prepare(jido, id, value) do
-    case registration(jido, id) do
+    case Registration.live(jido, id) do
       {:ok, owner, %{config: %Native{} = scope} = entry} ->
         with {:ok, next} <- Native.prepare(scope, value), do: advance_native(jido, id, owner, entry, next)
 
@@ -411,7 +378,7 @@ defmodule Jido.Persistence.ContinuationStore do
   # must not change a Turn result which is already durable in the Agent record.
   @spec collect(atom(), execution_id(), (-> term())) :: :ok | {:error, term()}
   def collect(jido, id, on_collected \\ fn -> :ok end) do
-    case RuntimeStore.fetch(jido, __MODULE__, id) do
+    case Registration.fetch(jido, id) do
       {:ok, {owner, %{config: config}}} when owner == self() ->
         schedule_collection(jido, id, owner, config, on_collected)
 
@@ -428,25 +395,25 @@ defmodule Jido.Persistence.ContinuationStore do
       with :ok <- collect_committed(jido, id, config), do: on_collected.()
     end
 
-    with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
+    with :ok <- Registration.release(jido, id, owner),
          {:ok, _pid} <- Task.Supervisor.start_child(Jido.Instance.Names.task_supervisor(jido), collect),
          do: :ok
   end
 
   @spec collect_committed(atom(), execution_id(), profile()) :: :ok | :aborted | {:error, term()}
   def collect_committed(jido, id, %Native{id: id} = scope),
-    do: collect_unowned(jido, id, fn -> Native.delete(scope) end)
+    do: Registration.collect_unowned(jido, id, fn -> Native.delete(scope) end)
 
   def collect_committed(jido, id, %Config{execution_layout: :native} = config),
-    do: collect_unowned(jido, id, fn -> Native.collect(config, id) end)
+    do: Registration.collect_unowned(jido, id, fn -> Native.collect(config, id) end)
 
   def collect_committed(jido, id, %Config{} = config) do
-    collect_unowned(jido, id, fn -> delete_execution(config, id) end)
+    Registration.collect_unowned(jido, id, fn -> delete_execution(config, id) end)
   end
 
   @spec delete_durable(atom(), execution_id(), profile(), (-> :ok | {:error, term()})) :: :ok | {:error, term()}
   def delete_durable(jido, {:jido_execution, _, :durable, :flow, _} = id, config, check) do
-    case collect_unowned(jido, id, fn -> delete_terminal(config, id, check) end) do
+    case Registration.collect_unowned(jido, id, fn -> delete_terminal(config, id, check) end) do
       :aborted -> {:error, :execution_busy}
       {:error, :execution_owner_replaced} -> {:error, :execution_busy}
       result -> result
@@ -487,44 +454,11 @@ defmodule Jido.Persistence.ContinuationStore do
          do: delete_checkpoints(config, id, count, facts)
   end
 
-  defp collect_unowned(jido, id, collect) do
-    with_collection_lock(
-      jido,
-      id,
-      fn ->
-        case RuntimeStore.fetch(jido, __MODULE__, id) do
-          :error ->
-            collect.()
-
-          {:ok, {owner, _entry}} ->
-            collect_if_dead(jido, id, owner, collect)
-
-          error ->
-            error
-        end
-      end,
-      0
-    )
-  end
-
-  defp collect_if_dead(jido, id, owner, collect) do
-    if Process.alive?(owner) do
-      {:error, :execution_owner_replaced}
-    else
-      with :ok <- RuntimeStore.delete_owned(jido, __MODULE__, id, owner),
-           do: collect.()
-    end
-  end
-
-  # A collector must finish before another owner can register the same execution.
-  defp with_collection_lock(jido, id, fun, retries \\ :infinity),
-    do: :global.trans({{__MODULE__, jido, id}, self()}, fun, [node()], retries)
-
   @impl true
   def append({:jido_execution, _, _, _, _} = id, events, {id, jido}) do
     facts = Packed.take_facts(id)
 
-    case registration(jido, id) do
+    case Registration.live(jido, id) do
       {:ok, owner, %{config: %Native{}} = entry} ->
         runner = Jido.Instance.Names.exec_runner(jido)
 
@@ -544,7 +478,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   def append({:jido_execution, _, _, _, _} = id, events, jido) when is_list(events) do
     with {:ok, events} <- detach_join_values(events, id, jido),
-         {:ok, _owner, %{config: config, catalogue: catalogue, facts: facts}} <- registration(jido, id),
+         {:ok, _owner, %{config: config, catalogue: catalogue, facts: facts}} <- Registration.live(jido, id),
          {:ok, events} <- detach_dispatch_values(events, config, id, facts),
          {:ok, batch_count, condition} <- read_batch_count(config, id) do
       append_batch(config, id, batch_count, condition, detach_completion_values(events), catalogue)
@@ -561,7 +495,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp advance_native(jido, id, owner, entry, next),
-    do: RuntimeStore.compare_and_swap_owned(jido, __MODULE__, id, owner, entry, %{entry | config: Native.compact(next)})
+    do: Registration.replace(jido, id, owner, entry, %{entry | config: Native.compact(next)})
 
   defp append_binary(jido, {:jido_execution, _, :durable, :flow, _} = id, events, facts) do
     with {:ok, profile} <- worker_profile(jido, id) do
@@ -580,13 +514,13 @@ defmodule Jido.Persistence.ContinuationStore do
   # Hand the initial cursor to this execution's Worker once. A replacement
   # owner or a restarted Worker must reconstruct its view from the database.
   defp worker_profile(jido, id) do
-    case registration(jido, id) do
+    case Registration.live(jido, id) do
       {:ok, owner, %{initial_cursor: cursor, config: profile} = entry} ->
         runner = Jido.Instance.Names.exec_runner(jido)
         next = Map.delete(entry, :initial_cursor)
 
         with true <- Runic.Runner.lookup(runner, id) == self(),
-             :ok <- RuntimeStore.compare_and_swap_owned(jido, __MODULE__, id, owner, entry, next),
+             :ok <- Registration.replace(jido, id, owner, entry, next),
              :ok <- Packed.seed(profile, cursor) do
           {:ok, profile}
         else
@@ -694,7 +628,7 @@ defmodule Jido.Persistence.ContinuationStore do
   # rejected value fails that save, so the Flow cannot go on from it.
   defp save_fact(id, hash, value, jido, contributions) do
     with :ok <- portable_fact(value),
-         {:ok, owner, entry} <- registration(jido, id),
+         {:ok, owner, entry} <- Registration.live(jido, id),
          digest = fact_digest(value),
          {:ok, sources} <-
            Packed.transaction(entry.config, fn -> save_fact_value(entry, id, hash, value, digest, contributions) end) do
@@ -708,7 +642,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp register_fact(jido, id, owner, hash, digest, sources) do
-    update_registration(jido, id, owner, fn current ->
+    Registration.update(jido, id, owner, fn current ->
       known = Enum.take(sources ++ current.binary_sources, @recent_facts)
       %{current | facts: remember(current.facts, hash, digest), binary_sources: known}
     end)
@@ -850,7 +784,7 @@ defmodule Jido.Persistence.ContinuationStore do
   @spec update_workflow(atom(), execution_id(), (Runic.Workflow.t() -> {:ok, Runic.Workflow.t()} | {atom(), term()})) ::
           {:ok, Runic.Workflow.t() | nil} | {atom(), term()}
   def update_workflow(jido, id, transition) do
-    case registration(jido, id) do
+    case Registration.live(jido, id) do
       {:ok, owner, %{config: %Native{} = scope} = entry} ->
         update_native(jido, id, owner, entry, Native.view(scope), transition)
 
@@ -940,17 +874,7 @@ defmodule Jido.Persistence.ContinuationStore do
   end
 
   defp config(jido, id) do
-    with {:ok, _owner, %{config: config}} <- registration(jido, id), do: {:ok, config}
-  end
-
-  defp registration(jido, id) do
-    case RuntimeStore.fetch(jido, __MODULE__, id) do
-      {:ok, {owner, entry}} ->
-        if Process.alive?(owner), do: {:ok, owner, entry}, else: {:error, :execution_owner_lost}
-
-      _ ->
-        {:error, :execution_store_unavailable}
-    end
+    with {:ok, _owner, %{config: config}} <- Registration.live(jido, id), do: {:ok, config}
   end
 
   defp append_batch(_config, _id, batch_count, _condition, [], _catalogue), do: {:ok, batch_count}

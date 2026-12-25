@@ -149,6 +149,8 @@ bad = PluginStateGuide.BadTicket.instantiate!(id: "t-2")
 
 A handler that needs to change a Plugin's field returns a Directive that the Plugin owns, and the reducer applies it. This keeps one writer for the field and lets the handler state its intent as data. [Custom Directives](plugin-custom-directives.livemd) shows this pattern.
 
+If the Plugin has `reduce/2` and no `dispatch/4`, the state change completes the work. After commit, AgentServer counts the Directive as complete and continues with the next effect. An unowned Directive still fails validation before commit.
+
 ## Owner protection
 
 Handlers can read Plugin-owned fields in `context.agent_state`, but must return them unchanged. A changed field fails the Turn with `details.code` set to `:plugin_state_owner_violation`, before any reducer runs. `Jido.Agent.set/2` rejects these fields as well. `instantiate/1` can set them, which suits tests and restored data.

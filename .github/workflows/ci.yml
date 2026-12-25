@@ -84,6 +84,7 @@ jobs:
             command: |
               mix test.property --warnings-as-errors
               mix test.fuzz --warnings-as-errors
+              mix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors
           - name: Runtime
             command: |
               mix test.peer --warnings-as-errors

@@ -384,6 +384,19 @@ defmodule Jido.Instance.ContractTest do
   end
 
   @tag obligation: "jido.instance.I5"
+  test "list and count distinguish unavailable instances from malformed options" do
+    for lookup <- [&Jido.list_agents/2, &Jido.resident_agent_count/2] do
+      assert {:error, :unavailable} = lookup.(TestInstance, [])
+      assert {:error, %Jido.Error.ValidationError{kind: :input}} = lookup.(TestInstance, [:bad])
+    end
+
+    start_supervised!(TestInstance)
+    assert :ok = Supervisor.terminate_child(TestInstance, Jido.Instance.Names.registry(TestInstance))
+    assert {:error, :unavailable} = Jido.list_agents(TestInstance)
+    assert {:error, :unavailable} = Jido.resident_agent_count(TestInstance)
+  end
+
+  @tag obligation: "jido.instance.I5"
   test "partitions isolate equal Agent ids" do
     {:ok, _pid} = TestInstance.start_link()
 
@@ -396,6 +409,30 @@ defmodule Jido.Instance.ContractTest do
     assert Jido.list_agents(TestInstance, partition: "blue") == [{"shared", blue}]
     assert Jido.resident_agent_count(TestInstance) == 1
     assert Jido.resident_agent_count(TestInstance, partition: "blue") == 1
+
+    assert {:error, :not_found} = Jido.stop_agent(TestInstance, "shared", partition: "red")
+    assert :ok = Jido.stop_agent(TestInstance, "shared", partition: "blue")
+    assert is_nil(Jido.whereis_agent(TestInstance, "shared", partition: "blue"))
+    assert Jido.whereis_agent(TestInstance, "shared") == plain
+    assert :ok = Jido.stop_agent(TestInstance, "shared")
+  end
+
+  @tag obligation: "jido.instance.I5"
+  test "a worker exit during the ownership check is distinct from an already dead PID" do
+    start_supervised!(TestInstance)
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        receive do
+          {:"$gen_call", _from, :status} -> exit({:shutdown, :execution_lifecycle_failed})
+        after
+          5_000 -> exit(:no_status_request)
+        end
+      end)
+
+    assert {:error, :unavailable} = Jido.stop_agent(TestInstance, pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, {:shutdown, :execution_lifecycle_failed}}
+    assert {:error, :not_found} = Jido.stop_agent(TestInstance, pid)
   end
 
   @tag obligation: "jido.instance.I5"

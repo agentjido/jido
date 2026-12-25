@@ -6,6 +6,7 @@ modules:
   - Jido.Persistence.ContinuationStore.FactIndex
   - Jido.Persistence.ContinuationStore.JoinCompletedRef
   - Jido.Persistence.ContinuationStore.Packed
+  - Jido.Persistence.ContinuationStore.Registration
   - Jido.Persistence.ContinuationStore.SharedToolPayload
   - Jido.Persistence.ContinuationStore.ToolPayload
   - Jido.Persistence.ContinuationStore.ToolReceipt

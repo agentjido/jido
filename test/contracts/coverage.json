@@ -1871,13 +1871,14 @@
         "jido.agent_server.durable_turn.I2": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 32,
+          "passing": 33,
           "status": "active",
           "testable": true,
           "tests": [
             "test Runic appends each event batch once and streams committed events in order",
             "test Session, attempts, and reply reuse tool payloads across execution records",
             "test a large binary has one independent source across three facts",
+            "test a registration update retries a conflict against the same owner's latest entry",
             "test a sealed page survives a failed head update and interrupted collection",
             "test accepts concurrent idempotent writes for one fact",
             "test an unchanged workflow transition preserves the saved graph",
@@ -2138,7 +2139,7 @@
           "testable": true,
           "tests": [
             "test child specifications accept one permanent root and retain structured failures",
-            "test runtime selection selects only a dispatch owner"
+            "test runtime selection distinguishes unowned, dispatch and reduced Directives"
           ]
         },
         "jido.agent_server.plugin_runtime.I10": {
@@ -2266,12 +2267,13 @@
         "jido.agent_server.plugin_runtime.I9": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a reduced Directive completes before the next effect without a dispatch callback",
             "test callback adapters preserve explicit errors and report invalid or raised results",
-            "test runtime selection selects only a dispatch owner"
+            "test runtime selection distinguishes unowned, dispatch and reduced Directives"
           ]
         }
       }
@@ -5530,7 +5532,7 @@
         "jido.instance.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 23,
+          "passing": 24,
           "status": "active",
           "testable": true,
           "tests": [
@@ -5550,6 +5552,7 @@
             "test a write timeout returns a structured error even when the worker later completes it",
             "test all operation timeouts use their documented fallback or structured error",
             "test an abnormal worker exit reaches the caller",
+            "test an immediate restart replaces every named home child",
             "test idempotent convenience startup keeps an existing namespace binding",
             "test instance module exposes configuration and a child specification",
             "test replacement waits for the old Flow runner before starting its children",
@@ -5615,16 +5618,18 @@
         "jido.instance.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 14,
           "status": "active",
           "testable": true,
           "tests": [
             "test Jido does not expose default-instance or AgentServer forwarding shortcuts",
             "test Jido starts, finds, lists, counts, and stops Agents in one instance",
             "test PID stop requires the exact explicit partition",
+            "test a worker exit during the ownership check is distinct from an already dead PID",
             "test an Agent can opt out of checkpoints in a persistent instance",
             "test an externally supervised Agent can opt out of checkpoints",
             "test checkpoint opt-out rejects restore mode",
+            "test list and count distinguish unavailable instances from malformed options",
             "test partitioned Agent checkpoints use separate keys",
             "test partitions isolate equal Agent ids",
             "test runtime operations use an explicit default instance identity",
