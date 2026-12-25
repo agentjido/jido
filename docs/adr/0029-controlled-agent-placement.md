@@ -56,7 +56,7 @@ authority as a temporary child and adds no placement, admission or Store
 logic. Its names, child specification, return values and errors match the
 standalone profile, so a consumer removes `:jido_cluster` instead of renaming
 calls. Core keeps no dependency on the standalone package. That package keeps
-the v2 runtime: PID lookup, arbitrary keys, standby replicas, partition
+the v2 runtime: arbitrary keys, standby replicas, partition
 policies, automatic rebalance, leases and its storage adapters.
 
 ## Consequences
@@ -70,8 +70,9 @@ offline restart of all participants. Operators must persist the membership
 and catalogue outside the authority. The Store retains the Agent data.
 
 Use this experimental profile with trusted peers and the Term codec. Use
-the fixed-home profile for deadlines. The mesh rejects wake writes and
-asynchronous casts. It does not guarantee exactly-once external effects,
+the fixed-home profile for deadlines. The mesh rejects wake writes. A cast
+holds its admission on the owner until its Turn settles
+([ADR 0041](0041-cluster-capabilities-on-the-mesh-authority.md)). It does not guarantee exactly-once external effects,
 automatic replacement of the authority or protection against two independently
 started authorities. A partition can leave two live workers. Only the worker
 on the current owner can commit. Reconcile a lost reply by retained Turn ID.

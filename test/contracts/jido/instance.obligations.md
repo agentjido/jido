@@ -133,3 +133,12 @@ meaning, and downstream operation results stay with their owning components.
 - **why:** Applications that address Agents by string key need the standalone v3 manager API in core without a second placement authority.
 - **kind:** functional
 - **status:** active
+
+### jido.instance.I15 — Keyed lifecycle and asynchronous calls
+
+- **scope:** `Jido.Cluster.InstanceManager` `cast/3`, `stop/2`, `stats/1`, `get/2`, `whereis/2`, manager references by name, `Jido.Instance.Mesh.stats/1` and `Jido.cast/3` on a Mesh participant
+- **must:** Resolve a manager by PID, by its name on the authority node, or by the Jido instance name on a participant. Run activation, lookup and stop only on the key's current owner, and let a running Turn finish before a stop. Return a cast only after the owner admits it, and hold that admission until its Turn settles so a planned move waits for it. Report placement counts from the authority's state only.
+- **why:** v2 Cluster users need calls and lifecycle by key without a second writer or a bypass of Mesh admission.
+- **kind:** functional
+- **status:** active
+

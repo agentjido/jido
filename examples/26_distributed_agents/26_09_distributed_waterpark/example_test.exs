@@ -234,7 +234,9 @@ defmodule Jido.Examples.DistributedAgents.DistributedWaterparkTest do
     assert {:ok, %{agent_revision: 1}} = peer_call(c.peer_a, Waterpark, :visit, [@instance, guest])
     assert {:error, :cluster_not_home} = peer_call(c.peer_a, Jido, :activate_agent, [@instance, guest])
     signal = Jido.Signal.new!("waterpark.enter", %{}, source: "/gates")
-    assert {:error, :unsupported_mesh_operation} = peer_call(c.peer_b, Jido, :cast, [@instance, guest, signal])
+    assert :ok = peer_call(c.peer_b, Jido, :cast, [@instance, guest, signal])
+    {:ok, worker} = peer_call(c.peer_b, Jido, :resolve_agent, [@instance, guest])
+    peer_eventually(fn -> peer_call(c.peer_b, Jido.AgentServer, :snapshot, [worker]).agent.state.visits == 2 end)
     profile = peer_call(c.peer_b, Mesh, :options, [mesh])[:persistence]
     key = Jido.Persistence.agent_key(guest)
     assert {:ok, value, token} = peer_call(c.peer_b, Jido.Persistence.Store, :read, [profile, key])
@@ -260,7 +262,7 @@ defmodule Jido.Examples.DistributedAgents.DistributedWaterparkTest do
     assert {:error, :conflict} =
              peer_call(c.peer_b, Jido.Persistence.Store, :compare_and_swap, [profile, key, token, value])
 
-    assert {:ok, %{agent_revision: 2}} = peer_call(c.peer_a, Waterpark, :visit, [@instance, guest])
+    assert {:ok, %{agent_revision: 3}} = peer_call(c.peer_a, Waterpark, :visit, [@instance, guest])
   end
 
   test "an admitted visit blocks a move, but a waiting approval resumes on its new node", c do

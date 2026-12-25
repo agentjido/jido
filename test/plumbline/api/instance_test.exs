@@ -10,6 +10,7 @@ defmodule Jido.PublicAPI.InstanceTest do
     @spec reconfigure(pid(), pos_integer(), [node()]) ::
             {:error, term()} | {:ok, [Jido.Agent.Address.t()]}
     @spec start_link(keyword()) :: GenServer.on_start()
+    @spec stats(pid()) :: {:error, term()} | {:ok, map()}
     @spec topology(pid()) :: {:error, term()} | {:ok, pos_integer(), [node()]}
   end
 end
