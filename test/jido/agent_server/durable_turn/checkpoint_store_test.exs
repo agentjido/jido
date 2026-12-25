@@ -4,7 +4,7 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
 
   alias Jido.Durable.Runtime
   alias Jido.Persistence.ContinuationStore, as: Store
-  alias Jido.Persistence.ContinuationStore.{JoinCompletedRef, SharedToolPayload, ToolPayload}
+  alias Jido.Persistence.ContinuationStore.{JoinCompletedRef, Registration, SharedToolPayload, ToolPayload}
   alias Jido.Test.AgentServer.DurableFixtures, as: F
 
   defmodule Increment do
@@ -993,6 +993,22 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
   end
 
   @tag obligation: "jido.agent_server.durable_turn.I2"
+  test "a registration update retries a conflict against the same owner's latest entry", c do
+    owner = self()
+    assert {:ok, ^owner, initial} = Registration.live(c.jido, c.id)
+    newer = %{initial | binary_sources: [{"source", 1}]}
+
+    assert :ok =
+             Registration.update(c.jido, c.id, owner, fn entry ->
+               if entry == initial, do: assert(:ok = Registration.replace(c.jido, c.id, owner, initial, newer))
+               %{entry | facts: [{1, "digest"}]}
+             end)
+
+    expected = %{newer | facts: [{1, "digest"}]}
+    assert {:ok, ^owner, ^expected} = Registration.live(c.jido, c.id)
+  end
+
+  @tag obligation: "jido.agent_server.durable_turn.I2"
   test "old runtime cleanup cannot remove or collect a replacement owner's checkpoint", c do
     assert {:ok, 1} = Store.append(c.id, [:replacement_graph], c.jido)
     owner = self()
@@ -1008,6 +1024,11 @@ defmodule Jido.AgentServer.DurableTurn.CheckpointStoreTest do
       end)
 
     assert_receive :registered
+    assert :ok = Store.release_registration(c.jido, c.id)
+
+    assert {:error, :execution_owner_replaced} =
+             Registration.update(c.jido, c.id, owner, fn _ -> flunk("updated a replacement entry") end)
+
     assert {:error, :execution_owner_replaced} = Store.collect(c.jido, c.id)
     assert {:ok, config} = Jido.Persistence.Config.open(c.config)
     assert {:error, :execution_owner_replaced} = Store.collect_committed(c.jido, c.id, config)

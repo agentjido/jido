@@ -1,5 +1,6 @@
 defmodule Jido.Statechart.BasicHTTPTest do
-  use ExUnit.Case, async: true
+  # The loopback round trips use the real one-second HTTP deadline.
+  use ExUnit.Case, async: false
 
   alias Jido.Signal
   alias Jido.Statechart.BasicHTTP
@@ -54,6 +55,16 @@ defmodule Jido.Statechart.BasicHTTPTest do
                {:error, "parse error: too small: must have at least 1 character(s), at type"}
 
       refute_received {:"$gen_cast", _event}
+    end
+
+    test "whitespace before a media type parameter does not bypass form validation" do
+      type = "Application/X-WWW-Form-Urlencoded ; charset=UTF-8"
+      assert {:error, :invalid_form} = BasicHTTP.receive_post(self(), "key=%zz", type)
+      assert {:error, :invalid_form} = BasicHTTP.receive_post(self(), "a=%FF", type)
+      refute_received {:"$gen_cast", _event}
+
+      assert :ok = BasicHTTP.receive_post(self(), "rate=50%25", type)
+      assert %Signal{type: "POST", data: %{"rate" => "50%"}} = received_signal()
     end
 
     test "a malformed percent escape returns invalid_form without sending" do

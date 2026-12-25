@@ -531,6 +531,7 @@ defmodule Jido.MixProject do
       ["run", "examples/support/migration_guides.exs"],
       ["test.property"],
       ["test.fuzz"],
+      ["test", "test/jido/plugin/statechart/w3c_test.exs", "--only", "scxml_conformance", "--warnings-as-errors"],
       ["test.load"],
       ["test.peer"],
       ["test.bench"]

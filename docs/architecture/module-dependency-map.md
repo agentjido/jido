@@ -783,6 +783,7 @@ Disposition terms:
 | `Jido.Persistence.ContinuationStore` | Keep | Runic workflow checkpoints, facts, wait and tool receipts, Agent-scoped tool payloads, and read-only checkpoint projection |
 | `Jido.Persistence.ContinuationStore.Native` | Added internal | Select a run, check the write cursor, confirm uncertain commits and collect native executions |
 | `Jido.Persistence.ContinuationStore.NativeBatch` | Added internal | Prepare SQL checkpoints, verify successive write tokens and project saved status |
+| `Jido.Persistence.ContinuationStore.Registration` | Added internal | Track live execution owners, conditionally update their entries and exclude collection during registration |
 | `Jido.Persistence.ContinuationStore.Replay` | Added internal | Rebuild the active Runic graph and open wait inputs for both layouts |
 | `Jido.Persistence.Ecto` | Keep | SQL Agent and execution operations and binary adapter |
 | `Jido.Persistence.Ecto.Execution` | Added | Execution root schema and table names |

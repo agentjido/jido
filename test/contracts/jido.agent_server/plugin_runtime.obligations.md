@@ -86,7 +86,7 @@ This component has no DSL or forwarding facade.
 ### jido.agent_server.plugin_runtime.I9 — Directive ownership and context
 
 - **scope:** `Jido.AgentServer.Plugin.dispatch/3`
-- **must:** Select the declared live Plugin owner before any fallback handler. Dispatch owned Directives in batch order after all commit callbacks. Supply only the current root reference, committed owned state and revision, source and effective Signals, transient Turn context, Agent identity, instance, and partition.
+- **must:** Select the declared live Plugin owner before any fallback handler. Dispatch owned Directives in batch order after all commit callbacks. If the owner only reduces the Directive, mark it complete without a dispatch call and continue with the next effect. Supply only the current root reference, committed owned state and revision, source and effective Signals, transient Turn context, Agent identity, instance, and partition.
 - **why:** A Plugin Directive needs one declared owner and a narrow committed context.
 - **kind:** functional
 - **status:** active

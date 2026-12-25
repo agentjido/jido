@@ -4,6 +4,35 @@ defmodule Jido.Instance.ClusterPeerTest do
   alias Jido.Instance.Names
   alias Jido.Test.AgentServer.RuntimeFixtures.RuntimeAgent
 
+  test "stop uses the home RPC timeout for a remote ownership check and leaves the Agent running", c do
+    instance = __MODULE__.Timed
+    opts = [name: instance, namespace: "stop-peer", cluster: [home: c.node_a, rpc_timeout: 100]]
+    assert {:ok, _} = peer_call(c.peer_a, Supervisor, :start_child, [Jido.Supervisor, {Jido, opts}])
+    assert {:ok, _} = peer_call(c.peer_b, Supervisor, :start_child, [Jido.Supervisor, {Jido, [name: instance]}])
+    assert {:ok, worker} = peer_call(c.peer_b, Jido, :start_agent, [instance, RuntimeAgent, [id: "remote"]])
+    assert :ok = peer_call(c.peer_b, Jido.AgentServer, :await_ready, [worker])
+    assert [{root, _}] = peer_call(c.peer_b, Registry, :lookup, [Names.registry(instance), {:agent, "remote"}])
+
+    # Status comes from the worker. Only the Registry's root lookup blocks.
+    assert :ok = peer_call(c.peer_b, :sys, :suspend, [root])
+
+    try do
+      assert {:error, :timeout} = peer_call(c.peer_a, Jido, :stop_agent, [instance, worker], 900)
+    after
+      assert :ok = peer_call(c.peer_b, :sys, :resume, [root])
+    end
+
+    assert ^worker = peer_call(c.peer_b, Jido, :whereis_agent, [instance, "remote"])
+    assert :ok = peer_call(c.peer_a, Jido, :stop_agent, [instance, worker])
+  end
+
+  test "a lost peer cannot confirm that a remote Agent is absent", c do
+    assert {:ok, worker} = peer_call(c.peer_b, Jido, :start_agent, [c.jido, RuntimeAgent, [id: "lost"]])
+    assert :ok = peer_call(c.peer_b, Jido.AgentServer, :await_ready, [worker])
+    assert :ok = :peer.stop(c.peer_b)
+    assert {:error, :unavailable} = peer_call(c.peer_a, Jido, :stop_agent, [c.jido, worker])
+  end
+
   test "a cached Worker refuses admission while an instance dependency is down", c do
     {instance, address, worker, signal} = start_home(c)
 

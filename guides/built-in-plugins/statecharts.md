@@ -94,10 +94,11 @@ route module.
 
 ## Run the W3C tests
 
-From the Jido repository root, run:
+The required CI job "Properties and fuzz" and `mix test.ci` run the W3C
+suite offline. To run only this suite, use the repository root.
 
 ```sh
-mix test test/jido/plugin/statechart/w3c_test.exs --include scxml_conformance --warnings-as-errors
+mix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors
 ```
 
 ExUnit reads the full fixture manifest. It skips scripting and ECMAScript

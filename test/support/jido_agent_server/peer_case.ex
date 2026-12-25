@@ -54,6 +54,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
     coverage_files = coverage_files()
     prefixes = Enum.take([~c"jido_dist_a", ~c"jido_dist_b", ~c"jido_dist_c", ~c"jido_dist_d"], count)
 
+    # Enumerate once so validation and cleanup refer to the same peer processes.
     results =
       prefixes
       |> Task.async_stream(&boot_peer(&1, cookie),
@@ -61,6 +62,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
         max_concurrency: 2,
         timeout: 20_000
       )
+      |> Enum.to_list()
 
     peers =
       for {:ok, {:ok, peer, peer_node}} <- results,

@@ -34,7 +34,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I2 — Supervision identity and lifetime
 
 - **scope:** `Jido.start/1`, `Jido.start_link/1`, `Jido.child_spec/1`, `Jido.stop/1`
-- **must:** Start one named supervisor with instance-scoped Runner, Task Supervisor, registration guard, Registry, RuntimeStore, and Agent Supervisor children. Derive stable child names from the instance name. Support use as a child specification. Make convenience startup idempotent without changing the first live configuration. Wait for old named children to stop before replacement startup.
+- **must:** Start one named supervisor with instance-scoped Runner, Task Supervisor, registration guard, Registry, RuntimeStore, Agent Supervisor, and Wake children. Derive stable child names from the instance name. Use the same child definitions to start the home and to wait for old registrations. Support use as a child specification. Make convenience startup idempotent without changing the first live configuration. Wait for old named children to stop before replacement startup.
 - **why:** Separate instances must not share process ownership or reuse a stopping child.
 - **kind:** functional
 - **status:** active
@@ -57,8 +57,8 @@ meaning, and downstream operation results stay with their owning components.
 
 ### jido.instance.I5 — Agent lifecycle selection
 
-- **scope:** `Jido.start_agent/3`, `Jido.stop_agent/3`, `Jido.whereis_agent/3`, `Jido.list_agents/2`, `Jido.agent_count/2`
-- **must:** Require an explicit selected instance for every Agent lifecycle function and route through its exact partition. Isolate equal Agent IDs across instances and partitions. List and count only the selected partition. Reject a PID operation whose explicit partition does not match its registration. Inherit the instance persistence profile on managed starts by default. Honor `persistence: false` on managed and externally supervised starts in a persistent instance. Use the stop idle policy for those activations and reject checkpoint restore for them. A generated instance module must not copy these runtime functions.
+- **scope:** `Jido.start_agent/3`, `Jido.stop_agent/3`, `Jido.whereis_agent/3`, `Jido.list_agents/2`, `Jido.resident_agent_count/2`
+- **must:** Require an explicit selected instance for every Agent lifecycle function and route through its exact partition. Isolate equal Agent IDs across instances and partitions. List and count only the selected partition. Distinguish an unavailable instance or Registry from invalid input. Reject a PID operation whose explicit partition does not match its registration. Use the configured RPC timeout for remote stop ownership checks. Report a timeout or failed connection separately from a missing Agent. Inherit the instance persistence profile on managed starts by default. Honor `persistence: false` on managed and externally supervised starts in a persistent instance. Use the stop idle policy for those activations and reject checkpoint restore for them. A generated instance module must not copy these runtime functions.
 - **why:** Instance and partition selection must not target another activation.
 - **kind:** functional
 - **status:** active
@@ -74,7 +74,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I7 — Address resolution
 
 - **scope:** `Jido.resolve_agent/2`
-- **must:** Resolve the exact namespace, partition, and Agent ID through the selected instance Registry. Require a matching stable instance namespace for all Addresses, including Addresses from Agent snapshots. Return the ready AgentServer PID, `not_found` when no matching worker is registered, `recovering` while the matching worker is not ready, and `unavailable` when the Registry or a resolved worker is lost. Treat a dead activation as absent even while its Registry entry remains. Resolve each operation again after worker replacement and do not replay work.
+- **must:** Resolve the exact namespace, partition, and Agent ID through the selected instance Registry. Require a matching stable instance namespace for all Addresses, including Addresses from Agent snapshots. Return `{:ok, pid}` for the ready AgentServer. The local ID convenience `Jido.whereis_agent/3` returns a PID or `nil` for valid input. Return tagged errors from Address resolution with `not_found` when no matching worker is registered, `recovering` while the matching worker is not ready, and `unavailable` when the Registry or a resolved worker is lost. Treat a dead activation as absent even while its Registry entry remains. Resolve each operation again after worker replacement and do not replay work.
 - **why:** A stable Address must not retain or reuse a stale PID.
 - **kind:** functional
 - **status:** active
@@ -82,7 +82,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I8 — Address operation routing
 
 - **scope:** `Jido.call/4`, `Jido.cast/3`, `Jido.submit/4`, committed reads, and controls
-- **must:** Route each supported Address function to the currently resolved AgentServer and preserve its public result and caller-wait contract. Return an AgentServer pending value from submit. Keep await and abandon with `Jido.AgentServer`. Return an explicit error for a missing target. Keep caller timeout separate from execution cancellation.
+- **must:** Route each supported Address function to the currently resolved AgentServer and preserve its public result and caller-wait contract. Return the Pending struct directly from submit and the Status struct directly from status. Return a tagged result from call. Keep await and abandon with `Jido.AgentServer`. Return an explicit error for a missing target. Keep caller timeout separate from execution cancellation.
 - **why:** The Address API must not change downstream runtime semantics.
 - **kind:** functional
 - **status:** active

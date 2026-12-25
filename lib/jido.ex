@@ -33,6 +33,29 @@ defmodule Jido do
       agents = Jido.list_agents(MyApp.Jido)
       :ok = Jido.stop_agent(MyApp.Jido, "agent-1")
 
+  ### Choose how to start an Agent
+
+  | Need | Operation |
+  | --- | --- |
+  | Start a new Agent now | Use `start_agent/3`. It inherits the instance Store. Without a Store, or with `persistence: false`, the Agent runs without checkpoints. |
+  | Restore a saved Agent by module and ID | Use `thaw/4` with the original partition. |
+  | Create a durable Agent before it runs | Use `create_agent/4` to save revision zero at a stable Address. Use `activate_agent/3` to get a worker for that Address. |
+
+  A durable Agent needs an instance with a namespace and a Store. After
+  startup, use `Jido.AgentServer.await_ready/2` before you read its state.
+  See [Durable Agent Activation](durable-agent-activation.html).
+
+  ### Match lookup and operation results
+
+  Use `whereis_agent/3` for a local PID or `nil`. Use `resolve_agent/2`
+  for a ready worker by Address and a reason if resolution fails.
+  It returns `{:ok, pid}` or `{:error, reason}`.
+
+  Address operations preserve the corresponding AgentServer result.
+  On success, `call/4` returns `{:ok, result}`, `status/3` returns a
+  `Jido.AgentServer.Status` struct and `submit/4` returns a
+  `Jido.AgentServer.Pending` struct. Each can return `{:error, reason}`.
+
   ## Core Concepts
 
   Declare an Agent definition with its data schema, routes, Plugins, and
@@ -79,7 +102,7 @@ defmodule Jido do
         end
 
         test "Agent works", %{jido: jido} do
-          {:ok, pid} = Jido.start_agent(jido, MyAgent)
+          {:ok, pid} = Jido.start_agent(jido, MyAgent, id: "test-agent")
           # ...
         end
       end
@@ -201,7 +224,7 @@ defmodule Jido do
 
       # In a script or Livebook
       {:ok, _} = Jido.start()
-      {:ok, pid} = Jido.start_agent(Jido.Default, MyAgent)
+      {:ok, pid} = Jido.start_agent(Jido.Default, MyAgent, id: "agent-1")
 
       # With custom options, in a VM where the default instance is not running
       :ok = Jido.stop()
@@ -328,7 +351,7 @@ defmodule Jido do
   def start_link(opts) do
     with {:ok, opts, cluster} <- Options.validate(opts, :start),
          name = Keyword.fetch!(opts, :name),
-         :ok <- await_previous_children(name) do
+         :ok <- await_previous_children(opts) do
       result = Supervisor.start_link(__MODULE__, {opts, cluster}, name: name)
       if Cluster.ingress?(cluster), do: result, else: await_wake_readiness(result, name)
     end
@@ -347,20 +370,12 @@ defmodule Jido do
 
   defp await_wake_readiness(result, _name), do: result
 
-  defp await_previous_children(name) do
-    if Process.whereis(name) do
+  defp await_previous_children(opts) do
+    if Process.whereis(opts[:name]) do
       :ok
     else
-      names = [
-        Names.exec_runner(name),
-        Names.task_supervisor(name),
-        Names.registration_guard(name),
-        Names.registry(name),
-        Names.runtime_store(name),
-        Names.wake(name),
-        Names.agent_supervisor(name)
-      ]
-
+      # A new ingress can replace a home, so wait for all former home names.
+      names = Keyword.keys(named_home_children(opts))
       await_named_children(names, :previous_instance_still_stopping)
     end
   end
@@ -457,27 +472,40 @@ defmodule Jido do
       limits = Keyword.get(opts[:activation], :turn_timeouts, %{})
       :ok = RuntimeStore.put_instance_config(store, persistence, defaults, cluster, limits)
 
-      {:ok,
-       [
-         exec_runner_child_spec(name),
-         {Task.Supervisor, name: Names.task_supervisor(name), max_children: opts[:max_tasks]},
-         {Jido.AgentServer.RegistrationGuard, jido: name},
-         Jido.AgentServer.RegistrationGuard.registry_child_spec(keys: :unique, name: Names.registry(name)),
-         {RuntimeStore, name: store},
-         {DynamicSupervisor,
-          name: Names.agent_supervisor(name), strategy: :one_for_one, max_restarts: 1000, max_seconds: 5},
-         {Jido.Instance.Wake, instance: name, name: Names.wake(name)}
-       ] ++ authority_watch(name, cluster)}
+      children = Keyword.values(named_home_children(opts))
+      {:ok, children ++ authority_watch(name, cluster)}
     end
   end
+
+  defp named_home_children(opts) do
+    name = opts[:name]
+    registry = Names.registry(name)
+    runner = Names.exec_runner(name)
+
+    [
+      {runner, exec_runner_child_spec(name, runner)},
+      named_child(Names.task_supervisor(name), Task.Supervisor, max_children: opts[:max_tasks]),
+      {Names.registration_guard(name), {Jido.AgentServer.RegistrationGuard, jido: name}},
+      {registry, Jido.AgentServer.RegistrationGuard.registry_child_spec(keys: :unique, name: registry)},
+      named_child(Names.runtime_store(name), RuntimeStore, []),
+      named_child(Names.agent_supervisor(name), DynamicSupervisor,
+        strategy: :one_for_one,
+        max_restarts: 1000,
+        max_seconds: 5
+      ),
+      named_child(Names.wake(name), Jido.Instance.Wake, instance: name)
+    ]
+  end
+
+  defp named_child(name, module, opts), do: {name, {module, [name: name] ++ opts}}
 
   defp authority_watch(name, %{mesh: mesh, on_authority_loss: :stop}),
     do: [{Jido.Instance.Mesh.Watch, instance: name, mesh: mesh}]
 
   defp authority_watch(_name, _cluster), do: []
 
-  defp exec_runner_child_spec(name) do
-    opts = [name: Names.exec_runner(name), store: Jido.Persistence.ContinuationStore, store_opts: [jido: name]]
+  defp exec_runner_child_spec(name, runner) do
+    opts = [name: runner, store: Jido.Persistence.ContinuationStore, store_opts: [jido: name]]
     Supervisor.child_spec({Runic.Runner, opts}, start: {__MODULE__, :start_exec_runner, [opts]})
   end
 
@@ -568,13 +596,23 @@ defmodule Jido do
           {:ok, AgentOwnership.t()} | {:error, term()}
   defdelegate transfer_agent_ownership(instance, child, owner, opts), to: AddressRuntime
 
-  @doc "Creates one durable Agent with an explicit stable Agent Address."
+  @doc """
+  Saves revision zero at a new stable Address without starting a worker.
+
+  Use this when the durable identity must exist before the first activation.
+  Call `activate_agent/3` when the Agent needs a worker.
+  """
   @spec create_agent(atom(), Address.t(), module() | Jido.Agent.t(), keyword()) ::
           {:ok, Address.t()} | {:error, term()}
   def create_agent(instance, %Address{} = address, agent, opts \\ []),
     do: AddressRuntime.create_agent(instance, address, agent, opts)
 
-  @doc "Activates one existing durable Agent from its stable Agent Address."
+  @doc """
+  Reuses a resident worker or restores a saved Agent by stable Address.
+
+  Use `create_agent/4` first for a new Address. Activation requires an
+  existing record when no worker is resident.
+  """
   @spec activate_agent(atom(), Address.t(), keyword()) ::
           DynamicSupervisor.on_start_child()
   def activate_agent(instance, %Address{} = address, opts \\ []),
@@ -630,7 +668,11 @@ defmodule Jido do
   @spec cast(atom(), Address.t(), Jido.Signal.t()) :: :ok | {:error, term()}
   def cast(instance, %Address{} = address, signal), do: AddressRuntime.cast(instance, address, signal)
 
-  @doc "Submits one AgentServer turn through a stable Agent Address."
+  @doc """
+  Submits one Turn by Address and returns a `Jido.AgentServer.Pending`
+  handle directly on success. Pass it to `Jido.AgentServer.await/2`
+  or `Jido.AgentServer.abandon/1` from the submitting process.
+  """
   @spec submit(atom(), Address.t(), Jido.Signal.t(), keyword()) ::
           Jido.AgentServer.Pending.t() | {:error, term()}
   def submit(instance, %Address{} = address, signal, opts \\ []),
@@ -671,7 +713,10 @@ defmodule Jido do
   def cancel_turn(instance, %Address{} = address, turn_id, timeout \\ 5_000),
     do: AddressRuntime.cancel_turn(instance, address, turn_id, timeout)
 
-  @doc "Returns Turn status through a stable Agent Address."
+  @doc """
+  Reads Turn status by Address. Returns a `Jido.AgentServer.Status` struct
+  directly on success, including for a passivated durable Agent.
+  """
   @spec status(atom(), Address.t(), timeout()) :: Jido.AgentServer.Status.t() | {:error, term()}
   def status(instance, %Address{} = address, timeout \\ 5_000), do: AddressRuntime.status(instance, address, timeout)
 
@@ -686,7 +731,10 @@ defmodule Jido do
   # ---------------------------------------------------------------------------
 
   @doc """
-  Starts one Agent under the selected Jido instance supervisor.
+  Starts a new Agent immediately under the selected instance supervisor.
+
+  Use `thaw/4` for a saved Agent identified by module and ID. To save the
+  initial record and activate it later, use `create_agent/4` and `activate_agent/3`.
 
   Pass `Jido.Default` after `Jido.start/1` in a script or Livebook:
 
@@ -701,8 +749,8 @@ defmodule Jido do
   The Agent Server links to its supervisor, not to the calling process. Caller
   exit does not stop the Agent.
 
-  Options must be a keyword list. An omitted `:id` generates a new identity;
-  an explicit ID must be a nonempty string. `:state` replaces matching
+  Options must be a keyword list. For an Agent module or definition, pass
+  a nonempty string as `:id`. `:state` replaces matching
   declared initial-state fields before the Agent module's optional
   `initialize/2` callback runs. An existing Agent instance keeps its ID and
   state and rejects instance overrides. A live ID is unique within its instance
@@ -770,53 +818,44 @@ defmodule Jido do
   end
 
   @doc """
-  Stops an Agent with options in the selected Jido instance.
+  Stops the Agent that owns the ID or server in the selected instance.
 
-  Returns `{:error, :not_found}` when no Agent in the selected partition owns
-  the ID or server, and `{:error, :timeout}` when the server does not answer. A clustered instance that is not this Agent's home returns
-  `{:error, :cluster_not_home}` or `{:error, :cluster_unavailable}`. Errors from
-  `Jido.AgentServer.stop/3` pass through unchanged.
+  Returns `{:error, :not_found}` for a missing Agent or a partition or PID
+  mismatch. A remote ownership check uses the instance's `:rpc_timeout`.
+  A timeout returns `{:error, :timeout}`. A failed connection or remote lookup
+  returns `{:error, :unavailable}`. Neither error confirms that the Agent stopped.
+
+  A clustered instance that is not ready or is not the home returns
+  `{:error, :cluster_unavailable}` or `{:error, :cluster_not_home}`. Errors
+  from `Jido.AgentServer.stop/3` pass through unchanged.
   """
   @spec stop_agent(atom(), Jido.AgentServer.server() | String.t(), keyword()) ::
           :ok | {:error, term()}
   def stop_agent(instance, pid_or_id, opts \\ [])
 
-  def stop_agent(instance, id, opts)
-      when is_atom(instance) and is_binary(id) and is_list(opts) do
-    with true <- Keyword.keyword?(opts),
-         :ok <- Cluster.require_ready_home(instance) do
-      case whereis_agent(instance, id, opts) do
-        nil -> {:error, :not_found}
-        pid -> stop_agent(instance, pid, opts)
-      end
-    else
-      false -> Options.invalid_runtime_input(:stop_agent, %{id: id, opts: opts})
-      {:error, _reason} = error -> error
-    end
-  end
-
-  def stop_agent(instance, server, opts)
-      when is_atom(instance) and is_list(opts) do
-    with :ok <- Cluster.require_ready_home(instance),
-         :ok <- validate_server(server),
-         :ok <- validate_runtime_options(:stop_agent, opts),
-         {:ok, pid} <- owned_agent_server(instance, server, opts) do
-      case Jido.AgentServer.stop(pid) do
-        {:ok, _snapshot} -> :ok
-        {:error, _reason} = error -> error
-      end
+  def stop_agent(instance, target, opts) when is_atom(instance) and is_list(opts) do
+    with :ok <- validate_runtime_options(:stop_agent, opts),
+         :ok <- Cluster.require_ready_home(instance),
+         {:ok, pid} <- owned_agent_server(instance, target, opts),
+         {:ok, _snapshot} <- Jido.AgentServer.stop(pid) do
+      :ok
     end
   catch
     :exit, :noproc -> {:error, :not_found}
     :exit, {:noproc, _details} -> {:error, :not_found}
     :exit, {:normal, _details} -> :ok
     :exit, {:timeout, _details} -> {:error, :timeout}
+    :exit, {{:nodedown, _node}, _details} -> {:error, :unavailable}
   end
 
   def stop_agent(_instance, id, opts),
     do: Options.invalid_runtime_input(:stop_agent, %{id: id, opts: opts})
 
-  @doc "Looks up an Agent with options in the selected Jido instance."
+  @doc """
+  Looks up a local Agent by ID and optional partition. A valid lookup returns
+  the worker PID or `nil`. Use `resolve_agent/2` with an Address when you
+  need to distinguish absence, recovery and an unavailable Registry.
+  """
   @spec whereis_agent(atom(), String.t(), keyword()) ::
           pid() | nil | {:error, Jido.Error.ValidationError.t()}
   def whereis_agent(instance, id, opts \\ [])
@@ -837,68 +876,61 @@ defmodule Jido do
   def whereis_agent(_instance, id, opts),
     do: Options.invalid_runtime_input(:whereis_agent, %{id: id, opts: opts})
 
-  @doc "Lists Agents with options in the selected Jido instance."
+  @doc """
+  Lists live Agent IDs and PIDs in the selected local partition.
+
+  An ingress instance has no local Agents and returns `[]`. A stopped instance
+  or an unavailable Registry returns `{:error, :unavailable}`. Malformed
+  options return a `Jido.Error.ValidationError` in an error tuple.
+  """
   @spec list_agents(atom(), keyword()) ::
-          [{String.t(), pid()}] | {:error, Jido.Error.ValidationError.t()}
+          [{String.t(), pid()}] | {:error, :unavailable | Jido.Error.ValidationError.t()}
   def list_agents(instance, opts \\ [])
 
-  def list_agents(instance, opts)
-      when is_atom(instance) and is_list(opts) do
+  def list_agents(instance, opts) when is_atom(instance) and is_list(opts) do
     cond do
       not Keyword.keyword?(opts) ->
         Options.invalid_runtime_input(:list_agents, %{opts: opts})
+
+      is_nil(Process.whereis(instance)) ->
+        {:error, :unavailable}
 
       Cluster.ingress?(RuntimeStore.instance_cluster(instance)) ->
         []
 
       true ->
-        list_local_agents(instance, opts)
+        list_local_agents(instance, opts[:partition])
     end
   end
 
   def list_agents(_instance, opts), do: Options.invalid_runtime_input(:list_agents, %{opts: opts})
 
-  defp list_local_agents(instance, opts) do
-    partition = Keyword.get(opts, :partition)
-
-    instance
-    |> Names.registry()
-    |> Registry.select([{{:"$1", :"$2", :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}])
-    |> Enum.flat_map(fn
-      {{:agent, key}, root, {:activation, _activation_id}} ->
-        registered_worker(key, root, partition)
-
-      _entry ->
-        []
-    end)
-    |> Enum.filter(fn {_id, pid} -> Process.alive?(pid) end)
-  rescue
-    # Registry.select/2 raises when the instance is not running.
-    ArgumentError -> Options.invalid_runtime_input(:list_agents, %{instance: instance})
+  defp list_local_agents(instance, partition) do
+    with {:ok, entries} <- registry_entries(Names.registry(instance)) do
+      for {{:agent, key}, root, {:activation, _activation_id}} <- entries,
+          {^partition, id} when is_binary(id) <- [Names.unwrap_partition_key(key)],
+          pid when is_pid(pid) <- [Jido.AgentServer.Supervisor.live_worker(root)],
+          Process.alive?(pid),
+          do: {id, pid}
+    end
   end
 
-  defp registered_worker(key, root, partition) do
-    case Names.unwrap_partition_key(key) do
-      {^partition, id} when is_binary(id) ->
-        case Jido.AgentServer.Supervisor.live_worker(root) do
-          pid when is_pid(pid) -> [{id, pid}]
-          nil -> []
-        end
-
-      _other ->
-        []
-    end
+  defp registry_entries(registry) do
+    {:ok, Registry.select(registry, [{{:"$1", :"$2", :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}])}
+  rescue
+    # The Registry can stop after the instance check.
+    ArgumentError -> {:error, :unavailable}
   end
 
   @doc """
   Counts resident Agent activations in the selected Jido instance.
 
-  This uses the same partition filter as `list_agents/2`. The count covers
+  This uses the same partition filter and errors as `list_agents/2`. The count covers
   live processes on this instance. An Agent with only a stored record does
   not increase the count.
   """
   @spec resident_agent_count(atom(), keyword()) ::
-          non_neg_integer() | {:error, Jido.Error.ValidationError.t()}
+          non_neg_integer() | {:error, :unavailable | Jido.Error.ValidationError.t()}
   def resident_agent_count(instance, opts \\ []) do
     case list_agents(instance, opts) do
       agents when is_list(agents) -> length(agents)
@@ -919,7 +951,12 @@ defmodule Jido do
   defp validate_server(server),
     do: Options.invalid_runtime_input(:stop_agent, %{server: server})
 
-  @doc "Thaws an Agent with options in the selected Jido instance."
+  @doc """
+  Starts a worker from a saved checkpoint by Agent module and ID.
+
+  Use the original instance Store and partition. Use `start_agent/3` for a
+  new Agent or `activate_agent/3` when you have a stable Address.
+  """
   @spec thaw(atom(), module(), String.t(), keyword()) ::
           DynamicSupervisor.on_start_child()
   def thaw(instance, agent_module, agent_id, opts \\ [])
@@ -938,18 +975,36 @@ defmodule Jido do
   def thaw(_instance, agent_module, agent_id, opts),
     do: Options.invalid_runtime_input(:thaw, %{agent_module: agent_module, id: agent_id, opts: opts})
 
+  defp owned_agent_server(instance, id, opts) when is_binary(id) do
+    case Jido.AgentServer.Worker.whereis(instance, id, partition: opts[:partition]) do
+      nil -> {:error, :not_found}
+      pid -> {:ok, pid}
+    end
+  end
+
   defp owned_agent_server(instance, server, opts) do
-    with true <- not is_nil(instance),
-         true <- Keyword.keyword?(opts),
+    with :ok <- validate_server(server),
+         true <- not is_nil(instance),
          pid when is_pid(pid) <- safe_whereis(server),
-         %{agent_address: %{id: agent_id, partition: partition}} <-
-           Jido.AgentServer.status(pid),
+         %{agent_address: %{id: agent_id, partition: partition}} <- worker_status(instance, pid),
          true <- partition_matches?(opts, partition),
          ^pid <- owned_registry_pid(instance, agent_id, partition, pid) do
       {:ok, pid}
     else
+      {:error, _reason} = error -> error
       _reason -> {:error, :not_found}
     end
+  end
+
+  defp worker_status(instance, pid) do
+    if node(pid) == node(),
+      do: Jido.AgentServer.status(pid),
+      else: Jido.AgentServer.status(pid, Cluster.rpc_timeout(instance))
+  catch
+    :exit, {:noproc, _details} -> {:error, :not_found}
+    :exit, {:timeout, _details} -> {:error, :timeout}
+    # A worker can lose its Registry while the ownership check is in flight.
+    :exit, _reason -> {:error, :unavailable}
   end
 
   defp safe_whereis(server) do
@@ -969,15 +1024,6 @@ defmodule Jido do
     whereis_agent(instance, agent_id, partition: partition)
   end
 
-  defp owned_registry_pid(instance, agent_id, partition, pid) do
-    :erpc.call(
-      node(pid),
-      __MODULE__,
-      :whereis_agent,
-      [instance, agent_id, [partition: partition]],
-      1_000
-    )
-  catch
-    _kind, _reason -> nil
-  end
+  defp owned_registry_pid(instance, agent_id, partition, pid),
+    do: Cluster.remote_whereis(instance, node(pid), agent_id, partition)
 end

@@ -112,30 +112,30 @@ Jido is an Elixir SDK for durable OTP actors and Agents. This module starts Jido
 
 | Function | Summary |
 | --- | --- |
-| `Jido.activate_agent/3` | Activates one existing durable Agent with an explicit stable Agent Address. |
+| `Jido.activate_agent/3` | Reuses a worker or restores a saved Agent by Address. |
 | `Jido.agent_address/3` | Builds one stable Agent Address in the selected instance namespace. |
 | `Jido.agent_ownership/2` | Returns the local runtime ownership of one resident Agent. |
 | `Jido.call/4` | Sends one synchronous Signal through a stable Agent Address. Use `:resume_wait` to [answer a specific wait](../flow-runtime/flow-waits.md#deliver-an-event). |
 | `Jido.cancel_turn/4` | Cancels one matching Turn for a stable Agent Address. |
 | `Jido.cast/3` | Sends one best-effort asynchronous Signal through a stable Agent Address. |
-| `Jido.create_agent/4` | Creates one durable Agent with an explicit stable Agent Address. |
+| `Jido.create_agent/4` | Saves revision zero at an Address without starting a worker. |
 | `Jido.delete_agent/3` | Writes a durable tombstone for one inactive stable Agent Address. |
-| `Jido.list_agents/2` | Lists Agents with options in the selected Jido instance. |
+| `Jido.list_agents/2` | Lists resident Agents in one partition. Returns `{:error, :unavailable}` if the instance or Registry is down. |
 | `Jido.reconcile_agent/3` | Replaces one faulted activation from its authoritative durable record. |
 | `Jido.replace_agent/4` | Replaces one exact inactive durable Agent definition with preserve or reset state policy. |
-| `Jido.resident_agent_count/2` | Counts resident Agent activations. |
-| `Jido.resolve_agent/2` | Resolves the current local worker for one stable Agent Address. |
+| `Jido.resident_agent_count/2` | Counts resident Agent activations. Uses the same errors as `Jido.list_agents/2`. |
+| `Jido.resolve_agent/2` | Returns `{:ok, pid}` for a ready local worker by Address or `{:error, reason}`. |
 | `Jido.start/1` | Start the default Jido instance for scripts and Livebook. |
-| `Jido.start_agent/3` | Starts one Agent under the selected Jido instance supervisor. |
+| `Jido.start_agent/3` | Starts a new Agent immediately. It inherits instance persistence unless you pass `persistence: false`. |
 | `Jido.start_link/1` | Starts a Jido instance supervisor. |
-| `Jido.status/3` | Returns Turn status through a stable Agent Address. |
+| `Jido.status/3` | Returns a `Jido.AgentServer.Status` struct directly on success. |
 | `Jido.stop/1` | Stop a Jido instance. |
-| `Jido.stop_agent/3` | Stops an Agent with options in the selected Jido instance. |
-| `Jido.submit/4` | Submits one AgentServer turn through a stable Agent Address. |
-| `Jido.thaw/4` | Thaws an Agent with options in the selected Jido instance. |
+| `Jido.stop_agent/3` | Stops an Agent by ID or server. A timeout or unavailable peer does not confirm absence. |
+| `Jido.submit/4` | Returns a `Jido.AgentServer.Pending` handle directly on success. |
+| `Jido.thaw/4` | Restores a saved Agent by module, ID and partition. |
 | `Jido.transfer_agent_ownership/4` | Adopts or transfers one resident Agent with a fenced expected ownership value. |
 | `Jido.upgrade_agent/4` | Applies one trusted upgrade Action to an inactive durable Agent. |
-| `Jido.whereis_agent/3` | Looks up an Agent with options in the selected Jido instance. |
+| `Jido.whereis_agent/3` | Returns a local PID or `nil` for a valid lookup by ID and partition. |
 
 ## Live Agents
 

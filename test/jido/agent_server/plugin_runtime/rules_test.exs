@@ -13,6 +13,29 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
     defstruct [:label]
   end
 
+  defmodule Labels do
+    use Jido.Plugin
+    def state_spec(_), do: {:labels, Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.default([])}
+    def directives(_), do: [Effect]
+
+    def reduce(reduction, _) do
+      labels = for %Effect{label: label} <- reduction.directives, do: label
+      {:ok, reduction.plugin_state ++ labels}
+    end
+  end
+
+  defmodule LabelAgent do
+    use Jido.Agent, name: "label_agent", plugins: [Labels]
+
+    state do
+      schema Jido.Joi.object(%{events: Jido.Joi.list(Jido.Joi.any()) |> Jido.Joi.default([])})
+    end
+
+    routes do
+      route "labels.add", Jido.Test.AgentServer.RuntimeFixtures.ReturnDirective
+    end
+  end
+
   defmodule NoRuntime do
     use Jido.Plugin
     def after_commit(_, _, _), do: :ok
@@ -135,13 +158,37 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
          "jido.agent_server.plugin_runtime.I1",
          "jido.agent_server.plugin_runtime.I9"
        ]
-  test "runtime selection selects only a dispatch owner" do
+  test "runtime selection distinguishes unowned, dispatch and reduced Directives" do
     assert {:ok, [rootless]} = Jido.Plugin.Normalizer.normalize_all([NoRuntime])
     assert Plugin.directive_owner([rootless], %Effect{}) == nil
     assert {:ok, [owner]} = Jido.Plugin.Normalizer.normalize_all([CallbackPlugin])
     assert Plugin.directive_owner([owner], %Effect{}) == owner
     assert Plugin.directive_owner([%{owner | agent_server: nil}], %Effect{}) == nil
     assert Plugin.directive_owner([put_in(owner.agent_server.dispatch?, false)], %Effect{}) == nil
+    assert {:ok, [reducer]} = Jido.Plugin.Normalizer.normalize_all([Labels])
+    assert Plugin.directive_owner([reducer], %Effect{}) == :reduced
+  end
+
+  @tag obligation: "jido.agent_server.plugin_runtime.I9"
+  test "a reduced Directive completes before the next effect without a dispatch callback", %{jido: jido} do
+    handler = {__MODULE__, make_ref()}
+    event = [:jido, :agent_server, :effects, :stop]
+
+    :ok =
+      :telemetry.attach(handler, event, fn _, counts, meta, test -> send(test, {:effects, counts, meta}) end, self())
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    assert {:ok, server} = Jido.start_agent(jido, LabelAgent, id: "labels")
+    assert :ok = AgentServer.await_ready(server)
+    emit = Jido.Agent.Directive.emit(signal("labels.done", %{}), {:pid, target: self()})
+    request = signal("labels.add", %{event: "added", directives: [%Effect{label: "urgent"}, emit]})
+
+    assert {:ok, %TurnResult{status: :committed, turn_id: id}} = AgentServer.call(server, request)
+    assert %{agent: %{state: %{labels: ["urgent"]}}} = AgentServer.snapshot(server)
+    assert_receive {:effects, counts, %{turn_id: ^id, status: :ok}}, 1_000
+    assert %{directive_completed: 2, directive_count: 2} = counts
+    assert_receive {:signal, %{type: "labels.done"}}, 1_000
   end
 
   @tag :tmp_dir

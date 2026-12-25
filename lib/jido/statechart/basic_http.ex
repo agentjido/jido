@@ -20,13 +20,9 @@ defmodule Jido.Statechart.BasicHTTP do
   """
   @spec receive_post(AgentServer.server(), binary(), String.t()) :: :ok | {:error, term()}
   def receive_post(server, body, content_type \\ @form) when is_binary(body) do
-    decoded =
-      case String.split(String.downcase(content_type), ";", parts: 2) do
-        [@form | _] -> if valid_form?(body), do: {:ok, decode_form(body)}, else: {:error, :invalid_form}
-        _ -> {:ok, {nil, %{body: body}}}
-      end
+    [media_type | _] = String.split(content_type, ";", parts: 2)
 
-    with {:ok, {event, data}} <- decoded,
+    with {:ok, {event, data}} <- decode_body(String.downcase(String.trim(media_type)), body),
          {:ok, signal} <- Signal.new(event || "POST", data, source: "/statechart/http"),
          {:ok, signal} <- Signal.put_context(signal, "scxmlhttpmethod", "POST"),
          {:ok, signal} <- put_event_name(signal, event) do
@@ -36,6 +32,12 @@ defmodule Jido.Statechart.BasicHTTP do
 
   defp put_event_name(signal, nil), do: {:ok, signal}
   defp put_event_name(signal, name), do: Signal.put_context(signal, "scxmlhttpname", name)
+
+  defp decode_body(@form, body) do
+    if valid_form?(body), do: {:ok, decode_form(body)}, else: {:error, :invalid_form}
+  end
+
+  defp decode_body(_type, body), do: {:ok, {nil, %{body: body}}}
 
   defp decode_form(body) do
     params = Enum.to_list(URI.query_decoder(body))

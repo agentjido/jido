@@ -15,11 +15,12 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
-  @spec directive_owner([Jido.Plugin.Spec.t()], Jido.Agent.Directive.t()) :: Jido.Plugin.Spec.t() | nil
+  @spec directive_owner([Jido.Plugin.Spec.t()], Jido.Agent.Directive.t()) :: Jido.Plugin.Spec.t() | :reduced | nil
   def directive_owner(specs, directive) do
     case Jido.Plugin.directive_owner(specs, directive) do
       %{agent_server: %{dispatch?: true}} = owner -> owner
-      _ -> nil
+      %{agent: %{module: module}} -> if function_exported?(module, :reduce, 2), do: :reduced
+      nil -> nil
     end
   end
 
@@ -126,6 +127,9 @@ defmodule Jido.AgentServer.Plugin do
     case directive_owner(data.plugin_specs, directive) do
       nil ->
         :unowned
+
+      :reduced ->
+        :ok
 
       owner ->
         context = %Jido.Plugin.Context{

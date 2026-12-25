@@ -288,6 +288,25 @@ defmodule Jido.Instance.Cluster do
   defp valid_generation?(nil, persistence) when persistence in [nil, false], do: true
   defp valid_generation?(value, _persistence), do: is_binary(value) and byte_size(value) > 0
 
+  @spec rpc_timeout(atom()) :: pos_integer()
+  def rpc_timeout(instance) do
+    case RuntimeStore.instance_cluster(instance) do
+      {_owner, %{rpc_timeout: timeout}} -> timeout
+      _ -> @default_timeout
+    end
+  end
+
+  @spec remote_whereis(atom(), node(), String.t(), term()) :: pid() | nil | {:error, :timeout | :unavailable}
+  def remote_whereis(instance, target, id, partition) do
+    case :erpc.call(target, Jido, :whereis_agent, [instance, id, [partition: partition]], rpc_timeout(instance)) do
+      pid when is_pid(pid) or is_nil(pid) -> pid
+      _unexpected -> {:error, :unavailable}
+    end
+  catch
+    :error, {:erpc, :timeout} -> {:error, :timeout}
+    _kind, _reason -> {:error, :unavailable}
+  end
+
   @spec remote(node(), module(), [term()], atom(), timeout()) :: term()
   def remote(home, module, args, operation, timeout) do
     case :erpc.call(home, module, :__cluster_dispatch__, args, timeout) do
