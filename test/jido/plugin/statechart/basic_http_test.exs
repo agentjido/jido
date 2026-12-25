@@ -53,10 +53,41 @@ defmodule Jido.Statechart.BasicHTTPTest do
       assert BasicHTTP.receive_post(self(), "_scxmleventname=", @form) ==
                {:error, "parse error: too small: must have at least 1 character(s), at type"}
 
-      assert BasicHTTP.receive_post(self(), "_scxmleventname=%FF", @form) ==
-               {:error, "parse error: must be valid UTF-8, at type"}
+      refute_received {:"$gen_cast", _event}
+    end
+
+    test "a malformed percent escape returns invalid_form without sending" do
+      for body <- ["key=%zz", "key=%4", "key=50%", "key=%%41", "%zz=1", "_scxmleventname=%zz", "a=1&b=%G1"] do
+        assert {body, BasicHTTP.receive_post(self(), body, @form)} == {body, {:error, :invalid_form}}
+      end
 
       refute_received {:"$gen_cast", _event}
+    end
+
+    test "a form that does not decode to UTF-8 returns invalid_form without sending" do
+      for body <- ["a=%FF", "%FF=1", "_scxmleventname=%FF", "a=%C3&b=%A9", <<"a=", 0xFF>>] do
+        assert {body, BasicHTTP.receive_post(self(), body, @form)} == {body, {:error, :invalid_form}}
+      end
+
+      refute_received {:"$gen_cast", _event}
+    end
+
+    test "escaped percent signs and multibyte UTF-8 are valid form data" do
+      body = "rate=50%25&literal=%2541&name=Zo%C3%AB+%e2%82%ac&raw=é"
+
+      assert :ok = BasicHTTP.receive_post(self(), body, @form)
+
+      assert received_signal().data == %{
+               "rate" => "50%",
+               "literal" => "%41",
+               "name" => "Zoë €",
+               "raw" => "é"
+             }
+    end
+
+    test "another content type is not checked as a form" do
+      assert :ok = BasicHTTP.receive_post(self(), "100%", "text/plain")
+      assert %Signal{type: "POST", data: %{body: "100%"}} = received_signal()
     end
   end
 
@@ -94,6 +125,12 @@ defmodule Jido.Statechart.BasicHTTPTest do
     test "a post without an event name uses the data's event name field", %{url: url} do
       assert :ok = BasicHTTP.post(url <> "/", %{name: nil, data: %{"_scxmleventname" => "named"}})
       assert %Signal{type: "named", data: %{}} = received_signal()
+    end
+
+    test "a post without data sends only the event name", %{url: url} do
+      assert :ok = BasicHTTP.post(url <> "/", %{name: "order.closed", data: nil})
+      assert %Signal{type: "order.closed", data: data} = received_signal()
+      assert data == %{}
     end
 
     test "a binary body is sent as text/plain", %{url: url} do

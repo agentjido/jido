@@ -523,6 +523,9 @@ defmodule Jido.Statechart.Turn do
            do: {:ok, [{name, value} | pairs]}
     end
 
+    defp send_to(@http_type, target, %{data: []} = message, delay, work),
+      do: send_to(@http_type, target, %{message | data: nil}, delay, work)
+
     defp send_to(
            @http_type,
            target,

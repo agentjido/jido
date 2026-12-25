@@ -12,22 +12,26 @@ defmodule Jido.Statechart.BasicHTTP do
   @spec type() :: String.t()
   def type, do: @type_uri
 
-  @doc "Submits an HTTP POST body to a chart's Agent. Form values can contain JSON."
+  @doc """
+  Submits an HTTP POST body to a chart's Agent. Form values can contain JSON.
+
+  Returns `{:error, :invalid_form}` for a form body with a malformed percent
+  escape or with text that is not valid UTF-8.
+  """
   @spec receive_post(AgentServer.server(), binary(), String.t()) :: :ok | {:error, term()}
   def receive_post(server, body, content_type \\ @form) when is_binary(body) do
-    {event, data} =
+    decoded =
       case String.split(String.downcase(content_type), ";", parts: 2) do
-        [@form | _] -> decode_form(body)
-        _ -> {nil, %{body: body}}
+        [@form | _] -> if valid_form?(body), do: {:ok, decode_form(body)}, else: {:error, :invalid_form}
+        _ -> {:ok, {nil, %{body: body}}}
       end
 
-    with {:ok, signal} <- Signal.new(event || "POST", data, source: "/statechart/http"),
+    with {:ok, {event, data}} <- decoded,
+         {:ok, signal} <- Signal.new(event || "POST", data, source: "/statechart/http"),
          {:ok, signal} <- Signal.put_context(signal, "scxmlhttpmethod", "POST"),
          {:ok, signal} <- put_event_name(signal, event) do
       AgentServer.cast(server, signal)
     end
-  rescue
-    ArgumentError -> {:error, :invalid_form}
   end
 
   defp put_event_name(signal, nil), do: {:ok, signal}
@@ -48,8 +52,13 @@ defmodule Jido.Statechart.BasicHTTP do
     {name, SCXML.param_data(values) || %{}}
   end
 
+  # URI decoding keeps a malformed escape as text and does not check for UTF-8.
+  defp valid_form?(body) do
+    not Regex.match?(~r/%(?![0-9A-Fa-f]{2})/, body) and String.valid?(URI.decode_www_form(body))
+  end
+
   @doc false
-  @spec post(String.t(), %{name: String.t() | nil, data: map() | binary()}) :: :ok | {:error, term()}
+  @spec post(String.t(), %{name: String.t() | nil, data: map() | binary() | nil}) :: :ok | {:error, term()}
   def post(target, %{name: event, data: data}) do
     {type, body} = request_body(event, data)
 
@@ -76,7 +85,7 @@ defmodule Jido.Statechart.BasicHTTP do
 
   defp request_body(event, data) do
     params =
-      Enum.map(data, fn
+      Enum.map(data || [], fn
         {"_scxmleventname", value} when is_binary(value) -> {"_scxmleventname", value}
         {key, value} -> {key, form_value(value)}
       end)
