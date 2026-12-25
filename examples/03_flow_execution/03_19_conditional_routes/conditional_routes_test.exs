@@ -3,6 +3,7 @@ Code.require_file("conditional_routes.ex", __DIR__)
 defmodule Jido.Examples.Workflow.ConditionalRoutesTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ConditionalRoutes, as: Example
   alias Jido.Test.Agent.WorkflowService, as: Service

@@ -13,6 +13,10 @@ defmodule Jido.Durable.Runtime do
   alias Runic.Workflow.Events.FactProduced
 
   @doc false
+  @spec open(atom(), ContinuationStore.execution_id(), Jido.Instruction.t(), map(), keyword()) ::
+          {:ok | :halted, pid(), ContinuationStore.execution_id()}
+          | {:waiting, [Wait.t()], non_neg_integer() | nil}
+          | {:error, term()}
   def open(runner, id, instruction, context, opts) do
     instance = Keyword.fetch!(opts, :instance)
     persistence = Keyword.fetch!(opts, :persistence)
@@ -71,6 +75,14 @@ defmodule Jido.Durable.Runtime do
   defp resume_status(saved), do: if(saved && halted?(saved), do: :halted, else: :ok)
 
   @doc false
+  @spec advance(
+          atom(),
+          ContinuationStore.execution_id(),
+          (-> :ok | {:error, term()}),
+          boolean(),
+          non_neg_integer() | :infinity
+        ) ::
+          :running | :complete | :paused | {:waiting, [Wait.t()], non_neg_integer() | nil} | {:error, term()}
   def advance(runner, id, before_step \\ fn -> :ok end, save? \\ true, budget \\ :infinity) do
     # Runic retains deferred join events. A binding or authored result
     # must be confirmed before the next component can start.
@@ -136,11 +148,13 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec halted?(Workflow.t()) :: boolean()
   def halted?(%Workflow{runnable_events: events}) do
     Enum.any?(events, &match?(%RunnableFailed{failure_action: :halt}, &1))
   end
 
   @doc false
+  @spec suspend(atom(), ContinuationStore.execution_id()) :: :ok | {:error, term()}
   def suspend(runner, id) do
     case Runner.stop(runner, id, persist: false) do
       :ok -> :ok
@@ -150,10 +164,12 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec register(atom(), ContinuationStore.execution_id(), term(), pid()) :: :ok | :aborted | {:error, term()}
   def register(instance, id, persistence, owner \\ self()),
     do: ContinuationStore.register(instance, id, persistence, owner)
 
   @doc false
+  @spec cancel(atom(), ContinuationStore.execution_id()) :: :ok | {:error, term()}
   def cancel(runner, id) do
     case Runner.cancel(runner, id) do
       :ok -> :ok
@@ -163,6 +179,8 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec accept_input(atom(), ContinuationStore.execution_id(), term(), Wait.input(), keyword()) ::
+          :ok | :aborted | {:error, term()} | {:rejected, term()}
   def accept_input(instance, id, persistence, input, opts \\ []) do
     owner = Keyword.get(opts, :owner, self())
     now = Keyword.get(opts, :now, now())
@@ -185,11 +203,13 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec wait_context(map(), term(), Workflow.t() | nil) :: map()
   def wait_context(context, execution_id, workflow) do
     wait_context(context, execution_id, workflow, now())
   end
 
   @doc false
+  @spec wait_context(map(), term(), Workflow.t() | nil, non_neg_integer(), pos_integer()) :: map()
   def wait_context(context, execution_id, workflow, now, max_concurrency \\ 1) do
     floor = acceptance_time(workflow, now)
 
@@ -200,6 +220,7 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec accept_wait_input(Workflow.t(), Wait.input(), non_neg_integer()) :: {:ok, Workflow.t()} | {:error, term()}
   def accept_wait_input(workflow, input, now) do
     with :ok <- Wait.validate_input(input, now) do
       receipts = wait_inputs(workflow)
@@ -213,6 +234,7 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec resolve_wait_inputs(Workflow.t() | nil, term()) :: {:ok, Workflow.t() | nil} | {:error, term()}
   def resolve_wait_inputs(nil, _now), do: {:ok, nil}
 
   def resolve_wait_inputs(workflow, now) when is_integer(now) and now >= 0 do
@@ -236,6 +258,7 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec validate_execution_options(keyword()) :: :ok | {:error, Exception.t()}
   def validate_execution_options(opts) do
     case Runtime.execution_options(opts, durable_policy_defaults()) do
       {:ok, _policy, _max_concurrency} -> :ok
@@ -244,6 +267,7 @@ defmodule Jido.Durable.Runtime do
   end
 
   @doc false
+  @spec execution_policy(keyword()) :: map()
   def execution_policy(opts) do
     {:ok, policy} = Runtime.execution_policy(opts, durable_policy_defaults())
     policy

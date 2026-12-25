@@ -4,6 +4,7 @@ Code.require_file("effectful_steps.ex", __DIR__)
 defmodule Jido.Examples.Workflow.EffectfulStepsTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.EffectfulSteps, as: Example
   alias Jido.Examples.EffectfulSteps.ReadService, as: Service

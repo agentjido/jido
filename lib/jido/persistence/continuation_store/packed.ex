@@ -10,18 +10,22 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   @max_bytes 1_048_576
   @empty_cursor %{records: %{}, next: 0, token: nil, pending: nil}
 
+  @spec profile(Config.t(), binary()) :: Config.t()
   def profile(%Config{} = profile, key) do
     %{profile | store: {__MODULE__, [store: profile.store, key: key]}, direct_execution_layout: :separate}
   end
 
+  @spec packed?(Config.t()) :: boolean()
   def packed?(%Config{store: {__MODULE__, _opts}}), do: true
   def packed?(%Config{}), do: false
 
+  @spec packed_record?(term()) :: boolean()
   def packed_record?(<<@magic, _::binary>>), do: true
   def packed_record?(_bytes), do: false
 
   # Read the complete sequence once for status, result and delete. Writers
   # need at most two rows to reject an orphan or a mixed layout before replay.
+  @spec detect(Config.t(), :read | :write) :: {:ok, Config.t()} | :empty | :separate | {:error, term()}
   def detect(%Config{store: {__MODULE__, opts}} = packed, access) do
     {Ecto, ecto_opts} = opts[:store]
     first = opts[:key]
@@ -50,6 +54,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     end
   end
 
+  @spec snapshot(Config.t()) :: {:ok, Config.t()} | {:error, term()}
   def snapshot(%Config{store: {__MODULE__, opts}} = profile) do
     case Keyword.fetch(opts, :snapshot) do
       {:ok, _records} -> {:ok, profile}
@@ -59,6 +64,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   def snapshot(%Config{} = profile), do: {:ok, profile}
 
+  @spec view(Config.t()) :: {:ok, Config.t()} | {:error, term()}
   def view(%Config{} = profile) do
     case snapshot(profile) do
       {:error, :not_found} ->
@@ -70,15 +76,18 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     end
   end
 
+  @spec transaction(Config.t(), (-> result)) :: result | {:error, term()} when result: term()
   def transaction(%Config{store: {__MODULE__, opts}}, work), do: transact(opts, work)
   def transaction(%Config{}, work), do: work.()
 
   # The tool has returned. Only its receipt write can run more than once.
+  @spec receipt(Config.t(), (-> result)) :: result | {:error, term()} when result: term()
   def receipt(%Config{store: {__MODULE__, opts}}, work), do: transact(opts, work, :receipt)
   def receipt(%Config{}, work), do: work.()
 
   # Stage the ordinary metadata fact and index against an empty view. Only
   # a confirmed insert authorizes the caller to use that view as a cursor.
+  @spec claim(Config.t(), binary(), (-> {:ok, term()} | {:error, term()})) :: {:ok, map()} | {:error, term()}
   def claim(%Config{store: {__MODULE__, opts}}, index, work) do
     {Ecto, ecto_opts} = opts[:store]
     token = :crypto.strong_rand_bytes(16)
@@ -90,6 +99,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
     end
   end
 
+  @spec seed(Config.t(), map()) :: :ok
   def seed(%Config{store: {__MODULE__, opts}}, cursor) do
     Process.put({__MODULE__, :cursor}, {transaction_key(opts), cursor})
     :ok
@@ -97,6 +107,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   # Only a Runic Worker uses this entry point. Its cursor dies with the
   # Worker. A new owner always reconstructs the committed view from Ecto.
+  @spec checkpoint(Config.t(), (-> result)) :: result | {:error, term()} when result: term()
   def checkpoint(%Config{store: {__MODULE__, opts}} = profile, work) do
     key = transaction_key(opts)
 
@@ -110,12 +121,14 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   # Runic saves facts and appends the matching events in the same worker.
   # Stage only those facts. Runic retains the original events on write failure.
+  @spec stage_fact(term(), term(), term()) :: :ok
   def stage_fact(id, hash, value) do
     key = {__MODULE__, :facts, id}
     Process.put(key, [{hash, value} | Process.get(key, [])])
     :ok
   end
 
+  @spec take_facts(term()) :: [{term(), term()}]
   def take_facts(id), do: Enum.reverse(Process.delete({__MODULE__, :facts, id}) || [])
 
   @impl true
@@ -150,6 +163,7 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
 
   # The operation owner checked the terminal state against the whole row
   # sequence. Pass the identity of that execution to the PostgreSQL lock.
+  @spec delete_execution(keyword()) :: :ok | {:error, term()}
   def delete_execution(opts) do
     {Ecto, ecto_opts} = opts[:store]
     Ecto.delete_checkpoints(opts[:key], ecto_opts, opts[:root_token])
@@ -387,6 +401,8 @@ defmodule Jido.Persistence.ContinuationStore.Packed do
   defp checkpoint_key(key, 0), do: key
   defp checkpoint_key(key, ordinal), do: key <> <<0, ordinal::unsigned-big-64>>
 
+  @spec inspect_record(binary()) ::
+          {:ok, {:jido_packed_checkpoint, 1, map(), [binary()]}} | {:error, :invalid_execution_checkpoint}
   def inspect_record(bytes) do
     with {:ok, changes, removed} <- decode(bytes), do: {:ok, {:jido_packed_checkpoint, 1, changes, removed}}
   end

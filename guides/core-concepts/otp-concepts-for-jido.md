@@ -46,7 +46,7 @@ pack = fn order_id -> OtpGuide.Packer.pack_signal!(%{order_id: order_id}) end
 
 ## The AgentServer is a state machine
 
-`Jido.AgentServer` implements `:gen_statem`. Its states are the phases of a Turn, such as `:idle`, `:running`, and `:effects`. `Jido.AgentServer.status/2` reports them.
+`Jido.AgentServer` implements `:gen_statem`. Its states are the phases of a Turn, such as `:idle`, `:running`, and `:effects`. `Jido.AgentServer.status/2` reports them as a semantic `work_state`, such as `:idle` or `:running`.
 
 A state machine suits this job because of one feature, postponing. When a Turn request arrives during another Turn, the server marks it as postponed. OTP keeps the message and delivers it again at the next state change. Requests therefore wait in arrival order, and reads pass them by.
 
@@ -78,7 +78,7 @@ action =
 true = action != packer and action != self()
 
 # The server answers reads during the Turn.
-%{phase: :running, active: %{stage: :running}} = Jido.AgentServer.status(packer)
+%{work_state: :running} = Jido.AgentServer.status(packer)
 %{packed: []} = Jido.AgentServer.snapshot(packer).agent.state
 
 # A second request waits in the queue.
@@ -86,11 +86,11 @@ queued = Jido.AgentServer.submit(packer, pack.("o-2"), context: %{notify: self()
 
 Enum.find(1..200, fn _attempt ->
   Process.sleep(5)
-  Jido.AgentServer.status(packer).admission.postponed == 1
+  Jido.AgentServer.status(packer).queue_depth == 1
 end)
 
 send(action, :finish)
-{:ok, %{state: %{packed: ["o-1"]}}, []} = Jido.AgentServer.await(pending)
+{:ok, %{status: :committed, agent_revision: 1}} = Jido.AgentServer.await(pending)
 
 receive do
   {:packing, "o-2", second} -> send(second, :finish)
@@ -98,7 +98,8 @@ after
   1_000 -> raise "the queued Turn did not start"
 end
 
-{:ok, %{state: %{packed: ["o-2", "o-1"]}}, []} = Jido.AgentServer.await(queued)
+{:ok, %{status: :committed, agent_revision: 2}} = Jido.AgentServer.await(queued)
+%{packed: ["o-2", "o-1"]} = Jido.AgentServer.snapshot(packer).agent.state
 ```
 
 An Action that calls `Jido.AgentServer.call/3` on its own Agent would wait for itself. The server detects this case and returns `{:error, :reentrant_turn}`.
@@ -113,7 +114,7 @@ The request functions are thin layers over OTP messaging, so OTP's rules apply:
 | `Jido.AgentServer.submit/3` with `Jido.AgentServer.await/2` | `:gen_statem.send_request/2` | The Turn result. `{:error, :timeout}` if the wait runs out, and you can wait again. An error if the server dies. |
 | `Jido.AgentServer.cast/3` | `:gen_statem.cast/2` | `:ok`, even if the server is gone. The Turn's result is not returned. |
 
-A failed Turn is a return value. A caller that stops waiting is an exit, as with any OTP call. The Turn does not depend on the caller and keeps going, so use `Jido.AgentServer.cancel/2` to stop it.
+A failed Turn is a return value. A caller that stops waiting is an exit, as with any OTP call. The Turn does not depend on the caller and keeps going, so use `Jido.AgentServer.cancel_turn/3` with its Turn ID to stop it.
 
 ```elixir
 slow = Task.async(fn ->
@@ -146,7 +147,7 @@ These settings shape how a live Agent fails:
 
 | Setting | Where | Effect |
 | --- | --- | --- |
-| `strategy: :one_for_all` | Activation | A worker crash also restarts Plugin runtimes and stops owned children. They depend on each other. |
+| `strategy: :rest_for_one` | Activation | The Plugin supervisor starts before the worker. A worker crash restarts only the worker, and healthy Plugin runtimes keep running. A Plugin supervisor crash also restarts the worker. |
 | `restart: :transient` | Worker and activation | Only an abnormal exit restarts. `:normal`, `:shutdown`, and `{:shutdown, term}` do not. |
 | `significant: true`, `auto_shutdown: :any_significant` | Worker and activation | When the worker stops on purpose, the activation stops too. No empty activation stays behind. |
 | `max_restarts: 3, max_seconds: 5` | Activation | A worker that keeps crashing ends the activation. A supervisor exits with `:shutdown` at this limit, so the transient activation does not restart either. |
@@ -165,7 +166,7 @@ doomed =
     1_000 -> raise "the Action did not start"
   end
 
-activation = Jido.AgentServer.activation(packer)
+activation = Jido.AgentServer.status(packer).agent_activation_id
 action_monitor = Process.monitor(doomed)
 Process.exit(packer, :kill)
 
@@ -189,8 +190,8 @@ replacement =
   end)
 
 # Same activation, new worker, last committed state.
-^activation = Jido.AgentServer.activation(replacement)
-%{agent: %{state: %{packed: ["o-3", "o-2", "o-1"]}}, state_version: 3} = Jido.AgentServer.snapshot(replacement)
+^activation = Jido.AgentServer.status(replacement).agent_activation_id
+%{agent: %{state: %{packed: ["o-3", "o-2", "o-1"]}}, agent_revision: 3} = Jido.AgentServer.snapshot(replacement)
 ```
 
 The Action stopped because Runic ties a Worker's execution to its owner. A step that had already called an external system stays done. See [Recovery Limits](../durability/recovery-and-effect-limits.md).

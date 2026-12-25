@@ -109,6 +109,7 @@ defmodule Jido.Signal.Bus.Store do
   end
 
   @doc false
+  @spec recovery_required?(term()) :: boolean()
   def recovery_required?({:store_error, :append, :invalid_record_cursors}), do: true
   def recovery_required?({:store_error, _callback, {:outcome_unknown, _reason}}), do: true
   def recovery_required?({:store_error, _callback, :timeout}), do: true

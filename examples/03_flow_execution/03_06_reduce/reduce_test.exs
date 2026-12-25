@@ -3,6 +3,7 @@ Code.require_file("reduce.ex", __DIR__)
 defmodule Jido.Examples.Execution.ReduceTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Reduce compiles to one Reduce node" do
     flow = Jido.Examples.Execution.Reduce

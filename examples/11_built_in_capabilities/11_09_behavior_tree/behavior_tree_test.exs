@@ -4,6 +4,7 @@ defmodule Jido.Examples.Applications.BehaviorTreeTest do
   use Jido.Test.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.BehaviorTree.Blackboard

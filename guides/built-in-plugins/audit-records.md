@@ -87,10 +87,10 @@ approve = fn invoice_id ->
 end
 
 for invoice_id <- ["inv-1", "inv-2", "inv-3"] do
-  {:ok, _agent, _directives} = Jido.AgentServer.call(ledger, approve.(invoice_id))
+  {:ok, %{status: :committed}} = Jido.AgentServer.call(ledger, approve.(invoice_id))
 end
 
-{:ok, %{records: records}} = Jido.AgentServer.plugin_state(ledger, Jido.Plugin.Audit)
+%{audit: %{records: records}} = Jido.AgentServer.snapshot(ledger).agent.state
 
 [{:invoice_approved, "inv-2"}, {:invoice_approved, "inv-3"}] = Enum.map(records, & &1.event)
 %{outcome: :accepted, metadata: %{approver: "dana"}} = hd(records)
@@ -107,44 +107,16 @@ Domain state is not bounded by the Plugin. `approved` still holds all three invo
 A failed Turn commits nothing, so it adds no record. The same holds for a Flow that returns a record in a late step when an earlier step fails.
 
 ```elixir
-{:error, %Jido.Error.ExecutionError{}} =
+{:ok, %Jido.AgentServer.TurnResult{status: :failed, error: %Jido.Error.ExecutionError{}}} =
   Jido.AgentServer.call(ledger, approve.("disputed-9"))
 
-{:ok, %{records: ^records}} = Jido.AgentServer.plugin_state(ledger, Jido.Plugin.Audit)
+%{audit: %{records: ^records}} = Jido.AgentServer.snapshot(ledger).agent.state
 ```
 
-To keep a trail of failures, write it outside Agent state. The `error_policy:` start option accepts a two-argument function. It receives the error and a terminal summary map, and it must return `:continue` or `{:stop, reason}` with an atom reason. Any other result stops the Agent.
+To keep a trail of failures, write it outside Agent state. The caller receives each failure in the `TurnResult`. The `last_outcome` field of `Jido.AgentServer.status/2` holds the latest Turn's `turn_id`, `status`, `stage`, and `committed?`. It does not include the Signal data. To record every failure, attach a handler to the AgentServer Turn events. See [Telemetry and Tracing](../operations/telemetry-tracing-and-logs.md).
 
 ```elixir
-audit_trail = self()
-
-{:ok, watched} =
-  Jido.start_agent(AuditGuide.Jido, AuditGuide.Ledger,
-    id: "ledger-3",
-    error_policy: fn _error, summary ->
-      send(audit_trail, {:turn_failed, summary})
-      :continue
-    end
-  )
-
-:ok = Jido.AgentServer.await_ready(watched)
-
-{:error, _error} = Jido.AgentServer.call(watched, approve.("disputed-10"))
-
-summary =
-  receive do
-    {:turn_failed, summary} -> summary
-  after
-    1_000 -> raise "the error policy did not run"
-  end
-
-%{status: :failed, committed?: false} = summary
-```
-
-The summary carries `turn_id`, `signal_id`, `stage`, `duration_ms`, and the state versions before and after the Turn. It does not include the Signal data. The latest summary is also available without a policy function, as the `last_outcome` field of `Jido.AgentServer.status/2`.
-
-```elixir
-%{status: :failed, committed?: false} = Jido.AgentServer.status(watched).last_outcome
+%{status: :failed, committed?: false} = Jido.AgentServer.status(ledger).last_outcome
 ```
 
 ## Keep records portable
@@ -166,4 +138,4 @@ Records live in Agent state, so they last only as long as that state. They survi
 
 - [Plugin State](../plugins/plugin-state-and-directives.md)
 - [Make an Agent Durable](../durability/make-an-agent-durable.livemd)
-- [Status and Turn History](../agent-servers/status-and-history.md)
+- [Status and Snapshots](../agent-servers/status-and-history.md)

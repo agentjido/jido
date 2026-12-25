@@ -7,6 +7,8 @@ defmodule Jido.BehaviorTree.Nodes.Condition do
   @enforce_keys [:expression]
   defstruct [:expression]
 
+  @type t() :: %__MODULE__{expression: Expression.t()}
+
   @doc "Creates a node that tests a Boolean expression."
   @spec new(Expression.t()) :: %__MODULE__{}
   def new(%Expression{} = expression), do: %__MODULE__{expression: expression}

@@ -4,6 +4,7 @@ Code.require_file("causal_trace.ex", __DIR__)
 defmodule Jido.Examples.Runtime.CausalTraceTest do
   use Jido.Test.Agent.Case
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.CausalTrace, as: Example
   alias Jido.Examples.Runtime.EventProbe

@@ -306,6 +306,70 @@ defmodule Jido.Plugin.BlackboardTest do
     assert {:ok, ^committed} = Blackboard.read(instance, "inventory")
   end
 
+  @tag obligation: "jido.plugin.blackboard.I2"
+  test "a local node target reaches the board and malformed requests are rejected", %{jido: jido} do
+    assert {:ok, _owner} = Assertions.start_agent(jido, Owner)
+    assert {:ok, %{revision: revision} = original} = Blackboard.read({node(), jido}, "inventory")
+
+    assert {:ok, %{values: %{"old" => 1, "new" => 2}} = changed} =
+             Blackboard.patch({node(), jido}, "inventory", revision, %{"new" => 2})
+
+    for {revision, put, delete} <- [
+          {"", %{"new" => 3}, []},
+          {:revision, %{"new" => 3}, []},
+          {changed.revision, [{"new", 3}], []},
+          {changed.revision, %{"new" => 3}, :old}
+        ] do
+      assert {:error, :invalid_request} = Blackboard.patch(jido, "inventory", revision, put, delete)
+    end
+
+    assert {:error, :invalid_request} = Blackboard.validate_changes(%{"a" => 1}, %{"b" => true})
+    assert :ok = Blackboard.validate_changes(%{"a" => 1}, ["b"])
+
+    for target <- [nil, "instance", {nil, jido}, {node(), nil}, {node(), jido, :extra}] do
+      assert {:error, :invalid_request} = Blackboard.read(target, "inventory")
+    end
+
+    assert {:error, :invalid_request} = Blackboard.read(jido, "")
+    assert {:error, :invalid_request} = Blackboard.read(jido, "inventory", 0)
+    refute original == changed
+    assert {:ok, ^changed} = Blackboard.read(jido, "inventory")
+  end
+
+  @tag obligation: "jido.plugin.blackboard.I1"
+  test "an instance without a Registry is unavailable" do
+    assert {:error, :unavailable} =
+             Blackboard.read(:"jido_missing_instance_#{System.unique_integer([:positive])}", "inventory")
+  end
+
+  @tag obligation: "jido.plugin.blackboard.I2"
+  test "an unreachable owner node is unavailable for reads and indeterminate for patches", %{jido: jido} do
+    target = {:"blackboard-missing@127.0.0.1", jido}
+
+    assert {:error, :unavailable} = Blackboard.read(target, "inventory", 100)
+    assert {:error, :indeterminate} = Blackboard.patch(target, "inventory", "revision", %{"new" => 1}, [], 100)
+    assert {:error, :invalid_request} = Blackboard.patch(target, "inventory", "revision", %{new: 1}, [], 100)
+  end
+
+  @tag obligation: "jido.plugin.blackboard.I5"
+  test "deletion rejects invalid arguments, stopped instances, and foreign addresses", %{jido: jido} do
+    assert {:ok, address} = Jido.agent_address(jido, "board")
+
+    assert {:error, :invalid_request} = Blackboard.delete(nil, address, "inventory")
+    assert {:error, :invalid_request} = Blackboard.delete(jido, %{id: "board"}, "inventory")
+    assert {:error, :invalid_request} = Blackboard.delete(jido, address, "")
+
+    assert {:error, :invalid_request} =
+             Blackboard.delete(:"jido_stopped_#{System.unique_integer([:positive])}", address, "inventory")
+
+    other = :"blackboard_delete_#{System.unique_integer([:positive])}"
+    start_supervised!({Jido, name: other, namespace: unique_id("blackboard-other")})
+    assert {:ok, foreign} = Jido.agent_address(other, "board")
+    assert {:error, :invalid_request} = Blackboard.delete(jido, foreign, "inventory")
+
+    assert {:error, :unavailable} = Blackboard.delete(jido, address, "inventory")
+  end
+
   defp start_persistent_instance(name, adapter) do
     start_supervised!({Jido, name: name, namespace: unique_id("board"), persistence: adapter})
     name

@@ -3,6 +3,7 @@ Code.require_file("signal_resume.ex", __DIR__)
 defmodule Jido.Examples.Durability.SignalResumeTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Durable
   alias Jido.Durable.Status

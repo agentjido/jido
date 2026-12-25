@@ -7,6 +7,7 @@ defmodule Jido.AgentServer.Worker.Ownership do
   alias Jido.AgentServer.Worker.{Execution, Projection}
   alias Jido.Signal
 
+  @spec monitor_parent(:ets.tid() | nil) :: map() | nil
   def monitor_parent(nil), do: nil
 
   def monitor_parent(state) do
@@ -16,6 +17,9 @@ defmodule Jido.AgentServer.Worker.Ownership do
     end
   end
 
+  @spec monitor_children(:ets.tid() | nil) :: %{
+          optional(reference()) => {:root | :reservation, term(), reference()}
+        }
   def monitor_children(nil), do: %{}
 
   def monitor_children(state) do
@@ -30,6 +34,7 @@ defmodule Jido.AgentServer.Worker.Ownership do
     end)
   end
 
+  @spec child_context(atom(), map()) :: map()
   def child_context(phase, data) do
     %{
       ready?: phase not in [:restoring, :initializing],
@@ -44,6 +49,8 @@ defmodule Jido.AgentServer.Worker.Ownership do
     }
   end
 
+  @spec reserve_child(:gen_statem.from(), term(), reference(), map()) ::
+          {:keep_state, map(), [:gen_statem.reply_action()]}
   def reserve_child(from, tag, token, data) do
     {caller, _} = from
     result = ServerSupervisor.reserve(data.activation_state, tag, token, caller)
@@ -59,6 +66,8 @@ defmodule Jido.AgentServer.Worker.Ownership do
     {:keep_state, data, Projection.reply(from, result)}
   end
 
+  @spec forget_child(:gen_statem.from(), term(), pid(), map()) ::
+          {:keep_state_and_data, [:gen_statem.reply_action()]}
   def forget_child(from, tag, root, data) do
     case :ets.lookup(data.activation_state, {:child, tag}) do
       [{_, %{root: ^root, token: token}}] ->
@@ -71,6 +80,8 @@ defmodule Jido.AgentServer.Worker.Ownership do
     {:keep_state_and_data, Projection.reply(from, :ok)}
   end
 
+  @spec ownership_status(map()) ::
+          {:ok, AgentOwnership.t() | nil} | {:error, :ownership_not_transferable}
   def ownership_status(data) do
     case data.parent do
       nil -> {:ok, nil}
@@ -79,6 +90,12 @@ defmodule Jido.AgentServer.Worker.Ownership do
     end
   end
 
+  @spec ownership_context(map()) :: %{
+          activation: pid() | nil,
+          jido: atom() | nil,
+          partition: term(),
+          parent_activation: pid() | nil
+        }
   def ownership_context(data) do
     %{
       activation: data.activation,
@@ -88,6 +105,9 @@ defmodule Jido.AgentServer.Worker.Ownership do
     }
   end
 
+  @spec transfer_ownership(:gen_statem.from(), map(), AgentOwnership.t() | nil, String.t(), map()) ::
+          {:keep_state, map(), [:gen_statem.reply_action()]}
+          | {:keep_state_and_data, [:gen_statem.reply_action()]}
   def transfer_ownership(from, owner, expected, request_id, data) do
     case change_ownership(data, owner, expected, request_id) do
       {:ok, ownership, data} -> {:keep_state, data, Projection.reply(from, {:ok, ownership})}
@@ -95,6 +115,8 @@ defmodule Jido.AgentServer.Worker.Ownership do
     end
   end
 
+  @spec handle_parent_down(term(), map()) ::
+          {:stop, {:shutdown, :parent_down}, map()} | {:keep_state, map()}
   def handle_parent_down(reason, data) do
     parent = data.parent
     :ets.insert(data.activation_state, {:parent, nil})
@@ -131,6 +153,9 @@ defmodule Jido.AgentServer.Worker.Ownership do
     end
   end
 
+  @spec handle_parent_effect_result(term(), map()) ::
+          {:keep_state, map(), [:gen_statem.action()]}
+          | {:stop, {:shutdown, :orphan_dispatch_failed}, map()}
   def handle_parent_effect_result(result, data) do
     Execution.complete_task(data.parent_effect.task)
     Process.cancel_timer(data.parent_effect.timer)
@@ -142,6 +167,8 @@ defmodule Jido.AgentServer.Worker.Ownership do
       else: {:stop, {:shutdown, :orphan_dispatch_failed}, data}
   end
 
+  @spec handle_child_registered(term(), reference(), pid(), map()) ::
+          {:keep_state, map()} | :keep_state_and_data
   def handle_child_registered(tag, token, root, data) do
     case :ets.lookup(data.activation_state, {:child, tag}) do
       [{_, %{token: ^token, root: ^root}}] ->
@@ -154,10 +181,12 @@ defmodule Jido.AgentServer.Worker.Ownership do
     end
   end
 
+  @spec handle_child_released(term(), reference(), map()) :: {:keep_state, map()}
   def handle_child_released(tag, token, data) do
     {:keep_state, %{data | child_monitors: forget_child_monitors(data.child_monitors, tag, token)}}
   end
 
+  @spec handle_child_down(reference(), pid(), term(), map()) :: {:keep_state, map()}
   def handle_child_down(ref, pid, reason, data) do
     {{kind, tag, token}, monitors} = Map.pop(data.child_monitors, ref)
 

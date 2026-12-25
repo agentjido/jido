@@ -3,6 +3,7 @@ Code.require_file("hosted_agent.ex", __DIR__)
 defmodule Jido.Examples.StartHere.HostedExpenseTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.StartHere.HostedExpense

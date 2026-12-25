@@ -5,6 +5,7 @@ Code.require_file("../support/durable_publication_probe.exs", __DIR__)
 defmodule Jido.Examples.Durable.ExternalUncertaintyTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   @moduletag :tmp_dir
   alias Jido.Examples.Durable.ExternalUncertainty, as: Example

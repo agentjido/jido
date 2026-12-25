@@ -4,6 +4,7 @@ Code.require_file("independent_agents.ex", __DIR__)
 defmodule Jido.Examples.IndependentAgentsTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.IndependentAgents

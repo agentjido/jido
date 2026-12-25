@@ -278,9 +278,9 @@ Each request mode of `Jido.AgentServer` has a familiar shape:
 | Wait for the result | `await agent.send(signal)` | `call/3` | The result. On timeout it exits the caller, so catch `:exit` if you need to continue |
 | Start now, wait later | `const p = agent.send(signal)`, later `await p` | `submit/3`, then `await/2` | The result. On timeout it returns `{:error, :timeout}`, and you can wait again |
 | Send with no reply | `void agent.send(signal)` | `cast/3` | `:ok` at once. A failure only logs |
-| Stop the work | `controller.abort()` | `cancel/2`, `cancel_turn/3` | `:ok` after the work has stopped |
+| Stop the work | `controller.abort()` | `cancel_turn/3` with the Turn ID | `:ok` after the work has stopped |
 
-A caller timeout is like `Promise.race` against a timer: the caller stops waiting, and the Turn keeps running. To stop a Turn, cancel it. An abort in TypeScript needs the callee's cooperation. `Jido.AgentServer.cancel/2` stops the Action's process, and no state is committed.
+A caller timeout is like `Promise.race` against a timer: the caller stops waiting, and the Turn keeps running. To stop a Turn, cancel it. An abort in TypeScript needs the callee's cooperation. `Jido.AgentServer.cancel_turn/3` stops the Action's process, and no state is committed. The pending handle from `submit/3` carries the Turn ID.
 
 ```elixir
 defmodule AsyncGuide.BuildReport do
@@ -332,7 +332,7 @@ q1 =
 action = await_action.()
 {:error, :timeout} = Jido.AgentServer.await(q1, 0)
 send(action, :finish)
-{:ok, %{state: %{reports: ["q1"]}}, []} = Jido.AgentServer.await(q1)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.await(q1)
 
 # Cancel a Turn. The Action does not have to cooperate.
 q2 =
@@ -341,8 +341,8 @@ q2 =
   )
 
 _action = await_action.()
-:ok = Jido.AgentServer.cancel(reports)
-{:error, :cancelled} = Jido.AgentServer.await(q2)
+:ok = Jido.AgentServer.cancel_turn(reports, q2.turn_id)
+{:ok, %Jido.AgentServer.TurnResult{status: :cancelled}} = Jido.AgentServer.await(q2)
 
 %{reports: ["q1"]} = Jido.AgentServer.snapshot(reports).agent.state
 

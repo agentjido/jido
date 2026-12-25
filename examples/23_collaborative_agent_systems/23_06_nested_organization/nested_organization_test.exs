@@ -3,6 +3,7 @@ Code.require_file("nested_organization.ex", __DIR__)
 defmodule Jido.Examples.Collaboration.NestedOrganizationTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Collaboration.NestedOrganization.{Company, Worker}

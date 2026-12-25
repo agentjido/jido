@@ -96,6 +96,7 @@ defmodule Jido.Blackboard do
   end
 
   @doc false
+  @spec validate_changes(term(), term()) :: :ok | {:error, :invalid_request}
   def validate_changes(put, delete) when is_non_struct_map(put) and is_list(delete) do
     if Enum.all?(Map.keys(put), &is_binary/1) and
          Term.valid?(put) and
@@ -110,9 +111,11 @@ defmodule Jido.Blackboard do
   def validate_changes(_put, _delete), do: {:error, :invalid_request}
 
   @doc false
+  @spec via(atom(), String.t()) :: GenServer.name()
   def via(instance, name), do: {:via, Registry, {Names.registry(instance), {:blackboard, :owner, name}}}
 
   @doc false
+  @spec claim(atom(), String.t(), term()) :: :ok | {:error, :running | :unavailable}
   def claim(instance, name, role) do
     case RuntimeStore.claim(instance, {:blackboard, name}, role) do
       :ok -> :ok

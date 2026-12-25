@@ -1,5 +1,15 @@
 defmodule Jido.Plugin.Timer.DSL.Schedule do
   @moduledoc false
+
+  @type t() :: %__MODULE__{
+          name: atom() | nil,
+          every: pos_integer() | nil,
+          cron: String.t() | nil,
+          timezone: String.t() | nil,
+          signal: term(),
+          __spark_metadata__: term()
+        }
+
   defstruct [:name, :every, :cron, :timezone, :signal, :__spark_metadata__]
 end
 

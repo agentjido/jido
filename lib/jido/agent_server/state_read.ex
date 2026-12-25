@@ -4,6 +4,8 @@ defmodule Jido.AgentServer.StateRead do
   alias Jido.Agent.StateSource
   alias Jido.AgentServer.Snapshot
 
+  @spec populate(Snapshot.t()) ::
+          Snapshot.t() | {:error, :ecto_state_not_found | :ecto_state_unavailable}
   def populate(%Snapshot{agent: agent} = snapshot) do
     case StateSource.ecto_schema(agent) do
       nil ->

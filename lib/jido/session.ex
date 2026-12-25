@@ -211,6 +211,7 @@ defmodule Jido.Session do
   def validate(_value), do: {:error, :invalid_session}
 
   @doc false
+  @spec validate_state(term(), term()) :: :ok | {:error, String.t()}
   def validate_state(session, _opts) do
     if valid_invariants?(session, nil), do: :ok, else: {:error, "invalid session"}
   end

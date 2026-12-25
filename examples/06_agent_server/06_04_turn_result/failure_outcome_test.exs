@@ -3,6 +3,7 @@ Code.require_file("failure_outcome.ex", __DIR__)
 defmodule Jido.Examples.Runtime.FailureOutcomeTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.FailureOutcome

@@ -4,6 +4,7 @@ defmodule Jido.Examples.Operations.DistributionBoundariesTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.Examples.Operations.{DistributedIdentityAgent, DistributionBoundary}

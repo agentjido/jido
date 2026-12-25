@@ -7,6 +7,7 @@ Code.require_file("../../support/recoverable_delivery/delivery_worker.ex", __DIR
 defmodule Jido.Examples.Patterns.RecoverableExternalDeliveryTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.RecoverableDelivery, as: DeliveryAgent

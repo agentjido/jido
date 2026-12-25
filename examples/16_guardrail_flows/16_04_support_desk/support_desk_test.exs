@@ -5,6 +5,7 @@ defmodule Jido.Examples.Guardrails.SupportDeskTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Guardrails.SupportDesk
   alias Jido.Examples.Support.OfflineInferenceClient

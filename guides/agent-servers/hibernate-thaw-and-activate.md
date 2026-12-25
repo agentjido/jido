@@ -143,7 +143,7 @@ admission and the nonpersistent case.
 
 ## Handle a failed hibernation
 
-After an automatic save failure, inspect `Jido.AgentServer.status/1`.
+After an automatic save failure, inspect `Jido.AgentServer.status/2`.
 A known rejection can leave the live Agent quiesced. Correct the store
 problem before you call `Jido.AgentServer.resume/2`. An uncertain write
 requires reconciliation.
@@ -157,9 +157,9 @@ replacement activation, and then stop it if cleanup is required.
 Reconciliation terminates the faulted activation and restores a replacement
 from the authoritative record.
 
-A save that is part of a Turn follows a separate rule: it stops the activation when it fails. See [Revisions and Conflicts](../durability/durable-revisions-and-conflicts.md).
+A save that is part of a Turn follows a separate rule: a conflict or an uncertain result faults the activation, and any other failure stops it. See [Revisions and Conflicts](../durability/durable-revisions-and-conflicts.md).
 
 ## Related
 
 - [Durable Agent Activation](../durability/durable-agent-activation.livemd) follows activation across restarts.
-- [Deletion and Tombstones](../durability/deletion-and-tombstones.md) removes a saved Agent with `Jido.delete_agent/4`.
+- [Deletion and Tombstones](../durability/deletion-and-tombstones.md) removes a saved Agent with `Jido.delete_agent/3`.

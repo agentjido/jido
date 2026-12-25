@@ -3,6 +3,7 @@ Code.require_file("submit_action.ex", __DIR__)
 defmodule Jido.Examples.StartHere.SubmitExpenseTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.StartHere.SubmitExpense
 

@@ -4,6 +4,7 @@ defmodule Jido.Examples.Capabilities.SensorManagerTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Capabilities.SensorManager.{Agent, ReadingSensor}

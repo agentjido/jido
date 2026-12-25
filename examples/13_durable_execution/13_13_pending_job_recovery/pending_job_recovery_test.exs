@@ -5,6 +5,7 @@ Code.require_file("../../support/job_runner.exs", __DIR__)
 defmodule Jido.Examples.Runtime.PendingJobRecoveryTest do
   use Jido.Test.Agent.FeatureSDKCase
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :runtime
 

@@ -10,6 +10,7 @@ defmodule Jido.Examples.BoundedContinuationTest do
   alias Jido.{Session, Thread}
 
   @moduletag :integration
+  @moduletag :example
   @title "# 24_11 Bounded Continuation"
 
   setup :set_mimic_global

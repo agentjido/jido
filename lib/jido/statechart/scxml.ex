@@ -37,16 +37,33 @@ defmodule Jido.Statechart.SCXML do
   defmodule Reference do
     @moduledoc false
     defstruct [:scope, :key]
+
+    @type t() :: %__MODULE__{
+            scope: :data | :event | :session | :ioprocessors,
+            key: atom() | String.t() | [atom() | String.t()]
+          }
   end
 
+  @spec compile!(String.t()) :: map()
   def compile!(xml), do: xml |> read!() |> chart!()
+
+  @spec event_processor() :: String.t()
   def event_processor, do: @event_processor
+
+  @spec event_fields() :: %{String.t() => atom()}
   def event_fields, do: @event_fields
+
+  @spec event(map() | nil) :: map() | nil
   def event(nil), do: nil
   def event(event) when is_map(event), do: Map.merge(@event_defaults, event)
+
+  @spec invoke_types() :: [String.t() | nil]
   def invoke_types, do: @invoke_types
+
+  @spec location(String.t()) :: String.t()
   def location(owner), do: "#_scxml_" <> owner
 
+  @spec read!(String.t()) :: tuple()
   def read!(xml) when is_binary(xml) do
     case :xmerl_sax_parser.stream(xml, [
            :skip_external_dtd,
@@ -64,6 +81,7 @@ defmodule Jido.Statechart.SCXML do
     end
   end
 
+  @spec chart!(term()) :: map()
   def chart!({{@scxml, "scxml"} = name, attributes, content}) do
     attrs = attrs!(name, attributes, ["version", "initial", "name", "datamodel", "binding"])
     model = chart_model!(attrs)
@@ -700,16 +718,20 @@ defmodule Jido.Statechart.SCXML do
     end
   end
 
+  @spec variable?(String.t()) :: boolean()
   def variable?(name), do: Regex.match?(~r/\A[\p{L}_][\p{L}\p{N}_-]*\z/u, name)
 
+  @spec reserved?(String.t()) :: boolean()
   def reserved?("_" <> _), do: true
   def reserved?(_name), do: false
 
+  @spec system_reference(String.t()) :: Reference.t()
   def system_reference("_sessionid"), do: %Reference{scope: :session, key: :owner}
   def system_reference("_name"), do: %Reference{scope: :session, key: :name}
   def system_reference("_event"), do: %Reference{scope: :event, key: []}
   def system_reference("_ioprocessors"), do: %Reference{scope: :ioprocessors, key: []}
 
+  @spec literal!(String.t() | nil) :: term()
   def literal!(nil), do: nil
 
   def literal!(source) do
@@ -719,6 +741,7 @@ defmodule Jido.Statechart.SCXML do
     end
   end
 
+  @spec duration(term()) :: {:ok, non_neg_integer()} | :error
   def duration(value) when value in [nil, "0"], do: {:ok, 0}
   def duration(value) when is_integer(value) and value in 0..@max_delay, do: {:ok, value}
   def duration("." <> _ = value), do: duration("0" <> value)
@@ -738,6 +761,7 @@ defmodule Jido.Statechart.SCXML do
 
   def duration(_value), do: :error
 
+  @spec param_data([{term(), term()}]) :: map() | nil
   def param_data([]), do: nil
 
   def param_data(params) do

@@ -12,13 +12,26 @@ defmodule Jido.Exec.Node.Scope do
   @enforce_keys [:id, :name, :hash, :definition, :branches, :handler, :node_path]
   defstruct [:id, :name, :hash, :definition, :branches, :handler, :node_path, :location]
 
+  @type t() :: %__MODULE__{
+          id: term(),
+          name: term(),
+          hash: Identity.t(),
+          definition: %{optional(:condition) => term(), optional(:params) => term()},
+          branches: [Runic.Workflow.t()],
+          handler: Runic.Workflow.t() | nil,
+          node_path: [term()],
+          location: term()
+        }
+
   @doc false
+  @spec new(keyword() | map()) :: t()
   def new(opts) do
     attrs = Map.new(opts)
     struct!(__MODULE__, Map.put(attrs, :hash, Identity.digest(:component_definition, document(attrs))))
   end
 
   @doc false
+  @spec document(map()) :: %{kind: :jido_flow_scope, version: 1, id: String.t()}
   def document(node), do: %{kind: :jido_flow_scope, version: 1, id: inspect(node.id)}
 
   @impl Runic.Workflow.SingleOutput

@@ -11,6 +11,13 @@ if Code.ensure_loaded?(Ecto.Schema) do
 
     use Ecto.Schema
 
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            key: binary() | nil,
+            value: binary() | nil,
+            write_token: binary() | nil
+          }
+
     @primary_key {:key, :binary, autogenerate: false}
     schema "jido_persistence_records" do
       field(:value, :binary)
@@ -66,6 +73,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
+    @spec read_agent_row(binary(), keyword()) :: {:ok, Jido.Persistence.Ecto.Agent.t()} | {:error, term()}
     def read_agent_row(key, opts) do
       {repo, source, options} = agent_context(opts)
 
@@ -78,6 +86,8 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
+    @spec write_agent_row(binary(), :not_found | {:token, binary()} | term(), map(), keyword()) ::
+            :ok | {:error, term()}
     def write_agent_row(key, condition, fields, opts) do
       {repo, source, options} = agent_context(opts)
 
@@ -100,6 +110,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end)
     end
 
+    @spec execution(keyword(), binary() | nil, :read | :write, term()) :: :ok | {:ok, term()} | {:error, term()}
     def execution(opts, key, operation, request) do
       {repo, source, options} = sql_context(opts)
       work = fn -> Jido.Persistence.Ecto.Executions.run(repo, source, options, key, request) end
@@ -110,6 +121,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       end
     end
 
+    @spec discover_executions(keyword(), map()) :: {:ok, [map()]} | {:error, term()}
     def discover_executions(opts, page) do
       {repo, source, options} = sql_context(opts)
       protect_operation(fn -> Jido.Persistence.Ecto.Executions.discover(repo, source, options, page) end)
@@ -131,6 +143,8 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       {repo, schema.__schema__(:source), options}
     end
 
+    @spec read_range(binary(), binary(), keyword(), :values | :checkpoints | :layout) ::
+            {:ok, [{binary(), binary()} | {binary(), binary(), binary()}]} | {:error, term()}
     def read_range(first, last, opts, mode) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
@@ -185,6 +199,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
     # The metadata key reserves the ID in both layouts. An interrupted
     # separate deletion can leave only its index. Never adopt a stray suffix.
+    @spec claim_execution(binary(), binary(), binary(), binary(), keyword()) :: :ok | {:error, term()}
     def claim_execution(key, value, token, index, opts) do
       validate_options!(opts)
       schema = Keyword.get(opts, :schema, @default_schema)
@@ -202,6 +217,8 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
     # Check the last confirmed row and the whole remaining key range in the
     # INSERT. The unique key also arbitrates concurrent attempts at this slot.
+    @spec append_checkpoint(binary(), binary(), binary(), {binary(), binary(), binary()}, keyword()) ::
+            :ok | {:error, term()}
     def append_checkpoint(key, value, token, {previous, expected, limit}, opts) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
@@ -238,6 +255,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
       protect_write(repo, fn -> insert_records(repo, schema, query, options) end)
     end
 
+    @spec delete_checkpoints(binary(), keyword(), binary() | nil) :: :ok | {:error, term()}
     def delete_checkpoints(key, opts, expected) do
       validate_options!(opts)
       repo = Keyword.fetch!(opts, :repo)
@@ -594,25 +612,32 @@ defmodule Jido.Persistence.Ecto do
     do: call_or_unavailable!(:get, [key, opts])
 
   @doc false
+  @spec execution(keyword(), binary() | nil, :read | :write, term()) :: :ok | {:ok, term()} | {:error, term()}
   def execution(opts, key, operation, request),
     do: call_or_unavailable!(:execution, [opts, key, operation, request])
 
   @doc false
+  @spec discover_executions(keyword(), map()) :: {:ok, [map()]} | {:error, term()}
   def discover_executions(opts, page),
     do: call_or_unavailable!(:discover_executions, [opts, page])
 
   @doc false
+  @spec read_agent_row(binary(), keyword()) :: {:ok, struct()} | {:error, term()}
   def read_agent_row(key, opts), do: call_or_unavailable!(:read_agent_row, [key, opts])
 
   @doc false
+  @spec write_agent_row(binary(), :not_found | {:token, binary()} | term(), map(), keyword()) :: :ok | {:error, term()}
   def write_agent_row(key, condition, fields, opts),
     do: call_or_unavailable!(:write_agent_row, [key, condition, fields, opts])
 
   @doc false
+  @spec read_range(binary(), binary(), keyword(), :values | :checkpoints | :layout) ::
+          {:ok, [{binary(), binary()} | {binary(), binary(), binary()}]} | {:error, term()}
   def read_range(first, last, opts, mode \\ :values) when is_binary(first) and is_binary(last) and is_list(opts),
     do: call_or_unavailable!(:read_range, [first, last, opts, mode])
 
   @doc false
+  @spec claim_execution(binary(), binary(), binary(), binary(), keyword()) :: :ok | {:error, term()}
   def claim_execution(key, value, token, index, opts) do
     Jido.Persistence.Store.conditional_write(__MODULE__, fn ->
       call_or_unavailable!(:claim_execution, [key, value, token, index, opts])
@@ -620,6 +645,8 @@ defmodule Jido.Persistence.Ecto do
   end
 
   @doc false
+  @spec append_checkpoint(binary(), binary(), binary(), {binary(), binary(), binary()}, keyword()) ::
+          :ok | {:error, term()}
   def append_checkpoint(key, value, token, guard, opts) do
     Jido.Persistence.Store.conditional_write(__MODULE__, fn ->
       call_or_unavailable!(:append_checkpoint, [key, value, token, guard, opts])
@@ -637,6 +664,7 @@ defmodule Jido.Persistence.Ecto do
       do: call_or_unavailable!(:compare_and_swap, [key, expected, value, opts])
 
   @doc false
+  @spec delete_checkpoints(binary(), keyword(), binary() | nil) :: :ok | {:error, term()}
   def delete_checkpoints(key, opts, expected \\ nil) when is_binary(key) and is_list(opts),
     do: call_or_unavailable!(:delete_checkpoints, [key, opts, expected])
 

@@ -13,6 +13,8 @@ defmodule Jido.Exec.Fact.Pending do
   # A value that becomes a local value unless its parent is compacted first.
   @enforce_keys [:value]
   defstruct [:value]
+
+  @type t() :: %__MODULE__{value: term()}
 end
 
 defimpl Runic.Identity.Projectable, for: Jido.Exec.Fact.LocalValue do

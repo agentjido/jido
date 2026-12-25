@@ -8,6 +8,7 @@ defmodule Jido.Catalog.Entry do
   @type t :: %__MODULE__{id: String.t(), vsn: pos_integer(), target: term(), provider: module(), application: atom()}
 
   @doc "Builds a registration. Named values default to Provider/name; modules use their full name."
+  @spec new(term()) :: {:ok, t()} | {:error, {:invalid_catalog_entry, atom(), term()}}
   def new(%__MODULE__{} = entry) do
     case @fields -- Map.keys(entry) do
       [] -> validate(entry)
@@ -30,6 +31,7 @@ defmodule Jido.Catalog.Entry do
   def new(_), do: {:error, {:invalid_catalog_entry, :entry, :map}}
 
   @doc "Builds a registration or raises."
+  @spec new!(t() | map()) :: t()
   def new!(attrs) do
     case new(attrs) do
       {:ok, entry} -> entry
@@ -37,10 +39,14 @@ defmodule Jido.Catalog.Entry do
     end
   end
 
+  @doc "Returns the entry's `{id, vsn}` reference."
+  @spec reference(t()) :: ref()
   def reference(%__MODULE__{id: id, vsn: vsn}), do: {id, vsn}
   @doc false
+  @spec sort_key(t()) :: {String.t(), pos_integer(), atom(), module()}
   def sort_key(entry), do: {entry.id, entry.vsn, entry.application, entry.provider}
   @doc false
+  @spec valid_identifier?(term()) :: boolean()
   def valid_identifier?(id), do: is_binary(id) and byte_size(id) in 1..255 and Regex.match?(@identifier_pattern, id)
 
   defp default_id(attrs) do

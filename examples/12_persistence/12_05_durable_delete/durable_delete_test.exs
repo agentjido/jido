@@ -3,6 +3,7 @@ Code.require_file("durable_delete.ex", __DIR__)
 defmodule Jido.Examples.Persistence.DurableDeleteTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.DurableDelete
   alias Jido.Persistence.ETS

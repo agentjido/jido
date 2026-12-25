@@ -6,6 +6,8 @@ defmodule Jido.Joi.Runtime do
   defmodule PolicyNode do
     @moduledoc false
     defstruct [:schema, :mode, :meta]
+
+    @type t() :: %__MODULE__{schema: Zoi.schema(), mode: :initialize | :stored, meta: Zoi.Types.Meta.t()}
   end
 
   defimpl Zoi.Type, for: Jido.Joi.Runtime.PolicyNode do

@@ -8,6 +8,7 @@ defmodule Jido.AI.Context.Composition do
 
   @task_operation "public-history-and-task"
 
+  @spec compose(term(), term()) :: {:ok, Context.t()} | {:error, term()}
   def compose(task, options) when is_binary(task) and task != "" and is_list(options) do
     with {:ok, opts} <- options(options),
          {:ok, profile} <- profile(opts[:profile]),

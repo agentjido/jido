@@ -4,6 +4,7 @@ Code.require_file("agentic_rag_tool.ex", __DIR__)
 defmodule Jido.Examples.RAG.AgenticToolTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.RAG.Agentic.Agent
   alias Jido.Examples.RAG.ToolClient

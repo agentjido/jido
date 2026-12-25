@@ -16,6 +16,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
   @window_ms 300_000
 
   @doc false
+  @spec window_ms() :: pos_integer()
   def window_ms, do: @window_ms
 
   @impl Jido.Action

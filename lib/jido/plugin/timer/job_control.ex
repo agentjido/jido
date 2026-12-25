@@ -26,6 +26,7 @@ defmodule Jido.Plugin.Timer.JobControl do
         defstruct Jido.Joi.struct_fields(@schema)
 
         @doc false
+        @spec schema() :: Jido.Joi.schema()
         def schema, do: @schema
       end
 

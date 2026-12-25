@@ -3,6 +3,7 @@ Code.require_file("waterpark.ex", __DIR__)
 defmodule Jido.Examples.Durable.WaterparkTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer.{Snapshot, Status, TurnResult}
   alias Jido.Examples.Durable.Waterpark

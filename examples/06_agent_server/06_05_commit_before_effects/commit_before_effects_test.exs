@@ -3,6 +3,7 @@ Code.require_file("commit_before_effects.ex", __DIR__)
 defmodule Jido.Examples.AgentServer.CommitBeforeEffectsTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.AgentServer.CommitBeforeEffects.Counter

@@ -46,6 +46,7 @@ defmodule Jido.Agent.Directive do
 
       if built_in? do
         @doc false
+        @spec __jido_builtin_directive__() :: true
         def __jido_builtin_directive__, do: true
       end
 
@@ -197,6 +198,7 @@ defmodule Jido.Agent.Directive do
   def reply(%Signal{} = signal), do: %Reply{signal: signal}
 
   @doc false
+  @spec directives(map(), [term()]) :: {:ok, [term()]} | {:error, term()}
   def directives(definition, directives) do
     Schema.list(directives, fn
       %{kind: :emit} = request ->

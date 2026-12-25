@@ -3,6 +3,7 @@ Code.require_file("incident_response.ex", __DIR__)
 defmodule Jido.Examples.Collaboration.IncidentResponseTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Collaboration.IncidentResponse.{AuditTeam, Coordinator}

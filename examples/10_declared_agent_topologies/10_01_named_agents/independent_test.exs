@@ -5,6 +5,7 @@ Code.require_file("../support/runtime.ex", __DIR__)
 defmodule Jido.Examples.Topology.IndependentTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Topology.Independent

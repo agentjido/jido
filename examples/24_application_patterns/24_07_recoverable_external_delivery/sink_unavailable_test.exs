@@ -7,6 +7,7 @@ Code.require_file("../../support/recoverable_delivery/delivery_worker.ex", __DIR
 defmodule Jido.Examples.Persistence.RecoverableDeliveryTest do
   use Jido.Test.Agent.Case
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :persistence
 

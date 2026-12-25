@@ -2,13 +2,23 @@ defmodule Jido.Persistence.ContinuationStore.Native do
   @moduledoc false
 
   alias Jido.Instance.Mesh.Gateway
+  alias Jido.Persistence.{Config, ContinuationStore, Ecto, Store}
   alias Jido.Persistence.ContinuationStore.{NativeBatch, Replay}
-  alias Jido.Persistence.{Ecto, Store}
   alias Jido.Persistence.Ecto.ExecutionRow, as: Row
 
   @enforce_keys [:config, :id, :cursor]
   defstruct [:config, :id, :cursor, :metadata, :access]
 
+  @type cursor :: %{optional(:run_id | :revision | :write_token) => term()}
+  @type t :: %__MODULE__{
+          config: Config.t(),
+          id: ContinuationStore.execution_id(),
+          cursor: cursor() | nil,
+          metadata: map() | nil,
+          access: :read | :write | nil
+        }
+
+  @spec open(Config.t(), ContinuationStore.execution_id(), :read | :write) :: {:ok, t()} | {:error, term()}
   def open(config, id, access) do
     with {:ok, row} <- read(config, id, :root),
          {:ok, metadata} <- Row.metadata(config, id, row) do
@@ -18,12 +28,15 @@ defmodule Jido.Persistence.ContinuationStore.Native do
 
   # The runtime table is read on each fact and append. Keep large Signals and
   # prepared contexts out of the hot path once admission has validated them.
+  @spec compact(t()) :: t()
   def compact(scope), do: %{scope | metadata: nil}
 
+  @spec same_run(t(), t()) :: :ok | {:error, :execution_owner_replaced}
   def same_run(%{config: config, cursor: %{run_id: run}}, %{config: config, cursor: %{run_id: run}}), do: :ok
   def same_run(%{cursor: nil}, %{cursor: nil}), do: :ok
   def same_run(_, _), do: {:error, :execution_owner_replaced}
 
+  @spec register(Config.t(), ContinuationStore.execution_id()) :: {:ok, t()} | {:error, term()}
   def register(config, id) do
     case open(config, id, :write) do
       {:error, :not_found} -> {:ok, %__MODULE__{config: config, id: id, cursor: nil, access: :write}}
@@ -31,6 +44,7 @@ defmodule Jido.Persistence.ContinuationStore.Native do
     end
   end
 
+  @spec insert(Config.t(), ContinuationStore.execution_id(), map()) :: {:ok, t()} | {:error, term()}
   def insert(config, id, metadata) do
     with {:ok, row} <- Row.root(config, id, metadata),
          :ok <- write(config, id, {:insert, row}) do
@@ -41,6 +55,7 @@ defmodule Jido.Persistence.ContinuationStore.Native do
     end
   end
 
+  @spec prepare(t(), map()) :: {:ok, t()} | {:error, term()}
   def prepare(%{cursor: nil} = scope, metadata) do
     case insert(scope.config, scope.id, metadata) do
       {:error, :conflict} ->
@@ -67,6 +82,7 @@ defmodule Jido.Persistence.ContinuationStore.Native do
 
   defp cursor(row), do: Map.take(row, [:run_id, :revision, :write_token])
 
+  @spec read_fact(t(), term()) :: {:ok, term()} | {:error, term()}
   def read_fact(%{cursor: nil}, _), do: {:error, :invalid_execution_checkpoint}
 
   def read_fact(%{metadata: nil} = scope, {:jido_durable, 1, :execution}) do
@@ -82,6 +98,7 @@ defmodule Jido.Persistence.ContinuationStore.Native do
          do: Row.value(scope.config, row)
   end
 
+  @spec tool(t(), term(), binary(), (-> {map(), list()})) :: {:ok, {map(), list()}} | {:error, term()}
   def tool(scope, slot, signature, execute) do
     case receipt(scope, slot, signature) do
       {:error, :not_found} -> save_receipt(scope, slot, signature, execute.())
@@ -104,9 +121,11 @@ defmodule Jido.Persistence.ContinuationStore.Native do
          do: Row.tool_result(scope.config, slot, signature, row)
   end
 
+  @spec delete(t()) :: :ok | {:error, term()}
   def delete(%{cursor: nil}), do: {:error, :invalid_execution_checkpoint}
   def delete(scope), do: write(scope.config, scope.id, {:delete, scope.cursor})
 
+  @spec collect(Config.t(), ContinuationStore.execution_id()) :: :ok | {:error, term()}
   def collect(config, id) do
     case read(config, id, :root) do
       {:ok, row} -> write(pin(config, row), id, {:delete, cursor(row)})
@@ -117,6 +136,7 @@ defmodule Jido.Persistence.ContinuationStore.Native do
 
   # The public read is fixed to the validated root. At the end of a write,
   # independently reload the published head of this same run.
+  @spec read_workflow(t()) :: {:ok, Runic.Workflow.t()} | {:error, term()}
   def read_workflow(%{access: :read} = scope), do: workflow(scope)
 
   def read_workflow(scope) do
@@ -133,12 +153,14 @@ defmodule Jido.Persistence.ContinuationStore.Native do
     with {:ok, view} <- view(scope), do: {:ok, view.workflow}
   end
 
+  @spec view(t()) :: {:ok, NativeBatch.view()} | {:error, term()}
   def view(scope) do
     with {:ok, events, digests} <- snapshot(scope),
          {:ok, workflow} <- Replay.workflow(events, scope.id, scope),
          do: {:ok, %{workflow: workflow, digests: digests}}
   end
 
+  @spec stream(t()) :: {:ok, list()} | {:error, term()}
   def stream(scope) do
     with {:ok, events, _} <- snapshot(scope), do: {:ok, events}
   end
@@ -155,6 +177,8 @@ defmodule Jido.Persistence.ContinuationStore.Native do
          do: {:ok, events, digests}
   end
 
+  @spec append(t(), list(), [{term(), term()}], :worker | :host | {:host, NativeBatch.view()}) ::
+          {:ok, t()} | {:error, term()}
   def append(%{cursor: nil}, _, _, _), do: {:error, :invalid_execution_checkpoint}
   def append(scope, [], _, _), do: {:ok, scope}
 

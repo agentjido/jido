@@ -3,6 +3,7 @@ Code.require_file("manager_worker_pool.ex", __DIR__)
 defmodule Jido.Examples.Collaboration.ManagerPoolTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Collaboration.ManagerPool
   alias Jido.Examples.Collaboration.ManagerPool.{Manager, Worker}

@@ -1,8 +1,14 @@
 defmodule Jido.Statechart.Configuration do
   @moduledoc false
 
+  @type chart() :: map()
+  @type id() :: term()
+  @type session() :: %{required(:configuration) => [id()], required(:history) => map(), optional(atom()) => term()}
+
+  @spec atomic?(chart(), id()) :: boolean()
   def atomic?(chart, id), do: chart.states[id].kind in [:atomic, :final]
 
+  @spec final?(chart(), [id()], id()) :: boolean()
   def final?(chart, configuration, id) do
     case chart.states[id] do
       %{kind: :compound, children: children} ->
@@ -16,6 +22,7 @@ defmodule Jido.Statechart.Configuration do
     end
   end
 
+  @spec ancestors(chart(), id() | nil) :: [id()]
   def ancestors(_chart, nil), do: []
 
   def ancestors(chart, id) do
@@ -25,9 +32,11 @@ defmodule Jido.Statechart.Configuration do
     end
   end
 
+  @spec descendant?(chart(), id(), id() | nil) :: boolean()
   def descendant?(_chart, id, nil), do: not is_nil(id)
   def descendant?(chart, id, ancestor), do: ancestor in ancestors(chart, id)
 
+  @spec select(chart(), session(), work, (map(), work -> {boolean(), work})) :: {[map()], work} when work: term()
   def select(chart, %{configuration: configuration, history: history}, work, enabled) do
     {candidates, work} =
       configuration
@@ -87,6 +96,7 @@ defmodule Jido.Statechart.Configuration do
     Enum.filter(configuration, &descendant?(chart, &1, domain))
   end
 
+  @spec remember(chart(), session(), MapSet.t()) :: map()
   def remember(chart, %{configuration: active, history: history}, exits) do
     Enum.reduce(chart.histories, history, fn {id, state}, history ->
       if MapSet.member?(exits, state.parent) do
@@ -109,6 +119,7 @@ defmodule Jido.Statechart.Configuration do
     Map.put(history, id, saved)
   end
 
+  @spec plan(chart(), session(), [id()]) :: {:ok, [{id(), list()}]} | {:error, :illegal_state_configuration}
   def plan(chart, %{configuration: retained, history: history}, targets) do
     {targets, blocks} = resolve_targets(chart, history, targets)
     plan = plan_children(chart, chart.roots, retained ++ targets, history, blocks)

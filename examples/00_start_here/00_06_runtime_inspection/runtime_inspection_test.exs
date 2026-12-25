@@ -4,6 +4,7 @@ Code.require_file("runtime_inspection.ex", __DIR__)
 defmodule Jido.Examples.StartHere.ObservedExpenseTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.StartHere.{ExpenseNotifications, ObservedExpense}

@@ -3,6 +3,7 @@ Code.require_file("trace_and_causation.ex", __DIR__)
 defmodule Jido.Examples.Signals.TraceAndCausationTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.TraceAndCausation
   alias Jido.Signal.Context

@@ -3,6 +3,7 @@ Code.require_file("tool_boundary_policy.ex", __DIR__)
 defmodule Jido.Examples.Guardrails.ToolBoundaryPolicyTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Guardrails.ToolBoundaryPolicy
 

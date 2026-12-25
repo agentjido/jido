@@ -11,7 +11,7 @@ Write down one question for each run:
 | Question | Load shape | Watch |
 | --- | --- | --- |
 | What latency do callers see at expected traffic? | Steady rate over many Agents | Caller latency, Turn duration |
-| What happens when one Agent falls behind? | Many callers, one Agent | `:overloaded` count, `admission.postponed`, mailbox length |
+| What happens when one Agent falls behind? | Many callers, one Agent | `:overloaded` count, `queue_depth`, mailbox length |
 | How many live Agents fit on a node? | Add Agents with realistic state | Memory, process count, scheduler use |
 | Does the system leak over time? | Moderate load for hours | Memory and process count return to baseline |
 | Can my store keep up? | Durable Agents at a target rate | `jido.persistence.operation.stop.duration`, `conflict` and `indeterminate` counts |
@@ -126,7 +126,8 @@ defmodule LoadGuide.Driver do
     |> Enum.flat_map(fn {:ok, results} -> results end)
   end
 
-  defp classify({:ok, _agent, _directives}), do: :ok
+  defp classify({:ok, %Jido.AgentServer.TurnResult{status: :committed}}), do: :ok
+  defp classify({:ok, %Jido.AgentServer.TurnResult{status: status}}), do: status
   defp classify({:error, {:overloaded, _details}}), do: :overloaded
   defp classify({:error, :admission_timeout}), do: :admission_timeout
   defp classify({:error, _reason}), do: :error
@@ -177,24 +178,21 @@ overload_counts = Enum.frequencies_by(overload, fn {result, _micros} -> result e
 true = Map.get(overload_counts, :overloaded, 0) > 0
 100 = overload_counts |> Map.values() |> Enum.sum()
 
-%{mode: :open, limit: 2} = Jido.AgentServer.status(narrow).admission
+%{admission: :open} = Jido.AgentServer.status(narrow)
 ```
 
 A rejection returns at once with no work done. Decide how your edge responds. Options include a retry with backoff, a shed response to your client, or more Agents. Never treat a rejection as a committed Turn.
 
-While the load runs, poll `Jido.AgentServer.status/2` for the Agents you care about and sample `admission.message_queue_len`. A mailbox that keeps growing means that requests are arriving faster than the server can admit or reject them.
+While the load runs, poll `Jido.AgentServer.status/2` for the Agents you care about and sample `queue_depth`. Also sample `Process.info(server, :message_queue_len)`. A mailbox that keeps growing means that requests are arriving faster than the server can admit or reject them.
 
 ## Prove cleanup
 
-A load test should end with every process gone. Monitor each worker and activation, stop the Agents, and wait for each `:DOWN`. Do not use a fixed sleep. Then check the process count.
+A load test should end with every process gone. Monitor each worker, stop the Agents, and wait for each `:DOWN`. Do not use a fixed sleep. `Jido.stop_agent/3` returns after the activation exits. Then check the process count.
 
 ```elixir
 all_servers = [narrow | servers]
 
-monitors =
-  all_servers
-  |> Enum.flat_map(fn server -> [server, Jido.AgentServer.activation(server)] end)
-  |> Enum.map(fn pid -> {pid, Process.monitor(pid)} end)
+monitors = Enum.map(all_servers, fn pid -> {pid, Process.monitor(pid)} end)
 
 all_servers
 |> Task.async_stream(&Jido.stop_agent(LoadGuide.Jido, &1), max_concurrency: 8, timeout: 30_000)
@@ -208,7 +206,7 @@ Enum.each(monitors, fn {pid, monitor} ->
   end
 end)
 
-0 = Jido.agent_count(LoadGuide.Jido)
+0 = Jido.resident_agent_count(LoadGuide.Jido)
 true = :erlang.system_info(:process_count) <= baseline + 5
 
 LoadGuide.Recorder.stop()
@@ -220,7 +218,7 @@ The small margin allows for unrelated VM processes. In a soak test, repeat the w
 
 - **Use a production release.** A development build or a test environment can change results.
 - **Turn on your production telemetry and logging.** They are part of the cost you will pay.
-- **Test durable Turns against your real store.** Include store latency, and include a restart with `Jido.activate_agent/4` at your Agent count. See [Shutdown and Recovery](shutdown-and-recovery.md).
+- **Test durable Turns against your real store.** Include store latency, and include a restart with `Jido.activate_agent/3` at your Agent count. See [Shutdown and Recovery](shutdown-and-recovery.md).
 - **Add failure to the load.** Kill workers during a run, slow your store, and watch what callers see.
 - **Change one thing per run.** Keep the seed and data set fixed where you can, and repeat each run to see its variation.
 

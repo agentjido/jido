@@ -4,6 +4,7 @@ Code.require_file("directive_agent.ex", __DIR__)
 defmodule Jido.Examples.Basic.DirectiveAgentTest do
   use Jido.Test.Agent.BasicSDKCase
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.DirectiveAgent, as: Agent
   alias Jido.Examples.DirectiveAgent.Effects
 

@@ -4,6 +4,7 @@ Code.require_file("two_step_rag.ex", __DIR__)
 defmodule Jido.Examples.RAG.TwoStepTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.RAG.TwoStep
   alias Jido.Examples.Support.OfflineInferenceClient

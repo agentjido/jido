@@ -93,27 +93,27 @@ Start a supervised ETS owner, then configure the adapter on the instance. A pers
 
 :ok = Jido.AgentServer.await_ready(invoice)
 
-{:ok, agent, _directives} = Jido.AgentServer.call(invoice, payment)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.call(invoice, payment)
 snapshot = Jido.AgentServer.snapshot(invoice)
 
-{agent.state, snapshot.state_version}
+{snapshot.agent.state, snapshot.agent_revision, snapshot.persistence_revision}
 ```
 
-The cell returns `{%{paid_cents: 250}, 1}`. Revision zero was written before `await_ready/1` returned. The successful Turn wrote revision one.
+The cell returns `{%{paid_cents: 250}, 1, 2}`. Revision zero was written before `await_ready/1` returned. The successful Turn wrote two revisions, one to accept the work and one to commit it, and it advanced the Agent revision to one.
 
 ## Restore from storage
 
-Read the record, hibernate the Agent, and thaw it. `Jido.thaw/4` starts a new process that requires the saved record.
+Read the record, stop the Agent, and thaw it. The commit already saved the record, so a stop does not need to write it again. `Jido.thaw/4` starts a new process that requires the saved record.
 
 ```elixir
-{:ok, stored, 1} =
+{:ok, stored, 2} =
   Jido.Persistence.load_agent_with_revision(
     AdaptersGuide.EtsJido,
     AdaptersGuide.Invoice,
     "inv-1001"
   )
 
-:ok = Jido.hibernate(AdaptersGuide.EtsJido, invoice)
+:ok = Jido.stop_agent(AdaptersGuide.EtsJido, invoice)
 
 {:ok, thawed} = Jido.thaw(AdaptersGuide.EtsJido, AdaptersGuide.Invoice, "inv-1001")
 :ok = Jido.AgentServer.await_ready(thawed)
@@ -153,15 +153,18 @@ file_store = {Jido.Persistence.File, path: path}
   )
 
 :ok = Jido.AgentServer.await_ready(invoice)
-{:ok, _agent, _directives} = Jido.AgentServer.call(invoice, payment)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.call(invoice, payment)
 :ok = Jido.stop_agent(AdaptersGuide.FileJido, invoice)
 Supervisor.stop(AdaptersGuide.FileJido)
 
-path |> Path.join("records/*.bin") |> Path.wildcard() |> length()
+records = path |> Path.join("records/*.bin") |> Path.wildcard()
+length(records) >= 2
 ```
 
-The cell returns `2`, one namespace manifest and one Agent record. Their names
-are hashes of the storage keys. A bounded radix index supports optional scan.
+The cell returns `true`. The directory holds one namespace manifest and one
+Agent record. It can also hold the execution keys of the finished Turn until
+Jido removes them after the Turn. File names are hashes of the storage keys.
+A bounded radix index supports optional scan.
 
 The instance is gone, but the record remains on disk. A new instance with the same namespace can read it:
 

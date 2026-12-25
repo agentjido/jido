@@ -5,6 +5,7 @@ defmodule Jido.Examples.Runtime.HeartbeatTest do
 
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent
   alias Jido.Examples.Heartbeat.{CustomAgent, DefaultAgent}

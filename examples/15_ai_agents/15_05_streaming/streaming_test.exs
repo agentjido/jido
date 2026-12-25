@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.StreamingTest do
   import Mimic
 
   @moduletag :integration
+  @moduletag :example
 
   setup :set_mimic_global
   setup :verify_on_exit!

@@ -7,6 +7,8 @@ defmodule Jido.Exec.Node.FlowTarget do
   alias Runic.Workflow
 
   @doc false
+  @spec call_body(struct(), term(), Runic.Workflow.SingleOutput.Context.t(), term()) ::
+          {:ok, term(), [term()]} | {:error, term()}
   def call_body(%{definition: %{call: %{kind: :flow} = call}} = node, params, context, _index) do
     with {:ok, instruction} <- Instruction.resolve(call.target, params) do
       run(instruction, context.runtime, node, node.child_workflow)
@@ -27,6 +29,7 @@ defmodule Jido.Exec.Node.FlowTarget do
   end
 
   @doc false
+  @spec run_prepared(Workflow.t(), term(), map(), struct()) :: {:ok, term(), [term()]} | {:error, term()}
   def run_prepared(workflow, params, run_context, node) do
     with :ok <- reject_wait(workflow, node) do
       execute(workflow, params, run_context, node)

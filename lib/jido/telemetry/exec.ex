@@ -70,6 +70,7 @@ defmodule Jido.Telemetry.Exec do
   # A synchronous start handler can wrap the Action body. The scope exits
   # in this process even if the handler is gone when the Action returns.
   @doc false
+  @spec scope_action(((-> term()) -> term())) :: :ok
   def scope_action(wrapper) when is_function(wrapper, 1) do
     if Process.get(@action_scope_key) == :pending, do: Process.put(@action_scope_key, wrapper)
     :ok

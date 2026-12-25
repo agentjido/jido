@@ -68,6 +68,7 @@ defmodule Jido.Plugin.Normalizer do
 
   # Normalize declaration syntax without loading current Plugin contracts.
   @doc false
+  @spec declarations(term()) :: {:ok, [{module(), keyword()}]} | {:error, Exception.t()}
   def declarations(values) when is_list(values) do
     with {:ok, values} <- normalize_specs(values, &declaration/1),
          do:

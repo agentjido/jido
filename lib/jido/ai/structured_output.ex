@@ -5,6 +5,8 @@ defmodule Jido.AI.StructuredOutput do
   alias Jido.Joi
   alias Jido.Joi.Schema
 
+  @spec generate_object(term(), term(), Joi.schema(), keyword()) ::
+          {:ok, %{object: term(), usage: map()}} | {:error, term()}
   def generate_object(model, messages, schema, opts) do
     # Keyword lookups take the first value, but request identity takes the
     # last one. Do not dispatch a request with two different meanings.
@@ -30,6 +32,7 @@ defmodule Jido.AI.StructuredOutput do
     end
   end
 
+  @spec json_schema(term()) :: {:ok, map()} | {:error, :invalid_object_schema}
   def json_schema(schema) do
     with :map <- Schema.kind(schema),
          {:ok, [_ | _]} <- Schema.fields(schema) do
@@ -41,6 +44,7 @@ defmodule Jido.AI.StructuredOutput do
     _error in [ArgumentError, Protocol.UndefinedError, FunctionClauseError] -> {:error, :invalid_object_schema}
   end
 
+  @spec normalize_schema(term()) :: {:ok, map()} | {:error, :invalid_object_schema}
   def normalize_schema(value) when is_map(value) and not is_struct(value) do
     with {:ok, encoded} <- Jason.encode(value, maps: :strict),
          {:ok, %{"type" => "object"} = wire} <- Jason.decode(encoded),
@@ -122,6 +126,7 @@ defmodule Jido.AI.StructuredOutput do
   # A custom client can return improper lists or other invalid JSON terms.
   # Keep encoder failures and their input out of the public error.
   @doc false
+  @spec encode_object(term()) :: {:ok, String.t()} | {:error, term()}
   def encode_object(object) do
     Jason.encode(object, maps: :strict)
   rescue

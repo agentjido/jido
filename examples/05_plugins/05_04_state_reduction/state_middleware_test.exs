@@ -3,6 +3,7 @@ Code.require_file("state_middleware.ex", __DIR__)
 defmodule Jido.Examples.Plugins.StateMiddlewareTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Plugins.StateMiddleware.Agent
   alias Jido.Signal
 

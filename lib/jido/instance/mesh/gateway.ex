@@ -26,6 +26,8 @@ defmodule Jido.Instance.Mesh.Gateway do
 
   # Only an Agent's current owner can send native execution operations.
   # Match the run to this exact Turn before accepting any child row IDs.
+  @spec execution(map(), node(), term(), non_neg_integer() | nil, term(), term()) ::
+          :ok | {:ok, term()} | {:error, term()}
   def execution(
         %{config: %{execution_layout: :native, store: {Ecto, opts}}} = s,
         host,
@@ -88,6 +90,8 @@ defmodule Jido.Instance.Mesh.Gateway do
   defp belongs?(_, _, _), do: false
 
   # Called only by the authority. Never give peers the underlying store options.
+  @spec execute(map(), node(), Store.key(), term()) ::
+          :ok | {:ok, Store.value(), Store.token()} | {:error, term()}
   def execute(s, _node, "jido:namespace:v3:" <> _ = key, :read), do: read(s, key, 0)
   def execute(s, _node, "jido:wake:v3:" <> _ = key, :read), do: read(s, key, 0)
 

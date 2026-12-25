@@ -3,6 +3,7 @@ Code.require_file("bus_publish_and_replay.ex", __DIR__)
 defmodule Jido.Examples.Signals.BusPublishAndReplayTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.BusPublishAndReplay, as: Example
   alias Jido.Signal.Bus

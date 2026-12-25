@@ -3,6 +3,7 @@ Code.require_file("commit_notifier.ex", __DIR__)
 defmodule Jido.Examples.Plugins.CommitNotifierTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Plugins.CommitNotifier.Agent

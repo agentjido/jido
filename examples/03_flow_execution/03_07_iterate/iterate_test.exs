@@ -3,6 +3,7 @@ Code.require_file("iterate.ex", __DIR__)
 defmodule Jido.Examples.Execution.IterateTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "one Iterate compiles to one Iterate node" do
     flow = Jido.Examples.Execution.Iterate

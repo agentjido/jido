@@ -19,6 +19,7 @@ defmodule Jido.Persistence.Ecto.Agents do
   end
 
   @doc false
+  @spec read_raw(Jido.Persistence.Config.t(), binary()) :: {:ok, map()} | {:error, term()}
   def read_raw(config, key) do
     case fetch(config, key, []) do
       {:ok, record, _condition} -> {:ok, record}
@@ -29,6 +30,7 @@ defmodule Jido.Persistence.Ecto.Agents do
 
   # The Mesh already decoded the record on read. Compare the token without
   # requiring retired code or repeating recovery on the write path.
+  @spec condition(Jido.Persistence.Config.t(), binary()) :: {:ok, {:token, binary()}} | {:error, term()}
   def condition(config, key) do
     with {:ok, row} <- read_row(config, key), do: {:ok, {:token, row.write_token}}
   end

@@ -4,6 +4,7 @@ Code.require_file("burst_buncher.ex", __DIR__)
 defmodule Jido.Examples.Runtime.BurstBuncherTest do
   use Jido.Test.Agent.Case
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :runtime
   @moduletag complexity: 2

@@ -8,6 +8,7 @@ defmodule Jido.Examples.OpenWorkflow.TriageTest do
   alias Triage.{Escalate, Workflow}
 
   @moduletag :integration
+  @moduletag :example
   @fixture Path.join(__DIR__, "fixtures/triage.yaml")
 
   test "the same imported Flow runs directly and on an Agent route", %{jido: jido} do

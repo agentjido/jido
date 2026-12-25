@@ -41,9 +41,11 @@ defmodule Jido.Telemetry.Semantic do
         }
 
   @doc false
+  @spec schema_version() :: pos_integer()
   def schema_version, do: @schema_version
 
   @doc false
+  @spec start([atom()], term(), term(), keyword()) :: span()
   def start(prefix, metadata, measurements \\ %{}, opts \\ []) do
     at = System.monotonic_time()
     metadata = safe_metadata(metadata)
@@ -83,6 +85,7 @@ defmodule Jido.Telemetry.Semantic do
   end
 
   @doc false
+  @spec finish(span() | nil, term(), term(), atom()) :: :ok
   def finish(span, metadata \\ %{}, measurements \\ %{}, ending \\ :stop)
   def finish(nil, _metadata, _measurements, _ending), do: :ok
 
@@ -112,6 +115,7 @@ defmodule Jido.Telemetry.Semantic do
   end
 
   @doc false
+  @spec point([atom()] | nil, term(), term(), keyword()) :: :ok
   def point(event, metadata, measurements \\ %{}, opts \\ []) do
     at = System.monotonic_time()
     metadata = safe_metadata(metadata)
@@ -130,6 +134,7 @@ defmodule Jido.Telemetry.Semantic do
   end
 
   @doc false
+  @spec with_span([atom()], term(), term(), (-> result), (result -> term())) :: result when result: term()
   def with_span(prefix, metadata, start_measurements, fun, result_measurements \\ fn _ -> %{} end) do
     span = start(prefix, metadata, start_measurements)
 
@@ -151,6 +156,7 @@ defmodule Jido.Telemetry.Semantic do
   end
 
   @doc false
+  @spec result_metadata(term()) :: map()
   def result_metadata(:ok), do: %{status: :ok}
   def result_metadata({:ok, _value}), do: %{status: :ok}
   def result_metadata({:ok, _value, _revision}), do: %{status: :ok}
@@ -164,12 +170,14 @@ defmodule Jido.Telemetry.Semantic do
   def result_metadata(_result), do: %{status: :ok}
 
   @doc false
+  @spec error_metadata(term()) :: map()
   def error_metadata(reason) do
     %{error_type: Error.type(reason), retryable?: Error.retryable?(reason)}
     |> maybe_put(:error_code, Error.code(reason))
   end
 
   @doc false
+  @spec normalize_metadata(term()) :: map()
   def normalize_metadata(metadata) do
     metadata
     |> safe_metadata()
@@ -177,6 +185,7 @@ defmodule Jido.Telemetry.Semantic do
   end
 
   @doc false
+  @spec normalize_measurements(term()) :: map()
   def normalize_measurements(measurements) when is_map(measurements) and not is_struct(measurements) do
     Enum.reduce(measurements, %{}, fn
       {key, value}, acc when key in @signed_measurements and is_integer(value) ->

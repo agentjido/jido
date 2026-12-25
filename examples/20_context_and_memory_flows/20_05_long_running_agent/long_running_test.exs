@@ -8,6 +8,7 @@ defmodule Jido.Examples.ContextMemory.LongRunningTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
   @moduletag :tmp_dir
 
   alias Jido.{AgentServer, Session, Thread}

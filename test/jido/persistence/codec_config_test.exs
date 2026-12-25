@@ -133,6 +133,124 @@ defmodule Jido.Persistence.CodecConfigTest do
     assert {:ok, ^events} = Inspector.read(config, key, full: true)
   end
 
+  test "inspection projects every execution record kind by shape", %{store: store} do
+    {:ok, config} = Config.open(store)
+    digest = :binary.copy(<<0xAB>>, 32)
+
+    events = [
+      %{"text" => 1, 2 => :non_string},
+      URI.parse("https://jido.run"),
+      {:ok, 1, 2},
+      [1, 2, 3],
+      "four",
+      :five,
+      6,
+      7.5
+    ]
+
+    for {key, value, expected} <- [
+          {"jido:execution:v3:shape:batches:1", events,
+           %{
+             kind: "execution_batch",
+             event_count: 8,
+             events: [
+               %{kind: "map", fields: ["[non-string-key]", "text"]},
+               %{
+                 kind: "struct",
+                 type: "Elixir.URI",
+                 fields: ["authority", "fragment", "host", "path", "port", "query", "scheme", "userinfo"]
+               },
+               %{kind: "tuple", size: 3},
+               %{kind: "list", size: 3},
+               %{kind: "binary", bytes: 4},
+               %{kind: "atom"},
+               %{kind: "integer"},
+               %{kind: "float"}
+             ]
+           }},
+          {"jido:execution:v3:shape:prepared", {:jido_execution_prepared, 3, %{secret: "VISIBLE"}},
+           %{kind: "execution_prepared", version: 3, value: %{kind: "map", fields: ["secret"]}}},
+          {"jido:execution:v3:shape:facts:one", {:jido_fact_value, 1, 0, digest, :full, "VISIBLE"},
+           %{
+             kind: "execution_fact",
+             version: 1,
+             sequence: 0,
+             digest: String.duplicate("ab", 32),
+             value: %{kind: "binary", bytes: 7}
+           }},
+          {"jido:execution:v3:shape:cursor", 12, 12}
+        ] do
+      put_record(config, key, value)
+      assert Inspector.read(config, key) == {:ok, expected}
+      assert Inspector.read(config, key, full: true) == {:ok, value}
+    end
+
+    for {key, value} <- [
+          {"jido:execution:v3:bad:batches:2", 3},
+          {"jido:execution:v3:bad:facts:3", 3},
+          {"jido:execution:v3:bad:other", [%{event: "started"}]},
+          {"jido:execution:v3:bad:map", %{event: "started"}},
+          {"jido:execution:v3:bad:facts:receipt", {:jido_tool_result, 1, "signature", [], "body"}},
+          {"jido:execution:v3:bad:result", {:jido_tool_result, 1, "signature", [], "body"}},
+          {"jido:execution:v3:bad:other-prepared", {:jido_execution_prepared, 3, %{}}},
+          {"jido:execution:v3:bad:facts:digest", {:jido_fact_value, 1, 0, "short", :full, 1}},
+          {"jido:execution:v3:bad:facts:index", {:jido_fact_value, 1, 0, digest, :full, 1}}
+        ] do
+      put_record(config, key, value)
+      assert Inspector.read(config, key) == {:error, :invalid_execution_checkpoint}, key
+    end
+  end
+
+  test "inspection validates wake records and namespace manifests", %{store: store} do
+    {:ok, config} = Config.open(store)
+
+    index = %{format: 3, buckets: %{"1" => [0]}}
+    shard = %{format: 3, bucket: 1, shard: 63, generation: 2, entries: [%{state: "VISIBLE"}]}
+    put_record(config, "jido:wake:v3:index", index)
+    put_record(config, "jido:wake:v3:shard", shard)
+
+    assert Inspector.read(config, "jido:wake:v3:index") == {:ok, index}
+    assert Inspector.read(config, "jido:wake:v3:shard") == {:ok, %{shard | entries: [%{state: "[REDACTED]"}]}}
+    assert Inspector.read(config, "jido:wake:v3:shard", full: true) == {:ok, shard}
+
+    for {key, value} <- [
+          {"jido:wake:v3:bad-format", %{format: 2, buckets: %{}}},
+          {"jido:wake:v3:bad-shard", %{shard | shard: 64}},
+          {"jido:wake:v3:bad-generation", %{shard | generation: 0}}
+        ] do
+      put_record(config, key, value)
+      assert Inspector.read(config, key) == {:error, :invalid_wake_record}
+    end
+
+    {:ok, manifest} = Codec.JSON.encode(%{format: 1, namespace: "manifest"})
+    assert :ok = Store.compare_and_swap(store, "jido:namespace:v3:manifest", :not_found, manifest)
+
+    assert Inspector.read(config, "jido:namespace:v3:manifest") ==
+             {:error, :invalid_persistence_namespace_manifest}
+
+    {:ok, io} = StringIO.open("")
+    assert {:error, :invalid_persistence_namespace_manifest} = Inspector.export_jsonl(config, "jido:namespace:", io)
+    assert {:error, :not_found} = Inspector.read(config, "jido:wake:v3:missing")
+  end
+
+  test "redaction replaces state, topology handoffs, and full execution values" do
+    digest = :binary.copy(<<1>>, 32)
+
+    assert Inspector.redact({:jido_execution_prepared, 3, %{secret: 1}}) ==
+             {:jido_execution_prepared, 3, "[REDACTED]"}
+
+    assert Inspector.redact({:jido_fact_value, 1, 4, digest, :full, %{secret: 1}}) ==
+             {:jido_fact_value, 1, 4, digest, :full, "[REDACTED]"}
+
+    assert Inspector.redact([
+             %{"state" => 1, topology_handoffs: [2], nested: {%{state: 3}, :keep}},
+             URI.parse("https://jido.run")
+           ]) == [
+             %{"state" => "[REDACTED]", topology_handoffs: "[REDACTED]", nested: {%{state: "[REDACTED]"}, :keep}},
+             URI.parse("https://jido.run")
+           ]
+  end
+
   test "inspection rejects invalid and old record formats", %{store: store} do
     {:ok, config} = Config.open(store)
     invalid_key = "jido:agent:v3:invalid"
@@ -207,5 +325,10 @@ defmodule Jido.Persistence.CodecConfigTest do
 
     assert {:error, {:invalid_persistence_struct_fields, "Elixir.URI"}} =
              truncated |> JSON.encode!() |> Codec.JSON.decode([])
+  end
+
+  defp put_record(config, key, value) do
+    {:ok, bytes} = Config.encode(config, value)
+    assert :ok = Store.compare_and_swap(config.store, key, :not_found, bytes)
   end
 end

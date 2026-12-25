@@ -3,6 +3,7 @@ Code.require_file("checkpoint_portability_probe.ex", __DIR__)
 defmodule Jido.Examples.Persistence.PortableCheckpointTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Persistence.PortableCheckpoint, as: Probe
   alias Jido.Persistence

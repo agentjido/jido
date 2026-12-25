@@ -394,6 +394,8 @@ defmodule Jido.Instance.ContractTest do
     assert Jido.whereis_agent(TestInstance, "shared", partition: "blue") == blue
     assert Jido.list_agents(TestInstance) == [{"shared", plain}]
     assert Jido.list_agents(TestInstance, partition: "blue") == [{"shared", blue}]
+    assert Jido.resident_agent_count(TestInstance) == 1
+    assert Jido.resident_agent_count(TestInstance, partition: "blue") == 1
   end
 
   @tag obligation: "jido.instance.I5"

@@ -40,6 +40,7 @@ defmodule Jido.Plugin.SensorManager.Start do
   end
 
   @doc false
+  @spec validate_tag(term()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_tag(nil), do: invalid("Sensor tag must not be nil", %{tag: nil})
 
   def validate_tag(tag) do

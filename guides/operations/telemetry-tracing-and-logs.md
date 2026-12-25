@@ -82,7 +82,7 @@ end
 {:ok, _pid} = Jido.start_link(name: TelemetryGuide.Jido)
 {:ok, ticket} = Jido.start_agent(TelemetryGuide.Jido, TelemetryGuide.Ticket, id: "ticket-1")
 
-{:ok, _agent, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(ticket, TelemetryGuide.Ticket.update_signal!(%{subject: "private text"}))
 
 {turn_measurements, turn_metadata} =
@@ -127,7 +127,7 @@ traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
 %{"traceparent" => ^traceparent} = traced.extensions
 
-{:ok, _agent, []} = Jido.AgentServer.call(ticket, traced)
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Jido.AgentServer.call(ticket, traced)
 
 receive do
   {[:jido, :agent_server, :turn, :stop], _measurements, metadata} ->
@@ -207,7 +207,7 @@ To alert on these, count `[:jido, :ai, :limit, :exceeded]` by its `limit` field.
 
 Today this override applies only to persistence operations, because they are the only events that carry their instance. Turn and effect events follow the global mode. To see Turn events, set `semantic_log_mode` for the node.
 
-The AgentServer option `debug: true` is separate. It keeps Turn history for `Jido.AgentServer.history/1`, and it does not change logging.
+An AgentServer keeps no Turn history. `Jido.AgentServer.status/2` reports the outcome of the last Turn in `last_outcome`. Use Telemetry handlers to record every Turn.
 
 ## Next steps
 

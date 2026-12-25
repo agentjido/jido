@@ -4,6 +4,7 @@ Code.require_file("../support/worker.ex", __DIR__)
 defmodule Jido.Examples.OwnershipTransferTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   import Jido.Test.Eventually
 

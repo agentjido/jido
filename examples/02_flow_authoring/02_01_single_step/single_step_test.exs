@@ -3,6 +3,7 @@ Code.require_file("single_step.ex", __DIR__)
 defmodule Jido.Examples.Compilation.SingleStepTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "builds one canonical component with no dependencies" do
     module = Jido.Examples.Compilation.SingleStep

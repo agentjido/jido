@@ -3,6 +3,7 @@ Code.require_file("signal_envelope.ex", __DIR__)
 defmodule Jido.Examples.Signals.SignalEnvelopeTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.SignalEnvelope.OrderSubmitted
 

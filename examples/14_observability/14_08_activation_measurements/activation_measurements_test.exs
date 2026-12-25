@@ -5,6 +5,7 @@ defmodule Jido.Examples.Observability.ActivationMeasurementsTest do
   use ExUnit.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer.Status
   alias Jido.Examples.Observability.ActivationMeasurements

@@ -4,6 +4,7 @@ defmodule Jido.Examples.Durable.TopologyHandoffTest do
   use Jido.Test.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
   @moduletag :tmp_dir
 
   alias Jido.AgentServer, as: Server

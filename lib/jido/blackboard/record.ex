@@ -8,6 +8,10 @@ defmodule Jido.Blackboard.Record do
   @format 1
   @deleted {@format, :deleted}
 
+  @type board_record() :: {Config.t(), String.t()}
+  @type data() :: %{generation: String.t(), version: non_neg_integer(), values: %{optional(String.t()) => term()}}
+
+  @spec configure(atom() | nil, Address.t(), String.t()) :: {:ok, board_record()} | {:error, term()}
   def configure(instance, %Address{} = address, name) do
     case Persistence.resolve_config(:inherit, instance) do
       {:ok, %Config{} = profile} -> {:ok, {profile, key(address, name)}}
@@ -16,6 +20,7 @@ defmodule Jido.Blackboard.Record do
     end
   end
 
+  @spec open(board_record() | nil, data()) :: {:ok, data()} | {:error, term()}
   def open(nil, data), do: {:ok, data}
 
   def open(record, initial) do
@@ -32,6 +37,8 @@ defmodule Jido.Blackboard.Record do
     end
   end
 
+  @spec commit(board_record() | nil, data(), data()) ::
+          :ok | {:error, :conflict | :unavailable | :invalid_request | :indeterminate}
   def commit(nil, _current, _next), do: :ok
 
   def commit(record, current, next) do
@@ -43,6 +50,7 @@ defmodule Jido.Blackboard.Record do
     end
   end
 
+  @spec read(board_record()) :: {:ok, data(), Store.condition()} | {:error, term()}
   def read({%Config{} = profile, key}) do
     with {:ok, bytes, condition} <- Store.read(profile.store, key),
          {:ok, term} <- Config.decode(profile, bytes) do
@@ -50,6 +58,8 @@ defmodule Jido.Blackboard.Record do
     end
   end
 
+  @spec delete(board_record(), (-> boolean())) ::
+          :ok | {:error, :not_found | :unavailable | :conflict | :invalid_request | :indeterminate}
   def delete(record, still_owns_instance?) do
     case read(record) do
       {:ok, _snapshot, condition} ->

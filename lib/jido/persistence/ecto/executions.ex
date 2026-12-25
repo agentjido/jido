@@ -14,6 +14,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
     # Discovery reads direct executions only. Keep it separate from the Mesh
     # gateway, where access is granted for one exact execution key at a time.
+    @spec discover(module(), String.t(), keyword(), map()) :: {:ok, [map()]}
     def discover(repo, source, opts, page) do
       names = Execution.tables(source, repo.__adapter__())
       namespace = AgentRow.text(page.namespace)
@@ -70,6 +71,7 @@ if Code.ensure_loaded?(Ecto.Query) and Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
     # Each operation carries the exact execution key. A run ID identifies one
     # lifetime of that key. A delete and a subsequent start cannot share rows.
+    @spec run(module(), String.t(), keyword(), binary() | nil, term()) :: :ok | {:ok, term()} | {:error, term()}
     def run(repo, source, opts, key, request) do
       names = Execution.tables(source, repo.__adapter__())
 

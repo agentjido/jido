@@ -3,6 +3,7 @@ Code.require_file("deliberation.ex", __DIR__)
 defmodule Jido.Examples.DeliberationTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   @lee %{id: "Lee", finding: "fast", requires: "accessible"}
   @sam %{id: "Sam", finding: "accessible", requires: "fast"}

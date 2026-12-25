@@ -48,11 +48,14 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec reject_turn(:gen_statem.event_type(), term(), map(), pid() | nil) ::
+          {:keep_state, map(), [:gen_statem.reply_action()]}
   def reject_turn(type, reason, data, reply_gate) do
     ReplyGate.done(reply_gate)
     {:keep_state, data, turn_rejection(type, reason, data)}
   end
 
+  @spec turn_rejection(:cast | {:call, :gen_statem.from()}, term(), map()) :: [:gen_statem.reply_action()]
   def turn_rejection(:cast, reason, data) do
     Logger.warning("AgentServer cast dropped", agent_id: data.agent.id, reason: reason)
     []
@@ -60,6 +63,8 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   def turn_rejection({:call, from}, reason, _data), do: Projection.reply(from, {:error, reason})
 
+  @spec reject_postponed_turn(:gen_statem.event_type(), term(), term(), map(), pid() | nil) ::
+          {:keep_state, map(), [:gen_statem.reply_action()]}
   def reject_postponed_turn(type, token, reason, data, reply_gate) do
     {request, postponed} = Map.pop(data.postponed, token)
     data = %{data | postponed: postponed}
@@ -70,6 +75,8 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec handle_turn(:gen_statem.event_type(), tuple(), atom(), map()) ::
+          :gen_statem.event_handler_result(atom())
   def handle_turn(
         type,
         {:turn, token, _signal, _context, _deadline, reply_gate, _result_handoff},
@@ -195,6 +202,16 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec accept_topology_handoff(
+          :gen_statem.from(),
+          term(),
+          term(),
+          term(),
+          term(),
+          Agent.Address.t() | true,
+          atom(),
+          map()
+        ) :: :gen_statem.event_handler_result(atom())
   def accept_topology_handoff(
         from,
         id,
@@ -235,6 +252,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     is_atom(origin) and is_integer(expires) and (sender == true or is_struct(sender, Agent.Address))
   end
 
+  @spec handle_operation_reply(atom(), term(), map()) :: :gen_statem.event_handler_result(atom())
   def handle_operation_reply(phase, result, %{active: %{operation: operation}} = data) do
     completion = Execution.complete_operation(operation)
     data = put_in(data.active.operation, nil)
@@ -270,6 +288,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec turn_timeout(String.t(), atom(), map()) :: :gen_statem.event_handler_result(atom())
   def turn_timeout(id, phase, data) do
     cond do
       data.active.deadline == :infinity ->
@@ -286,6 +305,8 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec start_turn(:cast | {:call, :gen_statem.from()}, Signal.t(), map(), map(), tuple(), pid() | nil) ::
+          {:next_state, atom(), map()}
   def start_turn(type, signal, context, data, mode, reply_gate \\ nil) do
     data = Activation.cancel_idle(data)
 
@@ -422,6 +443,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec abort_turn(atom(), map(), term()) :: :gen_statem.event_handler_result(atom())
   def abort_turn(phase, %{active: %{persisted: true, durable_finalized: false}} = data, reason) do
     Execution.shutdown_operation(data.active.operation)
 
@@ -469,6 +491,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     Execution.cleanup(put_in(data.active.abort_reason, reason), nil)
   end
 
+  @spec stop_durable(map(), term()) :: :gen_statem.event_handler_result(atom())
   def stop_durable(data, reason) do
     if Activation.reconciliation_failure?(reason) do
       fault_durable(data, reason)
@@ -477,6 +500,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec stop_failed(map(), term(), atom()) :: :gen_statem.event_handler_result(atom())
   def stop_failed(data, _error, :effects) do
     Execution.shutdown_operation(data.active.operation)
     data = record_effects(data, :indeterminate)
@@ -505,6 +529,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     {:stop_and_reply, {:shutdown, :execution_lifecycle_failed}, replies, data}
   end
 
+  @spec before_commit_timed_out(map()) :: :gen_statem.event_handler_result(atom())
   def before_commit_timed_out(%{persistence: persistence} = data) when persistence in [nil, false],
     do: stop_durable(data, :indeterminate)
 
@@ -513,11 +538,13 @@ defmodule Jido.AgentServer.Worker.Turns do
     reject_commit(put_in(data.active.operation, nil), :before_commit_timeout)
   end
 
+  @spec effect_timed_out(map()) :: :gen_statem.event_handler_result(atom())
   def effect_timed_out(data) do
     Execution.shutdown_operation(data.active.operation)
     finish_effects(put_in(data.active.operation, nil), :timed_out)
   end
 
+  @spec next_effect(map()) :: :gen_statem.event_handler_result(atom())
   def next_effect(data) do
     active = data.active
 
@@ -553,6 +580,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec cancel_pending_handoff(map(), map(), :gen_statem.from()) :: :gen_statem.event_handler_result(atom())
   def cancel_pending_handoff(data, pending, cancel_from) do
     active = %{pending.active | cancel_waiters: [cancel_from | pending.active.cancel_waiters]}
 
@@ -1210,6 +1238,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  @spec record_outcome(map(), atom(), atom(), boolean(), non_neg_integer()) :: map()
   def record_outcome(data, status, stage, committed, count) do
     active = data.active
     outcome = Lifecycle.outcome(active, data.state_version, status, stage, committed, count)
@@ -1233,6 +1262,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     |> put_in([:active, :outcome], outcome)
   end
 
+  @spec record_effects(map(), atom()) :: map()
   def record_effects(data, status) do
     active = data.active
     outcome = Effects.outcome(active, data.state_version, status)

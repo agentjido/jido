@@ -50,31 +50,43 @@ defmodule Jido.Agent.Extension do
         sections: unquote(Keyword.get(opts, :sections, [])),
         imports: unquote(Keyword.get(opts, :imports, []))
 
+      @spec id() :: String.t()
       def id, do: unquote(Keyword.get(opts, :id, Atom.to_string(__CALLER__.module)))
+      @spec vsn() :: pos_integer()
       def vsn, do: unquote(Keyword.get(opts, :vsn, 1))
 
       @doc false
+      @spec __jido_catalog_manifest__() :: %{id: String.t(), vsn: pos_integer(), target: module()}
       def __jido_catalog_manifest__ do
         %{id: id(), vsn: vsn(), target: __MODULE__}
       end
 
+      @spec lower(map(), map()) :: {:ok, map()} | {:error, term()}
       def lower(_dsl, config), do: {:ok, config}
 
+      @spec normalize(map()) :: {:ok, map()} | {:error, term()}
       def normalize(data) do
         with :ok <- Jido.Agent.Schema.plain_map(data),
              :ok <- Jido.Agent.Schema.static(data),
              do: {:ok, data}
       end
 
+      @spec verify(map(), map()) :: :ok | {:error, term()}
       def verify(_data, _definition), do: :ok
+      @spec derive_routes(map()) :: [map()]
       def derive_routes(_data), do: []
+      @spec endpoint_kinds() :: [atom()]
       def endpoint_kinds, do: []
+      @spec endpoints(map()) :: [map()]
       def endpoints(_data), do: []
+      @spec verify_connection(map(), map()) :: :ok | {:error, term()}
       def verify_connection(_data, _connection), do: :ok
 
+      @spec encode_authoring_data(map(), Jido.Catalog.source()) :: {:ok, term()} | {:error, term()}
       def encode_authoring_data(data, registry),
         do: Jido.Codec.Value.encode(data, registry)
 
+      @spec decode_authoring_data(term(), Jido.Catalog.source()) :: {:ok, term()} | {:error, term()}
       def decode_authoring_data(data, registry),
         do: Jido.Codec.Value.decode(data, registry)
 
@@ -105,6 +117,7 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec providers(term()) :: {:ok, [module()]} | {:error, term()}
   def providers(providers) do
     with {:ok, providers} <- Schema.list(providers, &provider/1),
          :ok <- Schema.unique(providers, & &1),
@@ -115,12 +128,14 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec unique_ids([module()]) :: :ok | {:error, term()}
   def unique_ids(providers) do
     with {:ok, ids} <- Schema.list(providers, &invoke(&1, :id, [], :id)),
          do: Schema.unique(ids, & &1)
   end
 
   @doc false
+  @spec provider(term()) :: {:ok, module()} | {:error, Error.ValidationError.t()}
   def provider(module) when is_atom(module) and module not in [nil, true, false] do
     required_callbacks =
       __MODULE__.behaviour_info(:callbacks) -- __MODULE__.behaviour_info(:optional_callbacks)
@@ -168,6 +183,7 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec normalize(term()) :: {:ok, [map()]} | {:error, term()}
   def normalize(entries) do
     with {:ok, entries} <- Schema.list(entries, &entry/1),
          {:ok, _} <- providers(Enum.map(entries, & &1.provider)),
@@ -205,6 +221,7 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec lower(term(), term()) :: {:ok, [map()]} | {:error, term()}
   def lower(declarations, dsl) do
     with :ok <- Schema.plain_map(dsl),
          {:ok, declarations} <- Schema.list(declarations, &validate_declaration/1) do
@@ -228,11 +245,13 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec verify([map()], map()) :: :ok | {:error, term()}
   def verify(entries, definition) do
     verify_entries(entries, :verify, definition)
   end
 
   @doc false
+  @spec route_contributions([map()]) :: {:ok, [map()]} | {:error, term()}
   def route_contributions(entries) do
     with {:ok, groups} <- Schema.list(entries, &entry_routes/1) do
       {:ok,
@@ -272,6 +291,7 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec stored_routes([map()], [map()]) :: {:ok, [map()]} | {:error, term()}
   def stored_routes(entries, routes) do
     with {:ok, contributions} <- route_contributions(entries),
          {:ok, contributions} <- normalize_derived_routes(contributions) do
@@ -309,6 +329,7 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec endpoints([map()]) :: {:ok, [map()]} | {:error, term()}
   def endpoints(entries) do
     with {:ok, groups} <-
            Schema.list(entries, &invoke(&1.provider, :endpoints, [&1.data], :list)),
@@ -316,6 +337,7 @@ defmodule Jido.Agent.Extension do
   end
 
   @doc false
+  @spec verify_connection([map()], map()) :: :ok | {:error, term()}
   def verify_connection(entries, connection) do
     verify_entries(entries, :verify_connection, connection)
   end

@@ -5,6 +5,7 @@ defmodule Jido.Examples.Observability.FailedTurnTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Observability.FailedTurn.Agent

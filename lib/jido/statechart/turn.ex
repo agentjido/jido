@@ -729,6 +729,7 @@ defmodule Jido.Statechart.Turn do
     output(result("stabilize"))
   end
 
+  @spec run(map(), term(), map(), term(), list()) :: {:ok, map(), [term()], map()} | {:error, term()}
   def run(chart, registry, session, input_event, finalize \\ []) do
     {event, internal} =
       case input_event do

@@ -25,7 +25,8 @@ defmodule Jido do
 
       children = [MyApp.Jido]
 
-  Start and manage Agents:
+  Start and manage Agents. `MyAgent` is a module that uses `Jido.Agent`; see
+  [Build Your First Agent](first-agent.html):
 
       {:ok, pid} = Jido.start_agent(MyApp.Jido, MyAgent, id: "agent-1")
       pid = Jido.whereis_agent(MyApp.Jido, "agent-1")
@@ -202,7 +203,8 @@ defmodule Jido do
       {:ok, _} = Jido.start()
       {:ok, pid} = Jido.start_agent(Jido.Default, MyAgent)
 
-      # With custom options
+      # With custom options, in a VM where the default instance is not running
+      :ok = Jido.stop()
       {:ok, _} = Jido.start(max_tasks: 2000)
 
   ## Options
@@ -288,6 +290,10 @@ defmodule Jido do
       nil -> :ok
       pid -> Supervisor.stop(pid)
     end
+  catch
+    # The instance stopped between the lookup and the stop request.
+    :exit, :noproc -> :ok
+    :exit, {:noproc, _details} -> :ok
   end
 
   # ---------------------------------------------------------------------------
@@ -575,7 +581,12 @@ defmodule Jido do
   def reconcile_agent(instance, %Address{} = address, opts \\ []),
     do: AddressRuntime.reconcile_agent(instance, address, opts)
 
-  @doc "Upgrades one inactive durable Agent and replaces its active activation."
+  @doc """
+  Upgrades the saved record of one durable Agent with an upgrade Action.
+
+  An idle running Agent is stopped first and activated again after the upgrade.
+  A recovering or passivating Agent returns `{:error, :agent_busy}`.
+  """
   @spec upgrade_agent(atom(), Address.t(), term(), keyword()) :: {:ok, Address.t()} | {:error, term()}
   def upgrade_agent(instance, %Address{} = address, action, opts \\ []),
     do: AddressRuntime.upgrade_agent(instance, address, action, opts)
@@ -753,9 +764,16 @@ defmodule Jido do
     end
   end
 
-  @doc "Stops an Agent with options in the selected Jido instance."
+  @doc """
+  Stops an Agent with options in the selected Jido instance.
+
+  Returns `{:error, :not_found}` when no Agent in the selected partition owns
+  the ID or server, and `{:error, :timeout}` when the server does not answer. A clustered instance that is not this Agent's home returns
+  `{:error, :cluster_not_home}` or `{:error, :cluster_unavailable}`. Errors from
+  `Jido.AgentServer.stop/3` pass through unchanged.
+  """
   @spec stop_agent(atom(), Jido.AgentServer.server() | String.t(), keyword()) ::
-          :ok | {:error, :not_found | Jido.Error.ValidationError.t()}
+          :ok | {:error, term()}
   def stop_agent(instance, pid_or_id, opts \\ [])
 
   def stop_agent(instance, id, opts)
@@ -787,6 +805,7 @@ defmodule Jido do
     :exit, :noproc -> {:error, :not_found}
     :exit, {:noproc, _details} -> {:error, :not_found}
     :exit, {:normal, _details} -> :ok
+    :exit, {:timeout, _details} -> {:error, :timeout}
   end
 
   def stop_agent(_instance, id, opts),
@@ -899,16 +918,20 @@ defmodule Jido do
   @spec thaw(atom(), module(), String.t(), keyword()) ::
           DynamicSupervisor.on_start_child()
   def thaw(instance, agent_module, agent_id, opts \\ [])
+
+  def thaw(instance, agent_module, agent_id, opts)
       when is_atom(instance) and is_atom(agent_module) and is_binary(agent_id) and
              is_list(opts) do
     opts =
       opts
       |> Keyword.put(:id, agent_id)
-      |> Keyword.put_new(:persistence, :inherit)
       |> Keyword.put(:persistence_mode, :restore)
 
     start_agent(instance, agent_module, opts)
   end
+
+  def thaw(_instance, agent_module, agent_id, opts),
+    do: Options.invalid_runtime_input(:thaw, %{agent_module: agent_module, id: agent_id, opts: opts})
 
   defp owned_agent_server(instance, server, opts) do
     with true <- not is_nil(instance),

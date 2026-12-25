@@ -3,6 +3,7 @@ Code.require_file("typed_command_agent.ex", __DIR__)
 defmodule Jido.Examples.Basic.TypedCommandAgentTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Error.ValidationError, as: Error
   alias Jido.Examples.TypedCommandAgent, as: Agent
 

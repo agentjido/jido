@@ -7,6 +7,7 @@ defmodule Jido.Examples.Statechart.ReservationTest do
   alias Jido.Statechart
 
   @moduletag :integration
+  @moduletag :example
   @hold_duration "500ms"
 
   test "confirmation cancels the deadline while an unconfirmed reservation expires", %{jido: jido} do

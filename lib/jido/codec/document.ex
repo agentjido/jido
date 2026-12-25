@@ -38,15 +38,19 @@ defmodule Jido.Codec.Document do
   end
 
   @doc false
+  @spec default_maximum_json_bytes() :: pos_integer()
   def default_maximum_json_bytes, do: @default_maximum_json_bytes
 
   @doc false
+  @spec maximum_depth() :: pos_integer()
   def maximum_depth, do: @maximum_depth
 
   @doc false
+  @spec maximum_collection_size() :: pos_integer()
   def maximum_collection_size, do: @maximum_collection_size
 
   @doc false
+  @spec maximum_document_nodes() :: pos_integer()
   def maximum_document_nodes, do: @maximum_document_nodes
 
   @doc "Parses one bounded JSON document without losing duplicate-key information."

@@ -72,6 +72,7 @@ defmodule Jido.AgentServer.Status do
         }
 
   @doc false
+  @spec new(atom(), map()) :: t()
   def new(runtime_phase, data) do
     %__MODULE__{
       agent_address: data.agent_address,
@@ -94,6 +95,7 @@ defmodule Jido.AgentServer.Status do
   end
 
   @doc false
+  @spec passivated(Address.t(), non_neg_integer(), non_neg_integer() | nil, map() | nil) :: t()
   def passivated(address, agent_revision, persistence_revision, turn) do
     %__MODULE__{
       agent_address: address,
@@ -115,6 +117,7 @@ defmodule Jido.AgentServer.Status do
   end
 
   @doc false
+  @spec process_neutral?(term()) :: boolean()
   def process_neutral?(value) when is_pid(value) or is_port(value) or is_reference(value), do: false
   def process_neutral?(value) when is_function(value), do: false
   def process_neutral?([]), do: true

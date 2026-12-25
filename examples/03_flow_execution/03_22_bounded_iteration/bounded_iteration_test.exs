@@ -3,6 +3,7 @@ Code.require_file("bounded_iteration.ex", __DIR__)
 defmodule Jido.Examples.Workflow.BoundedIterationTest do
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.BoundedIteration, as: Example
 

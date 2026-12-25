@@ -6,6 +6,7 @@ defmodule Jido.Persistence.ContinuationStore.BinaryDictionary do
 
   @tag :jido_execution_dictionary
 
+  @spec identity_patterns(term()) :: [binary()]
   def identity_patterns(value) do
     value
     |> collect_identities(MapSet.new())
@@ -15,6 +16,7 @@ defmodule Jido.Persistence.ContinuationStore.BinaryDictionary do
     end)
   end
 
+  @spec encode(binary(), [binary()]) :: {:ok, binary()} | {:error, term()}
   def encode(bytes, []), do: {:ok, bytes}
 
   def encode(bytes, patterns) do
@@ -42,6 +44,7 @@ defmodule Jido.Persistence.ContinuationStore.BinaryDictionary do
     end
   end
 
+  @spec unpack(term()) :: {:ok, binary()} | {:error, :invalid_execution_checkpoint}
   def unpack({@tag, 1, entries, parts}) when is_tuple(entries) and is_list(parts) do
     if List.improper?(parts) or not Enum.all?(Tuple.to_list(entries), &is_binary/1) do
       {:error, :invalid_execution_checkpoint}

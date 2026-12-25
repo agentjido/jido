@@ -7,6 +7,31 @@ if Code.ensure_loaded?(Ecto.Schema) do
     """
     use Ecto.Schema
 
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            run_id: binary() | nil,
+            key: binary() | nil,
+            namespace: String.t() | nil,
+            execution_id: String.t() | nil,
+            execution_kind: String.t() | nil,
+            partition: String.t() | nil,
+            agent_id: String.t() | nil,
+            flow_module: String.t() | nil,
+            flow_fingerprint: String.t() | nil,
+            revision: integer() | nil,
+            write_token: binary() | nil,
+            status: String.t() | nil,
+            next_wake_at: integer() | nil,
+            input: map() | nil,
+            recovery: binary() | nil,
+            digest: binary() | nil,
+            result: map() | nil,
+            error: String.t() | nil,
+            completed_at: DateTime.t() | nil,
+            inserted_at: DateTime.t() | nil,
+            updated_at: DateTime.t() | nil
+          }
+
     @primary_key {:run_id, :binary, autogenerate: false}
     schema "jido_executions" do
       field(:key, :binary)
@@ -56,6 +81,18 @@ if Code.ensure_loaded?(Ecto.Schema) do
   defmodule Jido.Persistence.Ecto.ExecutionCheckpoint do
     @moduledoc false
     use Ecto.Schema
+
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            run_id: binary() | nil,
+            revision: integer() | nil,
+            write_token: binary() | nil,
+            event_count: integer() | nil,
+            events: binary() | nil,
+            digest: binary() | nil,
+            inserted_at: DateTime.t() | nil
+          }
+
     @primary_key false
     schema "jido_execution_checkpoints" do
       field(:run_id, :binary, primary_key: true)
@@ -71,6 +108,18 @@ if Code.ensure_loaded?(Ecto.Schema) do
   defmodule Jido.Persistence.Ecto.ExecutionFact do
     @moduledoc false
     use Ecto.Schema
+
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            run_id: binary() | nil,
+            fact_hash: binary() | nil,
+            revision: integer() | nil,
+            step_name: String.t() | nil,
+            value: map() | nil,
+            recovery: binary() | nil,
+            digest: binary() | nil
+          }
+
     @primary_key false
     schema "jido_execution_facts" do
       field(:run_id, :binary, primary_key: true)
@@ -86,6 +135,22 @@ if Code.ensure_loaded?(Ecto.Schema) do
   defmodule Jido.Persistence.Ecto.ExecutionWait do
     @moduledoc false
     use Ecto.Schema
+
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            run_id: binary() | nil,
+            fact_hash: binary() | nil,
+            revision: integer() | nil,
+            wait_id: String.t() | nil,
+            kind: String.t() | nil,
+            deadline: integer() | nil,
+            signal_id: String.t() | nil,
+            accepted_at: integer() | nil,
+            value: map() | nil,
+            recovery: binary() | nil,
+            digest: binary() | nil
+          }
+
     @primary_key false
     schema "jido_execution_waits" do
       field(:run_id, :binary, primary_key: true)
@@ -105,6 +170,18 @@ if Code.ensure_loaded?(Ecto.Schema) do
   defmodule Jido.Persistence.Ecto.ExecutionToolReceipt do
     @moduledoc false
     use Ecto.Schema
+
+    @type t() :: %__MODULE__{
+            __meta__: Ecto.Schema.Metadata.t(),
+            run_id: binary() | nil,
+            slot: binary() | nil,
+            signature: binary() | nil,
+            result: map() | nil,
+            recovery: binary() | nil,
+            digest: binary() | nil,
+            inserted_at: DateTime.t() | nil
+          }
+
     @primary_key false
     schema "jido_execution_tool_receipts" do
       field(:run_id, :binary, primary_key: true)

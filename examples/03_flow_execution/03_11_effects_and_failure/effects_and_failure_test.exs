@@ -3,6 +3,7 @@ Code.require_file("effects_and_failure.ex", __DIR__)
 defmodule Jido.Examples.Execution.EffectsAndFailureTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "Exec returns ordered effects and one normalized failure" do
     success = Jido.Examples.Execution.EffectsAndFailure.Success

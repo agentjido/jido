@@ -39,6 +39,7 @@ defmodule Jido.BehaviorTree.Skill do
   defstruct Joi.struct_fields(@schema)
 
   @doc "Returns the Joi schema for this module"
+  @spec schema() :: Joi.schema()
   def schema, do: @schema
 
   @doc """

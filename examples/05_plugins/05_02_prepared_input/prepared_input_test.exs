@@ -3,6 +3,7 @@ Code.require_file("prepared_input.ex", __DIR__)
 defmodule Jido.Examples.Plugins.PreparedInputTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Plugins.PreparedInput.Agent
   alias Jido.Signal
 

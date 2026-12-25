@@ -14,6 +14,10 @@ defmodule Jido.Persistence.ContinuationStore do
   @fact_version 1
   @recent_facts 16
 
+  @type execution_id ::
+          {:jido_execution, String.t() | nil, String.t() | :durable | nil, String.t() | :flow, String.t()}
+  @type profile :: Config.t() | Native.t()
+
   # Durable Flow Turns use the Agent persistence adapter. Ordinary Turns save
   # no graph.
   @impl true
@@ -44,9 +48,12 @@ defmodule Jido.Persistence.ContinuationStore do
   def load_fact(hash, {id, %Config{} = profile}), do: read_fact(profile, id, hash)
   def load_fact(hash, {id, jido}), do: load_fact(id, hash, jido)
 
+  @spec read_fact(profile(), execution_id(), term()) :: {:ok, term()} | {:error, term()}
   def read_fact(%Native{id: id} = scope, id, hash), do: Native.read_fact(scope, hash)
   def read_fact(%Config{} = profile, id, hash), do: load_fact_value(profile, id, hash)
 
+  @spec claim(atom(), execution_id(), term(), term(), term()) ::
+          {:new, profile(), map()} | :lookup | :aborted | {:error, term()}
   def claim(jido, id, %Config{execution_layout: :native} = config, _metadata, execution) do
     with_collection_lock(jido, id, fn ->
       case Native.insert(config, id, execution) do
@@ -83,6 +90,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   def claim(_, _, _, _, _), do: :lookup
 
+  @spec direct_profile(Config.t(), execution_id(), term(), :read | :write) :: {:ok, profile()} | {:error, term()}
   def direct_profile(%Config{execution_layout: :native} = config, id, _metadata, access),
     do: Native.open(config, id, access)
 
@@ -113,6 +121,7 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
+  @spec register(atom(), execution_id(), term(), pid()) :: :ok | :aborted | {:error, term()}
   def register(jido, id, config, owner \\ self())
 
   def register(jido, id, %Native{id: id} = scope, owner) do
@@ -125,6 +134,7 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
+  @spec register_new(atom(), execution_id(), pid(), map()) :: :ok | :aborted | {:error, term()}
   def register_new(jido, id, owner, entry) do
     with_collection_lock(jido, id, fn -> RuntimeStore.put(jido, __MODULE__, id, {owner, entry}) end)
   end
@@ -132,6 +142,7 @@ defmodule Jido.Persistence.ContinuationStore do
   defp registration_entry(profile, catalogue),
     do: %{config: profile, catalogue: catalogue, facts: [], binary_sources: []}
 
+  @spec release_registration(atom(), execution_id()) :: :ok | {:error, :not_running | :timeout}
   def release_registration(jido, id), do: RuntimeStore.delete_owned(jido, __MODULE__, id, self())
 
   defp register_native(jido, id, scope, owner) do
@@ -165,6 +176,8 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
+  @spec tool_recorder(atom(), execution_id()) :: (term(), term(), (-> {map(), list()}) ->
+                                                    {:ok, {map(), list()}} | {:error, term()})
   def tool_recorder(jido, id) do
     # The recorder can outlive its Worker in an asynchronous tool task.
     expected =
@@ -305,6 +318,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   defp tool_hash(slot), do: {:jido_tool_result, slot}
 
+  @spec prepare(atom(), execution_id(), map()) :: :ok | {:error, term()}
   def prepare(jido, id, value) do
     case registration(jido, id) do
       {:ok, owner, %{config: %Native{} = scope} = entry} ->
@@ -395,6 +409,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   # Terminal checkpoint collection is best effort. A failed physical delete
   # must not change a Turn result which is already durable in the Agent record.
+  @spec collect(atom(), execution_id(), (-> term())) :: :ok | {:error, term()}
   def collect(jido, id, on_collected \\ fn -> :ok end) do
     case RuntimeStore.fetch(jido, __MODULE__, id) do
       {:ok, {owner, %{config: config}}} when owner == self() ->
@@ -418,6 +433,7 @@ defmodule Jido.Persistence.ContinuationStore do
          do: :ok
   end
 
+  @spec collect_committed(atom(), execution_id(), profile()) :: :ok | :aborted | {:error, term()}
   def collect_committed(jido, id, %Native{id: id} = scope),
     do: collect_unowned(jido, id, fn -> Native.delete(scope) end)
 
@@ -428,6 +444,7 @@ defmodule Jido.Persistence.ContinuationStore do
     collect_unowned(jido, id, fn -> delete_execution(config, id) end)
   end
 
+  @spec delete_durable(atom(), execution_id(), profile(), (-> :ok | {:error, term()})) :: :ok | {:error, term()}
   def delete_durable(jido, {:jido_execution, _, :durable, :flow, _} = id, config, check) do
     case collect_unowned(jido, id, fn -> delete_terminal(config, id, check) end) do
       :aborted -> {:error, :execution_busy}
@@ -667,6 +684,7 @@ defmodule Jido.Persistence.ContinuationStore do
     end
   end
 
+  @spec save_fact(term(), term(), term(), atom()) :: :ok | {:error, term()}
   def save_fact({:jido_execution, _, _, _, _} = id, hash, value, jido),
     do: save_fact(id, hash, value, jido, nil)
 
@@ -713,6 +731,7 @@ defmodule Jido.Persistence.ContinuationStore do
     if Jido.Codec.Term.valid?(value), do: :ok, else: {:error, :non_portable_flow_output}
   end
 
+  @spec load_fact(term(), term(), atom()) :: {:ok, term()} | {:error, term()}
   def load_fact({:jido_execution, _, _, _, _} = id, hash, jido) do
     with {:ok, config} <- config(jido, id), do: read_fact(config, id, hash)
   end
@@ -796,6 +815,8 @@ defmodule Jido.Persistence.ContinuationStore do
 
   # Read the revision and the graph from the same committed prefix. An
   # incompatible execution needs only the head, with no graph rehydration.
+  @spec read_checkpoint(profile(), execution_id(), :metadata | :workflow) ::
+          {:ok, non_neg_integer(), Runic.Workflow.t() | nil} | {:error, term()}
   def read_checkpoint(%Native{id: id, access: :read} = scope, id, mode) do
     project_snapshot(scope.cursor.revision, mode, fn -> Native.read_workflow(scope) end)
   end
@@ -817,6 +838,7 @@ defmodule Jido.Persistence.ContinuationStore do
     with {:ok, workflow} <- load.(), do: {:ok, revision, workflow}
   end
 
+  @spec read_workflow(profile(), execution_id()) :: {:ok, Runic.Workflow.t()} | {:error, term()}
   def read_workflow(%Native{id: id} = scope, id), do: Native.read_workflow(scope)
 
   def read_workflow(%Config{} = profile, id) do
@@ -825,6 +847,8 @@ defmodule Jido.Persistence.ContinuationStore do
 
   defp read_mode(config), do: if(Packed.packed?(config), do: :read, else: :repair)
 
+  @spec update_workflow(atom(), execution_id(), (Runic.Workflow.t() -> {:ok, Runic.Workflow.t()} | {atom(), term()})) ::
+          {:ok, Runic.Workflow.t() | nil} | {atom(), term()}
   def update_workflow(jido, id, transition) do
     case registration(jido, id) do
       {:ok, owner, %{config: %Native{} = scope} = entry} ->
@@ -1272,6 +1296,7 @@ defmodule Jido.Persistence.ContinuationStore do
 
   defp encode_referenced(config, value, _catalogue), do: encode_payload(config, value)
 
+  @spec inspect_record(Config.t(), binary(), term()) :: {:ok, term()} | {:error, term()}
   def inspect_record(config, @prefix <> suffix, {:jido_execution_dictionary, 1, _, _} = record),
     do: inspect_referenced_record(config, suffix, record)
 
@@ -1311,6 +1336,7 @@ defmodule Jido.Persistence.ContinuationStore do
   defp inspect_expanded_record(_config, _id, _key, record), do: {:ok, record}
 
   @doc false
+  @spec execution_address(binary()) :: {:ok, Jido.Agent.Address.t()} | :error
   def execution_address(suffix) do
     [encoded | _] = :binary.split(suffix, ":")
 

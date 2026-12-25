@@ -3,6 +3,7 @@ Code.require_file("router_precedence.ex", __DIR__)
 defmodule Jido.Examples.Signals.RouterPrecedenceTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.RouterPrecedence.OrderRouter
 

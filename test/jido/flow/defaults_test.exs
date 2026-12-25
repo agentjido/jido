@@ -53,6 +53,40 @@ defmodule Jido.Flow.DefaultsTest do
     end
   end
 
+  defmodule AtomFlow do
+    use Jido.Flow,
+      name: "atom_defaults_flow",
+      schema:
+        Jido.Joi.object(%{
+          kind: Jido.Joi.atom(),
+          label: Jido.Joi.enum(["draft", "final"]),
+          settings: Jido.Joi.object(%{level: Jido.Joi.integer()}) |> Jido.Joi.optional(),
+          tags: Jido.Joi.list(Jido.Joi.string()) |> Jido.Joi.optional()
+        })
+
+    flow do
+      step "done", params <- input() do
+        {:ok, params}
+      end
+
+      output result("done")
+    end
+  end
+
+  defmodule AmbiguousFlow do
+    use Jido.Flow,
+      name: "ambiguous_defaults_flow",
+      schema: Jido.Joi.object(%{:mode => Jido.Joi.string(), "mode" => Jido.Joi.string()})
+
+    flow do
+      step "done", params <- input() do
+        {:ok, params}
+      end
+
+      output result("done")
+    end
+  end
+
   test "normalizes partial defaults with the selected Flow schema" do
     assert {:ok, %{retries: 2, nested: %{enabled: true}}} =
              Jido.Flow.normalize_defaults(
@@ -140,6 +174,95 @@ defmodule Jido.Flow.DefaultsTest do
             %Jido.Error.ValidationError{
               details: %{code: :duplicate_field, path: ["mode"]}
             }} = Jido.Flow.encode_defaults(%{:mode => :safe, "mode" => "fast"}, OpenFlow)
+  end
+
+  test "rejects invalid, duplicate, and unknown field keys with their codes" do
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow default field is invalid",
+              details: %{code: :invalid_field, path: ["1"]}
+            }} = Jido.Flow.normalize_defaults(%{1 => true}, ConfiguredFlow)
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow default field is present more than once",
+              details: %{code: :duplicate_field, path: ["retries"]}
+            }} = Jido.Flow.normalize_defaults(%{:retries => 1, "retries" => 2}, ConfiguredFlow)
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow default field is unknown",
+              details: %{code: :unknown_field, path: ["extra"]}
+            }} = Jido.Flow.decode_defaults(%{"extra" => "safe", "mode" => "safe"}, ConfiguredFlow)
+  end
+
+  test "rejects a Flow schema with field names that collide as strings" do
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow input schema contains ambiguous field names",
+              details: %{code: :ambiguous_schema, path: []}
+            }} = Jido.Flow.normalize_defaults(%{}, AmbiguousFlow)
+  end
+
+  test "decodes atom fields to existing atoms and keeps string enums" do
+    assert {:ok, %{"kind" => "fast", "label" => "draft"} = document} =
+             Jido.Flow.encode_defaults(%{kind: :fast, label: "draft"}, AtomFlow)
+
+    assert Jido.Flow.decode_defaults(document, AtomFlow) == {:ok, %{kind: :fast, label: "draft"}}
+
+    assert Jido.Flow.decode_defaults(%{"kind" => :already_atom}, AtomFlow) ==
+             {:ok, %{kind: :already_atom}}
+
+    unknown = "jido_defaults_test_atom_that_does_not_exist"
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow default does not match its input schema",
+              details: %{code: :invalid_value, path: [:kind]}
+            }} = Jido.Flow.decode_defaults(%{"kind" => unknown}, AtomFlow)
+  end
+
+  test "decoding values of the wrong container type reports the field path" do
+    assert {:error, %Jido.Error.ValidationError{details: %{code: :invalid_value, path: [:settings]}}} =
+             Jido.Flow.decode_defaults(%{"settings" => "high"}, AtomFlow)
+
+    assert {:error, %Jido.Error.ValidationError{details: %{code: :invalid_value, path: [:tags]}}} =
+             Jido.Flow.decode_defaults(%{"tags" => "one"}, AtomFlow)
+  end
+
+  test "rejects improper lists and list values that change after storage" do
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow defaults must contain portable data",
+              details: %{code: :non_portable_default, path: ["items"]}
+            }} = Jido.Flow.normalize_defaults(%{"items" => [1 | 2]}, OpenFlow)
+
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow default changes value after storage",
+              details: %{code: :ambiguous_default, path: ["items", 1]}
+            }} = Jido.Flow.encode_defaults(%{"items" => [1, :two]}, OpenFlow)
+
+    assert {:error, %Jido.Error.ValidationError{details: %{code: :ambiguous_default, path: ["b", :c]}}} =
+             Jido.Flow.encode_defaults(%{"a" => 1, "b" => %{c: 2}}, OpenFlow)
+  end
+
+  test "rejects duplicate JSON field names nested in a list" do
+    assert {:error,
+            %Jido.Error.ValidationError{
+              message: "Flow default field is present more than once",
+              details: %{code: :duplicate_field, path: ["items", 0, "a"]}
+            }} = Jido.Flow.encode_defaults(%{"items" => [%{:a => 1, "a" => 2}]}, OpenFlow)
+  end
+
+  test "rejects non-module targets" do
+    for target <- [nil, true, "configured_flow", %{}, Does.Not.Exist, __MODULE__] do
+      assert {:error,
+              %Jido.Error.ValidationError{
+                message: "Flow defaults require a Flow module",
+                details: %{code: :invalid_target, path: []}
+              }} = Jido.Flow.normalize_defaults(%{}, target)
+    end
   end
 
   test "rejects invalid subjects and non-object schemas" do

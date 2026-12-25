@@ -5,6 +5,7 @@ Code.require_file("../support/durable_step_probe.exs", __DIR__)
 defmodule Jido.Examples.Durable.SavedProgressTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Durable.SavedProgress
   alias Jido.Test.Examples.Durable.{ObservedAgent, StepProbe}
 

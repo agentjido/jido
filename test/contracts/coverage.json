@@ -3880,12 +3880,14 @@
         "jido.codec.I2": {
           "failing": 0,
           "kind": "security",
-          "passing": 16,
+          "passing": 20,
           "status": "active",
           "testable": true,
           "tests": [
             "test applies the JSON byte limit",
             "test bounds ordered JSON conversion before codec dispatch",
+            "test classifies decode callback failures",
+            "test classifies encode callback failures and invalid documents",
             "test contains codec failures and invalid returns",
             "test contains explicit codec metadata failures",
             "test copies retained JSON strings",
@@ -3897,7 +3899,9 @@
             "test rejects malformed references and leaves target roles to consumers",
             "test rejects unsupported encode values",
             "test reports a missing version without a repair system",
+            "test reports invalid explicit codecs and options",
             "test returns classified Splode errors",
+            "test routes unknown published types and versions with their supported versions",
             "test uses Discovery only when routing needs the published Catalog",
             "test uses the Codec Index fallback for an external codec without a protocol implementation"
           ]
@@ -5035,16 +5039,23 @@
         "jido.flow.I12": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 16,
           "status": "active",
           "testable": true,
           "tests": [
+            "test decodes atom fields to existing atoms and keeps string enums",
             "test decoding improper arrays returns structured validation errors",
+            "test decoding values of the wrong container type reports the field path",
             "test encodes and decodes defaults through the same Flow schema",
             "test normalizes partial defaults with the selected Flow schema",
             "test refuses a default that would change type after loading",
+            "test rejects a Flow schema with field names that collide as strings",
             "test rejects an open field whose atom key would change on load",
+            "test rejects duplicate JSON field names nested in a list",
+            "test rejects improper lists and list values that change after storage",
             "test rejects invalid subjects and non-object schemas",
+            "test rejects invalid, duplicate, and unknown field keys with their codes",
+            "test rejects non-module targets",
             "test rejects non-portable defaults after schema validation",
             "test rejects open defaults with duplicate JSON field names",
             "test returns the exact invalid default path"
@@ -6486,21 +6497,24 @@
         "jido.plugin.blackboard.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test Registry replacement cannot retire a live board or disrupt another Instance",
+            "test an instance without a Registry is unavailable",
             "test the name is unique within an instance and released when the owner stops"
           ]
         },
         "jido.plugin.blackboard.I2": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 1,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a local node target reaches the board and malformed requests are rejected",
+            "test an unreachable owner node is unavailable for reads and indeterminate for patches",
             "test changes and removals apply together, with portable values and a fresh revision"
           ]
         },
@@ -6527,12 +6541,13 @@
         "jido.plugin.blackboard.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test Registry replacement cannot retire a live board or disrupt another Instance",
-            "test a saved board keeps its identity on reopen and explicit deletion retires it"
+            "test a saved board keeps its identity on reopen and explicit deletion retires it",
+            "test deletion rejects invalid arguments, stopped instances, and foreign addresses"
           ]
         },
         "jido.plugin.blackboard.I6": {
@@ -6973,15 +6988,18 @@
         "jido.plugin.statechart.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 10,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
+            "test SCXML helpers parse durations, literals, and system references",
+            "test compile/1 reports the exact reason for each invalid chart structure",
             "test multiple targets require distinct parallel regions",
             "test runtime compilation returns a typed error for invalid input and unsupported charts",
             "test the XML reader rejects a DOCTYPE in UTF-16",
             "test the XML reader rejects undeclared prefixes and content after the root",
             "test the XML reader resolves prefixes and preserves ordered text",
+            "test the compiler names anonymous states and reads inline data values",
             "test the compiler rejects XML outside the supported subset",
             "test the compiler rejects initial targets outside their compound state",
             "test the compiler rejects unknown transition targets and duplicate IDs",
@@ -7003,7 +7021,7 @@
         "jido.plugin.statechart.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 8,
+          "passing": 22,
           "status": "active",
           "testable": true,
           "tests": [
@@ -7014,7 +7032,21 @@
             "test an empty foreach declares missing variables and keeps existing values",
             "test an eventless loop fails its turn without changing the session",
             "test initialization keeps caller values literal and applies overrides only at the root",
-            "test selected transition actions run in XML document order"
+            "test selected transition actions run in XML document order",
+            "test session transitions Basic HTTP sends require an HTTP access URI and an HTTP target",
+            "test session transitions a guard binding that raises is treated as an execution error",
+            "test session transitions a parallel state completes after every region reaches a final state",
+            "test session transitions an internal transition keeps its compound source active",
+            "test session transitions data sources load JSON from the registry and fail for unknown sources",
+            "test session transitions foreach binds each item and index before it runs the body",
+            "test session transitions if, elseif, and else choose the first matching branch",
+            "test session transitions late binding assigns state data once on first entry",
+            "test session transitions nested final states deliver done data to their parent",
+            "test session transitions send, raise, and cancel produce effects and internal events",
+            "test session transitions shallow and deep history restore the remembered configuration",
+            "test session transitions system variables resolve session, name, I/O processor, and event values",
+            "test session transitions the first selected transition preempts a conflicting parallel transition",
+            "test session transitions undeliverable sends queue error events in document order"
           ]
         }
       }

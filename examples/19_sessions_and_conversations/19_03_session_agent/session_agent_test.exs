@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.SessionAgentTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.SessionAgent
   alias Jido.Examples.Support.OfflineInferenceClient

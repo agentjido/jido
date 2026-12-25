@@ -4,6 +4,7 @@ defmodule Jido.Examples.Operations.PassiveFleetMeasurementTest do
   use ExUnit.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Operations.PassiveFleetMeasurement
 

@@ -27,6 +27,7 @@ defmodule Jido.BehaviorTree.Nodes.Support do
       end
 
       @impl true
+      @spec halt(t()) :: t()
       def halt(%__MODULE__{} = state) do
         Jido.BehaviorTree.Nodes.Support.unquote(spec.halt_fun)(state)
       end

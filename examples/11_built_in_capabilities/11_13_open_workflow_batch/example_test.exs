@@ -7,6 +7,7 @@ defmodule Jido.Examples.OpenWorkflow.BatchTest do
   alias Jido.Examples.OpenWorkflow.Batch
 
   @moduletag :integration
+  @moduletag :example
 
   test "a native Reduce folds the records in order and returns a list" do
     assert {:ok, %Jido.Flow{components: components}} = Batch.compile()

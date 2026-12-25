@@ -8,6 +8,8 @@ defmodule Jido.BehaviorTree.Expression do
     @moduledoc false
     @enforce_keys [:key]
     defstruct [:key, source: :blackboard]
+
+    @type t() :: %__MODULE__{key: atom() | String.t() | integer(), source: :blackboard | :state}
   end
 
   @enforce_keys [:value]

@@ -15,6 +15,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec directive_owner([Jido.Plugin.Spec.t()], Jido.Agent.Directive.t()) :: Jido.Plugin.Spec.t() | nil
   def directive_owner(specs, directive) do
     case Jido.Plugin.directive_owner(specs, directive) do
       %{agent_server: %{dispatch?: true}} = owner -> owner
@@ -23,6 +24,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec bootstrap(map(), term()) :: {:ok, %{optional(module()) => pid() | nil}} | {:error, term()}
   def bootstrap(data, owner) do
     Enum.reduce_while(data.plugin_specs, {:ok, %{}}, fn spec, {:ok, refs} ->
       case Callbacks.child_spec(init(data, spec, owner), spec) do
@@ -52,6 +54,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec init(map(), Jido.Plugin.Spec.t(), term()) :: Init.t()
   def init(data, spec, owner) do
     %Init{
       agent_server:
@@ -69,12 +72,14 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec owned_state(Jido.Agent.t(), Jido.Plugin.Spec.t()) :: term()
   def owned_state(agent, %{agent: %{state_key: key}}),
     do: Map.get(agent.state, key)
 
   def owned_state(_agent, _spec), do: nil
 
   @doc false
+  @spec admit(Command.t(), map()) :: {:ok, Command.t()} | {:error, term()}
   def admit(%Command{} = command, data) do
     Callbacks.admit(
       command,
@@ -85,6 +90,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec before_commit(map(), Jido.Agent.t(), Jido.Plugin.Spec.t()) :: :ok | {:error, term()}
   def before_commit(data, candidate, plugin) do
     active = data.active
     commit = commit_context(data, active, plugin, candidate, data.state_version + 1)
@@ -94,6 +100,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec after_commit(map(), map(), Jido.Plugin.Spec.t()) :: :ok | {:error, term()}
   def after_commit(data, active, plugin) do
     commit = commit_context(data, active, plugin, data.agent, data.state_version)
     Callbacks.after_commit(plugin, Map.get(data.plugin_refs, plugin.module), commit)
@@ -114,6 +121,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec dispatch(map(), map(), Jido.Agent.Directive.t()) :: :unowned | :ok | {:error, term()}
   def dispatch(data, active, directive) do
     case directive_owner(data.plugin_specs, directive) do
       nil ->
@@ -144,6 +152,7 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec start_root(Jido.Plugin.Spec.t(), :ets.tid()) :: term()
   def start_root(spec, state) do
     [{:worker, owner}] = :ets.lookup(state, :worker)
 
@@ -158,6 +167,8 @@ defmodule Jido.AgentServer.Plugin do
   end
 
   @doc false
+  @spec start(pid(), Jido.Plugin.Spec.t(), Supervisor.child_spec(), :ets.tid()) ::
+          {:ok, pid()} | {:ok, :undefined, term()} | {:error, term()}
   def start(activation, spec, child_spec, state) do
     child_spec = %{
       child_spec

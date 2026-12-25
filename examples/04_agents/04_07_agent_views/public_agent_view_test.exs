@@ -3,6 +3,7 @@ Code.require_file("public_agent_view.ex", __DIR__)
 defmodule Jido.Examples.PublicAgentViewTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.PublicAgentView
   alias Jido.Examples.PublicAgentView.Agent

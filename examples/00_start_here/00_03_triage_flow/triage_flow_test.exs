@@ -3,6 +3,7 @@ Code.require_file("triage_flow.ex", __DIR__)
 defmodule Jido.Examples.StartHere.TriageExpenseTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.StartHere.TriageExpense
 

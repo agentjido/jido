@@ -27,6 +27,7 @@ defmodule Jido.Agent.Plugin do
   alias Jido.Signal
 
   @doc false
+  @spec declarations(map()) :: [{module(), [{term(), term()}]}]
   def declarations(%{plugins: entries}) when is_list(entries) do
     for %{provider: module, data: data} <- entries,
         Code.ensure_loaded?(module) and function_exported?(module, :__jido_plugin__, 0),
@@ -49,6 +50,8 @@ defmodule Jido.Agent.Plugin do
 
   # Callers pass the specifications from the current validation result.
   @doc false
+  @spec compose_schema_from_specs(Joi.schema(), [Jido.Plugin.Spec.t()]) ::
+          {:ok, Joi.schema()} | {:error, Exception.t()}
   def compose_schema_from_specs(domain_schema, plugin_specs) do
     with true <- field_object?(domain_schema),
          {:ok, fields} <- Joi.Schema.fields(domain_schema) do

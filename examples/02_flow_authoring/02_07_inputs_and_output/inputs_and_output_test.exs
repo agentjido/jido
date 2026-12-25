@@ -3,6 +3,7 @@ Code.require_file("inputs_and_output.ex", __DIR__)
 defmodule Jido.Examples.Compilation.InputsAndOutputTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "validates input and returns the exact explicit output" do
     module = Jido.Examples.Compilation.InputsAndOutput

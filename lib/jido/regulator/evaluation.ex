@@ -16,8 +16,19 @@ defmodule Jido.Regulator.Evaluation do
              unrecognized_keys: :error
            )
 
+  @type state() :: %{
+          last: map() | nil,
+          last_attempt: atom() | nil,
+          attempts: non_neg_integer(),
+          repairs: non_neg_integer(),
+          paused: boolean(),
+          recent: [integer()]
+        }
+
+  @spec check_schema() :: Joi.schema()
   def check_schema, do: @reading
 
+  @spec validate_options([map()], keyword()) :: :ok | {:error, Jido.Error.ValidationError.t()}
   def validate_options(controls, opts) do
     allow = Keyword.get(opts, :allow, [])
     context = Keyword.get(opts, :context, %{})
@@ -32,10 +43,13 @@ defmodule Jido.Regulator.Evaluation do
     end
   end
 
+  @spec initial() :: state()
   def initial, do: %{last: nil, last_attempt: nil, attempts: 0, repairs: 0, paused: false, recent: []}
 
+  @spec run(map(), %{optional(atom()) => state()}, keyword()) :: %{optional(atom()) => state()}
   def run(config, previous, opts), do: run(config, previous, opts, nil)
 
+  @spec run(map(), %{optional(atom()) => state()}, keyword(), integer() | nil) :: %{optional(atom()) => state()}
   def run(config, previous, opts, deadline) do
     context = Keyword.get(opts, :context, %{})
     allow = Keyword.get(opts, :allow, [])
@@ -76,6 +90,7 @@ defmodule Jido.Regulator.Evaluation do
     end
   end
 
+  @spec validate_evidence(term(), term()) :: :ok | {:error, String.t()}
   def validate_evidence(evidence, _opts) do
     if is_map(evidence) and map_size(evidence) > 0 and Jido.Codec.Term.valid?(evidence) and known?(evidence) do
       :ok

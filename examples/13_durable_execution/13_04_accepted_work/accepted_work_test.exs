@@ -3,6 +3,7 @@ Code.require_file("accepted_work.ex", __DIR__)
 defmodule Jido.Examples.Durable.AcceptedWorkTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   @moduletag :tmp_dir
 

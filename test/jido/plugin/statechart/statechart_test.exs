@@ -424,6 +424,598 @@ defmodule Jido.StatechartTest do
     assert agent.state.statechart.session == nil
   end
 
+  @tag obligation: "jido.plugin.statechart.I1"
+  test "compile/1 reports the exact reason for each invalid chart structure" do
+    jido = ~s(datamodel="jido")
+    invoke_state = &~s(<state id="s">#{&1}</state>)
+
+    for {attributes, content, reason} <- [
+          {"",
+           ~s(<state id="p"><history id="h"><transition target="q"/></history><state id="c"/></state><state id="q"/>),
+           ~s(invalid SCXML history target "q")},
+          {"",
+           ~s(<state id="p"><history id="h" type="deep"><transition target="q"/></history><state id="c"/></state><state id="q"/>),
+           ~s(invalid SCXML history target "q")},
+          {"", ~s(<state id="p"><history id="h" type="wide"><transition target="c"/></history><state id="c"/></state>),
+           "history type wide"},
+          {~s(binding="sometimes"), ~s(<state id="s"/>), "binding sometimes"},
+          {~s(datamodel="ecmascript"), ~s(<state id="s"/>), "data model ecmascript"},
+          {"", ~s(<parallel id="p"/>), "SCXML parallel must have children"},
+          {"", ~s(<final id="f"><donedata/><donedata/></final>), "final state content"},
+          {"", ~s(<transition target="s"/><state id="s"/>),
+           ~s(top-level element {"http://www.w3.org/2005/07/scxml", "transition"})},
+          {"", ~s(<state id="p"><initial><transition event="x" target="c"/></initial><state id="c"/></state>),
+           "invalid SCXML initial transition"},
+          {"", ~s(<state id="p"><initial/><state id="c"/></state>), "SCXML initial requires one transition"},
+          {"", ~s(<state id="p"><initial><log/></initial><state id="c"/></state>),
+           ~s(state element {"http://www.w3.org/2005/07/scxml", "log"})},
+          {jido, ~s(<datamodel><data id="d" expr="1">2</data></datamodel><state id="s"/>),
+           "SCXML data requires at most one src, expr, or inline value"},
+          {jido, ~s(<datamodel><value/></datamodel><state id="s"/>),
+           ~s(data model element {"http://www.w3.org/2005/07/scxml", "value"})},
+          {jido, ~s(<datamodel><data id="d"/><data id="d"/></datamodel><state id="s"/>), "duplicate SCXML data id d"},
+          {"", ~s(<datamodel><data id="d"/></datamodel><state id="s"/>), "data model declaration"},
+          {"", invoke_state.(~s(<invoke id="i" idlocation="l" src="child"/>)),
+           "SCXML invoke requires at most one id or idlocation"},
+          {"", invoke_state.(~s(<invoke src="child" namelist="a"><param name="b" expr="1"/></invoke>)),
+           "SCXML invoke requires either namelist or param elements"},
+          {"", invoke_state.(~s(<invoke autoforward="maybe" src="child"/>)), "invoke autoforward"},
+          {"", invoke_state.(~s(<invoke/>)), "invoke source"},
+          {"", invoke_state.(~s(<invoke><content><state/></content></invoke>)), "expected one inline SCXML chart"},
+          {"", invoke_state.(~s(<invoke src="child"><finalize/><finalize/></invoke>)),
+           "SCXML invoke allows one finalize element"},
+          {"", invoke_state.(~s(<invoke src="child"><finalize><raise event="x"/></finalize></invoke>)),
+           "SCXML finalize cannot execute raise"},
+          {"",
+           invoke_state.(
+             ~s|<invoke src="child"><finalize><if cond="In(s)"><foreach array="a" item="i"><send event="x"/></foreach></if></finalize></invoke>|
+           ), "SCXML finalize cannot execute send"},
+          {"", ~s|<state id="s"><transition cond="In(a b)"/></state>|, ~s|SCXML condition "In(a b)"|},
+          {"", ~s(<state id="s"><onentry><script/></onentry></state>),
+           ~s(executable element {"http://www.w3.org/2005/07/scxml", "script"})},
+          {"", ~s(<state id="s"><onentry><if/></onentry></state>), "missing SCXML cond"},
+          {"", ~s(<state id="s"><onentry><send id="a" idlocation="b" event="x"/></onentry></state>),
+           "SCXML send requires at most one id or idlocation"},
+          {"", ~s(<state id="s"><onentry><send event="x" eventexpr="y"/></onentry></state>),
+           "SCXML element requires at most one event or eventexpr"},
+          {"", ~s(<state id="s"><onentry><cancel/></onentry></state>), "missing SCXML sendid"},
+          {"", ~s(<state id="s"><onentry><raise event="x">body</raise></onentry></state>), "unexpected text"},
+          {"", ~s(<state id="s"><onentry><raise event="x"><log/></raise></onentry></state>),
+           ~s(content inside {"http://www.w3.org/2005/07/scxml", "raise"})},
+          {"", ~s(<state id="s"><onentry><send event="x"><param name="p"/></send></onentry></state>),
+           "SCXML param requires one expr or location"},
+          {"", ~s(<final id="f"><donedata><value/></donedata></final>),
+           ~s(data content {"http://www.w3.org/2005/07/scxml", "value"})},
+          {"", ~s(<state xmlns:x="urn:x" x:id="s"/>),
+           ~s(attribute {"urn:x", "id"} on {"http://www.w3.org/2005/07/scxml", "state"})},
+          {"", ~s(<state id="s" color="red"/>), "attribute color on {\"http://www.w3.org/2005/07/scxml\", \"state\"}"}
+        ] do
+      xml = ~s(<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" #{attributes}>#{content}</scxml>)
+
+      assert {:error, %Statechart.Error.InvalidChart{reason: ^reason}} = Statechart.compile(xml),
+             "expected #{inspect(reason)} for #{content}"
+    end
+  end
+
+  @tag obligation: "jido.plugin.statechart.I1"
+  test "the compiler names anonymous states and reads inline data values" do
+    chart =
+      Statechart.compile!("""
+      <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="jido" binding="early">
+        <datamodel><data id="list">[1, 2]</data><data id="ref">list</data></datamodel>
+        <state><state/><parallel><state/></parallel></state>
+      </scxml>
+      """)
+
+    assert chart.initial == ["@state.0"]
+    assert chart.binding == :early
+    assert chart.states["@state.0"].children == ["@state.0.0", "@state.0.1"]
+    assert chart.states["@state.0.1"].kind == :parallel
+    assert chart.states["@state.0.1.0"].parent == "@state.0.1"
+
+    assert chart.data == [
+             {"list", [1, 2]},
+             {"ref", %Jido.Statechart.SCXML.Reference{scope: :data, key: "list"}}
+           ]
+  end
+
+  @tag obligation: "jido.plugin.statechart.I1"
+  test "SCXML helpers parse durations, literals, and system references" do
+    alias Jido.Statechart.SCXML
+    alias Jido.Statechart.SCXML.Reference
+
+    assert SCXML.event_processor() == "http://www.w3.org/TR/scxml/#SCXMLEventProcessor"
+    assert SCXML.event_fields()["sendid"] == :sendid
+    assert map_size(SCXML.event_fields()) == 7
+    assert "scxml" in SCXML.invoke_types() and nil in SCXML.invoke_types()
+    assert SCXML.location("owner") == "#_scxml_owner"
+
+    for {input, expected} <- [
+          {nil, {:ok, 0}},
+          {"0", {:ok, 0}},
+          {25, {:ok, 25}},
+          {4_294_967_295, {:ok, 4_294_967_295}},
+          {4_294_967_296, :error},
+          {-1, :error},
+          {"1.5s", {:ok, 1_500}},
+          {".5s", {:ok, 500}},
+          {"20ms", {:ok, 20}},
+          {"2.4ms", {:ok, 2}},
+          {"4294968s", :error},
+          {"-1ms", :error},
+          {"10", :error},
+          {"1m", :error},
+          {"soon", :error},
+          {1.5, :error}
+        ] do
+      assert SCXML.duration(input) == expected, "duration(#{inspect(input)})"
+    end
+
+    assert SCXML.literal!(nil) == nil
+    assert SCXML.literal!(~s({"a": [1, true]})) == %{"a" => [1, true]}
+
+    assert_raise Jido.Statechart.SCXML.Unsupported, ~s(data expression "a +"), fn ->
+      SCXML.literal!("a +")
+    end
+
+    assert SCXML.system_reference("_sessionid") == %Reference{scope: :session, key: :owner}
+    assert SCXML.system_reference("_name") == %Reference{scope: :session, key: :name}
+    assert SCXML.system_reference("_event") == %Reference{scope: :event, key: []}
+    assert SCXML.system_reference("_ioprocessors") == %Reference{scope: :ioprocessors, key: []}
+    assert SCXML.param_data([]) == nil
+    assert SCXML.param_data([{"a", 1}, {"b", 2}, {"a", 3}]) == %{"a" => [1, 3], "b" => 2}
+  end
+
+  describe "session transitions" do
+    @describetag obligation: "jido.plugin.statechart.I3"
+
+    test "if, elseif, and else choose the first matching branch" do
+      agent =
+        start_chart("""
+        <state id="ready">
+          <onentry>
+            <if cond="In(elsewhere)">
+              <log label="branch" expr="&quot;if&quot;"/>
+              <elseif cond="In(ready)"/>
+              <log label="branch" expr="&quot;elseif&quot;"/>
+              <else/>
+              <log label="branch" expr="&quot;else&quot;"/>
+            </if>
+            <if cond="In(elsewhere)">
+              <log label="branch" expr="&quot;skipped&quot;"/>
+            </if>
+            <assign location="_event" expr="1"/>
+          </onentry>
+          <transition event="error.execution" target="elsewhere"/>
+        </state>
+        <state id="elsewhere"/>
+        """)
+
+      assert effects(agent) == [{:log, "branch", "elseif"}]
+      assert session(agent).state == "elsewhere"
+    end
+
+    test "shallow and deep history restore the remembered configuration" do
+      agent =
+        start_chart("""
+        <datamodel><data id="via"/></datamodel>
+        <state id="idle"><transition event="enter" target="shallow"/></state>
+        <state id="work">
+          <history id="shallow">
+            <transition target="b"><assign location="via" expr="&quot;default&quot;"/></transition>
+          </history>
+          <history id="deep" type="deep"><transition target="a"/></history>
+          <state id="a"/>
+          <state id="b">
+            <state id="b1"><transition event="next" target="b2"/></state>
+            <state id="b2"/>
+          </state>
+          <transition event="pause" target="paused"/>
+        </state>
+        <state id="paused">
+          <onentry><assign location="via" expr="&quot;paused&quot;"/></onentry>
+          <transition event="resume.shallow" target="shallow"/>
+          <transition event="resume.deep" target="deep"/>
+        </state>
+        """)
+
+      {agent, _effects} = step(agent, "enter")
+      assert %{configuration: ["work", "b", "b1"], data: %{"via" => "default"}, history: %{}} = session(agent)
+
+      {agent, _effects} = step(agent, "next")
+      {agent, _effects} = step(agent, "pause")
+
+      assert %{state: "paused", history: %{"shallow" => ["b"], "deep" => ["b2"]}} = session(agent)
+
+      {agent, _effects} = step(agent, "resume.deep")
+      assert %{configuration: ["work", "b", "b2"], state: "b2", data: %{"via" => "paused"}} = session(agent)
+
+      {agent, _effects} = step(agent, "pause")
+      {agent, _effects} = step(agent, "resume.shallow")
+      assert %{configuration: ["work", "b", "b1"], state: "b1", data: %{"via" => "paused"}} = session(agent)
+    end
+
+    test "a parallel state completes after every region reaches a final state" do
+      agent =
+        start_chart("""
+        <parallel id="jobs">
+          <state id="left">
+            <state id="l1"><transition event="left.done" target="l2"/></state>
+            <final id="l2"/>
+          </state>
+          <state id="right">
+            <state id="r1"><transition event="right.done" cond="In(l2)" target="r2"/></state>
+            <final id="r2"/>
+          </state>
+          <transition event="done.state.jobs" target="finished"/>
+        </parallel>
+        <final id="finished"/>
+        """)
+
+      assert session(agent).configuration == ["jobs", "left", "l1", "right", "r1"]
+
+      {agent, _effects} = step(agent, "right.done")
+      assert %{configuration: ["jobs", "left", "l1", "right", "r1"], status: :active} = session(agent)
+
+      {agent, _effects} = step(agent, "left.done")
+
+      assert %{configuration: ["jobs", "left", "l2", "right", "r1"], event: %{name: "done.state.left"}} =
+               session(agent)
+
+      {agent, _effects} = step(agent, "right.done")
+      assert %{state: "finished", status: :completed, event: %{name: "done.state.jobs"}} = session(agent)
+    end
+
+    test "an internal transition keeps its compound source active" do
+      agent =
+        start_chart("""
+        <state id="parent">
+          <onentry><log label="enter" expr="&quot;parent&quot;"/></onentry>
+          <onexit><log label="exit" expr="&quot;parent&quot;"/></onexit>
+          <transition event="inner" type="internal" target="c2"/>
+          <transition event="outer" target="c1"/>
+          <state id="c1"/>
+          <state id="c2"/>
+        </state>
+        """)
+
+      assert {agent, []} = step(agent, "inner")
+      assert session(agent).configuration == ["parent", "c2"]
+
+      assert {agent, [{:log, "exit", "parent"}, {:log, "enter", "parent"}]} = step(agent, "outer")
+      assert session(agent).configuration == ["parent", "c1"]
+    end
+
+    test "the first selected transition preempts a conflicting parallel transition" do
+      agent =
+        start_chart("""
+        <datamodel><data id="winner"/></datamodel>
+        <parallel id="p">
+          <state id="a">
+            <transition event="go" target="out"><assign location="winner" expr="&quot;a&quot;"/></transition>
+          </state>
+          <state id="b">
+            <transition event="go" target="b"><assign location="winner" expr="&quot;b&quot;"/></transition>
+          </state>
+        </parallel>
+        <state id="out"/>
+        """)
+
+      {agent, _effects} = step(agent, "go")
+      assert %{configuration: ["out"], data: %{"winner" => "a"}} = session(agent)
+    end
+
+    test "late binding assigns state data once on first entry" do
+      agent =
+        start_chart(
+          """
+          <datamodel><data id="root" expr="1"/></datamodel>
+          <state id="first"><transition event="go" target="second"/></state>
+          <state id="second">
+            <datamodel><data id="nested" expr="2"/></datamodel>
+            <transition event="again" target="second"><assign location="nested" expr="5"/></transition>
+          </state>
+          """,
+          binding: "late"
+        )
+
+      assert session(agent).data == %{"root" => 1, "nested" => nil}
+
+      {agent, _effects} = step(agent, "go")
+      assert %{data: %{"root" => 1, "nested" => 2}, bound_states: ["second"]} = session(agent)
+
+      {agent, _effects} = step(agent, "again")
+      assert %{data: %{"root" => 1, "nested" => 5}, bound_states: ["second"]} = session(agent)
+    end
+
+    test "foreach binds each item and index before it runs the body" do
+      agent =
+        start_chart("""
+        <datamodel>
+          <data id="items" expr="[&quot;x&quot;, &quot;y&quot;]"/>
+          <data id="count" expr="false"/>
+        </datamodel>
+        <state id="ready">
+          <onentry>
+            <foreach array="items" item="item" index="position">
+              <log label="item" expr="item"/>
+              <log label="position" expr="position"/>
+            </foreach>
+          </onentry>
+          <onentry><foreach array="count" item="item"><log label="never" expr="item"/></foreach></onentry>
+          <onentry><foreach array="items" item="_reserved"><log label="never" expr="item"/></foreach></onentry>
+          <transition event="error.execution"><log label="error" expr="_event.name"/></transition>
+        </state>
+        """)
+
+      assert %{data: %{"item" => "y", "position" => 1}} = session(agent)
+
+      assert effects(agent) == [
+               {:log, "item", "x"},
+               {:log, "position", 0},
+               {:log, "item", "y"},
+               {:log, "position", 1},
+               {:log, "error", "error.execution"},
+               {:log, "error", "error.execution"}
+             ]
+    end
+
+    test "send, raise, and cancel produce effects and internal events" do
+      agent =
+        start_chart(
+          """
+          <datamodel><data id="sid"/><data id="payload" expr="{&quot;k&quot;: 1}"/></datamodel>
+          <state id="ready">
+            <onentry>
+              <send event="later" delay="1.5s" idlocation="sid"/>
+              <send event="soon" delay=".25s" id="fixed"><param name="value" location="payload"/></send>
+              <send event="self" target="#_scxml_owner"><content>text</content></send>
+              <cancel sendid="fixed"/>
+              <raise event="raised"/>
+              <send event="ping" target="#_internal"/>
+            </onentry>
+            <transition event="raised"><log label="event" expr="_event.type"/></transition>
+            <transition event="ping" target="done"><log label="event" expr="_event.type"/></transition>
+          </state>
+          <state id="done"/>
+          """,
+          id: "owner"
+        )
+
+      %{data: %{"sid" => sid}, state: "done"} = session(agent)
+      assert is_binary(sid) and sid != ""
+
+      assert effects(agent) == [
+               {:send_event, "owner", %{name: "later", data: nil, sendid: sid}, 1_500},
+               {:send_event, "owner", %{name: "soon", data: %{"value" => %{"k" => 1}}, sendid: "fixed"}, 250},
+               {:send_event, "owner", %{name: "self", data: "text"}, 0},
+               {:cancel_send, "fixed"},
+               {:log, "event", "internal"},
+               {:log, "event", "internal"}
+             ]
+    end
+
+    test "undeliverable sends queue error events in document order" do
+      agent =
+        start_chart(
+          """
+          <datamodel><data id="number" expr="7"/></datamodel>
+          <state id="ready">
+            <onentry><send event="a" target="#_parent" id="to-parent"/></onentry>
+            <onentry><send event="b" target="#_missing-invoke"/></onentry>
+            <onentry><send event="c" target="#_scxml_stranger"/></onentry>
+            <onentry><send event="d" target="mailto:someone"/></onentry>
+            <onentry><send event="e" delay="soon"/></onentry>
+            <onentry><send eventexpr="number"/></onentry>
+            <onentry><send event="f" type="http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor"/></onentry>
+            <onentry><cancel sendidexpr="number"/></onentry>
+            <onentry><log label="bad" expr="missing.path"/></onentry>
+            <onentry><assign location="undeclared" expr="1"/></onentry>
+            <transition event="error.*"><log label="error" expr="_event"/></transition>
+          </state>
+          """,
+          id: "owner"
+        )
+
+      errors = for {:log, "error", event} <- effects(agent), do: {event.name, event.sendid}
+
+      assert errors == [
+               {"error.communication", "to-parent"},
+               {"error.communication", nil},
+               {"error.communication", nil},
+               {"error.execution", nil},
+               {"error.execution", nil},
+               {"error.execution", nil},
+               {"error.execution", nil},
+               {"error.execution", nil},
+               {"error.execution", nil},
+               {"error.execution", nil}
+             ]
+
+      assert session(agent).data == %{"number" => 7}
+    end
+
+    test "Basic HTTP sends require an HTTP access URI and an HTTP target" do
+      xml = """
+      <state id="ready">
+        <onentry>
+          <send event="posted" target="http://example.test/hook"
+                type="http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor"/>
+        </onentry>
+        <onentry>
+          <send event="missing-target" type="http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor"/>
+        </onentry>
+        <onentry>
+          <send event="bad-target" target="ftp://example.test/"
+                type="http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor"/>
+        </onentry>
+        <transition event="error.*"><log label="error" expr="_event.name"/></transition>
+      </state>
+      """
+
+      agent = start_chart(xml, http_location: "http://127.0.0.1:1/")
+
+      assert effects(agent) == [
+               {:http_post, "http://example.test/hook", %{name: "posted", data: []}, 0},
+               {:log, "error", "error.communication"},
+               {:log, "error", "error.execution"}
+             ]
+
+      agent = start_chart(xml)
+
+      assert effects(agent) == [
+               {:log, "error", "error.execution"},
+               {:log, "error", "error.execution"},
+               {:log, "error", "error.execution"}
+             ]
+    end
+
+    test "system variables resolve session, name, I/O processor, and event values" do
+      agent =
+        start_chart(
+          """
+          <state id="ready">
+            <onentry>
+              <log label="session" expr="_sessionid"/>
+              <log label="name" expr="_name"/>
+              <log label="io" expr="_ioprocessors"/>
+            </onentry>
+            <onentry><log label="unbound" expr="_event.name"/></onentry>
+            <transition event="error.execution" target="waiting"/>
+          </state>
+          <state id="waiting">
+            <transition event="inspect">
+              <log label="nested" expr="_event.data.order.id"/>
+              <log label="missing" expr="_event.data.order.missing"/>
+              <log label="field" expr="_event.data.status"/>
+            </transition>
+          </state>
+          """,
+          id: "owner",
+          name: "orders",
+          http_location: "http://127.0.0.1:1/"
+        )
+
+      assert effects(agent) == [
+               {:log, "session", "owner"},
+               {:log, "name", "orders"},
+               {:log, "io",
+                %{
+                  "http://www.w3.org/TR/scxml/#SCXMLEventProcessor" => %{location: "#_scxml_owner"},
+                  "http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor" => %{location: "http://127.0.0.1:1/"}
+                }}
+             ]
+
+      assert session(agent).state == "waiting"
+
+      assert {_agent, effects} =
+               step(agent, "inspect", %{"order" => %{"id" => 9}, "status" => "open"})
+
+      assert effects == [
+               {:log, "nested", 9},
+               {:log, "missing", nil},
+               {:log, "field", "open"}
+             ]
+    end
+
+    @tag :tmp_dir
+    test "data sources load JSON from the registry and fail for unknown sources", %{tmp_dir: dir} do
+      path = Path.join(dir, "settings.json")
+      File.write!(path, ~s({"retries": 3}))
+
+      agent =
+        start_chart(
+          """
+          <datamodel>
+            <data id="settings" src="settings"/>
+            <data id="missing" src="unknown"/>
+          </datamodel>
+          <state id="ready"><transition event="error.execution" target="failed"/></state>
+          <state id="failed"/>
+          """,
+          registry: %{data_sources: %{"settings" => path}}
+        )
+
+      assert %{data: %{"settings" => %{"retries" => 3}, "missing" => nil}, state: "failed"} =
+               session(agent)
+    end
+
+    test "nested final states deliver done data to their parent" do
+      agent =
+        start_chart("""
+        <datamodel><data id="total" expr="10"/></datamodel>
+        <state id="task">
+          <state id="working"><transition event="finish" target="complete"/></state>
+          <final id="complete">
+            <donedata><param name="total" location="total"/><param name="bad" expr="missing.path"/></donedata>
+          </final>
+          <transition event="done.state.task" target="summary"><log label="done" expr="_event.data"/></transition>
+        </state>
+        <final id="summary"><donedata><content expr="total"/></donedata></final>
+        """)
+
+      {agent, effects} = step(agent, "finish")
+      assert effects == [{:log, "done", %{"total" => 10}}]
+      assert %{status: :completed, state: "summary", completion: 10} = session(agent)
+    end
+
+    test "a guard binding that raises is treated as an execution error" do
+      agent =
+        start_chart(
+          """
+          <state id="ready">
+            <transition event="check" cond="raises" target="wrong"/>
+            <transition event="check" cond="accepts" target="accepted"/>
+          </state>
+          <state id="accepted"><transition event="error.execution" target="reported"/></state>
+          <state id="wrong"/>
+          <state id="reported"/>
+          """,
+          registry: %{guards: %{"raises" => {Map, :fetch!}, "accepts" => {Kernel, :is_map}}}
+        )
+
+      {agent, _effects} = step(agent, "check")
+      assert session(agent).state == "reported"
+    end
+  end
+
+  defp start_chart(states, opts \\ []) do
+    attributes =
+      [
+        ~s(datamodel="jido"),
+        opts[:binding] && ~s(binding="#{opts[:binding]}"),
+        opts[:name] && ~s(name="#{opts[:name]}")
+      ]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join(" ")
+
+    chart =
+      Statechart.compile!(
+        ~s(<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" #{attributes}>#{states}</scxml>)
+      )
+
+    agent =
+      Jido.Plugin.Statechart.agent_definition("session_transitions", chart, Keyword.get(opts, :registry, %{}))
+      |> Agent.instantiate!(id: Keyword.get(opts, :id, "chart"))
+
+    signal = Statechart.initialization_signal(%{}, nil, opts[:http_location])
+    assert {:ok, agent, directives} = Agent.cmd(agent, signal)
+    Process.put(:statechart_effects, commit_effects(directives))
+    agent
+  end
+
+  defp step(agent, event, data \\ %{}) do
+    assert {:ok, agent, directives} = Agent.cmd(agent, Signal.new!(event, data, source: "/test"))
+    {agent, commit_effects(directives)}
+  end
+
+  defp effects(_agent), do: Process.get(:statechart_effects)
+
+  defp commit_effects(directives),
+    do: Enum.flat_map(directives, fn %Jido.Plugin.Statechart.Commit{effects: effects} -> effects end)
+
+  defp session(agent), do: agent.state.statechart.session
+
   defp document(content),
     do: ~s(<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">#{content}</scxml>)
 end

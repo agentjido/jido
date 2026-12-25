@@ -3,6 +3,7 @@ Code.require_file("validated_state.ex", __DIR__)
 defmodule Jido.Examples.StartHere.ValidatedExpenseTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.StartHere.ValidatedExpense
 

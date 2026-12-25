@@ -99,15 +99,16 @@ end
 
 signal = SignalLife.OrderDesk.place_signal!(%{order_id: "o-1"})
 
-{:ok, committed, [%Jido.Agent.Directive.Emit{}, %Jido.Agent.Directive.Reply{}]} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed, agent_revision: 1, reply: reply}} =
   Jido.AgentServer.call(desk, signal, context: %{audit_log: self()})
 
-%{placed: ["o-1"], turns: 1} = committed.state
+%Jido.Signal{type: "order.confirmed", data: %{order_id: "o-1"}} = reply
+%{placed: ["o-1"], turns: 1} = Jido.AgentServer.snapshot(desk).agent.state
 
 # Effects run after the call returns, so wait for them.
 Enum.find(1..200, fn _attempt ->
   Process.sleep(5)
-  Jido.AgentServer.status(desk).phase == :idle
+  Jido.AgentServer.status(desk).effects == :none
 end)
 
 [
@@ -115,9 +116,9 @@ end)
   :admit,
   :action,
   :reduce,
+  {:outbound, "order.confirmed"},
   :after_commit,
-  {:outbound, "order.audited"},
-  {:outbound, "order.confirmed"}
+  {:outbound, "order.audited"}
 ] = SignalLife.Trace.steps()
 ```
 
@@ -125,7 +126,7 @@ The rest of this guide walks through that list and the stages the Agent cannot s
 
 ## The stages
 
-The stages written as atoms are internal phases of the server. `Jido.AgentServer.status/2` reports the current one as `active.stage` during a Turn, while its `phase` field stays `:running`.
+The stages written as atoms are internal phases of the server. `Jido.AgentServer.status/2` does not report them during a Turn. Its `work_state` field is `:running`. After a failed Turn, `last_outcome.stage` names the phase where the Turn ended.
 
 | Stage | What happens | On failure |
 | --- | --- | --- |
@@ -144,7 +145,7 @@ The stages written as atoms are internal phases of the server. `Jido.AgentServer
 
 `Jido.AgentServer.call/3` normalizes the Signal and checks its options in the caller. It then sends one Turn request with `:gen_statem.call/3` and waits. `Jido.AgentServer.submit/3` sends the same request without waiting, and `Jido.AgentServer.cast/3` sends it with no reply address.
 
-Both `call/3` and `submit/3` also start a small process that holds the reply Signal until the caller can receive it. A `cast/3` has no such process, which is why an ordinary cast that produces a reply fails at the settling stage. A durable Turn is the exception, because it can outlive its caller and drops the reply instead.
+A `call/3` or `await/2` caller receives the reply Signal in `TurnResult.reply`. A `cast/3` has no caller, so the server discards the reply and the Turn still commits. A durable Turn can outlive its caller, and Jido drops the reply if that caller is gone.
 
 ### Admission
 
@@ -166,7 +167,7 @@ The handler context now holds `:agent_state`, `:signal`, `:plugin_inputs`, and t
 
 ### Run
 
-Jido compiles the Flow to a `Runic.Workflow` and starts it as a Worker under the instance's Runner. The server moves to `:running` and waits for a message from the Worker. It does not block, so `Jido.AgentServer.status/2`, `Jido.AgentServer.agent/2`, and `Jido.AgentServer.cancel/2` still work.
+Jido compiles the Flow to a `Runic.Workflow` and starts it as a Worker under the instance's Runner. The server moves to `:running` and waits for a message from the Worker. It does not block, so `Jido.AgentServer.status/2`, `Jido.AgentServer.snapshot/2`, and `Jido.AgentServer.cancel_turn/3` still work.
 
 `:exec_opts` sets the policy for this run, including retries and the timeout for each Action. See [Execution Policy](../actions/action-execution-policy.md).
 
@@ -178,11 +179,11 @@ When the Worker finishes, the server reads the result and turns it into a candid
 
 1. The output must be a plain Map.
 2. Each Directive is built. A short `emit("type", %{})` becomes a Signal that uses the Agent's `signal_source`.
-3. The route's `state` selector picks the next state, and its `reply` selector builds a Reply Directive. The Reply goes last in the batch, or before a trailing `ServerStop`.
+3. The route's `state` selector picks the next state, and its `reply` selector builds a Reply Directive. The Reply goes last in the batch.
 4. Jido rejects a change to a Plugin-owned field, and it validates every Directive.
 5. `reduce/2` runs for each Plugin, which updates that Plugin's field.
-6. Mutation Directives apply to the candidate, and the complete state is checked against the schema.
-7. The server checks any change to composition, and then checks the batch against what this server can do. A `ParentSend` needs a parent. A `Reply` needs a caller. A `ServerStop` must be last. The batch must fit within `:max_directives_per_turn`.
+6. The complete state is checked against the schema.
+7. The server checks any change to composition, and then checks the batch against what this server can do. An `Emit` with a `:parent` dispatch needs a parent. An `Emit` with an `{:agent, name}` dispatch needs an activation. The batch must fit within `:max_directives_per_turn`.
 
 The source Agent is untouched through all of this. The candidate is a value that no one else can see.
 
@@ -197,21 +198,15 @@ Up to this point the Turn can still fail with no trace in the Agent. The commit 
 1. Runtime Plugins that this Turn adds, changes, or removes are paused.
 2. With persistence, the server calls `dump/3` for Plugin state and writes the candidate and the next revision. `:persistence_timeout` bounds the write. The Turn deadline stops here.
 3. The activation's local checkpoint takes the candidate and the revision.
-4. The server's own Agent value and `state_version` change. `last_outcome` records the Turn, and `error_count` returns to 0.
+4. The server's own Agent value and `agent_revision` change. `last_outcome` records the Turn.
 
 A failed write or checkpoint does not fail the Turn. The result is uncertain, so the activation stops. See [Revisions and Conflicts](../durability/durable-revisions-and-conflicts.md).
 
 ### The caller gets its answer
 
-The caller's `{:ok, agent, directives}` goes out at commit, before any effect runs. A Reply Signal arrives after that return value, as an ordinary message in the caller's mailbox.
+The caller's `{:ok, %Jido.AgentServer.TurnResult{}}` goes out at commit, before any effect runs. Its `effects` field is `:pending` when the batch still has work. The reply Signal passes through `prepare_outbound/4` before the call returns, which is why the trace shows `{:outbound, "order.confirmed"}` before `:after_commit`. The Emit arrives later, as an ordinary message from its `:pid` dispatch.
 
 ```elixir
-receive do
-  %Jido.Signal{type: "order.confirmed", data: %{order_id: "o-1"}} -> :confirmed
-after
-  1_000 -> raise "no reply"
-end
-
 receive do
   {:signal, %Jido.Signal{type: "order.audited"}} -> :audited
 after
@@ -225,13 +220,13 @@ The server stays in `:effects` and runs each step in its own task, one at a time
 
 1. If this Turn changed composition or Plugin configuration, Jido rebuilds those Plugins and reconciles the topology. `:readiness_timeout` bounds this step.
 2. `after_commit/3` runs for each Plugin, in declaration order, even if the state did not change. `:commit_timeout` bounds all of the hooks.
-3. Directives run in batch order. Mutation Directives are skipped, because they already applied to the candidate. `:directive_timeout` bounds the whole batch.
+3. Directives run in batch order. `:directive_timeout` bounds the whole batch.
 
-Each outbound Signal first gets trace data from the source Signal, and then passes through `prepare_outbound/4` in reverse Plugin order. That is why the trace shows `{:outbound, ...}` before each Signal leaves.
+Each outbound Signal first gets trace data from the source Signal, and then passes through `prepare_outbound/4` in reverse Plugin order. That is why the trace shows `{:outbound, "order.audited"}` after `:after_commit`.
 
 An `Emit` with a dispatch configuration uses that dispatch. An `Emit` with none looks for a matching connection, then a topology parent, then `:default_dispatch`. If it finds none of those, it casts the Signal back to this server, where it starts again at admission as a new Turn. See [Transforms and Forwards](../agents/route-transforms-and-forwards.md#where-the-output-goes).
 
-`last_effect_outcome` records the result. [Turns and Effects](turns-commits-and-effects.md) explains what happens when an effect fails.
+The `[:jido, :agent_server, :effects, :stop]` Telemetry event reports the result. [Turns and Effects](turns-commits-and-effects.md) explains what happens when an effect fails.
 
 ### Back to idle
 
@@ -239,9 +234,10 @@ The server returns to `:idle`, and OTP delivers the queued requests again. The n
 
 ```elixir
 %{
-  state_version: 1,
-  last_outcome: %{status: :succeeded, stage: :commit, committed?: true},
-  last_effect_outcome: %{status: :succeeded, completed: 2, total: 2, committed_version: 1}
+  work_state: :idle,
+  agent_revision: 1,
+  effects: :none,
+  last_outcome: %{status: :succeeded, stage: :commit, committed?: true}
 } = Jido.AgentServer.status(desk)
 ```
 
@@ -249,19 +245,22 @@ The server returns to `:idle`, and OTP delivers the queued requests again. The n
 
 A failed Turn skips the remaining stages and then does the following:
 
-1. The failure passes through cleanup, with no commit and no change to `state_version`.
+1. The failure passes through cleanup, with no commit and no change to `agent_revision`.
 2. A server with a durable Turn in progress writes a terminal receipt.
 3. Paused Plugins resume.
-4. `last_outcome` records the status. Only a `:failed` status raises `error_count` and runs `:error_policy`. A cancelled or timed-out Turn does not.
-5. The caller gets `{:error, reason}`. A cast logs a warning.
+4. `last_outcome` records the status and the stage where the Turn ended.
+5. The caller gets `{:ok, %Jido.AgentServer.TurnResult{}}` with `status: :failed`, `:cancelled`, or `:timed_out`, and the reason in `error`. The server takes the next Turn.
 
 ```elixir
 unrouted = Jido.Signal.new!("order.unknown", %{}, source: "/orders/api")
 
-{:error, %Jido.Error.ValidationError{code: :unmatched_input}} =
-  Jido.AgentServer.call(desk, unrouted)
+{:ok,
+ %Jido.AgentServer.TurnResult{
+   status: :failed,
+   error: %Jido.Error.ValidationError{code: :unmatched_input}
+ }} = Jido.AgentServer.call(desk, unrouted)
 
-%{state_version: 1, error_count: 1, last_outcome: %{status: :failed, committed?: false}} =
+%{agent_revision: 1, last_outcome: %{status: :failed, committed?: false, stage: :preparing}} =
   Jido.AgentServer.status(desk)
 ```
 
@@ -274,5 +273,5 @@ A Flow that ends in a Handoff commits its own candidate and runs its effects, th
 ## Related
 
 - [Turns and Effects](turns-commits-and-effects.md) explains the commit boundary.
-- [Status and Turn History](../agent-servers/status-and-history.md) reads each stage on a live server.
+- [Status and Snapshots](../agent-servers/status-and-history.md) reads the state of a live server.
 - [Observe Agent Turns](../operations/observe-agent-turns.livemd) follows a Turn with Telemetry.

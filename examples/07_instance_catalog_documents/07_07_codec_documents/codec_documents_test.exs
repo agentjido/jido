@@ -3,6 +3,7 @@ Code.require_file("codec_documents.ex", __DIR__)
 defmodule Jido.Examples.CodecDocumentsTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.Codec.{Document, Issue}

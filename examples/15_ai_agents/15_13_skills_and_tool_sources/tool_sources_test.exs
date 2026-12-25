@@ -4,6 +4,7 @@ defmodule Jido.Examples.AI.SkillsAndToolSourcesTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AI.{Skill, ToolSource, Toolset}
   alias Jido.Examples.AI.SkillsAndToolSources.OfflineMCPSource

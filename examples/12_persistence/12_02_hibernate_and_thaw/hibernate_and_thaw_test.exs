@@ -3,6 +3,7 @@ Code.require_file("hibernate_and_thaw.ex", __DIR__)
 defmodule Jido.Examples.Persistence.HibernateAndThawTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
   @moduletag group: :persistence
 
   alias Jido.Agent.Address

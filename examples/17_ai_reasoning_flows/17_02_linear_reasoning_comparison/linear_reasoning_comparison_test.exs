@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.Reasoning.LinearComparisonTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.Reasoning.LinearComparison
   alias Jido.Examples.Support.OfflineInferenceClient

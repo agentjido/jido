@@ -8,6 +8,7 @@ defmodule Jido.Codec.Compiler do
   @field_options [:as, :decode, :encode, :omit]
   @codec_options [:schema]
 
+  @spec using(keyword(), Macro.Env.t()) :: Macro.t()
   def using(opts, env) do
     unless Keyword.keyword?(opts) do
       compile_error!(env, "codec options must be a keyword list")
@@ -183,6 +184,7 @@ defmodule Jido.Codec.Compiler do
   end
 
   @doc false
+  @spec load(:json | :map, term(), Joi.schema(), term(), module()) :: Joi.result() | {:error, term()}
   def load(format, input, schema, plan, owner) do
     with {:ok, value} <- check_document(format, input),
          {:ok, decoded} <- decode_value(value, plan, owner, []),
@@ -197,11 +199,13 @@ defmodule Jido.Codec.Compiler do
   end
 
   @doc false
+  @spec unwrap!({:ok, value} | {:error, term()}) :: value when value: term()
   def unwrap!({:ok, value}), do: value
   def unwrap!({:error, errors}) when is_list(errors), do: raise(Jido.Joi.ParseError, errors: errors)
   def unwrap!({:error, error}), do: raise(error)
 
   @doc false
+  @spec dump(term(), term(), module()) :: term()
   def dump(value, plan, owner), do: encode_value(value, plan, owner)
 
   defp expand_options!(opts, env, allowed) do

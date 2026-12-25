@@ -4,6 +4,7 @@ Code.require_file("composition.ex", __DIR__)
 defmodule Jido.Examples.Plugins.CompositionTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
   alias Jido.Examples.Plugins.Composition.Agent
   alias Jido.Signal
 

@@ -4,6 +4,7 @@ Code.require_file("persistent_agent.ex", __DIR__)
 defmodule Jido.Examples.Persistence.PersistentAgentTest do
   use Jido.Test.Agent.Case
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :persistence
   @moduletag complexity: 3

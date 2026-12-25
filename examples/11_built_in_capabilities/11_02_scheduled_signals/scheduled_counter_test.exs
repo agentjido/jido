@@ -3,6 +3,7 @@ Code.require_file("scheduled_counter.ex", __DIR__)
 defmodule Jido.Examples.Runtime.ScheduledCounterTest do
   use Jido.Test.Agent.Case
   @moduletag :integration
+  @moduletag :example
 
   @moduletag group: :runtime
   @moduletag complexity: 2

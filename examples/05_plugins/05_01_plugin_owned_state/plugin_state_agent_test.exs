@@ -4,6 +4,7 @@ Code.require_file("plugin_state_agent.ex", __DIR__)
 defmodule Jido.Examples.Basic.PluginStateAgentTest do
   use Jido.Test.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer, as: Server
   alias Jido.Examples.PluginStateAgent, as: Agent

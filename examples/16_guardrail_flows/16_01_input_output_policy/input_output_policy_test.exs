@@ -4,6 +4,7 @@ Code.require_file("input_output_policy.ex", __DIR__)
 defmodule Jido.Examples.Guardrails.InputOutputPolicyTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Guardrails.InputOutputPolicy
   alias Jido.Examples.Support.OfflineInferenceClient

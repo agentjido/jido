@@ -3,6 +3,7 @@ Code.require_file("callback_agent.ex", __DIR__)
 defmodule Jido.Examples.CallbackAgentTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.CallbackAgent
 

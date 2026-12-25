@@ -139,8 +139,9 @@ defmodule SystemTests.IsolationTest do
 
     {:ok, first} = Jido.start_agent(jido, Order, id: "order-1")
     {:ok, second} = Jido.start_agent(other, Order, id: "order-1")
+    :ok = Server.await_ready(first)
 
-    {:ok, _agent, _directives} = Server.call(first, add_signal("sku-1"))
+    {:ok, %{status: :committed}} = Server.call(first, add_signal("sku-1"))
 
     assert first != second
     assert Server.snapshot(first).agent.state.items == ["sku-1"]
@@ -188,7 +189,10 @@ defmodule SystemTests.EffectsTest do
     {:ok, server} =
       Jido.start_agent(jido, Order, id: id, default_dispatch: {:pid, target: self()})
 
-    {:ok, %{state: %{items: ["sku-1"]}}, [_emit]} = Server.call(server, add_signal("sku-1"))
+    :ok = Server.await_ready(server)
+
+    {:ok, %{status: :committed}} = Server.call(server, add_signal("sku-1"))
+    assert Server.snapshot(server).agent.state.items == ["sku-1"]
 
     assert_receive {:signal, %Jido.Signal{type: "order.item_added", data: %{sku: "sku-1"}}}
     assert_receive {:telemetry, _event, %{directive_completed: 1}, %{status: :ok}}
@@ -208,8 +212,9 @@ Kill the worker to prove what your system does after a crash. A monitor tells th
 defmodule SystemTests.CrashTest do
   use SystemTests.Case, async: true
 
-  defp kill_worker(jido, id) do
-    worker = Jido.whereis_agent(jido, id)
+  defp kill_worker(jido, id), do: kill(Jido.whereis_agent(jido, id))
+
+  defp kill(worker) do
     monitor = Process.monitor(worker)
     Process.exit(worker, :kill)
     assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}
@@ -218,7 +223,8 @@ defmodule SystemTests.CrashTest do
 
   test "a killed worker restarts with committed state", %{jido: jido} do
     {:ok, server} = Jido.start_agent(jido, Order, id: "order-1", default_dispatch: {:noop, []})
-    {:ok, _agent, _directives} = Server.call(server, add_signal("sku-1"))
+    :ok = Server.await_ready(server)
+    {:ok, %{status: :committed}} = Server.call(server, add_signal("sku-1"))
 
     old = kill_worker(jido, "order-1")
 
@@ -230,30 +236,29 @@ defmodule SystemTests.CrashTest do
         end
       end)
 
+    :ok = Server.await_ready(restarted)
     assert Server.snapshot(restarted).agent.state.items == ["sku-1"]
     assert Server.status(restarted).agent_revision == 1
   end
 
   test "repeated crashes stop the activation", %{jido: jido} do
     {:ok, server} = Jido.start_agent(jido, Order, id: "order-1")
-    activation = Server.activation(server)
-    monitor = Process.monitor(activation)
+    :ok = Server.await_ready(server)
 
-    crash_until_down = fn crash_until_down ->
-      receive do
-        {:DOWN, ^monitor, :process, ^activation, reason} ->
-          reason
-      after
-        0 ->
-          worker = eventually(fn -> Server.worker(activation) || not Process.alive?(activation) end)
-          if is_pid(worker), do: Process.exit(worker, :kill)
-          Process.sleep(10)
-          crash_until_down.(crash_until_down)
+    crash_until_gone = fn crash_until_gone, crashes ->
+      case eventually(fn -> Jido.whereis_agent(jido, "order-1") end, 40) do
+        nil ->
+          crashes
+
+        worker ->
+          kill(worker)
+          crash_until_gone.(crash_until_gone, crashes + 1)
       end
     end
 
-    assert crash_until_down.(crash_until_down) == :shutdown
-    assert eventually(fn -> Jido.agent_count(jido) == 0 end)
+    # The fourth crash in five seconds passes the restart limit.
+    assert crash_until_gone.(crash_until_gone, 0) == 4
+    assert Jido.resident_agent_count(jido) == 0
   end
 end
 
@@ -275,9 +280,9 @@ defmodule SystemTests.RestartTest do
     {:ok, address} = Jido.agent_address(jido, "order-1")
     {:ok, ^address} = Jido.create_agent(jido, address, Order)
 
-    {:ok, server} = Jido.activate_agent(jido, address, Order)
+    {:ok, server} = Jido.activate_agent(jido, address)
     :ok = Server.await_ready(server)
-    {:ok, _agent, _directives} = Server.call(server, add_signal("sku-1"))
+    {:ok, %{status: :committed}} = Server.call(server, add_signal("sku-1"))
 
     stop_supervised!(jido)
     assert {:error, _reason} = Jido.agent_address(jido, "order-1")
@@ -290,7 +295,7 @@ defmodule SystemTests.RestartTest do
        agent_server: [default_dispatch: {:noop, []}]}
     )
 
-    {:ok, server} = Jido.activate_agent(jido, address, Order)
+    {:ok, server} = Jido.activate_agent(jido, address)
     :ok = Server.await_ready(server)
 
     assert Server.snapshot(server).agent.state.items == ["sku-1"]
@@ -304,34 +309,40 @@ end
 
 A held Turn gives exact control over the queue. These tests prove how your callers see a full queue and a drain. Neither depends on timing.
 
+The held Turn carries the test PID in its context. A durable Turn saves its context, and a PID is not portable, so these Agents start with `persistence: false`.
+
 ```elixir
 defmodule SystemTests.PressureTest do
   use SystemTests.Case, async: true
 
   test "a full queue rejects new work", %{jido: jido} do
-    {:ok, server} = Jido.start_agent(jido, Order, id: "order-1", max_postponed_signals: 0)
+    {:ok, server} =
+      Jido.start_agent(jido, Order, id: "order-1", max_postponed_signals: 0, persistence: false)
+
+    :ok = Server.await_ready(server)
     {pending, action} = open_turn(server)
 
     assert {:error, {:overloaded, %{limit: 0}}} = Server.call(server, add_signal("sku-1"))
 
     send(action, :release)
-    assert {:ok, _agent, []} = Server.await(pending)
+    assert {:ok, %{status: :committed}} = Server.await(pending)
   end
 
   test "a drain rejects new work and lets the open Turn finish", %{jido: jido} do
-    {:ok, server} = Jido.start_agent(jido, Order, id: "order-1")
+    {:ok, server} = Jido.start_agent(jido, Order, id: "order-1", persistence: false)
+    :ok = Server.await_ready(server)
     {pending, action} = open_turn(server)
 
     assert {:error, :quiesce_timeout} = Server.quiesce(server, timeout: 10)
     assert {:error, :quiesced} = Server.call(server, add_signal("sku-1"))
-    assert %{admission: %{mode: :quiescing}} = Server.status(server)
+    assert %{admission: :quiescing} = Server.status(server)
 
     send(action, :release)
-    assert {:ok, _agent, []} = Server.await(pending)
+    assert {:ok, %{status: :committed}} = Server.await(pending)
 
-    assert :ok = Server.quiesce(server, timeout: 1_000)
-    assert :ok = Server.resume(server)
-    assert %{admission: %{mode: :open}} = Server.status(server)
+    assert {:ok, %{admission: :quiesced}} = Server.quiesce(server, timeout: 1_000)
+    assert {:ok, %{admission: :open}} = Server.resume(server)
+    assert %{admission: :open} = Server.status(server)
   end
 end
 

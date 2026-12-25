@@ -3,6 +3,7 @@ Code.require_file("dsl_flow.ex", __DIR__)
 defmodule Jido.Examples.Compilation.DSLFlowTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "DSL and direct data build the same canonical Flow" do
     alias Jido.Examples.Compilation.DSLFlow

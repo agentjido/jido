@@ -8,6 +8,7 @@ Code.require_file("../support/peer_hosts.exs", __DIR__)
 defmodule Jido.Examples.DistributedAgents.DistributedWaterparkTest do
   use Jido.Test.AgentServer.PeerCase, async: false
   @moduletag :integration
+  @moduletag :example
   @moduletag :tmp_dir
   @moduletag timeout: 300_000
 

@@ -7,6 +7,7 @@ defmodule Jido.Blackboard.Server do
   alias Jido.Blackboard.Record
   alias Jido.Plugin.Init
 
+  @spec start_link(Init.t() | term()) :: GenServer.on_start() | {:error, term()}
   def start_link(%Init{jido: instance, options: opts} = init) when is_atom(instance) and not is_nil(instance) do
     name = Keyword.fetch!(opts, :name)
     initial = Keyword.get(opts, :initial, %{})

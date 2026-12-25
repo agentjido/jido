@@ -49,6 +49,7 @@ defmodule Jido.Durable.Inspection do
         }
 
   @doc false
+  @spec read(ContinuationStore.profile(), Execution.t()) :: {:ok, t()} | {:error, term()}
   def read(profile, execution) do
     with {:ok, mode, compatibility} <- check(execution),
          id = Ref.execution_id(execution.ref),

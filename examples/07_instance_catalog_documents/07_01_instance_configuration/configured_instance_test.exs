@@ -3,6 +3,7 @@ Code.require_file("configured_instance.ex", __DIR__)
 defmodule Jido.Examples.ConfiguredInstanceTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ConfiguredInstance
 

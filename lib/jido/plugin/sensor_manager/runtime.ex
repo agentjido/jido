@@ -6,11 +6,14 @@ defmodule Jido.Plugin.SensorManager.Runtime do
   alias Jido.Plugin.Init
   alias Jido.Plugin.SensorManager.Runtime.Controller
 
+  @spec start_link(Init.t()) :: Supervisor.on_start()
   def start_link(%Init{} = init), do: Supervisor.start_link(__MODULE__, init)
 
+  @spec await_ready(Supervisor.supervisor(), timeout()) :: :ok
   def await_ready(runtime, timeout),
     do: GenServer.call(controller(runtime), :await_ready, timeout)
 
+  @spec reconcile(Supervisor.supervisor(), term(), term(), timeout()) :: :ok | {:error, term()}
   def reconcile(runtime, desired, state_version, timeout) do
     GenServer.call(controller(runtime), {:reconcile, desired, state_version}, timeout)
   end

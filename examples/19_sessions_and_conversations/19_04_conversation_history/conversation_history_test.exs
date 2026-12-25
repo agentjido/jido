@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.ConversationHistoryTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.ConversationHistory
   alias Jido.Examples.Support.OfflineInferenceClient

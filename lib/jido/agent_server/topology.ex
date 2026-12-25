@@ -16,6 +16,7 @@ defmodule Jido.AgentServer.Topology do
   @handoff_attempt_timeout 1_000
   @child_options ~w(placement on_parent_exit orphan_dispatch restart server_options meta)a
 
+  @spec start_link({map(), term()}) :: GenServer.on_start()
   def start_link(args), do: GenServer.start_link(__MODULE__, args)
 
   @impl true
@@ -40,6 +41,7 @@ defmodule Jido.AgentServer.Topology do
     {:noreply, state}
   end
 
+  @spec publish(:ets.tid(), term(), Signal.t()) :: :ok | {:error, term()}
   def publish(state, name, signal) do
     case :ets.lookup(state, {:topology_bus, name}) do
       [{_, bus}] ->
@@ -53,6 +55,7 @@ defmodule Jido.AgentServer.Topology do
     end
   end
 
+  @spec validate(Agent.t()) :: :ok | {:error, term()}
   def validate(%Agent{} = agent) do
     with :ok <- reduce(agent.topology.agents, &validate_member/1) do
       supported? =
@@ -80,10 +83,12 @@ defmodule Jido.AgentServer.Topology do
   defp supported_endpoint?(%{kind: :bus, name: name}, agent), do: name in buses(agent)
   defp supported_endpoint?(_endpoint, _agent), do: false
 
+  @spec requires_activation?(Agent.t()) :: boolean()
   def requires_activation?(agent) do
     not AgentTopology.empty?(agent.topology) or buses(agent) != []
   end
 
+  @spec remove_member(:gen_statem.server_ref(), term(), term(), keyword()) :: :ok | {:error, term()}
   def remove_member(server, name, slot, opts) do
     with :ok <- Agent.Schema.name(name),
          :ok <- Agent.Schema.positive(slot),
@@ -411,6 +416,7 @@ defmodule Jido.AgentServer.Topology do
     end
   end
 
+  @spec reconcile(map()) :: {:ok, %{optional(String.t()) => map()}} | {:error, term()}
   def reconcile(%{agent: agent} = data) do
     with {:ok, members} <-
            AgentTopology.bind(agent, agent.state, &Agent.Validation.resolve/2) do
@@ -514,6 +520,7 @@ defmodule Jido.AgentServer.Topology do
     )
   end
 
+  @spec durable_destination(term(), map()) :: {:ok, Agent.Address.t()} | {:error, atom()}
   def durable_destination(_target, %{persistence: persistence}) when persistence in [nil, false],
     do: {:error, :persistence_required}
 
@@ -540,6 +547,15 @@ defmodule Jido.AgentServer.Topology do
   def durable_destination(_target, _context), do: {:error, :unsupported_durable_topology_target}
 
   @doc false
+  @spec inactive_member_reason(atom(), Agent.Address.t(), %{
+          required(:address) => Agent.Address.t(),
+          required(:slot) => String.t(),
+          optional(atom()) => term()
+        }) ::
+          :topology_member_removed
+          | :topology_member_retired
+          | :topology_member_unavailable
+          | :topology_owner_required
   def inactive_member_reason(instance, member, %{address: owner, slot: slot}) do
     with pid when is_pid(pid) <- Server.whereis(instance, owner.id, partition: owner.partition),
          {:ok, context} <- child_context(pid, System.monotonic_time(:millisecond) + @handoff_attempt_timeout) do
@@ -565,6 +581,12 @@ defmodule Jido.AgentServer.Topology do
     ArgumentError -> :topology_owner_required
   end
 
+  @spec deliver_handoff(atom(), Agent.Address.t(), %{
+          required(:id) => String.t(),
+          required(:to) => Agent.Address.t(),
+          required(:signal) => Signal.t(),
+          optional(atom()) => term()
+        }) :: :accepted | {:discard, atom()} | {:error, term()}
   def deliver_handoff(instance, sender, %{id: id, to: address, signal: signal}) do
     with :error <- Jido.Instance.RuntimeStore.fetch(instance, :agent_reconciliation, address),
          pid when is_pid(pid) <- Server.whereis(instance, address.id, partition: address.partition),
@@ -597,6 +619,7 @@ defmodule Jido.AgentServer.Topology do
   defp member_id(parent_id, tag, %{identity: nil}), do: parent_id <> "/" <> tag
   defp member_id(parent_id, tag, %{identity: identity}), do: parent_id <> "/" <> tag <> "/" <> identity
 
+  @spec send_agent(:ets.tid(), term(), Signal.t()) :: :ok | {:error, term()}
   def send_agent(state, name, signal) do
     live = live_children(state)
     targets = members(state, name)
@@ -613,6 +636,7 @@ defmodule Jido.AgentServer.Topology do
     end
   end
 
+  @spec members(:ets.tid(), term()) :: [pid()]
   def members(state, name) do
     live = live_children(state)
     removed = removed(state)
@@ -629,6 +653,7 @@ defmodule Jido.AgentServer.Topology do
     end)
   end
 
+  @spec parent_send(map() | nil, Signal.t()) :: :ok | {:error, term()}
   def parent_send(nil, _), do: {:error, :parent_not_found}
 
   def parent_send(parent, signal) do
@@ -638,6 +663,7 @@ defmodule Jido.AgentServer.Topology do
     end
   end
 
+  @spec emit(map(), Signal.t()) :: :ok | {:error, term()}
   def emit(context, signal) do
     with {:ok, edges} <-
            AgentTopology.connections_for(
@@ -694,11 +720,13 @@ defmodule Jido.AgentServer.Topology do
     end
   end
 
+  @spec output(map(), AgentTopology.endpoint(), Signal.t()) :: :ok | {:error, term()}
   def output(data, source, signal) do
     with {:ok, edges} <- AgentTopology.connections_for(data.agent, source, signal.type),
          do: deliver(data, edges, signal)
   end
 
+  @spec member_output(map(), String.t(), Signal.t()) :: :ok | {:error, term()}
   def member_output(data, tag, signal) do
     case Map.fetch(plans(data.activation_state), tag) do
       {:ok, %{name: name}} -> output(data, %{kind: :agent, name: name}, signal)
@@ -719,6 +747,7 @@ defmodule Jido.AgentServer.Topology do
     end)
   end
 
+  @spec buses(Agent.t()) :: [term()]
   def buses(agent) do
     for %{provider: Jido.Plugin.Bus.DSL, data: %{buses: buses}} <- agent.plugins,
         bus <- buses,

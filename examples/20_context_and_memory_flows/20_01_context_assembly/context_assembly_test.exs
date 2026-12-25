@@ -3,6 +3,7 @@ Code.require_file("context_assembly.ex", __DIR__)
 defmodule Jido.Examples.ContextMemory.ContextAssemblyTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ContextMemory.ContextAssembly
 

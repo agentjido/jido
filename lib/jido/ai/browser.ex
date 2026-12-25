@@ -36,6 +36,7 @@ defmodule Jido.AI.Browser do
               | {:error, term()}
 
   @doc false
+  @spec normalize(term()) :: {:ok, %{String.t() => [String.t()]}} | {:error, :invalid_browser_config}
   def normalize(%{"allow" => rules, "expose" => expose} = config) when map_size(config) == 2 do
     with {:ok, rules} <- Policy.normalize_rules(rules),
          true <- expose in [["search"], ["fetch"], ["search", "fetch"], ["fetch", "search"]] do
@@ -48,6 +49,7 @@ defmodule Jido.AI.Browser do
   def normalize(_config), do: {:error, :invalid_browser_config}
 
   @doc false
+  @spec tools(%{optional(String.t()) => term()} | nil) :: [module()]
   def tools(nil), do: []
   def tools(%{"expose" => expose}), do: Enum.map(expose, &tool/1)
 
@@ -55,6 +57,7 @@ defmodule Jido.AI.Browser do
   defp tool("fetch"), do: Fetch
 
   @doc false
+  @spec search(term(), map()) :: {:ok, %{results: [map()]}} | {:error, term()}
   def search(query, context) do
     with :ok <- validate_query(query),
          {:ok, agent_rules, host_rules, config} <- policies(context, "search"),
@@ -81,6 +84,7 @@ defmodule Jido.AI.Browser do
   end
 
   @doc false
+  @spec fetch(term(), map()) :: {:ok, %{url: String.t(), text: String.t()}} | {:error, term()}
   def fetch(url, context) do
     with {:ok, agent_rules, host_rules, config} <- policies(context, "fetch"),
          {:ok, format} <- fetch_format(config),

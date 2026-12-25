@@ -4,6 +4,11 @@ defmodule Jido.Persistence.ContinuationStore.ToolReceipt do
   alias Jido.Persistence.{Config, Store}
   alias Jido.Persistence.ContinuationStore.{SharedToolPayload, ToolPayload}
 
+  @type receipt ::
+          {:jido_tool_result, 1, binary(), ToolPayload.payloads(), ToolPayload.packed()}
+          | {:jido_tool_result, 2, binary(), [binary()], ToolPayload.packed()}
+
+  @spec build(Config.t(), binary(), {map(), list()}) :: {:ok, receipt(), ToolPayload.payloads()} | {:error, term()}
   def build(profile, signature, {%{normalized: outcome}, _effects} = result) do
     with :ok <- validate_result(result),
          {:ok, encoded} <- Config.encode(profile, result) do
@@ -14,6 +19,7 @@ defmodule Jido.Persistence.ContinuationStore.ToolReceipt do
     end
   end
 
+  @spec read(Config.t(), binary(), keyword()) :: {:ok, receipt()} | {:error, term()}
   def read(profile, key, opts) do
     with {:ok, bytes, _condition} <- Store.read(profile.store, key) do
       with {:ok, receipt} <- Config.decode(profile, bytes, opts),
@@ -25,17 +31,23 @@ defmodule Jido.Persistence.ContinuationStore.ToolReceipt do
     end
   end
 
+  @spec payloads(Config.t(), Jido.Persistence.ContinuationStore.execution_id(), receipt()) ::
+          {:ok, ToolPayload.payloads()} | {:error, term()}
   def payloads(_profile, _id, {:jido_tool_result, 1, _signature, payloads, _body}), do: {:ok, payloads}
 
   def payloads(profile, id, {:jido_tool_result, 2, _signature, digests, _body}),
     do: SharedToolPayload.fetch(profile, id, digests)
 
+  @spec add_payloads(receipt(), ToolPayload.catalogue(), term(), ToolPayload.payloads()) :: ToolPayload.catalogue()
   def add_payloads({:jido_tool_result, 1, _, _, _}, catalogue, slot, payloads),
     do: ToolPayload.add(catalogue, slot, payloads)
 
   def add_payloads({:jido_tool_result, 2, _, _, _}, catalogue, _slot, payloads),
     do: ToolPayload.add_shared(catalogue, payloads)
 
+  @spec result(Config.t(), Jido.Persistence.ContinuationStore.execution_id(), receipt(), binary()) ::
+          {:ok, {map(), list()}, receipt(), ToolPayload.payloads()}
+          | {:error, :invalid_execution_checkpoint | :tool_call_changed_on_replay}
   def result(profile, id, {:jido_tool_result, _version, signature, _refs, body} = receipt, signature) do
     with {:ok, payloads} <- payloads(profile, id, receipt),
          {:ok, bytes} <- ToolPayload.unpack(body, &load_payloads(&1, payloads)),
@@ -60,6 +72,7 @@ defmodule Jido.Persistence.ContinuationStore.ToolReceipt do
       else: {:error, :non_portable_flow_output}
   end
 
+  @spec valid_record?(term()) :: boolean()
   def valid_record?({:jido_tool_result, 1, signature, payloads, _body}) when is_map(payloads),
     do: digest?(signature) and Enum.all?(payloads, &valid_payload?/1)
 

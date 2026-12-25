@@ -29,6 +29,7 @@ defmodule Jido.Persistence.NamespaceManifest do
 
   defp check_tables(_), do: :ok
 
+  @spec check(Config.t(), String.t()) :: {:ok, :pinned | :missing} | {:error, term()}
   def check(%Config{} = config, namespace) do
     case read(config, namespace) do
       {:ok, actual} ->
@@ -46,6 +47,7 @@ defmodule Jido.Persistence.NamespaceManifest do
     end
   end
 
+  @spec confirm(Config.t(), String.t(), :pinned | :missing) :: :ok | {:error, term()}
   def confirm(_config, _namespace, :pinned), do: :ok
 
   def confirm(%Config{} = config, namespace, :missing) do

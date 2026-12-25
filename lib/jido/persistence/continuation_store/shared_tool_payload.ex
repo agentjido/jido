@@ -7,6 +7,8 @@ defmodule Jido.Persistence.ContinuationStore.SharedToolPayload do
   @prefix "jido:tool-payload:v1:"
 
   # Read shared payloads from earlier execution checkpoints. New tool receipts own their bytes.
+  @spec fetch(Jido.Persistence.Config.t(), Jido.Persistence.ContinuationStore.execution_id(), [binary()]) ::
+          {:ok, %{optional(binary()) => binary()}} | {:error, :invalid_execution_checkpoint}
   def fetch(config, id, digests) do
     Enum.reduce_while(digests, {:ok, %{}}, fn digest, {:ok, found} ->
       case read(config, id, digest) do
@@ -16,6 +18,8 @@ defmodule Jido.Persistence.ContinuationStore.SharedToolPayload do
     end)
   end
 
+  @spec read(Jido.Persistence.Config.t(), Jido.Persistence.ContinuationStore.execution_id(), binary()) ::
+          {:ok, binary()} | {:error, term()}
   def read(config, id, digest) do
     with {:ok, bytes, _condition} <- Store.read(config.store, key(id, digest)) do
       if ToolPayload.digest(bytes) == digest,
@@ -24,6 +28,8 @@ defmodule Jido.Persistence.ContinuationStore.SharedToolPayload do
     end
   end
 
+  @spec inspect_record(binary(), binary()) ::
+          {:ok, {:jido_shared_tool_payload, binary()}} | {:error, :invalid_execution_checkpoint}
   def inspect_record(@prefix <> suffix, bytes) do
     with [scope, encoded_digest] when scope != "" <- String.split(suffix, ":", parts: 2),
          {:ok, digest} <- Base.url_decode64(encoded_digest, padding: false),

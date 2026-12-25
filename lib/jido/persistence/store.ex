@@ -105,6 +105,7 @@ defmodule Jido.Persistence.Store do
     do: {:error, {:rejected, {:invalid_store_input, :compare_and_swap}}}
 
   @doc false
+  @spec conditional_write(module(), (-> term())) :: :ok | {:error, term()}
   def conditional_write(adapter, write) do
     observed_write(:compare_and_swap, adapter, write)
   end
@@ -155,6 +156,7 @@ defmodule Jido.Persistence.Store do
   end
 
   @doc false
+  @spec observed_read(atom(), atom(), module(), (-> result)) :: result | {:error, term()} when result: term()
   def observed_read(event, operation, adapter, read) do
     observe(event, adapter, fn -> protect(operation, read) end)
   end
@@ -180,6 +182,7 @@ defmodule Jido.Persistence.Store do
   defp scan_entry?(_entry, _prefix), do: false
 
   @doc false
+  @spec protect(atom(), (-> result)) :: result | {:error, term()} when result: term()
   def protect(operation, fun) do
     fun.()
   rescue

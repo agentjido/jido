@@ -134,7 +134,9 @@ defmodule Jido.Instance.DefaultTest do
     assert Jido.Instance.Names.task_supervisor(instance) == Jido.Default.TaskSupervisor
     assert Jido.Instance.Names.runtime_store(instance) == Jido.Default.RuntimeStore
 
-    assert {:ok, _jido} = Jido.start()
+    assert {:ok, jido} = Jido.start()
+    assert {:ok, ^jido} = Jido.start()
+    assert Process.whereis(Jido.Default) == jido
   end
 
   @tag obligation: "jido.instance.I5"

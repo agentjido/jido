@@ -22,6 +22,7 @@ defmodule Jido.Agent.Validation do
     :plugins
   ]
 
+  @spec state_schema(term()) :: {:ok, Jido.Joi.schema()} | {:error, term()}
   def state_schema(agent) do
     if agent?(agent) do
       with {:ok, schema} <- Plugin.compose_schema(agent.schema, Plugin.declarations(agent)),
@@ -32,6 +33,7 @@ defmodule Jido.Agent.Validation do
     end
   end
 
+  @spec define(term(), keyword()) :: {:ok, Jido.Agent.definition()} | {:error, term()}
   def define(input, opts \\ [])
 
   def define(input, opts) do
@@ -137,6 +139,7 @@ defmodule Jido.Agent.Validation do
   defp plugin_schema(_, false), do: :ok
 
   @doc false
+  @spec validate_declared_routes([map()], String.t() | nil, map()) :: :ok | {:error, term()}
   def validate_declared_routes(routes, signal_source, inline_schemas) do
     with {:ok, _} <-
            Error.prefix_result_path(list(routes, &resolve_declared_mappings(&1, inline_schemas)), :routes) do
@@ -164,6 +167,7 @@ defmodule Jido.Agent.Validation do
       else: :ok
   end
 
+  @spec validate(term()) :: {:ok, Jido.Agent.t()} | {:error, term()}
   def validate(%{id: nil, state: nil} = value) do
     if agent?(value),
       do: validate_definition(value),
@@ -176,6 +180,7 @@ defmodule Jido.Agent.Validation do
       else: Error.validation_result(:invalid_agent, [], "Expected a Jido.Agent struct")
   end
 
+  @spec normalize_context(term()) :: {:ok, map()} | {:error, Error.ValidationError.t()}
   def normalize_context(nil), do: {:ok, %{}}
 
   def normalize_context(context) do
@@ -185,6 +190,7 @@ defmodule Jido.Agent.Validation do
     end
   end
 
+  @spec normalize_input(term()) :: {:ok, map()} | {:error, :invalid_input}
   def normalize_input(nil), do: {:ok, %{}}
   def normalize_input(value) when is_map(value), do: {:ok, value}
 
@@ -194,6 +200,7 @@ defmodule Jido.Agent.Validation do
 
   def normalize_input(_value), do: {:error, :invalid_input}
 
+  @spec normalize_signal(term()) :: {:ok, Signal.t()} | {:error, Exception.t()}
   def normalize_signal(%Signal{type: type} = signal) when is_binary(type) do
     with {:ok, signal} <- Jido.Joi.parse(Signal.schema(), signal),
          {:ok, extensions} <- SignalContext.normalize(signal.extensions) do
@@ -216,6 +223,7 @@ defmodule Jido.Agent.Validation do
   def normalize_signal(value),
     do: invalid_command("Agent command must contain a Jido.Signal", %{signal: value})
 
+  @spec validate_caller_context(term()) :: :ok | {:error, Error.ValidationError.t()}
   def validate_caller_context(context) when is_map(context) and not is_struct(context) do
     reserved =
       Enum.filter(
@@ -242,6 +250,7 @@ defmodule Jido.Agent.Validation do
   def validate_caller_context(context),
     do: invalid_command("Agent command context must be a map", %{context: context})
 
+  @spec validate_definition(term(), keyword()) :: {:ok, Jido.Agent.definition()} | {:error, term()}
   def validate_definition(value, opts \\ [])
 
   def validate_definition(value, opts) do
@@ -256,25 +265,30 @@ defmodule Jido.Agent.Validation do
     end
   end
 
+  @spec validate_instance(term()) :: {:ok, Jido.Agent.instance()} | {:error, term()}
   def validate_instance(value) do
     with {:ok, agent, _specs, _schema} <- validate_instance_with_plugins(value), do: {:ok, agent}
   end
 
+  @spec transition(term(), term()) :: {:ok, Jido.Agent.instance()} | {:error, term()}
   def transition(agent, next_state) do
     with {:ok, agent, _specs, schema} <- validate_instance_with_plugins(agent) do
       replace_state(agent, next_state, schema)
     end
   end
 
+  @spec replace_state(Jido.Agent.t(), term(), Jido.Joi.schema()) :: {:ok, Jido.Agent.t()} | {:error, term()}
   def replace_state(agent, next_state, schema) do
     with :ok <- Error.prefix_result_path(complete(schema, next_state), :state) do
       {:ok, %{agent | state: next_state}}
     end
   end
 
+  @spec instantiate(term(), term()) :: {:ok, Jido.Agent.instance()} | {:error, term()}
   def instantiate(source, opts),
     do: instantiate(source, opts, %{parent_id: nil, member: nil, slot: nil})
 
+  @spec instantiate(term(), term(), map()) :: {:ok, Jido.Agent.instance()} | {:error, term()}
   def instantiate(source, opts, parent_context) do
     with {:ok, definition} <- resolve(source),
          {:ok, opts} <- options(opts, [:id, :state]),
@@ -318,8 +332,10 @@ defmodule Jido.Agent.Validation do
   defp initialize_error(details),
     do: Error.validation_result(:initialize_failed, [:initialize], "Agent initialize/2 failed", details)
 
+  @spec resolve(term()) :: {:ok, Jido.Agent.definition()} | {:error, term()}
   def resolve(value), do: resolve(value, [])
 
+  @spec resolve(term(), keyword()) :: {:ok, Jido.Agent.definition()} | {:error, term()}
   def resolve(%{__struct__: _module} = definition, opts) do
     if agent?(definition),
       do: validate_definition(definition, opts),
@@ -356,6 +372,7 @@ defmodule Jido.Agent.Validation do
         reason: reason
       })
 
+  @spec loaded_agent_module?(module()) :: boolean()
   def loaded_agent_module?(module),
     do: Code.ensure_loaded?(module) and function_exported?(module, :definition, 0)
 
@@ -366,6 +383,8 @@ defmodule Jido.Agent.Validation do
          do: {:ok, specs, schema}
   end
 
+  @spec validate_instance_with_plugins(term()) ::
+          {:ok, Jido.Agent.instance(), [Jido.Plugin.Spec.t()], Jido.Joi.schema()} | {:error, term()}
   def validate_instance_with_plugins(value) do
     if agent?(value) do
       definition = %{value | id: nil, state: nil}

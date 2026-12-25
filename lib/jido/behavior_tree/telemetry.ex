@@ -124,6 +124,7 @@ defmodule Jido.BehaviorTree.Telemetry do
   @doc """
   Starts the telemetry handler.
   """
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
@@ -131,6 +132,7 @@ defmodule Jido.BehaviorTree.Telemetry do
   @doc """
   Returns the child spec for supervision trees.
   """
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
   def child_spec(opts) do
     %{
       id: __MODULE__,
@@ -176,6 +178,7 @@ defmodule Jido.BehaviorTree.Telemetry do
   # Node tick events
 
   @doc false
+  @spec handle_event([atom()], map(), map(), term()) :: :ok | nil
   def handle_event([:jido, :bt, :node, :tick, :start], _measurements, metadata, _config) do
     if log_enabled?() do
       Logger.debug("[BT] Node tick started",

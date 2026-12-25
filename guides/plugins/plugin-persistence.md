@@ -109,11 +109,10 @@ store = {Jido.Persistence.ETS, table: :plugin_persistence_guide}
 
 :ok = Jido.AgentServer.await_ready(server)
 
-{:ok, _agent, []} =
+{:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
   Jido.AgentServer.call(server, PluginPersistenceGuide.Customer.record_signal!(%{id: "o-9"}))
 
-:ok = Jido.AgentServer.quiesce(server)
-:ok = Jido.AgentServer.hibernate(server)
+{:ok, _final_snapshot} = Jido.AgentServer.stop(server)
 
 {:ok, thawed} =
   Jido.thaw(PluginPersistenceGuide.Jido, PluginPersistenceGuide.Customer, "c-live")

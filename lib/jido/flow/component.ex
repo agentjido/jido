@@ -178,10 +178,12 @@ defmodule Jido.Flow.Component do
   def value_sites(%{kind: :handoff, selector: selector}), do: [{[:selector, :params], selector.params}]
 
   @doc false
+  @spec flow_targets(map()) :: [term()]
   def flow_targets(%{call: %{kind: :flow, target: target}}), do: [target]
   def flow_targets(component), do: inline_flows(component)
 
   @doc false
+  @spec inline_flows(map()) :: [term()]
   def inline_flows(%{kind: :scope, branches: branches, on_failure: on_failure}),
     do: branches ++ List.wrap(on_failure)
 

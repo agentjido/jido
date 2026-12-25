@@ -8,6 +8,7 @@ defmodule Jido.AI.InferenceAttempt do
   # Admission wraps replay so each replayed attempt also uses a permit.
   @plugins [{Jido.Plugin.InferenceBudget, :jido_ai_budget}, {Jido.Plugin.InferenceRecording, :jido_ai_recording}]
 
+  @spec call(map() | nil, term(), map(), (keyword() -> term())) :: term()
   def call(context, operation, request, invoke) do
     context = context || %{}
     inputs = Map.get(context, :plugin_inputs, %{})
@@ -31,6 +32,7 @@ defmodule Jido.AI.InferenceAttempt do
   # Live and replayed attempts must make the same retry decision. Only the
   # classification belongs in a fixture, never the provider exception.
   @doc false
+  @spec failure(term()) :: {atom(), boolean()}
   def failure({:recorded_failure, category, retryable}) when is_atom(category) and is_boolean(retryable),
     do: {category, retryable}
 

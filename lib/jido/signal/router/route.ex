@@ -52,6 +52,7 @@ defmodule Jido.Signal.Router.Route do
   def schema, do: @schema
 
   @doc false
+  @spec validate_path(term(), term()) :: :ok | {:error, String.t()}
   def validate_path(path, _opts) when not is_binary(path),
     do: {:error, "Path must be a string"}
 
@@ -74,6 +75,7 @@ defmodule Jido.Signal.Router.Route do
   end
 
   @doc false
+  @spec validate_priority(term(), term()) :: :ok | {:error, String.t()}
   def validate_priority(nil, _opts), do: :ok
 
   def validate_priority(priority, _opts) when is_integer(priority) and priority > 100,
@@ -86,6 +88,7 @@ defmodule Jido.Signal.Router.Route do
   def validate_priority(_priority, _opts), do: {:error, "Priority must be an integer"}
 
   @doc false
+  @spec validate_match(term(), term()) :: :ok | {:error, String.t()}
   def validate_match(nil, _opts), do: :ok
   def validate_match(match, _opts) when is_function(match, 1), do: :ok
 

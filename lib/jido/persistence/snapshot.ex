@@ -10,6 +10,8 @@ defmodule Jido.Persistence.Snapshot do
   @keys [:format, :agent, :references, :state_format]
 
   @doc false
+  @spec dump(Agent.instance(), map(), (Agent.instance(), map() -> {:ok, map()} | {:error, term()}), :auto | :default) ::
+          {:ok, map()} | {:error, term()}
   def dump(agent, context, convert_state, state_mode \\ :auto) do
     with {:ok, agent} <- Agent.validate(agent),
          :ok <- Schema.nonempty(agent.id),
@@ -28,6 +30,8 @@ defmodule Jido.Persistence.Snapshot do
   end
 
   @doc false
+  @spec load(term(), map(), (Agent.instance(), map() -> {:ok, map()} | {:error, term()})) ::
+          {:ok, Agent.instance()} | {:error, term()}
   def load(snapshot, context, convert_state) do
     with :ok <- envelope(snapshot),
          :ok <- required_references(snapshot),
@@ -54,6 +58,7 @@ defmodule Jido.Persistence.Snapshot do
   end
 
   @doc false
+  @spec envelope(term()) :: :ok | {:error, term()}
   def envelope(%{format: format}) when format != @format do
     Error.validation_result(
       :unsupported_snapshot_format,
@@ -84,6 +89,7 @@ defmodule Jido.Persistence.Snapshot do
   end
 
   @doc false
+  @spec freeze(Agent.t()) :: {:ok, Agent.t()} | {:error, term()}
   def freeze(%Agent{} = agent) do
     with {:ok, agents} <- Schema.list(agent.topology.agents, &freeze_member/1),
          do: {:ok, %{agent | topology: %{agent.topology | agents: agents}}}
@@ -298,6 +304,9 @@ defmodule Jido.Persistence.Snapshot do
   end
 
   @doc false
+  @spec upgrade(term(), term(), map(), (map() -> {:ok, result} | {:error, term()})) ::
+          {:ok, result} | {:error, term()}
+        when result: term()
   def upgrade(snapshot, action, context, restore) do
     with :ok <- envelope(snapshot),
          {:ok, %{kind: :action}} <- Jido.Instruction.resolve(action),

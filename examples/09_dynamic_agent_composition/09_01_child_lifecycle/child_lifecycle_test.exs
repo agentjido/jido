@@ -3,6 +3,7 @@ Code.require_file("child_lifecycle.ex", __DIR__)
 defmodule Jido.Examples.MultiAgent.ChildLifecycleTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer.{Snapshot, TurnResult}

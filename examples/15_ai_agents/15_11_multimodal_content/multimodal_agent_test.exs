@@ -5,6 +5,7 @@ defmodule Jido.Examples.AI.MultimodalContentTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.AI.MultimodalContent.Agent
   alias Jido.Examples.Support.OfflineInferenceClient

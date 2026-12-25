@@ -11,10 +11,13 @@ defmodule Jido.Instance.Wake do
   @retry_ms 250
   @max_recovery_retry_ms 5_000
 
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: Keyword.fetch!(opts, :name))
   end
 
+  @spec await_ready(atom(), timeout()) ::
+          :ok | {:error, :wake_recovery_timeout | :wake_capability_unavailable}
   def await_ready(instance, timeout \\ 5_000) do
     GenServer.call(Names.wake(instance), :await_ready, timeout)
   catch
@@ -22,6 +25,7 @@ defmodule Jido.Instance.Wake do
     :exit, _reason -> {:error, :wake_capability_unavailable}
   end
 
+  @spec register(atom(), Address.t(), term(), [map()]) :: :ok | {:error, term()}
   def register(instance, %Address{} = address, turn_id, waits) do
     entries =
       for wait <- waits,
@@ -38,6 +42,7 @@ defmodule Jido.Instance.Wake do
     :exit, _reason -> {:error, :wake_capability_unavailable}
   end
 
+  @spec complete(atom() | nil, Address.t(), term()) :: :ok
   def complete(nil, _address, _turn_id), do: :ok
 
   def complete(instance, %Address{} = address, turn_id) do

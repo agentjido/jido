@@ -3,6 +3,7 @@ Code.require_file("research_publishing_team.ex", __DIR__)
 defmodule Jido.Examples.Collaboration.ResearchTeamTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Collaboration.ResearchTeam
 

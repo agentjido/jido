@@ -35,6 +35,7 @@ defmodule Jido.BehaviorTree.Nodes.SetBlackboard do
   defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the Zoi schema for this module"
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @behaviour Jido.BehaviorTree.Node
@@ -56,6 +57,7 @@ defmodule Jido.BehaviorTree.Nodes.SetBlackboard do
     %__MODULE__{entries: entries, updated_tick: nil}
   end
 
+  @doc "Creates a node that sets one blackboard key to a value."
   @spec new(atom(), term()) :: t()
   def new(key, value) when is_atom(key) do
     %__MODULE__{entries: %{key => value}, updated_tick: nil}

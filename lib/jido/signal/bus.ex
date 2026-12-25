@@ -261,12 +261,14 @@ defmodule Jido.Signal.Bus do
   end
 
   @doc false
+  @spec validate_name(term(), term()) :: :ok | {:error, String.t()}
   def validate_name(name, _opts) when is_atom(name) and not is_nil(name), do: :ok
 
   def validate_name(name, _opts) when is_binary(name) and byte_size(name) > 0, do: :ok
   def validate_name(_name, _opts), do: {:error, "must be a non-empty atom or string"}
 
   @doc false
+  @spec not_nil(term(), term()) :: :ok | {:error, String.t()}
   def not_nil(nil, _opts), do: {:error, "must not be nil"}
   def not_nil(_value, _opts), do: :ok
 

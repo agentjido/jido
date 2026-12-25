@@ -3,6 +3,7 @@ Code.require_file("durable_subscription.ex", __DIR__)
 defmodule Jido.Examples.Signals.DurableSubscriptionTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.Signals.DurableSubscription, as: Example
   alias Jido.Signal.Bus

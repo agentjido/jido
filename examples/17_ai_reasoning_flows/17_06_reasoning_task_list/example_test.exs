@@ -9,6 +9,7 @@ defmodule Jido.Examples.AI.Reasoning.TaskListTest do
   use ExUnit.Case, async: true
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.AI.Reasoning.TaskList.{Agent, PlanClient}

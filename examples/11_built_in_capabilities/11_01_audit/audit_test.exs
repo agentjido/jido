@@ -3,6 +3,7 @@ Code.require_file("audit.ex", __DIR__)
 defmodule Jido.Examples.Applications.AuditTest do
   use Jido.Test.Case, async: false
   @moduletag :integration
+  @moduletag :example
   alias Jido.Plugin.Audit
   alias Jido.Signal
   alias Jido.Examples.Applications.Audit.Agent

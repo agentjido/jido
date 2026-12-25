@@ -129,6 +129,7 @@ defmodule Jido.Telemetry.AI do
   def model_events, do: @model_events
 
   @doc false
+  @spec with_model_attempt(map(), (-> result)) :: result when result: {:ok, map()} | {:error, term()}
   def with_model_attempt(attempt, work) do
     metadata = Map.put_new(attempt, :telemetry_span_context, make_ref())
     started_at = System.monotonic_time()
@@ -167,6 +168,7 @@ defmodule Jido.Telemetry.AI do
   end
 
   @doc false
+  @spec model_context_ready(map(), integer()) :: :ok
   def model_context_ready(attempt, duration) do
     :telemetry.execute(
       [:jido, :ai, :model, :context_ready],
@@ -266,14 +268,17 @@ defmodule Jido.Telemetry.AI do
   end
 
   @doc false
+  @spec attach_model_request_handler() :: :ok
   def attach_model_request_handler do
     attach_once(@model_request_handler_id, [@model_request_start], &__MODULE__.handle_model_request_id/4)
   end
 
   @doc false
+  @spec detach_model_request_handler() :: :ok | {:error, :not_found}
   def detach_model_request_handler, do: :telemetry.detach(@model_request_handler_id)
 
   @doc false
+  @spec handle_model_request_id(event_name(), map(), map(), term()) :: :ok
   def handle_model_request_id(_event, _measurements, metadata, _config) do
     case metadata do
       %{extra_metadata: %{jido_request_alias: reply_to}, request_id: id}
@@ -465,6 +470,7 @@ defmodule Jido.Telemetry.AI do
   end
 
   @doc false
+  @spec handle_runtime_event(event_name(), map(), map(), term()) :: :ok
   def handle_runtime_event([:jido, :agent_server, :turn, ending], measurements, metadata, _config)
       when ending in [:start, :stop, :exception] do
     if ai_turn?(metadata) do
@@ -516,6 +522,7 @@ defmodule Jido.Telemetry.AI do
   def handle_runtime_event(_event, _measurements, _metadata, _config), do: :ok
 
   @doc false
+  @spec handle_semantic_event(event_name(), map(), map(), term()) :: :ok
   def handle_semantic_event(event, measurements, metadata, _config) do
     mode = semantic_log_mode()
 

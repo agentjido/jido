@@ -17,6 +17,7 @@ defmodule Jido.Plugin.Timer.Schedule do
   defstruct Joi.struct_fields(@schema)
 
   @doc false
+  @spec schema() :: Joi.schema()
   def schema, do: @schema
 
   @doc "Validates one delayed Signal request."

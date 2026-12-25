@@ -5,6 +5,7 @@ defmodule Jido.Examples.Workflow.SequentialFlowTest do
 
   use Jido.Test.Agent.WorkflowSDKCase
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.SequentialFlow, as: Example
 

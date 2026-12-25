@@ -3,6 +3,7 @@ Code.require_file("durable_wait.ex", __DIR__)
 defmodule Jido.Examples.Durable.DurableWaitTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
   @moduletag :tmp_dir
 
   alias Jido.Agent.Address

@@ -7,6 +7,7 @@ defmodule Jido.Examples.Statechart.ReleaseTest do
   alias Jido.Examples.Statechart.Release
 
   @moduletag :integration
+  @moduletag :example
 
   test "a guard controls approval and a separate route records notes", %{jido: jido} do
     assert {:ok, agent} = Jido.start_agent(jido, Release, id: unique_id("release"))

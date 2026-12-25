@@ -7,6 +7,7 @@ defmodule Jido.Examples.Statechart.ApprovalTest do
   alias Jido.Examples.Statechart.Approval
 
   @moduletag :integration
+  @moduletag :example
 
   test "each order starts in pending and keeps its final decision", %{jido: jido} do
     for decision <- ["approved", "rejected"] do

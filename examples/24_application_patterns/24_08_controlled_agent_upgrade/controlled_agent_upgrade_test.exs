@@ -3,6 +3,7 @@ Code.require_file("controlled_agent_upgrade.ex", __DIR__)
 defmodule Jido.Examples.Patterns.ControlledUpgradeTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
 

@@ -5,6 +5,7 @@ defmodule Jido.Examples.Observability.OpenTelemetryTest do
   use ExUnit.Case, async: false
 
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.AgentServer
   alias Jido.Examples.Observability.OpenTelemetry.{Agent, OfflineTracer}

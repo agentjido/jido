@@ -40,6 +40,11 @@ defmodule Jido.Agent.StatelessDirectiveTest do
 
       case kind do
         :reply ->
+          # Hold the result until the test has read the first Turn's state.
+          receive do
+            :release -> :ok
+          end
+
           server =
             Jido.whereis_agent(context.jido, context.agent_id, partition: context.partition)
 
@@ -97,6 +102,7 @@ defmodule Jido.Agent.StatelessDirectiveTest do
     assert Server.snapshot(server).agent.state == %{value: 7}
     assert_receive {:effect_started, :reply, worker}
     refute worker == server
+    send(worker, :release)
     assert_receive {:effect_started, :last, _}
     eventually(fn -> Server.status(server).agent_revision == 2 end)
     assert Server.snapshot(server).agent.state == %{value: 8}

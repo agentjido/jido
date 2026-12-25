@@ -5,6 +5,7 @@ Code.require_file("decision_trace.ex", __DIR__)
 defmodule Jido.Examples.ReleaseReview.DecisionTraceTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Examples.ReleaseReview.{DecisionTrace, LocalVote}
   alias Jido.Examples.Support.ScriptedObject

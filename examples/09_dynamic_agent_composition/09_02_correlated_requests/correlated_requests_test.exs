@@ -4,6 +4,7 @@ Code.require_file("correlated_requests.ex", __DIR__)
 defmodule Jido.Examples.MultiAgent.CorrelatedRequestsTest do
   use ExUnit.Case, async: false
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent.Address
   alias Jido.AgentServer.TurnResult

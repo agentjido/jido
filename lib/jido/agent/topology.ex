@@ -19,12 +19,14 @@ defmodule Jido.Agent.Topology do
         }
 
   @doc false
+  @spec empty?(term()) :: boolean()
   def empty?(%{agents: [], connections: []}), do: true
   def empty?(_), do: false
 
   # Persist slot identities with the logical topology. A removed slot loses
   # its identity, so a later slot with the same number starts a new lifetime.
   @doc false
+  @spec identify(map() | nil, map(), function()) :: {:ok, map()} | {:error, term()}
   def identify(before, candidate, resolver) when is_function(resolver, 2) do
     with {:ok, desired} <- bind(candidate, candidate.state, resolver),
          {:ok, previous} <- previous_members(before, resolver) do
@@ -72,6 +74,7 @@ defmodule Jido.Agent.Topology do
   # These checks have no enclosing Agent. Full reference and contract checks
   # run when the complete candidate Agent is validated.
   @doc false
+  @spec validate(term()) :: {:ok, %{agents: [map()], connections: [map()]}} | {:error, term()}
   def validate(value) do
     with {:ok, value} <-
            Schema.fields(value, [:agents, :connections], %{agents: [], connections: []}),
@@ -82,6 +85,7 @@ defmodule Jido.Agent.Topology do
   end
 
   @doc false
+  @spec entry(:agent | :connect, term()) :: {:ok, map()} | {:error, term()}
   def entry(:agent, value) do
     with {:ok, value} <-
            Schema.fields(value, [:name, :definition, :count, :initial_state, :identities], %{
@@ -118,6 +122,8 @@ defmodule Jido.Agent.Topology do
     do: Error.validation_result(:invalid_member_identity, :identities, "Expected a member identity Map")
 
   @doc false
+  @spec normalize(term(), map(), keyword(), function()) ::
+          {:ok, %{agents: [map()], connections: [connection()]}} | {:error, term()}
   def normalize(value, parent, opts, resolver) when is_function(resolver, 2) do
     with {:ok, topology} <-
            Schema.fields(value, [:agents, :connections], %{agents: [], connections: []}),

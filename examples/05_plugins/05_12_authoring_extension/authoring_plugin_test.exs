@@ -3,6 +3,7 @@ Code.require_file("authoring_plugin.ex", __DIR__)
 defmodule Jido.Examples.Basic.AuthoringPluginTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   alias Jido.Agent
   alias Jido.Examples.AuthoringPlugin

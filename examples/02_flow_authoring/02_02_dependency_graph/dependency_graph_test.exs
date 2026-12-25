@@ -3,6 +3,7 @@ Code.require_file("dependency_graph.ex", __DIR__)
 defmodule Jido.Examples.Compilation.DependencyGraphTest do
   use ExUnit.Case, async: true
   @moduletag :integration
+  @moduletag :example
 
   test "derives exact data and control dependencies" do
     flow = apply(Jido.Examples.Compilation.DependencyGraph, :flow, [])

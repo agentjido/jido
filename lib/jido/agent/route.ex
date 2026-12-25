@@ -62,6 +62,14 @@ defmodule Jido.Agent.Route do
   defp matches_reference?(route, {path, as}), do: identity(route) == {path, as}
   defp matches_reference?(route, path), do: route.path == path
 
+  @doc """
+  Validate one route declaration and return it as a normalized map.
+
+  When `related?` is `true`, the handler's Action, Flow or transform module must
+  be loaded and match its declared kind. Pass `false` to check only the shape,
+  for example while the handler module is still compiling.
+  """
+  @spec normalize(term(), boolean()) :: {:ok, map()} | {:error, term()}
   def normalize(value, related? \\ true) do
     with {:ok, route} <- Schema.fields(value, @route_fields, %{as: nil, defaults: %{}, reply: nil}),
          :ok <- Error.prefix_result_path(Schema.path(route[:path]), :path),
@@ -77,6 +85,9 @@ defmodule Jido.Agent.Route do
     end
   end
 
+  @doc "Resolve an Action or Flow module into a route handler with its executable kind."
+  @spec executable(term()) ::
+          {:ok, %{kind: atom(), target: module()}} | {:error, Error.ValidationError.t()}
   def executable(target) when is_atom(target) and target not in [nil, true, false] do
     with {:ok, executable} <- Jido.Instruction.resolve(target),
          :ok <- Jido.Instruction.validate(executable) do
@@ -250,6 +261,7 @@ defmodule Jido.Agent.Route do
   end
 
   @doc false
+  @spec resolve_output_mappings(map(), Joi.schema()) :: {:ok, map()} | {:error, term()}
   def resolve_output_mappings(route, schema) do
     with {:ok, state} <- Error.prefix_result_path(resolve_selector(route.state, schema), :state),
          {:ok, reply} <- Error.prefix_result_path(resolve_selector(route.reply, schema), :reply) do
@@ -368,6 +380,7 @@ defmodule Jido.Agent.Route do
   end
 
   @doc false
+  @spec matching(map() | [map()], term()) :: {:ok, [map()]} | {:error, Error.ValidationError.t()}
   def matching(%{routes: routes}, type), do: matching(routes, type)
 
   def matching(routes, type) when is_list(routes) do
@@ -376,6 +389,13 @@ defmodule Jido.Agent.Route do
     end
   end
 
+  @doc """
+  Merge an Action or Flow route's defaults with the input data.
+
+  The input must be a plain map. Its keys override the defaults. Transform and
+  forward routes have no parameters and return an `:invalid_handler` error.
+  """
+  @spec params(map(), term()) :: {:ok, map()} | {:error, Error.ValidationError.t()}
   def params(%{handler: %{kind: kind}, defaults: defaults}, data) when kind in [:action, :flow] do
     with :ok <- Schema.plain_map(data), do: {:ok, Map.merge(defaults, data)}
   end

@@ -89,6 +89,7 @@ defmodule Jido.Persistence.Checkpoint do
     do: PersistencePlugin.load(spec, value, context)
 
   @doc false
+  @spec restore_agent(map(), module(), String.t(), atom() | nil) :: {:ok, Agent.instance()} | {:error, term()}
   def restore_agent(record, agent_module, agent_id, instance) do
     with {:ok, agent} <-
            load_agent(
@@ -107,6 +108,7 @@ defmodule Jido.Persistence.Checkpoint do
   end
 
   @doc false
+  @spec restore_snapshot(term(), map()) :: {:ok, Agent.instance()} | {:error, term()}
   def restore_snapshot(snapshot, context) do
     Jido.Persistence.Snapshot.load(
       snapshot,
