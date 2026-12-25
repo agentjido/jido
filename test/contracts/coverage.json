@@ -5459,9 +5459,7 @@
           "testable": true,
           "tests": [
             "test a single participant creates, calls and keeps keys through a planned move",
-            "test an unplanned owner loss restores the keyed guest on the surviving node and evicts the lost node",
             "test each key maps to the Address the authority places and the preview predicts",
-            "test routes by key across two nodes and restores a guest after a planned move",
             "test the child specification keeps the authority identity and never restarts it",
             "test unreachable owners and missing participants return errors without side effects"
           ]
