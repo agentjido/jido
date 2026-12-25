@@ -1,6 +1,6 @@
 defmodule Jido.Cluster.InstanceManager do
   @moduledoc """
-  Manage a fixed catalogue of string keys across connected Jido nodes.
+  Place and call durable Agents by key across connected Jido nodes.
 
   Each key maps to the stable `Jido.Agent.Address` with the manager's
   namespace and the key as its ID. A `Jido.Instance.Mesh` authority owns
@@ -24,6 +24,9 @@ defmodule Jido.Cluster.InstanceManager do
   @typedoc "The manager PID, or the `:name` given to `start_link/1`."
   @type manager :: pid() | atom()
 
+  @typedoc "A string key, or any term when the manager has a `:key_id` encoder."
+  @type key :: term()
+
   @owner_timeout 10_000
 
   @doc "Supervise the authority without silently replacing its identity."
@@ -37,19 +40,40 @@ defmodule Jido.Cluster.InstanceManager do
 
   Set `failover: :automatic` to revoke disconnected members and restore
   their Agents on survivors. Leave it unset for planned moves only.
+
+  Pass `keys: :dynamic` to admit each key when `create/3` creates it. A new
+  authority then recovers the keys from the Store's Agent records, so the
+  Store must support `scan`. Keys are strings by default. Pass
+  `key_id: {module, function}` to encode other application keys: the
+  function receives the key and returns a stable, nonempty string ID.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
-    addresses =
-      for key <- Keyword.fetch!(opts, :keys), do: Address.new!(namespace: Keyword.fetch!(opts, :namespace), id: key)
+    namespace = Keyword.fetch!(opts, :namespace)
+    key_id = Keyword.get(opts, :key_id)
 
-    Mesh.start_link(
-      instance: Keyword.fetch!(opts, :name),
-      addresses: addresses,
-      members: Keyword.fetch!(opts, :members),
-      failover: Keyword.get(opts, :failover, :manual),
-      store: Keyword.fetch!(opts, :store)
-    )
+    with {:ok, addresses} <- addresses(Keyword.fetch!(opts, :keys), namespace, key_id) do
+      Mesh.start_link(
+        instance: Keyword.fetch!(opts, :name),
+        namespace: namespace,
+        addresses: addresses,
+        key_id: key_id,
+        members: Keyword.fetch!(opts, :members),
+        failover: Keyword.get(opts, :failover, :manual),
+        store: Keyword.fetch!(opts, :store)
+      )
+    end
+  end
+
+  defp addresses(:dynamic, _namespace, _key_id), do: {:ok, :dynamic}
+
+  defp addresses(keys, namespace, key_id) when is_list(keys) do
+    Enum.reduce_while(Enum.reverse(keys), {:ok, []}, fn key, {:ok, acc} ->
+      case encode(key_id, key) do
+        {:ok, id} -> {:cont, {:ok, [Address.new!(namespace: namespace, id: id) | acc]}}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   @doc "Get the Jido instance options for a participant."
@@ -69,13 +93,13 @@ defmodule Jido.Cluster.InstanceManager do
   def stats(manager), do: with_authority(manager, &Mesh.stats/1)
 
   @doc "Locate the primary for a configured key."
-  @spec owner_node(manager(), String.t()) :: node() | {:error, term()}
+  @spec owner_node(manager(), key()) :: node() | {:error, term()}
   def owner_node(manager, key) do
     with {:ok, mesh, _, address} <- resolve(manager, key), {:ok, owner, _} <- Mesh.owner(mesh, address), do: owner
   end
 
   @doc "Create a durable Agent once on its current primary."
-  @spec create(manager(), String.t(), module()) :: {:ok, Address.t()} | {:error, term()}
+  @spec create(manager(), key(), module()) :: {:ok, Address.t()} | {:error, term()}
   def create(manager, key, module), do: on_owner(manager, key, :create, [module])
 
   @doc """
@@ -83,11 +107,11 @@ defmodule Jido.Cluster.InstanceManager do
 
   The PID stays valid until the key moves. Route later work by key.
   """
-  @spec get(manager(), String.t()) :: {:ok, pid()} | {:error, term()}
+  @spec get(manager(), key()) :: {:ok, pid()} | {:error, term()}
   def get(manager, key), do: on_owner(manager, key, :get, [])
 
   @doc "Return the resident activation on the key's owner without starting it."
-  @spec whereis(manager(), String.t()) :: {:ok, pid()} | {:error, term()}
+  @spec whereis(manager(), key()) :: {:ok, pid()} | {:error, term()}
   def whereis(manager, key) do
     case on_owner(manager, key, :whereis, []) do
       {:error, {:cluster_outcome_unknown, :whereis}} -> {:error, :cluster_unavailable}
@@ -100,7 +124,7 @@ defmodule Jido.Cluster.InstanceManager do
 
   A running Turn finishes first. The next call restores the Agent.
   """
-  @spec stop(manager(), String.t()) :: :ok | {:error, term()}
+  @spec stop(manager(), key()) :: :ok | {:error, term()}
   def stop(manager, key), do: on_owner(manager, key, :stop, [])
 
   @doc false
@@ -138,7 +162,7 @@ defmodule Jido.Cluster.InstanceManager do
   end
 
   @doc "Send one Signal from a participant. Returns the v3 TurnResult."
-  @spec call(manager(), String.t(), Jido.Signal.t(), timeout() | keyword()) ::
+  @spec call(manager(), key(), Jido.Signal.t(), timeout() | keyword()) ::
           {:ok, Jido.AgentServer.TurnResult.t()} | {:error, term()}
   def call(manager, key, signal, opts \\ 5_000) do
     with {:ok, mesh, instance, address} <- resolve(manager, key),
@@ -152,14 +176,14 @@ defmodule Jido.Cluster.InstanceManager do
   Returns `:ok` after the owner admits the Signal. The owner holds the
   admission until the Turn settles, so a planned move waits for it.
   """
-  @spec cast(manager(), String.t(), Jido.Signal.t()) :: :ok | {:error, term()}
+  @spec cast(manager(), key(), Jido.Signal.t()) :: :ok | {:error, term()}
   def cast(manager, key, signal) do
     with {:ok, mesh, instance, address} <- resolve(manager, key),
          :ok <- Mesh.check_member(mesh, instance),
          do: Jido.cast(instance, address, signal)
   end
 
-  @doc "Move affected keys to the supplied membership after a controlled stop."
+  @doc "Move affected keys to the supplied membership after a controlled stop. Returns the moved Address IDs."
   @spec reconfigure(manager(), pos_integer(), [node()]) :: {:ok, [String.t()]} | {:error, term()}
   def reconfigure(manager, version, nodes) do
     with {:ok, mesh} <- authority(manager),
@@ -169,12 +193,19 @@ defmodule Jido.Cluster.InstanceManager do
 
   defp on_owner(manager, key, op, args) do
     with {:ok, mesh, instance, address} <- resolve(manager, key),
-         {:ok, owner, _} <- Mesh.owner(mesh, address) do
+         {:ok, owner, _} <- owner(op, mesh, address) do
       :erpc.call(owner, __MODULE__, :local, [op, mesh, instance, address, args], @owner_timeout)
     end
   catch
     _, _ -> {:error, {:cluster_outcome_unknown, op}}
   end
+
+  # Only creation admits a new key to a dynamic catalogue.
+  defp owner(:create, mesh, address) do
+    with {:error, :not_found} <- Mesh.owner(mesh, address), do: Mesh.register(mesh, address)
+  end
+
+  defp owner(_op, mesh, address), do: Mesh.owner(mesh, address)
 
   defp with_authority(manager, fun) do
     with {:ok, mesh} <- authority(manager), do: fun.(mesh)
@@ -194,9 +225,20 @@ defmodule Jido.Cluster.InstanceManager do
 
   defp resolve(manager, key) do
     with {:ok, mesh} <- authority(manager),
-         options when is_list(options) <- Mesh.options(mesh),
-         {:ok, address} <- Address.new(namespace: options[:namespace], id: key) do
-      {:ok, mesh, options[:name], address}
+         {:ok, catalogue} <- Mesh.catalogue(mesh),
+         {:ok, id} <- encode(catalogue.key_id, key),
+         {:ok, address} <- Address.new(namespace: catalogue.namespace, id: id) do
+      {:ok, mesh, catalogue.instance, address}
+    end
+  end
+
+  defp encode(nil, key) when is_binary(key), do: {:ok, key}
+  defp encode(nil, _key), do: {:error, :invalid_key}
+
+  defp encode({module, function}, key) do
+    case apply(module, function, [key]) do
+      id when is_binary(id) and id != "" -> {:ok, id}
+      _ -> {:error, :invalid_key}
     end
   end
 end

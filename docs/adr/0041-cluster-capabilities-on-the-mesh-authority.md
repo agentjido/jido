@@ -114,7 +114,8 @@ prove it. Three verdicts are possible:
   Dynamic keys add a `{:register, address}` operation on the authority. On
   authority restart, the catalogue comes from a `Store.scan/4` of the
   namespace, so the Store remains the only durable catalogue and operators no
-  longer keep the key list outside the authority. v2 created a key lazily on
+  longer keep the key list outside the authority. A dynamic catalogue
+  therefore needs a Store that supports `scan`: File and ETS today. v2 created a key lazily on
   any lookup. Core requires an explicit `create/3`, because an Agent record
   needs its module.
 - *Proof:* tests create unknown keys and check their placement. They restart

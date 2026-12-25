@@ -142,3 +142,11 @@ meaning, and downstream operation results stay with their owning components.
 - **kind:** functional
 - **status:** active
 
+### jido.instance.I16 — Dynamic keyed catalogue
+
+- **scope:** `Jido.Cluster.InstanceManager` with `keys: :dynamic` or `:key_id`, `Jido.Instance.Mesh.register/2`, `Jido.Instance.Mesh.catalogue/1` and Mesh `addresses: :dynamic`
+- **must:** Admit a new key only through creation, place it by rendezvous rank at the current membership version, and refuse registration during a planned change. Recover a dynamic catalogue at authority start from the Agent records in the Store's namespace. Encode non-string keys only through the configured encoder, reject keys that it cannot encode, and never create a second Agent for an ID that already has one. Keep a fixed catalogue closed to unknown keys.
+- **why:** v2 Cluster users need keys that are not known when the authority starts, without a second durable catalogue.
+- **kind:** functional
+- **status:** active
+
