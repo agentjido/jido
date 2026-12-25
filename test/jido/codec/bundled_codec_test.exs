@@ -24,6 +24,17 @@ defmodule Jido.Codec.BundledCodecTest do
       name: "bundled_codec_agent"
   end
 
+  defmodule PluginStateAgent do
+    use Jido.Agent,
+      id: "tests/agents/bundled-codec-plugin-state",
+      name: "bundled_codec_plugin_state_agent",
+      plugins: [Jido.Test.Agent.Contract.First]
+
+    state do
+      schema Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    end
+  end
+
   setup do
     publication = :persistent_term.get({:jido, :catalog}, :not_ready)
     :persistent_term.erase({:jido, :catalog})
@@ -98,6 +109,29 @@ defmodule Jido.Codec.BundledCodecTest do
 
     assert {:ok, ^definition} =
              Jido.Codec.decode(agent_document, catalog: catalog, codec: agent_codec)
+  end
+
+  test "an Agent manifest registers the schema that its definition document references" do
+    definition = PluginStateAgent.definition()
+    refute PluginStateAgent.schema() == definition.schema
+
+    catalog =
+      Catalog.new!([
+        Jido.Catalog.Manifest.new!(
+          PluginStateAgent,
+          :jido,
+          PluginStateAgent.__jido_catalog_manifest__()
+        ),
+        Jido.Catalog.Manifest.new!(Jido.Test.Agent.Contract.First, :jido, %{
+          id: "tests/plugins/bundled-codec-first",
+          target: Jido.Test.Agent.Contract.First
+        })
+      ])
+
+    assert {:ok, document} = Jido.Codec.encode_json(definition, catalog: catalog)
+
+    assert {:ok, ^definition} =
+             Jido.Codec.decode_json(document, catalog: catalog, codec: Jido.Agent.Codec)
   end
 
   defp catalog do
