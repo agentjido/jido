@@ -12,7 +12,8 @@ resident life of Agents in that instance.
 Review result: The component boundary is confirmed. `Jido` is the public
 facade. The experimental [Mesh](../adr/0029-controlled-agent-placement.md)
 provides planned placement and optional automatic member failover.
-Other `Jido.Instance` modules are internal. `Jido.Application`
+`Jido.Cluster.InstanceManager` and `Jido.Cluster.Topology` put a string-key
+API on the Mesh. Other `Jido.Instance` modules are internal. `Jido.Application`
 is the package composition root and is not a separate public component.
 
 ## Public contract

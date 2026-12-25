@@ -97,7 +97,7 @@ defmodule Jido.MixProject do
     [
       Deprecated: &(&1[:deprecated] != nil),
       Exceptions: &(&1[:kind] == :exception),
-      "Jido Instances": [Jido, ~r/^Jido\.(?:Application|Instance)(?:\.|$)/],
+      "Jido Instances": [Jido, ~r/^Jido\.(?:Application|Instance|Cluster)(?:\.|$)/],
       "Agents and Agent Servers": ~r/^Jido\.(?:Agent|AgentOwnership|AgentServer)(?:\.|$)/,
       "Actions and Flows": ~r/^Jido\.(?:Action|Exec|Flow|Instruction)(?:\.|$)/,
       Signals: ~r/^Jido\.Signal(?:\.|$)/,

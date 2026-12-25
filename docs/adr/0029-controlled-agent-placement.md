@@ -1,8 +1,8 @@
 # ADR 0029 Placement and member failover for durable Agents
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-12
-- Last reviewed: 2026-12-13
+- Last reviewed: 2026-12-25
 
 ## Context
 
@@ -12,13 +12,11 @@ A partition can give peers different views of the connected nodes.
 
 ## Decision
 
-Keep `jido_cluster` as an optional manager. Port its rendezvous ranking
-to `Jido.Instance.Mesh` in core. Use the namespace and the pair of partition
-and ID as the placement inputs. Each node uses the existing local registry.
+Port the Jido Cluster rendezvous ranking to `Jido.Instance.Mesh` in core.
+Use the namespace and the pair of partition and ID as the placement inputs. Each node uses the existing local registry.
 A single application-supervised authority holds the catalogue and an explicit
 membership version. It owns the Store and serializes ownership checks and
 writes. Every participant uses the same authority PID for its lifetime.
-This avoids a dependency from core to the manager.
 
 A planned change freezes admission and writes only for displaced Addresses. An active
 request blocks a move. Check new participants and confirm each old activation
@@ -48,6 +46,19 @@ a surviving worker with stale state. A reconnected node can still route
 requests. Start replacement owners under fresh names. Never add members
 automatically on connection.
 
+### Keyed manager in core
+
+Core also owns the string-key API from the experimental Jido Cluster v3
+profile, as `Jido.Cluster.InstanceManager` and `Jido.Cluster.Topology`
+([#691](https://github.com/agentjido/jido/issues/691)). The manager maps each key
+to the Address with its namespace and the key as the ID. It starts the Mesh
+authority as a temporary child and adds no placement, admission or Store
+logic. Its names, child specification, return values and errors match the
+standalone profile, so a consumer removes `:jido_cluster` instead of renaming
+calls. Core keeps no dependency on the standalone package. That package keeps
+the v2 runtime: PID lookup, arbitrary keys, standby replicas, partition
+policies, automatic rebalance, leases and its storage adapters.
+
 ## Consequences
 
 This profile supports planned moves and member failover with durable Agent records,
@@ -68,6 +79,9 @@ on the current owner can commit. Reconcile a lost reply by retained Turn ID.
 ## References
 
 - [Fixed home](0020-fixed-home-instance-clustering.md)
+- [Cluster capabilities on the Mesh authority](0041-cluster-capabilities-on-the-mesh-authority.md)
 - [Operations and recovery](../guides/fixed-home-clustering.md#place-individual-agents-on-different-nodes)
 - [Distributed Waterpark](../../examples/26_distributed_agents/26_09_distributed_waterpark/README.md)
 - [Jido Cluster topology](https://github.com/agentjido/jido_cluster/blob/ecef1c2/lib/jido_cluster/topology.ex)
+- [Standalone v3 profile](https://github.com/agentjido/jido_cluster/tree/c942541b2af95135c481da9733ec741e35a0168d/v3)
+- [Keyed manager migration](../guides/fixed-home-clustering.md#migrate-from-the-standalone-v3-profile)

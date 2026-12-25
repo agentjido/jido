@@ -45,7 +45,7 @@ tests with its obligation tags.
 | `jido.flow.inline` | Embedded inline Flow host compilation, clean lexical scope, and inert owner lookup | `test/contracts/jido.flow/inline.*` |
 | `jido.execution` | Flow compilation to Runic, in-memory execution, waits, handoffs, and result projection | `test/contracts/jido/execution.*` |
 | `jido.execution.action_boundary` | Action execution boundary, callback containment, and shared input/output validation | `test/contracts/jido.execution/action_boundary.*` |
-| `jido.instance` | Jido instance supervision, namespace, options, and Address routing | `test/contracts/jido/instance.*` |
+| `jido.instance` | Jido instance supervision, namespace, options, Address routing, Mesh placement, and the keyed `Jido.Cluster` manager | `test/contracts/jido/instance.*` |
 | `jido.agent` | Agent model, authoring, validation, logical topology, and edits | `test/contracts/jido/agent.*` |
 | `jido.agent_evaluation` | Pure Agent evaluation and candidate production | `test/contracts/jido/agent_evaluation.*` |
 | `jido.agent_server` | Serialized Turn lifecycle, admission, effects, and core runtime | `test/contracts/jido/agent_server.*` |

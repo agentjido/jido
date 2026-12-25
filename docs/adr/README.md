@@ -34,7 +34,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0026](0026-application-startup-ownership.md) | Accepted | Scope startup services by lifetime |
 | [0027](0027-flow-step-cost-independent-of-flow-size.md) | Proposed | Keep the cost of a Flow step independent of Flow size |
 | [0028](0028-bounded-react-history.md) | Proposed | Bound the history admitted to a ReAct Turn |
-| [0029](0029-controlled-agent-placement.md) | Proposed | Place durable Agents and recover them after a member disconnects |
+| [0029](0029-controlled-agent-placement.md) | Accepted | Place durable Agents and recover them after a member disconnects |
 | [0031](0031-static-schema-adapters.md) | Proposed | Import schemas through explicit Joi adapters |
 | [0032](0032-native-sql-agent-storage.md) | Proposed | Store Ecto Agent checkpoints in SQL rows |
 | [0033](0033-native-sql-execution-storage.md) | Proposed | Store Durable executions in native SQL tables |
@@ -45,6 +45,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0038](0038-share-local-inference-limits.md) | Proposed | Reserve model attempts for one local run |
 | [0039](0039-structured-call-replay.md) | Proposed | Check prepared structured requests on replay |
 | [0040](0040-regulator-packs.md) | Proposed | Run control packs through existing Agent effects |
+| [0041](0041-cluster-capabilities-on-the-mesh-authority.md) | Accepted | Bring the Jido Cluster v2 capabilities to core on the Mesh authority |
 
 ## Backlog
 

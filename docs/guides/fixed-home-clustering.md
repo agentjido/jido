@@ -1,7 +1,7 @@
 ---
 title: Route and recover a Jido namespace on two BEAM nodes
 status: current
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-24
 ---
 
 # Route and recover a Jido namespace on two BEAM nodes
@@ -137,12 +137,36 @@ Map each legacy manager to a namespace. For a pair such as
 supported key its own ID. Replace PID lookup and get-or-start with durable
 creation on the home and Address-based calls on either node.
 
+The keyed manager in core keeps the v2 module names. This table maps v2
+calls to core:
+
+| v2 call | Core call |
+| --- | --- |
+| `InstanceManager.child_spec/1`, `start_link/1` | Same names. Pass `:name`, `:namespace`, `:keys`, `:members` and `:store`. |
+| `InstanceManager.get/3` (get or start) | `create/3` once on the owner, then `call/4` by key. |
+| `InstanceManager.call/4` | `call/4`. It returns a `Jido.AgentServer.TurnResult`. |
+| `InstanceManager.owner_node/2` | `owner_node/2`. |
+| `InstanceManager.lookup/2`, `cast/3`, `stop/2`, `stats/1` | No core call yet. Keep v2. |
+| `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
+| `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
+| `ClusterFormation` | No core call. Keep v2. |
+
 Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
-Keep a consumer on v2 if it needs standby acknowledgements, automatic
-rebalance on join, or a workflow that has no verified state translation.
+Keep a consumer on the v2 package if it needs any of these features:
+
+- PID lookup, get-or-start, or arbitrary term keys.
+- `cast/3`, `stop/2` or `stats/1` by key.
+- Standby replicas with acknowledgements.
+- Automatic rebalance on join.
+- The `:freeze` or `:soft_owner` partition policies.
+- Live transfer.
+- Bedrock leases or the v2 storage adapters.
+- `ClusterFormation`.
+- A workflow that has no verified state translation.
+
 The standalone [Jido Cluster](https://github.com/agentjido/jido_cluster)
-package remains available. Core has no dependency on it.
+package remains available for v2. Core has no dependency on it.
 
 ## Place individual Agents on different nodes
 
@@ -172,6 +196,94 @@ A disconnect revokes the member even if its BEAM still runs. A replacement
 owner needs a fresh node name. Read a retained result after a lost reply.
 Do not repeat the Signal automatically. See the
 [Distributed Waterpark tests](../../examples/26_distributed_agents/26_09_distributed_waterpark/README.md).
+
+## Place keyed Agents with the cluster manager
+
+`Jido.Cluster.InstanceManager` puts a string-key API on the Mesh profile.
+Each key becomes the Address with the manager's namespace and the key as its
+ID. The manager starts the Mesh authority, so the rules above still apply.
+Applications that do not start a manager run no cluster processes.
+
+```elixir
+alias Jido.Cluster.InstanceManager, as: Manager
+
+# On the Store node. `nodes` lists every participant's node name.
+{:ok, manager} =
+  Supervisor.start_child(MyApp.Supervisor,
+    {Manager, name: MyApp.Park, namespace: "park", keys: ["guest-1", "guest-2"],
+     members: nodes, store: {Jido.Persistence.File, path: "/data/park"}})
+
+# On each participant, including the Store node if it hosts guests.
+{:ok, _} = Supervisor.start_child(MyApp.Supervisor, {Jido, Manager.options(manager)})
+
+# Create each guest once, then call it by key from any participant.
+{:ok, address} = Manager.create(manager, "guest-1", MyApp.Guest)
+signal = Jido.Signal.new!("park.visit", %{}, source: "/gate")
+{:ok, result} = Manager.call(manager, "guest-1", signal, turn_id: signal.id, result_handoff: true)
+```
+
+A call with `result_handoff: true` keeps its result until you acknowledge it.
+Until then, every call to that key returns
+`{:error, :result_acknowledgement_required}`. Read the result by Turn ID,
+record it, and acknowledge it on the key's owner node.
+`Jido.acknowledge_turn_result/3` is not routed and returns
+`{:error, :cluster_not_home}` on other nodes.
+
+```elixir
+{:ok, ^result} = Jido.turn_result(MyApp.Park, address, signal.id)
+owner = Manager.owner_node(manager, "guest-1")
+:ok = :erpc.call(owner, Jido, :acknowledge_turn_result, [MyApp.Park, address, signal.id])
+```
+
+`Manager.owner_node/2` returns the key's current owner, or
+`{:error, :not_found}` for a key outside the catalogue.
+`Jido.Cluster.Topology.owner_node/3` previews the owner for a membership
+without starting anything. For a planned move, start the joining participants,
+read `Manager.topology/1` and pass its version and the complete new member list
+to `Manager.reconfigure/3`. It returns the sorted keys that moved, or
+`{:error, :conflict}` for a stale version. Add `failover: :automatic` to the
+child options to revoke a disconnected member and restore its keys on
+survivors. The manager rejects a revoked node name with
+`{:error, :evicted_member}`.
+
+### Authority loss and recovery limits
+
+The manager process is the only authority. If it stops, calls return
+`{:error, :cluster_unavailable}` and no node can take over. The child
+specification uses `restart: :temporary`, so a supervisor never starts a
+second authority with a new identity. To recover, stop every participant,
+start one new manager with the same catalogue, membership and Store, and
+restart each participant with its new options. Saved Agents restore by key on
+the next call. A lost `create/3` reply returns
+`{:error, {:cluster_outcome_unknown, :create}}`. Check `owner_node/2` and
+`Jido.resolve_agent/2` before you retry. After a lost call reply, read the
+retained result with `Jido.turn_result/3` instead of replaying the Signal.
+The manager does not move timers, guarantee exactly-once external effects or
+replace its authority automatically.
+
+### Migrate from the standalone v3 profile
+
+The experimental v3 profile on jido_cluster `main` used the same module
+names, options, return values and errors. Remove `:jido_cluster`, its path
+override and `JIDO_CLUSTER_JIDO_PATH` from the consumer so that `:jido`
+provides each module once.
+
+```elixir
+# Before
+[
+  {:jido, path: System.fetch_env!("JIDO_CLUSTER_JIDO_PATH")},
+  {:jido_cluster, path: System.fetch_env!("JIDO_CLUSTER_PATH")}
+]
+
+# After
+[{:jido, "~> 3.0.0-beta.4"}]
+```
+
+The Address of each key is unchanged, so saved Agents stay readable. Stop
+every participant before you deploy the new build, because the old and new
+authorities must not run at the same time. The v2 package also defines
+`Jido.Cluster.Topology` and `Jido.Cluster.InstanceManager` with different
+functions. It requires Jido v2, so the two cannot be installed together.
 
 ## Verify the setup locally
 
