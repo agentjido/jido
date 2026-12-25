@@ -56,7 +56,7 @@ authority as a temporary child and adds no placement, admission or Store
 logic. Its names, child specification, return values and errors match the
 standalone profile, so a consumer removes `:jido_cluster` instead of renaming
 calls. Core keeps no dependency on the standalone package. That package keeps
-the v2 runtime: PID lookup, arbitrary keys, standby replicas, partition
+the v2 runtime: arbitrary keys, standby replicas, partition
 policies, automatic rebalance, leases and its storage adapters.
 
 ## Consequences

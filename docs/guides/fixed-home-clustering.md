@@ -143,10 +143,13 @@ calls to core:
 | v2 call | Core call |
 | --- | --- |
 | `InstanceManager.child_spec/1`, `start_link/1` | Same names. Pass `:name`, `:namespace`, `:keys`, `:members` and `:store`. |
-| `InstanceManager.get/3` (get or start) | `create/3` once on the owner, then `call/4` by key. |
+| `InstanceManager.get/3` (get or start) | `create/3` once, then `get/2` to activate the Agent and return its PID. |
 | `InstanceManager.call/4` | `call/4`. It returns a `Jido.AgentServer.TurnResult`. |
 | `InstanceManager.owner_node/2` | `owner_node/2`. |
-| `InstanceManager.lookup/2`, `cast/3`, `stop/2`, `stats/1` | No core call yet. Keep v2. |
+| `InstanceManager.lookup/2` | `whereis/2`. It returns `{:ok, pid}` or `{:error, :not_found}` instead of `:error`. |
+| `InstanceManager.cast/3` | `cast/3`. It returns after the owner admits the Signal. |
+| `InstanceManager.stop/2` | `stop/2`. The durable record stays. |
+| `InstanceManager.stats/1` | `stats/1`. The counts come from the authority's placement. |
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
 | `ClusterFormation` | No core call. Keep v2. |
