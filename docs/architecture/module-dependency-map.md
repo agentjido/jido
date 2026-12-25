@@ -793,7 +793,7 @@ Disposition terms:
 | `Jido.Persistence.Ecto.Agents` | Added internal | Read and conditionally replace a SQL Agent row |
 | `Jido.Persistence.Ecto.AgentRow` | Added internal | Map Agent records to SQL fields and recovery data |
 | `Jido.Persistence.Ecto.AgentState` | Added internal | Preserve Elixir types across JSON state storage |
-| `Jido.Persistence.Bedrock` | Added | Bedrock adapter through an injected repo module |
+| `Jido.Persistence.Bedrock` | Added | Experimental Bedrock adapter through an injected repo module |
 | `Jido.Persistence.ETS` | Keep | ETS adapter |
 | `Jido.Persistence.File` | Keep | File adapter |
 | `Jido.Persistence.Identity` | Removed | The Persistence facade resolves Agent Addresses and Record owns stable key construction |

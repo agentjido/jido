@@ -157,7 +157,9 @@ calls to core:
 | `InstanceManager.stats/1` | `stats/1`. The counts come from the authority's placement. |
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
-| `ClusterFormation` | No core call. Keep v2. |
+| `ClusterFormation` | `Jido.Cluster.Formation`, which starts libcluster or dns_cluster. |
+| Bedrock storage | `Jido.Persistence.Bedrock`, experimental. Records need migration. |
+| Bedrock leases | `authority_lease: [ttl: ms]`, one lease for the authority instead of one per key. |
 
 Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
@@ -306,8 +308,9 @@ or `{Jido.Cluster.Formation, query: "park.internal"}` to start dns_cluster.
 Add the library you use to your dependencies. Connected nodes still own
 nothing until they are members, so discovery pairs well with `rebalance`.
 
-`Jido.Persistence.Bedrock` is a Store for a Bedrock cluster that your
-application runs. Pass your repo module as `store: {Jido.Persistence.Bedrock,
+`Jido.Persistence.Bedrock` is an experimental Store for a Bedrock cluster
+that your application runs. It stays experimental until a test lane against a
+live Bedrock cluster passes. Pass your repo module as `store: {Jido.Persistence.Bedrock,
 repo: MyApp.Repo}`. Records written by the v2 Bedrock storage adapter use a
 different layout, so migrate them as for any v2 consumer.
 

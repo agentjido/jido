@@ -1,6 +1,10 @@
 defmodule Jido.Persistence.Bedrock do
   @moduledoc """
-  Bedrock persistence adapter for binary keys and values.
+  Experimental Bedrock persistence adapter for binary keys and values.
+
+  This adapter stays experimental until a test lane against a live Bedrock
+  cluster passes. Its tests use an in-memory repo double that follows the
+  documented `Bedrock.Repo` callbacks.
 
   The required `:repo` option names the application's `Bedrock.Repo` module.
   Jido calls it at runtime and has no dependency on Bedrock. The optional
