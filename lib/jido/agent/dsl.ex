@@ -48,7 +48,7 @@ defmodule Jido.Agent.DSL do
       def __jido_catalog_manifest__ do
         [
           %{id: unquote(opts[:id]), vsn: vsn(), target: __MODULE__},
-          %{name: :schema, target: schema()}
+          %{name: :schema, target: definition().schema}
         ]
       end
 

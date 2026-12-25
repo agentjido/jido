@@ -3838,10 +3838,11 @@
         "jido.catalog.discovery.I1": {
           "failing": 0,
           "kind": "security",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test an Agent manifest registers the schema that its definition document references",
             "test decodes bundled documents with an explicit Catalog and no publication",
             "test selects only exact bundled document types and versions"
           ]
