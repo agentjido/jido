@@ -3,6 +3,7 @@ defmodule Jido.PublicAPI.ClusterTest do
 
   public_api Jido.Cluster.InstanceManager do
     @function call: 3
+    @function reconfigure: 3
     @spec call(manager(), key(), Jido.Signal.t(), keyword() | timeout()) ::
             {:error, term()} | {:ok, Jido.AgentServer.TurnResult.t()}
     @spec cast(manager(), key(), Jido.Signal.t()) :: :ok | {:error, term()}
@@ -11,7 +12,8 @@ defmodule Jido.PublicAPI.ClusterTest do
     @spec get(manager(), key()) :: {:error, term()} | {:ok, pid()}
     @spec options(manager()) :: keyword() | {:error, term()}
     @spec owner_node(manager(), key()) :: node() | {:error, term()}
-    @spec reconfigure(manager(), pos_integer(), [node()]) :: {:error, term()} | {:ok, [String.t()]}
+    @spec reconfigure(manager(), pos_integer(), [node()], keyword()) ::
+            {:error, term()} | {:ok, [String.t()]}
     @spec start_link(keyword()) :: GenServer.on_start()
     @spec stats(manager()) :: {:error, term()} | {:ok, map()}
     @spec stop(manager(), key()) :: :ok | {:error, term()}
