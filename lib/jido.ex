@@ -467,9 +467,14 @@ defmodule Jido do
          {DynamicSupervisor,
           name: Names.agent_supervisor(name), strategy: :one_for_one, max_restarts: 1000, max_seconds: 5},
          {Jido.Instance.Wake, instance: name, name: Names.wake(name)}
-       ]}
+       ] ++ authority_watch(name, cluster)}
     end
   end
+
+  defp authority_watch(name, %{mesh: mesh, on_authority_loss: :stop}),
+    do: [{Jido.Instance.Mesh.Watch, instance: name, mesh: mesh}]
+
+  defp authority_watch(_name, _cluster), do: []
 
   defp exec_runner_child_spec(name) do
     opts = [name: Names.exec_runner(name), store: Jido.Persistence.ContinuationStore, store_opts: [jido: name]]

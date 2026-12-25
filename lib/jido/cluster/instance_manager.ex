@@ -41,6 +41,11 @@ defmodule Jido.Cluster.InstanceManager do
   Set `failover: :automatic` to revoke disconnected members and restore
   their Agents on survivors. Leave it unset for planned moves only.
 
+  Pass `standby: 1` with automatic failover to activate a lost member's keys
+  on their new owners at once. Pass `on_authority_loss: :stop` to make each
+  participant stop its resident activations while it cannot reach this
+  authority; they restore on the next call after the link returns.
+
   Pass `keys: :dynamic` to admit each key when `create/3` creates it. A new
   authority then recovers the keys from the Store's Agent records, so the
   Store must support `scan`. Keys are strings by default. Pass
@@ -60,6 +65,8 @@ defmodule Jido.Cluster.InstanceManager do
         key_id: key_id,
         members: Keyword.fetch!(opts, :members),
         failover: Keyword.get(opts, :failover, :manual),
+        standby: Keyword.get(opts, :standby, 0),
+        on_authority_loss: Keyword.get(opts, :on_authority_loss),
         store: Keyword.fetch!(opts, :store)
       )
     end
@@ -183,12 +190,33 @@ defmodule Jido.Cluster.InstanceManager do
          do: Jido.cast(instance, address, signal)
   end
 
-  @doc "Move affected keys to the supplied membership after a controlled stop. Returns the moved Address IDs."
-  @spec reconfigure(manager(), pos_integer(), [node()]) :: {:ok, [String.t()]} | {:error, term()}
-  def reconfigure(manager, version, nodes) do
+  @doc """
+  Move affected keys to the supplied membership after a controlled stop.
+  Returns the moved Address IDs.
+
+  Pass `warm: true` to activate each moved key on its new owner after the
+  change is published, so the first call does not wait for a restore. A
+  failed warm activation leaves the change in place; the next call restores.
+  """
+  @spec reconfigure(manager(), pos_integer(), [node()], keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  def reconfigure(manager, version, nodes, opts \\ []) do
     with {:ok, mesh} <- authority(manager),
-         {:ok, moved} <- Mesh.reconfigure(mesh, version, nodes),
-         do: {:ok, Enum.sort(Enum.map(moved, & &1.id))}
+         {:ok, moved} <- Mesh.reconfigure(mesh, version, nodes) do
+      if Keyword.get(opts, :warm, false), do: warm(mesh, moved)
+      {:ok, Enum.sort(Enum.map(moved, & &1.id))}
+    end
+  end
+
+  defp warm(mesh, addresses) do
+    with {:ok, %{instance: instance}} <- Mesh.catalogue(mesh) do
+      for address <- addresses, {:ok, owner, _} <- [Mesh.owner(mesh, address)] do
+        try do
+          :erpc.call(owner, __MODULE__, :local, [:get, mesh, instance, address, []], @owner_timeout)
+        catch
+          _, _ -> {:error, :cluster_unavailable}
+        end
+      end
+    end
   end
 
   defp on_owner(manager, key, op, args) do

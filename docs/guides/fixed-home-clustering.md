@@ -150,6 +150,9 @@ calls to core:
 | `InstanceManager.lookup/2` | `whereis/2`. It returns `{:ok, pid}` or `{:error, :not_found}` instead of `:error`. |
 | `InstanceManager.cast/3` | `cast/3`. It returns after the owner admits the Signal. |
 | `InstanceManager.stop/2` | `stop/2`. The durable record stays. |
+| Standby replicas | `standby: 1` with `failover: :automatic`. The Store holds the state, so no replica copy exists. |
+| Live transfer | `reconfigure/4` with `warm: true`. |
+| The `:freeze` partition policy | `on_authority_loss: :stop`. |
 | `InstanceManager.stats/1` | `stats/1`. The counts come from the authority's placement. |
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
@@ -159,10 +162,9 @@ Rehearse data export and import on a copy. Verify every Address, saved state,
 waiting Turn and retained result. Stop the legacy writer before final export.
 Keep a consumer on the v2 package if it needs any of these features:
 
-- Standby replicas with acknowledgements.
 - Automatic rebalance on join.
-- The `:freeze` or `:soft_owner` partition policies.
-- Live transfer.
+- The `:soft_owner` partition policy, which core does not provide because it
+  allows two writers for one key.
 - Bedrock leases or the v2 storage adapters.
 - `ClusterFormation`.
 - A workflow that has no verified state translation.
@@ -268,6 +270,22 @@ to `Manager.reconfigure/3`. It returns the sorted keys that moved, or
 child options to revoke a disconnected member and restore its keys on
 survivors. The manager rejects a revoked node name with
 `{:error, :evicted_member}`.
+
+### Failure handling options
+
+A participant that loses its link to the authority cannot admit work or
+write, so it is already frozen. Pass `on_authority_loss: :stop` to the
+manager to also stop each participant's resident activations while the link
+is down. This is the core form of the v2 `:freeze` policy. The next admitted
+call after the link returns restores the Agent from the Store.
+
+Pass `warm: true` to `Manager.reconfigure/4` to activate moved keys on their
+new owners right after the change is published. This replaces v2 live
+transfer: the state comes from the Store, not from a copied process. With
+`failover: :automatic`, pass `standby: 1` to activate a lost member's keys on
+their new owners at once. The new owner is the next-ranked member, and the
+Store already holds every acknowledged state, so no standby copy is needed.
+A failed warm activation leaves the published change in place.
 
 ### Authority loss and recovery limits
 
