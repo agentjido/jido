@@ -150,6 +150,9 @@ calls to core:
 | `InstanceManager.lookup/2` | `whereis/2`. It returns `{:ok, pid}` or `{:error, :not_found}` instead of `:error`. |
 | `InstanceManager.cast/3` | `cast/3`. It returns after the owner admits the Signal. |
 | `InstanceManager.stop/2` | `stop/2`. The durable record stays. |
+| Standby replicas | `standby: 1` with `failover: :automatic`. The Store holds the state, so no replica copy exists. |
+| Live transfer | `reconfigure/4` with `warm: true`. |
+| The `:freeze` partition policy | `on_authority_loss: :stop`. |
 | `InstanceManager.stats/1` | `stats/1`. The counts come from the authority's placement. |
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
