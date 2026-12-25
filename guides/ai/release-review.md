@@ -170,5 +170,18 @@ Before increasing concurrency, compare
 A five-person panel can use 35 calls per round with one update per
 reviewer after each statement. A [shared limit](budgets-and-usage.md)
 reserves each call. Token and cost totals arrive after completion.
-Use [offline replay](https://github.com/agentjido/jido/blob/main/examples/22_application_evaluation/22_04_behavioral_experiments/README.md)
-to check prompt changes before another live run.
+
+## Check a recorded vote after an input changes
+
+Run the [offline experiment](https://github.com/agentjido/jido/blob/main/examples/22_application_evaluation/22_04_behavioral_experiments/README.md)
+with two reviewers and a shared budget of two calls.
+
+```sh
+mix test.examples examples/22_application_evaluation/22_04_behavioral_experiments --warnings-as-errors
+```
+
+Replay the original review to reproduce its scores. Change only the
+operations profile and the prompt changes for one voter. Replay rejects
+the review with a `:messages` mismatch. Change only the model and the
+mismatch is `:model`. Record each variant separately to compare its
+votes and check its claims against the evidence.

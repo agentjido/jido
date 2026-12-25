@@ -27,9 +27,19 @@ The standalone Flow passes the run context to each Action.
 `Jido.Plugin.InferenceRecording.bind/3` adds a session and reviewer ID
 to that context. Both Plugins run for each ballot.
 
-The replay test encodes the recording as JSON and reads it back.
-`Experiment.replay/2` rebuilds the prompts. Reordering the statements
-changes the requests, so replay stops before it can reuse a ballot.
+The [replay test](example_test.exs) saves the control recording as JSON
+and reads it back. `Experiment.replay/2` rebuilds each request. With the
+original inputs, it returns the same scores and counts two logical calls.
+
+| Change from the control | Replay result | Reason |
+| --- | --- | --- |
+| Put the warning first | `{:request_mismatch, [:messages]}` | Both reviewers see the statements in a different order. |
+| Use the cautious operations profile | `{:request_mismatch, [:messages]}` | Only the operations reviewer gets a different prompt. |
+| Select `offline:invent` | `{:request_mismatch, [:model]}` | The prompts stay the same, but the model changes. |
+
+Each mismatch is the reason in an `{:error, reason}` result. To score a
+changed input, use `Experiment.record/1` for that variant. Keep the
+control recording for comparisons.
 
 ## Limits
 
