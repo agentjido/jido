@@ -1,6 +1,10 @@
 defmodule Jido.PublicAPI.ClusterTest do
   use Plumbline.APICase, async: true
 
+  public_api Jido.Cluster.Formation do
+    @spec child_spec(keyword()) :: Supervisor.child_spec()
+  end
+
   public_api Jido.Cluster.InstanceManager do
     @function call: 3
     @function reconfigure: 3

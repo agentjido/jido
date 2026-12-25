@@ -35,6 +35,9 @@ defmodule Jido.PublicAPI.PersistenceTest do
           }
   end
 
+  public_api Jido.Persistence.Bedrock do
+  end
+
   public_api Jido.Persistence.Codec do
     @callback decode(binary(), keyword()) :: {:error, term()} | {:ok, term()}
     @callback encode(term()) :: {:error, term()} | {:ok, binary()}
