@@ -158,3 +158,11 @@ meaning, and downstream operation results stay with their owning components.
 - **kind:** functional
 - **status:** active
 
+
+### jido.instance.I18 — Rebalance on join
+
+- **scope:** `Jido.Cluster.InstanceManager` and `Jido.Instance.Mesh` option `rebalance: [candidates: nodes_or_fun, cooldown: ms]`, and the `:joining` field of `stats/1`
+- **must:** Validate the rebalance option at authority start. Queue a connected node only when it is a candidate, not a member and not evicted, and drop it when it disconnects. Add one queued node at a time through the planned-change path, start joins at least one cooldown apart, and keep a refused node queued for a later attempt. A refused join leaves the membership version, owners and admission unchanged.
+- **why:** v2 Cluster users relied on new nodes taking work without an operator; core adds a node only through the same drain-before-publish change and never readmits a revoked node name.
+- **kind:** functional
+- **status:** active

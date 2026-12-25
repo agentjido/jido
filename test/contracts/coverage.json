@@ -1,9 +1,9 @@
 {
   "apps": {
     "jido": {
-      "active": 159,
+      "active": 160,
       "coverage": 1.0,
-      "covered": 159
+      "covered": 160
     },
     "jido.action": {
       "active": 8,
@@ -5366,10 +5366,10 @@
       }
     },
     "jido.instance": {
-      "active": 17,
+      "active": 18,
       "app": "jido",
       "coverage": 1.0,
-      "covered": 17,
+      "covered": 18,
       "form": "light",
       "obligations": {
         "jido.instance.I1": {
@@ -5499,6 +5499,18 @@
             "test a participant stops its activations when its authority goes away",
             "test a participant without the option keeps its activations when the authority goes away",
             "test failure options are validated and only an opted-in authority tells participants to stop"
+          ]
+        },
+        "jido.instance.I18": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a candidate function selects nodes and a failing function selects none",
+            "test only a connected candidate waits to join, and a refused join keeps the topology and keys",
+            "test rebalance options are validated at authority start"
           ]
         },
         "jido.instance.I2": {
@@ -8163,8 +8175,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 337,
+    "active": 338,
     "coverage": 1.0,
-    "covered": 337
+    "covered": 338
   }
 }

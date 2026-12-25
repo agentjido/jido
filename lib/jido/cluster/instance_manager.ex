@@ -51,6 +51,13 @@ defmodule Jido.Cluster.InstanceManager do
   Store must support `scan`. Keys are strings by default. Pass
   `key_id: {module, function}` to encode other application keys: the
   function receives the key and returns a stable, nonempty string ID.
+
+  Pass `rebalance: [candidates: nodes_or_fun, cooldown: ms]` to add a
+  candidate node as a member once it connects and runs this instance. Only
+  the keys that the new node wins move, through the same drain as
+  `reconfigure/3`. Joins start at least one cooldown apart, a busy key delays
+  a join until a later attempt, and an evicted node never joins. See
+  `Jido.Instance.Mesh.start_link/1`.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -67,6 +74,7 @@ defmodule Jido.Cluster.InstanceManager do
         failover: Keyword.get(opts, :failover, :manual),
         standby: Keyword.get(opts, :standby, 0),
         on_authority_loss: Keyword.get(opts, :on_authority_loss),
+        rebalance: Keyword.get(opts, :rebalance),
         store: Keyword.fetch!(opts, :store)
       )
     end
