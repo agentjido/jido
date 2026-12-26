@@ -220,9 +220,6 @@ defmodule Mix.Tasks.Test.Select do
       String.starts_with?(file, "examples/") ->
         [{"test.examples", [arg]}]
 
-      String.starts_with?(file, "test/contracts/") ->
-        [{"test.contracts", []}]
-
       "integration" in module_tags ->
         [{"test.integration", [arg]}]
 
@@ -346,8 +343,8 @@ defmodule Mix.Tasks.Test.Select do
   end
 
   # The selection exists to show the first relevant failure, so each test run
-  # stops there. `test.ci` and `test.contracts` accept no test options.
-  defp stop_at_first_failure({task, args}) when task in ["test.ci", "test.contracts"], do: {task, args}
+  # stops there. `test.ci` accepts no options.
+  defp stop_at_first_failure({"test.ci", args}), do: {"test.ci", args}
   defp stop_at_first_failure({task, args}), do: {task, args ++ ["--max-failures", "1"]}
 
   @doc false
