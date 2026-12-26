@@ -9,6 +9,7 @@ defmodule Jido.Exec.HandoffTest do
   alias Jido.Flow
   alias Jido.Flow.Ref
   alias Jido.Instruction
+  alias Jido.Test.Exec.RecursiveChild
   alias Jido.Test.Flow.Codec, as: Codec
 
   defmodule Echo do
@@ -391,9 +392,9 @@ defmodule Jido.Exec.HandoffTest do
     assert {:error,
             %{
               message: "recursive nested Flow cycle",
-              details: %{module_stack: [Jido.Exec.CompilerTest.RecursiveChild, Jido.Exec.CompilerTest.RecursiveChild]}
+              details: %{module_stack: [RecursiveChild, RecursiveChild]}
             }} =
-             Runtime.handoff(Jido.Exec.CompilerTest.RecursiveChild, %{})
+             Runtime.handoff(RecursiveChild, %{})
   end
 
   test "a nested Flow cannot terminate its parent with a handoff" do

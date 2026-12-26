@@ -16,10 +16,22 @@ for {name, checks} <- groups do
   IO.puts("#{name}: #{length(checks)} checks")
 end
 
-[group] = System.argv()
+Code.require_file("plumbline_coverage.exs", __DIR__)
+[group | args] = System.argv()
 selected = %{standard | checks: Map.fetch!(groups, group)}
 
-# Use the same reporting and exit decision as mix plumbline.
-unless Mix.Tasks.Plumbline.report(&System.cmd/3, standard: selected, mode: :assess) do
-  exit({:shutdown, 1})
+case args do
+  ["partition", index, count] when group == "suite" ->
+    Jido.CI.Coverage.partition(selected, index, count)
+
+  _ ->
+    command =
+      case args do
+        ["combine", count] when group == "suite" -> &Jido.CI.Coverage.combined(&1, &2, &3, count)
+        [] -> &System.cmd/3
+      end
+
+    unless Mix.Tasks.Plumbline.report(command, standard: selected, mode: :assess) do
+      exit({:shutdown, 1})
+    end
 end

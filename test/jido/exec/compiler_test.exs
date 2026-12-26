@@ -5,6 +5,7 @@ defmodule Jido.Exec.CompilerTest do
   alias Jido.Flow
   alias Jido.Flow.Ref
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
+  alias Jido.Test.Exec.RecursiveChild
   alias Runic.Workflow
 
   defmodule CountedLeaf do
@@ -59,25 +60,6 @@ defmodule Jido.Exec.CompilerTest do
       send(self(), {:lowered, __MODULE__})
       %{}
     end
-  end
-
-  defmodule RecursiveChild do
-    @behaviour Jido.Flow
-
-    @impl true
-    def flow do
-      Flow.new!(%{
-        name: "recursive_child",
-        components: [%{kind: :subflow, name: "child", flow: __MODULE__}],
-        output: Ref.result("child")
-      })
-    end
-
-    @impl true
-    def validate_params(params), do: {:ok, params}
-
-    @impl true
-    def validate_output(output), do: {:ok, output}
   end
 
   defmodule MixedRecursiveParent do
