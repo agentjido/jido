@@ -172,6 +172,10 @@ jobs:
           otp-version: "29"
           elixir-version: "1.20"
       - run: mix deps.get
+      - name: Fetch test images for the services that use Docker
+        run: |
+          docker pull redis:7-alpine
+          docker pull postgres:17-alpine
       - run: mix test.services --warnings-as-errors --trace
 
   live:

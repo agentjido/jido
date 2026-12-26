@@ -16,8 +16,8 @@ mix test.services test/external/bedrock --warnings-as-errors
 ```
 
 In GitHub Actions, select **CI**, then **Run workflow** and enable
-`run_services`. The **External services** job runs these checks with
-the other service tests.
+`run_services`. The **External services** job pulls the Redis and
+PostgreSQL images and runs all configured service tests, including Bedrock.
 
 The [Bedrock tests](bedrock/bedrock_test.exs) start a real single-node
 cluster on the local BEAM. They use EPMD, a loopback node, a temporary
