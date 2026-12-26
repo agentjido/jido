@@ -196,10 +196,13 @@ jobs:
           path: tmp/live
           if-no-files-found: warn
 
-  plumbline:
-    name: Plumbline Build
+  plumbline_checks:
+    name: Plumbline (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [suite, dialyzer, covenant, static]
     runs-on: ubuntu-24.04
-    # One job runs the suite with lessons and coverage, Covenant and Dialyzer.
     timeout-minutes: 75
     env:
       MIX_ENV: dev
@@ -219,7 +222,16 @@ jobs:
           key: plumbline-${{ runner.os }}-otp29-elixir1.20.5-${{ hashFiles('mix.lock') }}
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
-      # Enforces every requirement in .plumbline.exs. Reads saved evidence only;
-      # live LLM reviews never run in CI.
       - name: Assess with Plumbline
-        run: mix plumbline
+        run: mix run --no-start checks/plumbline_ci.exs ${{ matrix.group }}
+
+  # Keep the required check and fail if any group failed or was skipped.
+  plumbline:
+    name: Plumbline Build
+    needs: plumbline_checks
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: test "${{ needs.plumbline_checks.result }}" = success
