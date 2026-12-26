@@ -17,11 +17,17 @@ defmodule Jido.Perf.CatalogTest do
 
     for family <- catalog["families"] do
       assert readme =~ family["command"], "missing quick command for #{family["id"]}"
+      preview = Catalog.preview!(catalog, family["id"])
+      assert preview =~ "Exploratory"
+      assert preview =~ "seed: 0"
+      assert String.ends_with?(preview, "\n" <> family["command"])
       assert family["component"] in family["components"]
       assert File.regular?(Path.join(@root, family["evidence"]))
 
       if family["mode"] == "benchmark" do
         assert family["quick_profile"] in family["supported_profiles"]
+        assert preview =~ family["quick_profile"]
+        assert preview =~ Catalog.profile!(family, family["quick_profile"])["input_size"]
 
         for profile <- family["supported_profiles"] do
           settings = family["profiles"][profile]
@@ -30,8 +36,26 @@ defmodule Jido.Perf.CatalogTest do
         end
       else
         assert family["mode"] == "load"
+        assert preview =~ family["bounded_case"]
         assert family["command"] =~ "mix test.load"
       end
+    end
+  end
+
+  test "a preview never falls back to a longer run" do
+    catalog = Catalog.load!()
+    assert_raise ArgumentError, ~r/unknown perf family/, fn -> Catalog.preview!(catalog, "unknown") end
+
+    load = Catalog.entry!("jido.execution_load")
+    signal = Catalog.entry!("jido.signal")
+
+    for invalid <- [
+          Map.delete(load, "bounded_case"),
+          Map.put(load, "command", "mix test.load"),
+          pop_in(signal, ["profiles", "smoke", "sample_count"]) |> elem(1),
+          update_in(signal["command"], &String.replace(&1, "--profile smoke", ""))
+        ] do
+      assert_raise ArgumentError, fn -> Catalog.preview!(%{catalog | "families" => [invalid]}, invalid["id"]) end
     end
   end
 
