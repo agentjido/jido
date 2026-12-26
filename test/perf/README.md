@@ -14,6 +14,18 @@ state, Elixir and OTP versions, seed, workload, profile, and measurement units.
 
 ## Quick commands
 
+Preview an exploratory command by family ID from `catalog.yml`:
+
+```sh
+MIX_ENV=test mix run --no-start test/perf/support/select.exs jido.flow.compile
+```
+
+Use `jido.signal` for smoke or `jido.execution_load` for bounded load.
+Check the limits and seed, then copy the last line to run the original command.
+The selector never starts a workload. Benchmarks keep their JSON reports and
+load tests keep their ExUnit output. These runs do not replace `mix test.bench`
+or `mix test.load`.
+
 | Family | Quick command |
 | --- | --- |
 | AgentServer bounded load | `mix test.load test/perf/jido_agent_server` |
