@@ -6,6 +6,29 @@ These checks are opt-in. The normal `mix test`, `mix test.ci`, and
 Each active check owns its service or creates one unique bucket. It uses only
 the test credentials shown here. It removes the owned resource after the test.
 
+## Bedrock
+
+Run the Bedrock checks alone with the test dependencies installed.
+
+```console
+mix deps.get --check-locked
+mix test.services test/external/bedrock --warnings-as-errors
+```
+
+In GitHub Actions, select **CI**, then **Run workflow** and enable
+`run_services`. The **External services** job runs these checks with
+the other service tests.
+
+The [Bedrock tests](bedrock/bedrock_test.exs) start a real single-node
+cluster on the local BEAM. They use EPMD, a loopback node, a temporary
+directory, and a separate key prefix per test. They need no credentials.
+The test supervisor stops the cluster before cleanup removes its files.
+
+The suite checks the Store contract, concurrent writes, paged scans,
+key and value limits, and lease renewal and replacement. The single-node
+configuration uses relaxed durability. It does not test replication or
+recovery after a disk failure.
+
 ## Redis
 
 Prerequisite:

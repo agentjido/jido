@@ -227,12 +227,13 @@ prove it. Three verdicts are possible:
   `Jido.Persistence.Store` behaviour.
 - *Mesh fit:* it is an ordinary Store behind the authority's gateway. Like
   `Jido.Persistence.Redis` with `:command_fn`, it takes the application's
-  repo through an option and calls it at runtime, so `:jido` gains no Bedrock
-  dependency.
+  repo through an option and calls it at runtime. Only the test environment
+  depends on Bedrock.
 - *Proof:* the shared Store contract suite in
   `test/support/jido_persistence/contracts/store.ex` runs with an in-memory
-  repo double. A `mix test.services` target runs against a real Bedrock
-  cluster in its own CI lane, with Bedrock as a test-only dependency.
+  repo double. The opt-in **External services** job runs the same contract,
+  contended writes, range scans, size limits and lease handoff on a real
+  single-node Bedrock cluster.
 
 **14. ClusterFormation. Changed form: documentation, with an optional child.**
 

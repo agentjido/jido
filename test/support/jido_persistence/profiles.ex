@@ -26,6 +26,12 @@ defmodule Jido.Test.Persistence.Profiles do
       status: :active,
       description: "Bedrock through an in-memory repo double"
     },
+    bedrock_live: %{
+      adapter: Jido.Persistence.Bedrock,
+      tier: :service,
+      status: :active,
+      description: "Bedrock with a local single-node cluster and a real repo"
+    },
     ecto_sqlite: %{
       adapter: Jido.Persistence.Ecto,
       tier: :local,

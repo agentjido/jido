@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       run_services:
-        description: Run opt-in Redis, PostgreSQL, and configured MinIO checks
+        description: Run Bedrock, Redis, PostgreSQL, and configured MinIO checks
         required: false
         type: boolean
         default: false
@@ -172,7 +172,7 @@ jobs:
           otp-version: "29"
           elixir-version: "1.20"
       - run: mix deps.get
-      - run: mix test.services --warnings-as-errors
+      - run: mix test.services --warnings-as-errors --trace
 
   live:
     name: Live AI provider

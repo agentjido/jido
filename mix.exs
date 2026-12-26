@@ -428,6 +428,7 @@ defmodule Jido.MixProject do
       {:reach, "~> 2.8", only: [:dev, :test], runtime: false},
 
       # Test support
+      {:bedrock, "~> 0.7.2", only: :test, runtime: false},
       {:dns_cluster, "~> 0.2", only: :test},
       {:ecto_sqlite3, "~> 0.27.0", only: :test},
       {:ex_aws, "~> 2.7", only: :test},

@@ -160,7 +160,7 @@ calls to core:
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
 | `ClusterFormation` | `Jido.Cluster.Formation`, which starts libcluster or dns_cluster. |
-| Bedrock storage | `Jido.Persistence.Bedrock`, experimental. Records need migration. |
+| Bedrock storage | `Jido.Persistence.Bedrock`. Migrate v2 records before use. |
 | Bedrock leases | `authority_lease: [ttl: ms]`, one lease for the authority instead of one per key. |
 
 Rehearse data export and import on a copy. Verify every Address, saved state,
@@ -313,11 +313,11 @@ or `{Jido.Cluster.Formation, query: "park.internal"}` to start dns_cluster.
 Add the library you use to your dependencies. Connected nodes still own
 nothing until they are members, so discovery pairs well with `rebalance`.
 
-`Jido.Persistence.Bedrock` is an experimental Store for a Bedrock cluster
-that your application runs. It stays experimental until a test lane against a
-live Bedrock cluster passes. Pass your repo module as `store: {Jido.Persistence.Bedrock,
-repo: MyApp.Repo}`. Records written by the v2 Bedrock storage adapter use a
-different layout, so migrate them as for any v2 consumer.
+Start your Bedrock cluster and pass your repo module as
+`store: {Jido.Persistence.Bedrock, repo: MyApp.Repo}`. Each value can contain
+up to 131,071 bytes. The full key, including its prefix, can contain up to
+16,384 bytes. Migrate records from the v2 Bedrock storage adapter before
+you use this Store. The two adapters use different record layouts.
 
 Pass `authority_lease: [ttl: 15_000]` to the manager to hold a lease for the
 namespace in its Store. A second manager on the same Store and namespace
