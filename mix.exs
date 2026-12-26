@@ -59,6 +59,7 @@ defmodule Jido.MixProject do
         "test.load": :test,
         "test.peer": :test,
         "test.property": :test,
+        "test.select": :test,
         "test.services": :test
       ]
     ]
