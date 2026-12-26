@@ -217,11 +217,13 @@ prove it. Three verdicts are possible:
   with the read condition and holder token. The Store has no conditional
   delete. The owner must drain work before stopping the authority. Store
   the node name as text so a new VM can decode a lease without an existing
-  atom for the previous node.
+  atom for the previous node. Check the remaining time after startup and
+  each renewal. A successful Store reply can arrive after expiry.
 - *Proof:* tests check that a second authority on the same Store is refused,
   that the first stops before its lease expires when it cannot renew, and that
   a new authority starts immediately after release or after expiry on a
-  crash. A concurrent takeover keeps the new holder's record intact.
+  crash. A delayed write cannot start or renew an authority with an expired
+  lease. A concurrent takeover keeps the new holder's record intact.
 
 **13. Bedrock storage. Fits.**
 

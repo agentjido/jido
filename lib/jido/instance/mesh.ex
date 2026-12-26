@@ -56,8 +56,9 @@ defmodule Jido.Instance.Mesh do
   `{:error, :authority_lease_held}` while another authority's lease is
   unexpired. The authority renews every third of the TTL. It stops with
   `{:shutdown, :authority_lease_lost}` when another authority holds the
-  record, or when a failed renewal leaves no time for another attempt before
-  expiry. On a clean stop it expires its own lease by compare-and-swap.
+  record or when the next renewal would be too late. Startup returns
+  `{:error, :authority_lease_lost}` if the first renewal would be too late.
+  On a clean stop it expires its own lease by compare-and-swap.
   After a crash or an unsuccessful release, the lease expires at its last
   deadline. Node clocks must agree to well within the TTL.
   """
@@ -251,10 +252,15 @@ defmodule Jido.Instance.Mesh do
         pending: nil,
         active: %{},
         rebalance: rebalance,
-        lease: schedule_renewal(lease)
+        lease: lease
       }
 
-      {:ok, Enum.reduce(Node.list(:connected), s, &offer(&2, &1))}
+      state = Enum.reduce(Node.list(:connected), s, &offer(&2, &1))
+
+      case schedule_renewal(lease) do
+        :ok -> {:ok, state}
+        {:error, reason} -> {:stop, reason}
+      end
     else
       {:error, reason} -> {:stop, reason}
       _ -> {:stop, :invalid_mesh}
@@ -409,11 +415,26 @@ defmodule Jido.Instance.Mesh do
     end
   end
 
-  defp schedule_renewal(nil), do: nil
+  # The deadline starts before the Store write. Even a successful reply or
+  # catalogue scan can arrive too late to serve until the next renewal.
+  defp schedule_renewal(nil), do: :ok
 
   defp schedule_renewal(lease) do
-    Process.send_after(self(), :renew_lease, div(lease.ttl, 3))
-    lease
+    interval = div(lease.ttl, 3)
+
+    if System.monotonic_time(:millisecond) + interval < lease.deadline do
+      Process.send_after(self(), :renew_lease, interval)
+      :ok
+    else
+      {:error, :authority_lease_lost}
+    end
+  end
+
+  defp continue_with_lease(state) do
+    case schedule_renewal(state.lease) do
+      :ok -> {:noreply, state}
+      {:error, reason} -> {:stop, {:shutdown, reason}, state}
+    end
   end
 
   defp rebalance_option(nil), do: {:ok, nil}
@@ -646,16 +667,14 @@ defmodule Jido.Instance.Mesh do
   # serving only while another attempt can still finish before its deadline.
   def handle_info(:renew_lease, %{lease: lease} = s) do
     case renew(lease) do
-      {:ok, lease} ->
-        {:noreply, %{s | lease: schedule_renewal(lease)}}
+      {:ok, renewed} ->
+        continue_with_lease(%{s | lease: renewed})
 
-      {:error, :authority_lease_taken} ->
+      {:error, reason} when reason in [:authority_lease_taken, :authority_lease_held] ->
         {:stop, {:shutdown, :authority_lease_lost}, s}
 
       {:error, _} ->
-        if System.monotonic_time(:millisecond) + div(lease.ttl, 3) < lease.deadline,
-          do: {:noreply, %{s | lease: schedule_renewal(lease)}},
-          else: {:stop, {:shutdown, :authority_lease_lost}, s}
+        continue_with_lease(s)
     end
   end
 

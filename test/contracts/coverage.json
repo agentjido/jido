@@ -5520,11 +5520,13 @@
         "jido.instance.I19": {
           "failing": 0,
           "kind": "functional",
-          "passing": 7,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a competing write during renewal stops the old holder without another retry",
             "test a crash, loss of authority or unavailable Store leaves the last lease intact",
+            "test a late successful write cannot start or renew an expired authority",
             "test a second authority on the same Store is refused until a crashed holder's lease expires",
             "test an authority that cannot renew stops before its lease expires",
             "test an authority whose lease was taken stops at its next renewal",

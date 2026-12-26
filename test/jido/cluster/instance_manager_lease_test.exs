@@ -1,6 +1,8 @@
 defmodule Jido.Cluster.InstanceManagerLeaseTest do
-  use ExUnit.Case, async: true
-  use Covenant.Case, component: "jido.instance", async: true
+  # Exercise real lease deadlines without competing with parallel coverage tests.
+  use Covenant.Case, component: "jido.instance", async: false
+
+  import Jido.Test.Eventually, only: [eventually: 2]
 
   alias Jido.Cluster.InstanceManager
   alias Jido.Persistence.Store
@@ -27,12 +29,19 @@ defmodule Jido.Cluster.InstanceManagerLeaseTest do
         true ->
           {:error, :unavailable}
 
+        {:late_reply, ^key} ->
+          # The Store commits the lease but only confirms it after expiry.
+          :ok = FileStore.compare_and_swap(key, expected, value, files(opts))
+          {_, _, expires} = :erlang.binary_to_term(value, [:safe])
+          Jido.Test.Eventually.eventually(fn -> System.os_time(:millisecond) >= expires end, timeout: 5_000)
+          :ok
+
         {:takeover, other} ->
           # Another writer wins between the authority's read and its release.
           :ok = FileStore.compare_and_swap(key, expected, other, files(opts))
           FileStore.compare_and_swap(key, expected, value, files(opts))
 
-        false ->
+        _ ->
           FileStore.compare_and_swap(key, expected, value, files(opts))
       end
     end
@@ -118,22 +127,69 @@ defmodule Jido.Cluster.InstanceManagerLeaseTest do
 
   test "a second authority on the same Store is refused until a crashed holder's lease expires", c do
     Process.flag(:trap_exit, true)
-    first = start_supervised!({InstanceManager, spec(c, First, ttl: 600)}, id: :first)
-    assert {:error, :authority_lease_held} = InstanceManager.start_link(spec(c, Second, ttl: 600))
+    {:ok, files} = Store.open({Jido.Persistence.File, path: c.tmp_dir})
+    first = start_supervised!({InstanceManager, spec(c, First, ttl: 6_000)}, id: :first)
+    replacement = spec(c, Second, ttl: 6_000)
+    {token, _, initial_expiry} = read_lease(files)
+    assert {:error, :authority_lease_held} = InstanceManager.start_link(replacement)
 
-    # Renewal keeps the lease past its first TTL.
-    Process.sleep(900)
+    # A real renewal must keep the same token past the initial deadline.
+    await_expiry(initial_expiry)
     assert Process.alive?(first)
-    assert {:error, :authority_lease_held} = InstanceManager.start_link(spec(c, Second, ttl: 600))
+    assert {^token, _, renewed_expiry} = read_lease(files)
+    assert renewed_expiry > initial_expiry
+    assert {:error, :authority_lease_held} = InstanceManager.start_link(replacement)
 
-    # A killed authority cannot release the lease; the next one waits for expiry.
+    # A final renewal can race with the kill. Check the actual last deadline.
     ref = Process.monitor(first)
     Process.exit(first, :kill)
-    assert_receive {:DOWN, ^ref, :process, ^first, :killed}, 1_000
-    assert {:error, :authority_lease_held} = InstanceManager.start_link(spec(c, Second, ttl: 600))
-    Process.sleep(700)
-    assert {:ok, second} = InstanceManager.start_link(spec(c, Second, ttl: 600))
+    assert_receive {:DOWN, ^ref, :process, ^first, :killed}, 2_000
+    assert {^token, _, last_expiry} = read_lease(files)
+    assert last_expiry >= renewed_expiry
+    assert {:error, :authority_lease_held} = InstanceManager.start_link(replacement)
+    await_expiry(last_expiry)
+    second = start_supervised!({InstanceManager, replacement}, id: :second)
     assert {:ok, 1, _} = InstanceManager.topology(second)
+  end
+
+  test "a late successful write cannot start or renew an expired authority", c do
+    flag = {__MODULE__, c.test}
+    store = {FlakyStore, path: c.tmp_dir, flag: flag}
+    on_exit(fn -> :persistent_term.erase(flag) end)
+    :persistent_term.put(flag, {:late_reply, @key})
+
+    assert {:error, {:authority_lease_lost, _}} =
+             start_supervised({InstanceManager, spec(c, Late, [ttl: 300], store)}, id: :late)
+
+    :persistent_term.erase(flag)
+    manager = start_supervised!({InstanceManager, spec(c, Renew, [ttl: 1_500], store)}, id: :renew)
+    ref = Process.monitor(manager)
+    :persistent_term.put(flag, {:late_reply, @key})
+    assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, 5_000
+    assert {:ok, _} = start_supervised({InstanceManager, spec(c, Next, ttl: 60_000)}, id: :next)
+  end
+
+  defp read_lease(files) do
+    {:ok, bytes, _} = Store.read(files, @key)
+    :erlang.binary_to_term(bytes, [:safe])
+  end
+
+  defp await_expiry(expires) do
+    eventually(fn -> System.os_time(:millisecond) >= expires end, interval: 25, timeout: 10_000)
+  end
+
+  test "a competing write during renewal stops the old holder without another retry", c do
+    flag = {__MODULE__, c.test}
+    store = {FlakyStore, path: c.tmp_dir, flag: flag}
+    manager = start_supervised!({InstanceManager, spec(c, Contended, [ttl: 60_000], store)})
+    ref = Process.monitor(manager)
+    other = :erlang.term_to_binary({"other", node(), System.os_time(:millisecond) + 60_000})
+    :persistent_term.put(flag, {:takeover, other})
+    on_exit(fn -> :persistent_term.erase(flag) end)
+
+    send(manager, :renew_lease)
+    assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, 2_000
+    assert {:ok, ^other, _} = Store.read(store, @key)
   end
 
   test "an authority whose lease was taken stops at its next renewal", c do
@@ -159,7 +215,7 @@ defmodule Jido.Cluster.InstanceManagerLeaseTest do
     on_exit(fn -> :persistent_term.erase(flag) end)
     {:ok, files} = Store.open({Jido.Persistence.File, path: c.tmp_dir})
     {:ok, record, _} = Store.read(files, @key)
-    {_, _, expires} = :erlang.binary_to_term(record)
+    {_, _, expires} = :erlang.binary_to_term(record, [:safe])
 
     assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, ttl
     assert System.os_time(:millisecond) < expires

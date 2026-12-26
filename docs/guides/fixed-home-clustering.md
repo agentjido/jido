@@ -322,7 +322,9 @@ you use this Store. The two adapters use different record layouts.
 Pass `authority_lease: [ttl: 15_000]` to the manager to hold a lease for the
 namespace in its Store. A second manager on the same Store and namespace
 fails with `{:error, :authority_lease_held}` while the lease is valid. The
-manager renews every third of the TTL and stops with
+manager renews every third of the TTL. Allow enough time for the Store
+write and catalogue scan. If startup finishes too late for the first
+renewal, it returns `{:error, :authority_lease_lost}`. A running manager stops with
 `{:shutdown, :authority_lease_lost}` when another authority holds the lease
 or when it cannot renew before expiry. Expiry uses wall-clock time, so keep
 node clocks within a small fraction of the TTL. Use a Store that all

@@ -171,7 +171,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I19 — Authority lease
 
 - **scope:** `Jido.Cluster.InstanceManager` and `Jido.Instance.Mesh` option `authority_lease: [ttl: ms]`
-- **must:** Validate the lease option at authority start. Hold one lease record per namespace in the authority's Store and write it only by compare-and-swap. Refuse to start while another authority holds an unexpired lease, and start once it has expired. Renew before expiry, stop at once when another authority holds the record, and after a failed renewal stop before the lease can expire. On a clean stop, expire only the record that still holds this authority's token, using the condition from the same read. Allow immediate replacement after release. Leave expiry in force after a crash, loss of authority, or failed release.
+- **must:** Validate the lease option at authority start. Hold one lease record per namespace in the authority's Store and write it only by compare-and-swap. Refuse to start while another authority holds an unexpired lease, and start once it has expired. Allow startup or continued service only when the next scheduled renewal precedes the lease deadline, even after a successful Store write. Stop at once if another authority takes the record, including during a renewal. On a clean stop, expire only the record that still holds this authority's token, using the condition from the same read. Allow immediate replacement after release. Leave expiry in force after a crash, loss of authority, or failed release.
 - **why:** Two independently started authorities on one Store would each grant ownership; the lease makes the Store refuse the second one.
 - **kind:** functional
 - **status:** active
