@@ -4,7 +4,7 @@
 #
 # Cold run (base image, every 72 hours): installs the pinned Erlang/OTP and Elixir,
 # Hex and rebar3, fetches locked dependencies, compiles every COMPILE_ENVS and
-# builds the Dialyzer PLT for PLT_ENV. Warm run (snapshot refresh after a base-branch
+# builds the Dialyzer PLT when PLT_ENV is set. Warm run (snapshot refresh after a base-branch
 # commit): each step finds its result in place and redoes only what changed.
 set -euo pipefail
 
@@ -14,7 +14,9 @@ OTP_SHA256=f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73
 ELIXIR_VERSION=1.20.2
 ELIXIR_SHA256=a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394
 COMPILE_ENVS="test dev" # Mix environments to compile, most used first
-PLT_ENV="test"          # environment `mix quality` runs Dialyzer in; empty skips the PLT
+# Empty: on fly-sprites, which save no project snapshot, the PLT made every fresh
+# orb wait about 190 s before its first test; `mix quality` builds it on first use.
+PLT_ENV=""              # environment `mix quality` runs Dialyzer in; empty skips the PLT
 EXTRA_APT=""            # extra Debian packages, e.g. "inotify-tools libvips-dev"
 POSTGRES=0              # 1 runs a local PostgreSQL, user postgres, password postgres
 ASSETS=0                # 1 runs `mix assets.setup` (Tailwind and esbuild binaries)
