@@ -321,12 +321,18 @@ different layout, so migrate them as for any v2 consumer.
 
 Pass `authority_lease: [ttl: 15_000]` to the manager to hold a lease for the
 namespace in its Store. A second manager on the same Store and namespace
-fails with `{:error, :authority_lease_held}` until the lease expires. The
+fails with `{:error, :authority_lease_held}` while the lease is valid. The
 manager renews every third of the TTL and stops with
 `{:shutdown, :authority_lease_lost}` when another authority holds the lease
 or when it cannot renew before expiry. Expiry uses wall-clock time, so keep
 node clocks within a small fraction of the TTL. Use a Store that all
 candidate authority nodes share, such as Bedrock, PostgreSQL or Redis.
+
+For a planned stop, stop new work, let active Turns finish, and stop the
+participants first. The manager cannot drain work during shutdown. On a
+normal or supervised shutdown it checks its token and expires its lease
+with compare-and-swap. A replacement can then start immediately. If another
+manager has taken the lease, shutdown leaves that manager's record intact.
 
 ### Authority loss and recovery limits
 
@@ -341,8 +347,9 @@ the next call. A lost `create/3` reply returns
 `Jido.resolve_agent/2` before you retry. After a lost call reply, read the
 retained result with `Jido.turn_result/3` instead of replaying the Signal.
 The manager does not move timers, guarantee exactly-once external effects or
-replace its authority automatically. With an authority lease, the new
-manager starts only after the old lease expires.
+replace its authority automatically. After a crash, loss of authority, or
+failed release, wait for the last lease to expire before you start a
+replacement.
 
 ### Migrate from the standalone v3 profile
 

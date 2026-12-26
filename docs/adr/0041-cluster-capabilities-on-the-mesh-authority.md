@@ -213,10 +213,13 @@ prove it. Three verdicts are possible:
   fails. A second authority cannot start while the lease is held. This closes
   the gap that ADR 0029 lists: no protection against two independently
   started authorities. It works with any Store that supports compare-and-swap,
-  including Bedrock.
+  including Bedrock. On a clean stop the authority expires its own lease
+  with the read condition and holder token. The Store has no conditional
+  delete. The owner must drain work before stopping the authority.
 - *Proof:* tests check that a second authority on the same Store is refused,
   that the first stops before its lease expires when it cannot renew, and that
-  a new authority starts after expiry.
+  a new authority starts immediately after release or after expiry on a
+  crash. A concurrent takeover keeps the new holder's record intact.
 
 **13. Bedrock storage. Fits.**
 

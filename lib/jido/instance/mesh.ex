@@ -57,8 +57,9 @@ defmodule Jido.Instance.Mesh do
   unexpired. The authority renews every third of the TTL. It stops with
   `{:shutdown, :authority_lease_lost}` when another authority holds the
   record, or when a failed renewal leaves no time for another attempt before
-  expiry. Expiry uses wall-clock time, so node clocks must agree to well
-  within the TTL.
+  expiry. On a clean stop it expires its own lease by compare-and-swap.
+  After a crash or an unsuccessful release, the lease expires at its last
+  deadline. Node clocks must agree to well within the TTL.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -213,6 +214,9 @@ defmodule Jido.Instance.Mesh do
 
   @impl true
   def init(opts) do
+    # A supervisor's shutdown must reach terminate/2 for a leased authority.
+    if opts[:authority_lease], do: Process.flag(:trap_exit, true)
+
     with {:ok, catalogue, namespace, addresses} <- catalogue_option(opts),
          {:ok, key_id} <- key_id_option(opts[:key_id]),
          {:ok, on_loss} <- choice(opts, :on_authority_loss, [nil, :stop]),
@@ -256,6 +260,23 @@ defmodule Jido.Instance.Mesh do
       _ -> {:stop, :invalid_mesh}
     end
   end
+
+  @impl true
+  def terminate(reason, %{lease: lease}) do
+    if lease && clean_stop?(reason) do
+      # The authority no longer processes Store requests. A failed release
+      # leaves the previous deadline in force. Never delete a successor's lease.
+      with {:ok, condition} <- lease_condition(lease) do
+        expired = :erlang.term_to_binary({lease.token, node(), 0})
+        Store.compare_and_swap(lease.store, lease.key, condition, expired)
+      end
+    end
+
+    :ok
+  end
+
+  defp clean_stop?({:shutdown, reason}), do: reason != :authority_lease_lost
+  defp clean_stop?(reason), do: reason in [:normal, :shutdown]
 
   defp catalogue_option(opts) do
     case opts[:addresses] do
@@ -371,9 +392,13 @@ defmodule Jido.Instance.Mesh do
   end
 
   defp renew(lease) do
+    with {:ok, condition} <- lease_condition(lease), do: claim(lease, condition)
+  end
+
+  defp lease_condition(lease) do
     with {:ok, bytes, condition} <- Store.read(lease.store, lease.key),
          {token, _, _} when token == lease.token <- decode_lease(bytes) do
-      claim(lease, condition)
+      {:ok, condition}
     else
       {:error, :not_found} -> {:error, :authority_lease_taken}
       {:error, _} = error -> error
@@ -652,6 +677,10 @@ defmodule Jido.Instance.Mesh do
 
   def handle_info({:DOWN, ref, :process, _, _}, %{pending: %{monitor: ref}} = s), do: {:noreply, %{s | pending: nil}}
   def handle_info({:DOWN, ref, :process, _, _}, s), do: {:noreply, update_in(s.active, &Map.delete(&1, ref))}
+
+  # Preserve link semantics for exits from processes other than the parent.
+  def handle_info({:EXIT, _pid, :normal}, s), do: {:noreply, s}
+  def handle_info({:EXIT, _pid, reason}, s), do: {:stop, reason, s}
 
   # The join drains through this mailbox, so it runs in its own process. Its
   # exit reason carries the result. Checking the candidate first keeps an
