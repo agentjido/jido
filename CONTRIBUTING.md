@@ -37,6 +37,14 @@ On Elixir 1.20, `mix plumbline` runs the Plumbline standard in `.plumbline.exs`,
 as CI does. A change to a public module's functions, specs, types or struct
 fields also needs a matching change to its contract under `test/plumbline/`.
 
+For a fast first check after a narrow edit, `mix test.select` reads your
+changes against `origin/main` and prints the affected tests, examples and
+reasons. Pass paths or a failing `test/file_test.exs:LINE` to choose them
+yourself. Add `--run` to run the selection. It stops at the first failing
+command and fails when a command runs no tests. Ambiguous, shared, deleted and
+unknown paths select full suites. A passing selection does not replace
+`mix test.ci`.
+
 Use the focused commands in [AGENTS.md](AGENTS.md) for authoring, property,
 system, performance, service, and live-provider changes. External-service and
 paid-provider checks require an approved test environment.
