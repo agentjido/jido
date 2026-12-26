@@ -16,6 +16,25 @@ defmodule Jido.Exec.HandoffTest do
     def run(params, _context), do: {:ok, params}
   end
 
+  defmodule RecursiveChild do
+    @behaviour Jido.Flow
+
+    @impl true
+    def flow do
+      Flow.new!(%{
+        name: "handoff_recursive_child",
+        components: [%{kind: :subflow, name: "child", flow: __MODULE__}],
+        output: Ref.result("child")
+      })
+    end
+
+    @impl true
+    def validate_params(params), do: {:ok, params}
+
+    @impl true
+    def validate_output(output), do: {:ok, output}
+  end
+
   defmodule ValidatorData do
     @behaviour Jido.Action
     def name, do: "handoff_validator_data"
@@ -391,9 +410,9 @@ defmodule Jido.Exec.HandoffTest do
     assert {:error,
             %{
               message: "recursive nested Flow cycle",
-              details: %{module_stack: [Jido.Exec.CompilerTest.RecursiveChild, Jido.Exec.CompilerTest.RecursiveChild]}
+              details: %{module_stack: [RecursiveChild, RecursiveChild]}
             }} =
-             Runtime.handoff(Jido.Exec.CompilerTest.RecursiveChild, %{})
+             Runtime.handoff(RecursiveChild, %{})
   end
 
   test "a nested Flow cannot terminate its parent with a handoff" do
