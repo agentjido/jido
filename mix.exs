@@ -395,7 +395,7 @@ defmodule Jido.MixProject do
     [
       # Runtime
       {:multigraph, "~> 0.16.1-mg.5"},
-      {:mint, "~> 1.11"},
+      {:mint, "~> 1.12"},
       {:req, "~> 0.7"},
       {:req_llm, "~> 1.30"},
       {:runic, "~> 0.1.0-alpha.14"},
@@ -404,7 +404,7 @@ defmodule Jido.MixProject do
       {:splode, "~> 0.3.0"},
       {:telemetry, "~> 1.3"},
       {:telemetry_metrics, "~> 1.2"},
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       {:zoi, "~> 0.19.0"},
 
       # Optional integrations
