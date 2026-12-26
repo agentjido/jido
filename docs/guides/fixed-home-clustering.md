@@ -1,7 +1,7 @@
 ---
 title: Route and recover a Jido namespace on two BEAM nodes
 status: current
-last-reviewed: 2026-12-24
+last-reviewed: 2026-12-26
 ---
 
 # Route and recover a Jido namespace on two BEAM nodes
@@ -63,7 +63,9 @@ reply.
 ```elixir
 {:ok, address} = Jido.agent_address(MyApp.Tickets, "ticket-42")
 Jido.call(MyApp.Tickets, address, signal, turn_id: turn_id, result_handoff: true)
-Jido.turn_result(MyApp.Tickets, address, turn_id)
+{:ok, result} = Jido.turn_result(MyApp.Tickets, address, turn_id)
+# Record the result before you clear it.
+:ok = Jido.acknowledge_turn_result(MyApp.Tickets, address, result.turn_id)
 ```
 
 Use `Jido.status/3` for observation and `Jido.cast/3` for best-effort dispatch.
@@ -73,7 +75,7 @@ The router makes one attempt. The home limits the wait for activation before
 it sends the Signal. A transport failure can occur before or after admission.
 A caller timeout leaves accepted work running. Look up or reconcile the
 outcome before resending. A retained result remains readable
-until you acknowledge it on the home. An absent result can mean work is still
+until you acknowledge it from either node. An absent result can mean work is still
 running. A repeated Turn ID does not deduplicate submissions.
 
 Use the home for creation, activation, lifecycle controls, writes through the
@@ -158,7 +160,7 @@ calls to core:
 | `Topology.owner_node/3` | `Topology.owner_node/3`. Pass the namespace instead of the manager. |
 | `Topology.placement/4`, `replica_nodes/4`, `leader_node/1`, `view/2` | No core call. Each key has one owner; `Jido.Instance.Mesh.rank/3` orders candidates. |
 | `ClusterFormation` | `Jido.Cluster.Formation`, which starts libcluster or dns_cluster. |
-| Bedrock storage | `Jido.Persistence.Bedrock`, experimental. Records need migration. |
+| Bedrock storage | `Jido.Persistence.Bedrock`. Migrate v2 records before use. |
 | Bedrock leases | `authority_lease: [ttl: ms]`, one lease for the authority instead of one per key. |
 
 Rehearse data export and import on a copy. Verify every Address, saved state,
@@ -230,15 +232,18 @@ signal = Jido.Signal.new!("park.visit", %{}, source: "/gate")
 A call with `result_handoff: true` keeps its result until you acknowledge it.
 Until then, every call to that key returns
 `{:error, :result_acknowledgement_required}`. Read the result by Turn ID,
-record it, and acknowledge it on the key's owner node.
-`Jido.acknowledge_turn_result/3` is not routed and returns
-`{:error, :cluster_not_home}` on other nodes.
+record it, and acknowledge its exact Turn ID from any participant.
 
 ```elixir
 {:ok, ^result} = Jido.turn_result(MyApp.Park, address, signal.id)
-owner = Manager.owner_node(manager, "guest-1")
-:ok = :erpc.call(owner, Jido, :acknowledge_turn_result, [MyApp.Park, address, signal.id])
+:ok = Jido.acknowledge_turn_result(MyApp.Park, address, result.turn_id)
 ```
+
+The current owner checks the placement epoch before it stops an idle Agent,
+clears the result, and restores the Agent. A stale grant returns
+`{:error, :cluster_not_home}` and leaves the result intact. A planned move
+returns `{:error, :cluster_busy}` while the owner handles the acknowledgement.
+If the reply is lost, check the retained result before you retry.
 
 Pass the manager PID or its `:name`. The name works on the manager's node
 and on every participant that runs the Jido instance it configures.
@@ -308,20 +313,28 @@ or `{Jido.Cluster.Formation, query: "park.internal"}` to start dns_cluster.
 Add the library you use to your dependencies. Connected nodes still own
 nothing until they are members, so discovery pairs well with `rebalance`.
 
-`Jido.Persistence.Bedrock` is an experimental Store for a Bedrock cluster
-that your application runs. It stays experimental until a test lane against a
-live Bedrock cluster passes. Pass your repo module as `store: {Jido.Persistence.Bedrock,
-repo: MyApp.Repo}`. Records written by the v2 Bedrock storage adapter use a
-different layout, so migrate them as for any v2 consumer.
+Start your Bedrock cluster and pass your repo module as
+`store: {Jido.Persistence.Bedrock, repo: MyApp.Repo}`. Each value can contain
+up to 131,071 bytes. The full key, including its prefix, can contain up to
+16,384 bytes. Migrate records from the v2 Bedrock storage adapter before
+you use this Store. The two adapters use different record layouts.
 
 Pass `authority_lease: [ttl: 15_000]` to the manager to hold a lease for the
 namespace in its Store. A second manager on the same Store and namespace
-fails with `{:error, :authority_lease_held}` until the lease expires. The
-manager renews every third of the TTL and stops with
+fails with `{:error, :authority_lease_held}` while the lease is valid. The
+manager renews every third of the TTL. Allow enough time for the Store
+write and catalogue scan. If startup finishes too late for the first
+renewal, it returns `{:error, :authority_lease_lost}`. A running manager stops with
 `{:shutdown, :authority_lease_lost}` when another authority holds the lease
 or when it cannot renew before expiry. Expiry uses wall-clock time, so keep
 node clocks within a small fraction of the TTL. Use a Store that all
 candidate authority nodes share, such as Bedrock, PostgreSQL or Redis.
+
+For a planned stop, stop new work, let active Turns finish, and stop the
+participants first. The manager cannot drain work during shutdown. On a
+normal or supervised shutdown it checks its token and expires its lease
+with compare-and-swap. A replacement can then start immediately. If another
+manager has taken the lease, shutdown leaves that manager's record intact.
 
 ### Authority loss and recovery limits
 
@@ -336,8 +349,9 @@ the next call. A lost `create/3` reply returns
 `Jido.resolve_agent/2` before you retry. After a lost call reply, read the
 retained result with `Jido.turn_result/3` instead of replaying the Signal.
 The manager does not move timers, guarantee exactly-once external effects or
-replace its authority automatically. With an authority lease, the new
-manager starts only after the old lease expires.
+replace its authority automatically. After a crash, loss of authority, or
+failed release, wait for the last lease to expire before you start a
+replacement.
 
 ### Migrate from the standalone v3 profile
 

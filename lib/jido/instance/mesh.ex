@@ -56,9 +56,11 @@ defmodule Jido.Instance.Mesh do
   `{:error, :authority_lease_held}` while another authority's lease is
   unexpired. The authority renews every third of the TTL. It stops with
   `{:shutdown, :authority_lease_lost}` when another authority holds the
-  record, or when a failed renewal leaves no time for another attempt before
-  expiry. Expiry uses wall-clock time, so node clocks must agree to well
-  within the TTL.
+  record or when the next renewal would be too late. Startup returns
+  `{:error, :authority_lease_lost}` if the first renewal would be too late.
+  On a clean stop it expires its own lease by compare-and-swap.
+  After a crash or an unsuccessful release, the lease expires at its last
+  deadline. Node clocks must agree to well within the TTL.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -213,6 +215,9 @@ defmodule Jido.Instance.Mesh do
 
   @impl true
   def init(opts) do
+    # A supervisor's shutdown must reach terminate/2 for a leased authority.
+    if opts[:authority_lease], do: Process.flag(:trap_exit, true)
+
     with {:ok, catalogue, namespace, addresses} <- catalogue_option(opts),
          {:ok, key_id} <- key_id_option(opts[:key_id]),
          {:ok, on_loss} <- choice(opts, :on_authority_loss, [nil, :stop]),
@@ -247,15 +252,36 @@ defmodule Jido.Instance.Mesh do
         pending: nil,
         active: %{},
         rebalance: rebalance,
-        lease: schedule_renewal(lease)
+        lease: lease
       }
 
-      {:ok, Enum.reduce(Node.list(:connected), s, &offer(&2, &1))}
+      state = Enum.reduce(Node.list(:connected), s, &offer(&2, &1))
+
+      case schedule_renewal(lease) do
+        :ok -> {:ok, state}
+        {:error, reason} -> {:stop, reason}
+      end
     else
       {:error, reason} -> {:stop, reason}
       _ -> {:stop, :invalid_mesh}
     end
   end
+
+  @impl true
+  def terminate(reason, %{lease: lease}) do
+    if lease && clean_stop?(reason) do
+      # The authority no longer processes Store requests. A failed release
+      # leaves the previous deadline in force. Never delete a successor's lease.
+      with {:ok, condition} <- lease_condition(lease) do
+        Store.compare_and_swap(lease.store, lease.key, condition, encode_lease(lease, 0))
+      end
+    end
+
+    :ok
+  end
+
+  defp clean_stop?({:shutdown, reason}), do: reason != :authority_lease_lost
+  defp clean_stop?(reason), do: reason in [:normal, :shutdown]
 
   defp catalogue_option(opts) do
     case opts[:addresses] do
@@ -348,7 +374,7 @@ defmodule Jido.Instance.Mesh do
 
   defp claim(lease, condition) do
     started = System.monotonic_time(:millisecond)
-    record = :erlang.term_to_binary({lease.token, node(), System.os_time(:millisecond) + lease.ttl})
+    record = encode_lease(lease, System.os_time(:millisecond) + lease.ttl)
 
     case Store.compare_and_swap(lease.store, lease.key, condition, record) do
       :ok -> {:ok, Map.put(lease, :deadline, started + lease.ttl)}
@@ -364,6 +390,10 @@ defmodule Jido.Instance.Mesh do
     end
   end
 
+  # A fresh VM cannot safely decode a node atom it has never seen. Keep the
+  # name as text. Readers only use the token and expiry, including older readers.
+  defp encode_lease(lease, expires), do: :erlang.term_to_binary({lease.token, Atom.to_string(node()), expires})
+
   defp decode_lease(bytes) do
     :erlang.binary_to_term(bytes, [:safe])
   rescue
@@ -371,9 +401,13 @@ defmodule Jido.Instance.Mesh do
   end
 
   defp renew(lease) do
+    with {:ok, condition} <- lease_condition(lease), do: claim(lease, condition)
+  end
+
+  defp lease_condition(lease) do
     with {:ok, bytes, condition} <- Store.read(lease.store, lease.key),
          {token, _, _} when token == lease.token <- decode_lease(bytes) do
-      claim(lease, condition)
+      {:ok, condition}
     else
       {:error, :not_found} -> {:error, :authority_lease_taken}
       {:error, _} = error -> error
@@ -381,11 +415,26 @@ defmodule Jido.Instance.Mesh do
     end
   end
 
-  defp schedule_renewal(nil), do: nil
+  # The deadline starts before the Store write. Even a successful reply or
+  # catalogue scan can arrive too late to serve until the next renewal.
+  defp schedule_renewal(nil), do: :ok
 
   defp schedule_renewal(lease) do
-    Process.send_after(self(), :renew_lease, div(lease.ttl, 3))
-    lease
+    interval = div(lease.ttl, 3)
+
+    if System.monotonic_time(:millisecond) + interval < lease.deadline do
+      Process.send_after(self(), :renew_lease, interval)
+      :ok
+    else
+      {:error, :authority_lease_lost}
+    end
+  end
+
+  defp continue_with_lease(state) do
+    case schedule_renewal(state.lease) do
+      :ok -> {:noreply, state}
+      {:error, reason} -> {:stop, {:shutdown, reason}, state}
+    end
   end
 
   defp rebalance_option(nil), do: {:ok, nil}
@@ -618,16 +667,14 @@ defmodule Jido.Instance.Mesh do
   # serving only while another attempt can still finish before its deadline.
   def handle_info(:renew_lease, %{lease: lease} = s) do
     case renew(lease) do
-      {:ok, lease} ->
-        {:noreply, %{s | lease: schedule_renewal(lease)}}
+      {:ok, renewed} ->
+        continue_with_lease(%{s | lease: renewed})
 
-      {:error, :authority_lease_taken} ->
+      {:error, reason} when reason in [:authority_lease_taken, :authority_lease_held] ->
         {:stop, {:shutdown, :authority_lease_lost}, s}
 
       {:error, _} ->
-        if System.monotonic_time(:millisecond) + div(lease.ttl, 3) < lease.deadline,
-          do: {:noreply, %{s | lease: schedule_renewal(lease)}},
-          else: {:stop, {:shutdown, :authority_lease_lost}, s}
+        continue_with_lease(s)
     end
   end
 
@@ -652,6 +699,10 @@ defmodule Jido.Instance.Mesh do
 
   def handle_info({:DOWN, ref, :process, _, _}, %{pending: %{monitor: ref}} = s), do: {:noreply, %{s | pending: nil}}
   def handle_info({:DOWN, ref, :process, _, _}, s), do: {:noreply, update_in(s.active, &Map.delete(&1, ref))}
+
+  # Preserve link semantics for exits from processes other than the parent.
+  def handle_info({:EXIT, _pid, :normal}, s), do: {:noreply, s}
+  def handle_info({:EXIT, _pid, reason}, s), do: {:stop, reason, s}
 
   # The join drains through this mailbox, so it runs in its own process. Its
   # exit reason carries the result. Checking the candidate first keeps an

@@ -1,27 +1,25 @@
 defmodule Jido.Persistence.Bedrock do
   @moduledoc """
-  Experimental Bedrock persistence adapter for binary keys and values.
-
-  This adapter stays experimental until a test lane against a live Bedrock
-  cluster passes. Its tests use an in-memory repo double that follows the
-  documented `Bedrock.Repo` callbacks.
+  Bedrock persistence adapter for binary keys and values.
 
   The required `:repo` option names the application's `Bedrock.Repo` module.
-  Jido calls it at runtime and has no dependency on Bedrock. The optional
-  `:prefix` defaults to `"jido/"`; every key is stored under it. Use a prefix
+  Your application supplies Bedrock and starts the cluster. The optional
+  `:prefix` defaults to `"jido/"`. Jido stores every key under it. Use a prefix
   inside Bedrock's user keyspace, which ends before byte `0xFF`.
 
   Each operation runs in one `repo.transact/1`. A conditional write reads,
   compares and writes in the same serializable transaction, so a concurrent
-  writer makes it conflict or retry inside Bedrock. Bedrock limits values to
-  128 KiB and keys to 16 KiB; larger writes are rejected before a transaction
-  starts.
+  writer makes it conflict or retry inside Bedrock. The adapter rejects
+  writes before the transaction if the value exceeds 131,071 bytes or the
+  key including the prefix exceeds 16,384 bytes. Bedrock 0.7.2 can return
+  a 131,072-byte value as an empty binary.
   """
 
   @behaviour Jido.Persistence.Store
 
   @default_prefix "jido/"
-  @max_value 128 * 1024
+  # Bedrock 0.7.2 stores the length in 17 bits. A 131,072-byte value reads back as empty.
+  @max_value 131_071
   @max_key 16 * 1024
 
   @impl true

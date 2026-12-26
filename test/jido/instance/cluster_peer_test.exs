@@ -33,6 +33,31 @@ defmodule Jido.Instance.ClusterPeerTest do
     assert {:error, :unavailable} = peer_call(c.peer_a, Jido, :stop_agent, [c.jido, worker])
   end
 
+  test "ingress acknowledges only an exact result on the current home generation", c do
+    {instance, address, worker, signal} = start_home(c)
+    opts = [name: instance, namespace: address.namespace, cluster: [home: c.node_a, generation: "generation"]]
+    assert {:ok, _} = peer_call(c.peer_b, Supervisor, :start_child, [Jido.Supervisor, {Jido, opts}])
+    args = [instance, address, signal, [turn_id: signal.id, result_handoff: true]]
+    assert {:ok, result} = peer_call(c.peer_b, Jido, :call, args)
+
+    request = [:jido_cluster_v1, instance, c.node_a, "old", address, :acknowledge_turn_result, [signal.id]]
+
+    assert {:jido_cluster_v1, {:error, :cluster_unavailable}} =
+             peer_call(c.peer_a, Jido, :__cluster_dispatch__, request)
+
+    for invalid <- ["", {:chain, signal.id}] do
+      request = [:jido_cluster_v1, instance, c.node_a, "generation", address, :acknowledge_turn_result, [invalid]]
+
+      assert {:jido_cluster_v1, {:error, :invalid_cluster_request}} =
+               peer_call(c.peer_a, Jido, :__cluster_dispatch__, request)
+    end
+
+    assert {:ok, ^worker} = peer_call(c.peer_a, Jido, :resolve_agent, [instance, address])
+    assert {:ok, ^result} = peer_call(c.peer_b, Jido, :turn_result, [instance, address, signal.id])
+    assert :ok = peer_call(c.peer_b, Jido, :acknowledge_turn_result, [instance, address, result.turn_id])
+    assert {:error, :not_found} = peer_call(c.peer_b, Jido, :turn_result, [instance, address, result.turn_id])
+  end
+
   test "a cached Worker refuses admission while an instance dependency is down", c do
     {instance, address, worker, signal} = start_home(c)
 

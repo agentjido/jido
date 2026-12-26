@@ -4,7 +4,8 @@ defmodule Jido.Test.AgentServer.PeerCase do
 
   Peer calls control the test through standard IO. Agent commands between the
   two nodes use Erlang distribution. Set `:distributed` to `false` for tests
-  that only need separate BEAM processes. The ExUnit node stays unnamed.
+  that only need separate BEAM processes. Set `:connect_peers` to `false` to
+  start named nodes that do not know each other. The ExUnit node stays unnamed.
   Cleanup is registered before application startup.
   """
   use ExUnit.CaseTemplate
@@ -27,7 +28,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
     peers = start_peers(cookie, jido, count)
     [{peer_a, node_a}, {peer_b, node_b} | _] = peers
 
-    if cookie do
+    if cookie && Map.get(tags, :connect_peers, true) do
       for {peer, from} <- peers, {_, to} <- peers, from != to do
         assert peer_call(peer, Node, :connect, [to]) == true
       end
@@ -51,6 +52,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
   end
 
   defp start_peers(cookie, jido, count) when count in 2..4 do
+    if cookie, do: Jido.Test.Distribution.ensure_epmd!()
     coverage_files = coverage_files()
     prefixes = Enum.take([~c"jido_dist_a", ~c"jido_dist_b", ~c"jido_dist_c", ~c"jido_dist_d"], count)
 

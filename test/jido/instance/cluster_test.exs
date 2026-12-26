@@ -95,6 +95,14 @@ defmodule Jido.Instance.ClusterTest do
   end
 
   @tag obligation: "jido.instance.I12"
+  test "a lost acknowledgement reply leaves the write outcome unknown" do
+    assert {:error, {:cluster_outcome_unknown, :timeout}} =
+             Cluster.transport_failure(:acknowledge_turn_result, :timeout)
+
+    assert {:error, :cluster_unavailable} = Cluster.transport_failure(:turn_result, :timeout)
+  end
+
+  @tag obligation: "jido.instance.I12"
   test "the RPC entry rejects unknown protocols and never falls back to a local instance" do
     namespace = "cluster-protocol-#{System.unique_integer([:positive])}"
     instance = __MODULE__.Local

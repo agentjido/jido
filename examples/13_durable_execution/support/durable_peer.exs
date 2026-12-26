@@ -4,6 +4,8 @@ defmodule Jido.Test.Examples.Durable.Peer do
   import ExUnit.Callbacks
 
   def start(sources) do
+    Jido.Test.Distribution.ensure_epmd!()
+
     {:ok, peer, peer_node} =
       :peer.start(%{
         name: :peer.random_name(~c"jido_durable"),

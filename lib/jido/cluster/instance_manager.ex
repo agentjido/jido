@@ -62,8 +62,11 @@ defmodule Jido.Cluster.InstanceManager do
   Pass `authority_lease: [ttl: ms]` to hold a lease record in the Store. A
   second manager for the same namespace and Store cannot start while the
   lease is held. The manager renews it every third of the TTL and stops when
-  it cannot renew before expiry. Node clocks must agree to well within the
-  TTL. A restarted manager waits for the old lease to expire.
+  it cannot renew before expiry. If startup takes too long for the first
+  renewal, it returns `{:error, :authority_lease_lost}`. Node clocks must
+  agree to well within the TTL. A clean stop releases the manager's own
+  lease. After a crash or a failed release, a replacement must wait for
+  the last lease to expire.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
