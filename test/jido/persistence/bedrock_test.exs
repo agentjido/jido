@@ -46,13 +46,24 @@ defmodule Jido.Persistence.BedrockTest do
     assert {:error, :not_found} = Store.read(a, "k:1")
   end
 
-  test "oversized values are rejected before a transaction and repo errors pass through" do
+  test "the largest safe value survives a rejected replacement" do
     {:ok, store} = Store.open({Bedrock, repo: BedrockRepo})
-    big = :binary.copy("x", 128 * 1024 + 1)
-    assert {:error, {:rejected, :value_too_large}} = Store.compare_and_swap(store, "big", :not_found, big)
-    assert {:error, :not_found} = Store.read(store, "big")
+    value = :binary.copy("x", 131_071)
+    assert :ok = Store.compare_and_swap(store, "k", :not_found, value)
+    assert {:ok, ^value, condition} = Store.read(store, "k")
+    assert {:error, {:rejected, :value_too_large}} = Store.compare_and_swap(store, "k", condition, value <> "x")
+    assert {:ok, ^value, ^condition} = Store.read(store, "k")
+  end
 
+  test "oversized values are rejected before a transaction and repo errors pass through" do
     {:ok, failing} = Store.open({Bedrock, repo: FailingRepo})
+
+    for size <- [131_072, 131_073] do
+      big = :binary.copy("x", size)
+      assert {:error, {:rejected, :value_too_large}} = Store.compare_and_swap(failing, "big", :not_found, big)
+      assert {:error, {:rejected, :value_too_large}} = Bedrock.put("big", big, repo: FailingRepo)
+    end
+
     assert {:error, :unavailable} = Store.read(failing, "k")
     assert {:error, {:indeterminate, :unavailable}} = Store.compare_and_swap(failing, "k", :not_found, "v")
   end

@@ -5429,10 +5429,11 @@
         "jido.instance.I12": {
           "failing": 0,
           "kind": "functional",
-          "passing": 5,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a lost acknowledgement reply leaves the write outcome unknown",
             "test a stopped clustered module cannot select its compiled persistence directly",
             "test clustering is opt-in and validates the deployment configuration before storage",
             "test concurrent moves choose one home and leave the losing generation available",
@@ -5519,14 +5520,19 @@
         "jido.instance.I19": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 9,
           "status": "active",
           "testable": true,
           "tests": [
-            "test a second authority on the same Store is refused until the first lease expires",
+            "test a competing write during renewal stops the old holder without another retry",
+            "test a crash, loss of authority or unavailable Store leaves the last lease intact",
+            "test a late successful write cannot start or renew an expired authority",
+            "test a second authority on the same Store is refused until a crashed holder's lease expires",
             "test an authority that cannot renew stops before its lease expires",
             "test an authority whose lease was taken stops at its next renewal",
-            "test lease options are validated at authority start"
+            "test clean shutdown never expires a different token, even if it changes during release",
+            "test lease options are validated at authority start",
+            "test supervised shutdown, normal stop and planned shutdown allow immediate replacement"
           ]
         },
         "jido.instance.I2": {

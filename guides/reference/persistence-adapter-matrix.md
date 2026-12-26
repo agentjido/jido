@@ -12,7 +12,7 @@ This guide compares the seven `Jido.Persistence.Store` adapters that Jido includ
 | `Jido.Persistence.Ecto` | As your database defines | Yes | One `INSERT`, or one conditional `UPDATE` | None | A running repo and migration 2 for native Agent rows. PostgreSQL or SQLite only. | [Ecto Storage](../storage/ecto-persistence.md) |
 | `Jido.Persistence.Redis` | As your Redis defines. Jido does not expire keys. | Yes | One Lua `EVAL` | None | `:command_fn`, which runs one command. The connection must permit `EVAL`. | [Redis and S3 Stores](../storage/redis-and-s3-persistence.md) |
 | `Jido.Persistence.S3` | As your bucket defines | Yes | A conditional `PUT` with an ETag token | 5,000,000 bytes | `:request_fn`, which signs and sends one request | [Redis and S3 Stores](../storage/redis-and-s3-persistence.md) |
-| `Jido.Persistence.Bedrock` (experimental) | As your Bedrock cluster defines | Yes | Read, compare and write in one serializable transaction | 131,072 bytes per value, 16,384 per key | `:repo`, your `Bedrock.Repo` module | The `Jido.Persistence.Bedrock` module documentation |
+| `Jido.Persistence.Bedrock` | As your Bedrock cluster defines | Yes | Read, compare and write in one serializable transaction | 131,071 bytes per value, 16,384 per key including the prefix | `:repo`, your `Bedrock.Repo` module | The `Jido.Persistence.Bedrock` module documentation |
 
 "Data survives" and "Shared" state the adapter's limit. The system you connect to sets the real guarantee. An adapter cannot make a relaxed database or Redis without persistence durable.
 
@@ -116,7 +116,7 @@ store = {Jido.Persistence.ETS, table: :matrix_guide}
 A durable Flow writes several keys per step through the same adapter, one value for each batch or produced value. These facts affect your choice. See Continuation Storage.
 
 - `Jido.Persistence.S3` applies its limit to each value, so a large step result can fail. Pass a reference to a large payload through a Flow.
-- `Jido.Persistence.Bedrock` rejects a value over 128 KiB before writing, so the same advice applies. The adapter is experimental: it is tested only against an in-memory repo double until a live Bedrock test lane passes.
+- `Jido.Persistence.Bedrock` rejects values over 131,071 bytes before writing. Bedrock 0.7.2 can read a 131,072-byte value as empty. Pass a reference for larger payloads.
 - `Jido.Persistence.S3` makes at least one request per write, and its documents describe it as for low-frequency records.
 - Redis eviction can remove a record that a waiting Flow still needs. Jido
   does not configure automatic expiry.

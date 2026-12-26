@@ -213,10 +213,17 @@ prove it. Three verdicts are possible:
   fails. A second authority cannot start while the lease is held. This closes
   the gap that ADR 0029 lists: no protection against two independently
   started authorities. It works with any Store that supports compare-and-swap,
-  including Bedrock.
+  including Bedrock. On a clean stop the authority expires its own lease
+  with the read condition and holder token. The Store has no conditional
+  delete. The owner must drain work before stopping the authority. Store
+  the node name as text so a new VM can decode a lease without an existing
+  atom for the previous node. Check the remaining time after startup and
+  each renewal. A successful Store reply can arrive after expiry.
 - *Proof:* tests check that a second authority on the same Store is refused,
   that the first stops before its lease expires when it cannot renew, and that
-  a new authority starts after expiry.
+  a new authority starts immediately after release or after expiry on a
+  crash. A delayed write cannot start or renew an authority with an expired
+  lease. A concurrent takeover keeps the new holder's record intact.
 
 **13. Bedrock storage. Fits.**
 
@@ -224,12 +231,13 @@ prove it. Three verdicts are possible:
   `Jido.Persistence.Store` behaviour.
 - *Mesh fit:* it is an ordinary Store behind the authority's gateway. Like
   `Jido.Persistence.Redis` with `:command_fn`, it takes the application's
-  repo through an option and calls it at runtime, so `:jido` gains no Bedrock
-  dependency.
+  repo through an option and calls it at runtime. Only the test environment
+  depends on Bedrock.
 - *Proof:* the shared Store contract suite in
   `test/support/jido_persistence/contracts/store.ex` runs with an in-memory
-  repo double. A `mix test.services` target runs against a real Bedrock
-  cluster in its own CI lane, with Bedrock as a test-only dependency.
+  repo double. The opt-in **External services** job runs the same contract,
+  contended writes, range scans, size limits and lease handoff on a real
+  single-node Bedrock cluster.
 
 **14. ClusterFormation. Changed form: documentation, with an optional child.**
 

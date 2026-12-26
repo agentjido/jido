@@ -114,7 +114,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I12 — Fixed-home namespace routing
 
 - **scope:** `cluster:`, `Jido.change_cluster_home/4`, `Jido.check_cluster_home/3`, and routed Address operations
-- **must:** Start only ingress on peers, require the exact canonical record before a durable home starts, and keep activation on the configured home's tree. Refuse admission if the home role is missing or a Worker has lost a monitored dependency. Route supported operations at most once. Bound the wait for activation before dispatch. Preserve a known result and report an ambiguous mutation without replay or promotion. Change the record with an exact comparison. Reject a generation previously retired by this namespace, even when the home returns to the original node.
+- **must:** Start only ingress on peers, require the exact canonical record before a durable home starts, and keep activation on the configured home's tree. Refuse admission if the home role is missing or a Worker has lost a monitored dependency. Route supported operations at most once. Route acknowledgements to the current home and reject a stale generation before changing a retained result. Bound the wait for activation before dispatch. Preserve a known result and report an ambiguous mutation without replay or promotion. Change the record with an exact comparison. Reject a generation previously retired by this namespace, even when the home returns to the original node.
 - **why:** Reachability cannot authorize a second Agent activation.
 - **kind:** functional
 - **status:** active
@@ -122,7 +122,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I13 — Controlled Address placement
 
 - **scope:** `Jido.Instance.Mesh`, `cluster: [mesh: pid]`, Address routing and the mesh Store gateway
-- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Stop displaced activations before publishing a planned move. In automatic mode, revoke a disconnected member before granting its Addresses to survivors. Reject its later writes and reuse of its node name. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
+- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Route a result acknowledgement from any participant to that node. Reject a stale epoch before stopping the Agent. Keep admission through the conditional write and any reactivation. Stop displaced activations before publishing a planned move. In automatic mode, revoke a disconnected member before granting its Addresses to survivors. Reject its later writes and reuse of its node name. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
 - **why:** Each Agent has one writer even when another node can receive a Signal.
 - **kind:** functional
 - **status:** active
@@ -171,7 +171,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I19 — Authority lease
 
 - **scope:** `Jido.Cluster.InstanceManager` and `Jido.Instance.Mesh` option `authority_lease: [ttl: ms]`
-- **must:** Validate the lease option at authority start. Hold one lease record per namespace in the authority's Store and write it only by compare-and-swap. Refuse to start while another authority holds an unexpired lease, and start once it has expired. Renew before expiry, stop at once when another authority holds the record, and after a failed renewal stop before the lease can expire.
+- **must:** Validate the lease option at authority start. Hold one lease record per namespace in the authority's Store and write it only by compare-and-swap. Refuse to start while another authority holds an unexpired lease, and start once it has expired. Allow startup or continued service only when the next scheduled renewal precedes the lease deadline, even after a successful Store write. Stop at once if another authority takes the record, including during a renewal. On a clean stop, expire only the record that still holds this authority's token, using the condition from the same read. Allow immediate replacement after release. Leave expiry in force after a crash, loss of authority, or failed release.
 - **why:** Two independently started authorities on one Store would each grant ownership; the lease makes the Store refuse the second one.
 - **kind:** functional
 - **status:** active

@@ -697,6 +697,11 @@ defmodule Jido do
   @doc """
   Acknowledges and clears one exact retained terminal result.
 
+  Call this function on any cluster participant. The current owner checks
+  its grant before it changes the result. A stale Mesh grant returns
+  `{:error, :cluster_not_home}`. After an uncertain reply, check
+  `turn_result/3` before you retry.
+
   The Agent must have no active work or pending effects. A resident Agent is
   stopped before the compare-and-swap write and is restored after the write.
   Repeating an acknowledgement after it is cleared is safe.
