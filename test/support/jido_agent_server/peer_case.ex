@@ -51,6 +51,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
   end
 
   defp start_peers(cookie, jido, count) when count in 2..4 do
+    if cookie, do: Jido.Test.Distribution.ensure_epmd!()
     coverage_files = coverage_files()
     prefixes = Enum.take([~c"jido_dist_a", ~c"jido_dist_b", ~c"jido_dist_c", ~c"jido_dist_d"], count)
 

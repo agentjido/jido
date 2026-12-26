@@ -87,7 +87,8 @@ jobs:
               mix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors
           - name: Runtime
             command: |
-              mix test.peer --warnings-as-errors
+              # Exercise the explicit EPMD startup without the child VM's automatic fallback.
+              ERL_AFLAGS="${ERL_AFLAGS:-} -start_epmd false" mix test.peer --warnings-as-errors
               mix test.load --warnings-as-errors
           - name: Docs
             mix_env: dev
