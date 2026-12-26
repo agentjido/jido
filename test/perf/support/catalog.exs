@@ -30,6 +30,36 @@ defmodule Jido.Test.Perf.Catalog do
     |> Map.fetch!(to_string(profile))
   end
 
+  def preview!(catalog, id) do
+    case validate(catalog) do
+      [] -> :ok
+      errors -> raise ArgumentError, Enum.join(errors, "; ")
+    end
+
+    family = Enum.find(catalog["families"], &(&1["id"] == id)) || raise ArgumentError, "unknown perf family: #{id}"
+    "Exploratory only: #{id} (seed: 0)\n#{limits!(family)}\n#{family["command"]}"
+  end
+
+  defp limits!(%{"mode" => "load"} = family) do
+    unless family["command"] == "mix test.load #{Path.dirname(family["evidence"])}",
+      do: raise(ArgumentError, "expected bounded load command")
+
+    "bounded load: #{family["bounded_case"]}"
+  end
+
+  defp limits!(%{"mode" => "benchmark", "quick_profile" => profile} = family) do
+    settings = profile!(family, profile)
+    flags = ~r/(?:^|\s)(?:--profile[ =]|JIDO_MEMORY_BENCH_PROFILE=)(\S+)/
+
+    unless profile in ~w(quick smoke) and settings["sample_count"] in 1..100 and settings["warmup"] in 0..5 and
+             Regex.scan(flags, family["command"], capture: :all_but_first) == [[profile]] do
+      raise ArgumentError, "expected bounded quick or smoke command"
+    end
+
+    "#{profile}: #{settings["input_size"]}; concurrency: #{settings["concurrency"]}; " <>
+      "warmup: #{settings["warmup"]}; samples: #{settings["sample_count"]}"
+  end
+
   def validate(catalog) do
     families = Map.get(catalog, "families", [])
 

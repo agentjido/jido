@@ -23,6 +23,40 @@ mix test
 - Use Conventional Commits.
 - Do not edit `CHANGELOG.md`. The release process generates it.
 
+## Optional format check while editing
+
+Run this in Bash from the repository root. It checks the working copy of
+staged, unstaged and untracked files. For partially staged files, that includes
+your unstaged edits. Mix uses `.formatter.exs` and `Jido.Formatter` and names
+the files that need formatting.
+
+```bash
+(
+  echo 'Format only. Still run mix format --check-formatted, mix test.ci and mix quality.'
+  files=()
+  # Only use the selection if Git finishes successfully (an extra NUL).
+  while IFS= read -r -d '' entry; do
+    if [[ -z $entry && ${#files[@]} -gt 0 ]]; then
+      exec mix format --check-formatted "${files[@]}"
+    fi
+    path=${entry:3}
+    case "$path" in
+      ''|.formatter.exs|*/.formatter.exs|lib/jido/formatter.ex|mix.exs|mix.lock) break ;;
+      *.md) continue ;;
+    esac
+    [[ ${entry:0:2} == *D* && ! -e $path ]] && continue
+    [[ -f $path && ! -L $path ]] || break
+    [[ $path =~ ^(config|lib|test|examples|tools)/[a-zA-Z0-9_./\ -]+\.exs?$ ]] || break
+    files+=("$path")
+  done < <(git status --porcelain=v1 -z --no-renames -uall && printf '\0')
+  echo 'Checking all formatter inputs.'
+  mix format --check-formatted
+)
+```
+
+The command skips deleted files and Markdown. It checks all formatter inputs
+if Git fails, formatter settings change, or the selection is empty or uncertain.
+
 ## Required checks
 
 Run the checks that match your change. Finish with the main offline gates.
@@ -73,5 +107,20 @@ locking enabled.
 Create V3 work from `main`. Create V2 maintenance work from `v2.x`. Explain
 public or compatibility changes in the pull request. Include the commands and
 results that prove the change.
+
+Before starting work on an issue and again before opening a pull request, list
+open pull requests. Searching by issue number alone can miss work.
+
+```sh
+gh pr list --state open --limit 1000 --json number,title,body,baseRefName,files
+```
+
+Read any that name the issue, target the same base branch, or change the same
+files. If a pull request already covers the work, stop and report it to the
+requester instead of opening another.
+
+Name the issue in every pull request body. Use `Closes #N` when the change
+resolves the issue or `Refs #N` for related work. This also applies when you
+skip the template with `gh pr create --body` or the API.
 
 See [the documentation index](docs/README.md), [the architecture map](docs/architecture/module-dependency-map.md), and [the usage rules](usage-rules.md) for more project context.
