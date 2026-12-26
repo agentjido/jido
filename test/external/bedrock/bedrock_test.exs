@@ -73,16 +73,16 @@ defmodule Jido.Persistence.External.BedrockTest do
                Enum.each(entries, fn {key, value} -> :ok = Repo.put(c.prefix <> key, value) end)
              end)
 
-    cursor =
-      entries
-      |> Enum.chunk_every(16)
-      |> Enum.reduce(nil, fn expected, cursor ->
-        assert {:ok, ^expected, next} = Store.scan(c.store, "items/", limit: 16, cursor: cursor)
-        if length(expected) == 16, do: assert(next == elem(List.last(expected), 0))
-        next
-      end)
+    {last_key, _} = List.last(entries)
 
-    assert is_nil(cursor)
+    entries
+    |> Enum.chunk_every(16)
+    |> Enum.reduce(nil, fn page, cursor ->
+      {key, _} = List.last(page)
+      next = if key != last_key, do: key
+      assert {:ok, ^page, ^next} = Store.scan(c.store, "items/", limit: 16, cursor: cursor)
+      next
+    end)
   end
 
   test "one authority renews its lease, excludes a rival and releases on shutdown", c do
