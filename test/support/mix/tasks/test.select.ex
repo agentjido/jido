@@ -12,8 +12,8 @@ defmodule Mix.Tasks.Test.Select do
 
   The task prints each selected command, the reason for each path and the
   command for full verification. By default it runs nothing and says so.
-  `--run` runs the selection in order, stops at the first failure and fails
-  when a selected command reports no tests. A passing selection is not full
+  `--run` runs the selection in order with `--max-failures 1`, stops at the
+  first failure and fails when a selected command reports no tests. A passing selection is not full
   verification: `mix test.ci` remains the pre-merge check.
 
   Paths without a clear mapping select the full relevant suite. Shared test
@@ -322,7 +322,8 @@ defmodule Mix.Tasks.Test.Select do
     started = System.monotonic_time(:millisecond)
 
     total =
-      Enum.reduce(commands, 0, fn {task, args} = cmd, acc ->
+      Enum.reduce(commands, 0, fn cmd, acc ->
+        {task, args} = cmd = stop_at_first_failure(cmd)
         Mix.shell().info("test.select: #{command(cmd)}")
         {output, status} = run_mix([task | args])
         elapsed = Float.round((System.monotonic_time(:millisecond) - started) / 1000, 1)
@@ -343,6 +344,11 @@ defmodule Mix.Tasks.Test.Select do
       "Selected checks passed (#{total} tests). This is not full verification. Run #{@full_verification} before merge."
     )
   end
+
+  # The selection exists to show the first relevant failure, so each test run
+  # stops there. `test.ci` and `test.contracts` accept no test options.
+  defp stop_at_first_failure({task, args}) when task in ["test.ci", "test.contracts"], do: {task, args}
+  defp stop_at_first_failure({task, args}), do: {task, args ++ ["--max-failures", "1"]}
 
   @doc false
   @spec count_tests(String.t()) :: non_neg_integer()
