@@ -267,8 +267,7 @@ defmodule Jido.Instance.Mesh do
       # The authority no longer processes Store requests. A failed release
       # leaves the previous deadline in force. Never delete a successor's lease.
       with {:ok, condition} <- lease_condition(lease) do
-        expired = :erlang.term_to_binary({lease.token, node(), 0})
-        Store.compare_and_swap(lease.store, lease.key, condition, expired)
+        Store.compare_and_swap(lease.store, lease.key, condition, encode_lease(lease, 0))
       end
     end
 
@@ -369,7 +368,7 @@ defmodule Jido.Instance.Mesh do
 
   defp claim(lease, condition) do
     started = System.monotonic_time(:millisecond)
-    record = :erlang.term_to_binary({lease.token, node(), System.os_time(:millisecond) + lease.ttl})
+    record = encode_lease(lease, System.os_time(:millisecond) + lease.ttl)
 
     case Store.compare_and_swap(lease.store, lease.key, condition, record) do
       :ok -> {:ok, Map.put(lease, :deadline, started + lease.ttl)}
@@ -384,6 +383,10 @@ defmodule Jido.Instance.Mesh do
       _ -> false
     end
   end
+
+  # A fresh VM cannot safely decode a node atom it has never seen. Keep the
+  # name as text. Readers only use the token and expiry, including older readers.
+  defp encode_lease(lease, expires), do: :erlang.term_to_binary({lease.token, Atom.to_string(node()), expires})
 
   defp decode_lease(bytes) do
     :erlang.binary_to_term(bytes, [:safe])

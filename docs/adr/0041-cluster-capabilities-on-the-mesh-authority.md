@@ -215,7 +215,9 @@ prove it. Three verdicts are possible:
   started authorities. It works with any Store that supports compare-and-swap,
   including Bedrock. On a clean stop the authority expires its own lease
   with the read condition and holder token. The Store has no conditional
-  delete. The owner must drain work before stopping the authority.
+  delete. The owner must drain work before stopping the authority. Store
+  the node name as text so a new VM can decode a lease without an existing
+  atom for the previous node.
 - *Proof:* tests check that a second authority on the same Store is refused,
   that the first stops before its lease expires when it cannot renew, and that
   a new authority starts immediately after release or after expiry on a

@@ -242,7 +242,7 @@ record it, and acknowledge its exact Turn ID from any participant.
 The current owner checks the placement epoch before it stops an idle Agent,
 clears the result, and restores the Agent. A stale grant returns
 `{:error, :cluster_not_home}` and leaves the result intact. A planned move
-returns `:cluster_busy` while the owner handles the acknowledgement.
+returns `{:error, :cluster_busy}` while the owner handles the acknowledgement.
 If the reply is lost, check the retained result before you retry.
 
 Pass the manager PID or its `:name`. The name works on the manager's node

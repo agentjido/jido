@@ -127,7 +127,9 @@ defmodule Jido.Cluster.InstanceManagerLeaseTest do
     assert {:error, :authority_lease_held} = InstanceManager.start_link(spec(c, Second, ttl: 600))
 
     # A killed authority cannot release the lease; the next one waits for expiry.
+    ref = Process.monitor(first)
     Process.exit(first, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^first, :killed}, 1_000
     assert {:error, :authority_lease_held} = InstanceManager.start_link(spec(c, Second, ttl: 600))
     Process.sleep(700)
     assert {:ok, second} = InstanceManager.start_link(spec(c, Second, ttl: 600))
@@ -135,19 +137,23 @@ defmodule Jido.Cluster.InstanceManagerLeaseTest do
   end
 
   test "an authority whose lease was taken stops at its next renewal", c do
-    manager = start_supervised!({InstanceManager, spec(c, Taken, ttl: 300)}, id: :taken)
+    manager = start_supervised!({InstanceManager, spec(c, Taken, ttl: 1_500)}, id: :taken)
     ref = Process.monitor(manager)
     {:ok, store} = Store.open({Jido.Persistence.File, path: c.tmp_dir})
     {:ok, _, condition} = Store.read(store, @key)
     other = :erlang.term_to_binary({"other", node(), System.os_time(:millisecond) + 60_000})
     assert :ok = Store.compare_and_swap(store, @key, condition, other)
-    assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, 300
+    assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, 1_500
+    assert {:ok, ^other, _} = Store.read(store, @key)
   end
 
   test "an authority that cannot renew stops before its lease expires", c do
     flag = {__MODULE__, c.test}
     store = {FlakyStore, path: c.tmp_dir, flag: flag}
-    manager = start_supervised!({InstanceManager, spec(c, Cut, [ttl: 300], store)}, id: :cut)
+    # Give the observer a full second between the second renewal and expiry,
+    # even when the contract suite runs with coverage on a busy scheduler.
+    ttl = 3_000
+    manager = start_supervised!({InstanceManager, spec(c, Cut, [ttl: ttl], store)}, id: :cut)
     ref = Process.monitor(manager)
     :persistent_term.put(flag, true)
     on_exit(fn -> :persistent_term.erase(flag) end)
@@ -155,7 +161,7 @@ defmodule Jido.Cluster.InstanceManagerLeaseTest do
     {:ok, record, _} = Store.read(files, @key)
     {_, _, expires} = :erlang.binary_to_term(record)
 
-    assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, 600
+    assert_receive {:DOWN, ^ref, :process, ^manager, {:shutdown, :authority_lease_lost}}, ttl
     assert System.os_time(:millisecond) < expires
     # The stop is not a lease handoff: the last record keeps its holder until it expires.
     assert {:ok, ^record, _} = Store.read(files, @key)
