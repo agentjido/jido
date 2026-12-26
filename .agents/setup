@@ -1,149 +1,236 @@
 #!/usr/bin/env bash
-# Amp orb setup for Jido v3: pinned Erlang/OTP and Elixir, Hex, rebar3, and
-# locked dependencies. Fetch only: it never compiles. Each step skips work that
-# is already done, so a warm snapshot only re-checks the lock.
-# Jido v3 includes Action, Signal and AI. Adjacent v2 repos are references only;
-# this script never touches them.
+# Amp orb setup for an Elixir project (standard script v1).
+# Edit only the project block below; keep the rest identical across repositories.
+#
+# Cold run (base image, every 72 hours): installs the pinned Erlang/OTP and Elixir,
+# Hex and rebar3, fetches locked dependencies, compiles every COMPILE_ENVS and
+# builds the Dialyzer PLT for PLT_ENV. Warm run (snapshot refresh after a base-branch
+# commit): each step finds its result in place and redoes only what changed.
 set -euo pipefail
 
+# ---- project block ----------------------------------------------------------
 OTP_VERSION=29.0.3
-ELIXIR_VERSION=1.20.2
 OTP_SHA256=f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73
+ELIXIR_VERSION=1.20.2
 ELIXIR_SHA256=a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394
+COMPILE_ENVS="test dev" # Mix environments to compile, most used first
+PLT_ENV="test"          # environment `mix quality` runs Dialyzer in; empty skips the PLT
+EXTRA_APT=""            # extra Debian packages, e.g. "inotify-tools libvips-dev"
+POSTGRES=0              # 1 runs a local PostgreSQL, user postgres, password postgres
+ASSETS=0                # 1 runs `mix assets.setup` (Tailwind and esbuild binaries)
+NPM_DIRS=""             # directories with a package-lock.json to `npm ci`, e.g. "assets"
+EXTRA_PROJECTS=""       # other Mix projects to fetch and compile, e.g. "../repos/llmcatalog"
+# Repository-specific work that runs last, from the repository root, e.g. a state
+# file that .agents/resume reads. Keep it idempotent and fast when nothing changed.
+project_steps() { :; }
+# -----------------------------------------------------------------------------
 
-otp=/opt/erlang/OTP-$OTP_VERSION
-ex=/opt/elixir/$ELIXIR_VERSION
-mix_home=${MIX_HOME:-$HOME/.mix}
-
-now() { date +%s%3N; }
-start=$(now)
-step_start=$start
-current_step=init
+otp_major=${OTP_VERSION%%.*}
+otp_dir=/opt/erlang/OTP-$OTP_VERSION
+elixir_dir=/opt/elixir/$ELIXIR_VERSION-otp-$otp_major
+started=$(date +%s)
+deadline=$((started + 18 * 60)) # Amp stops setup at 20 minutes; keep 2 in reserve
+step_name=init
 tmp=$(mktemp -d)
 
 finish() {
   local rc=$?
-  rm -rf "$tmp" || true
+  rm -rf "$tmp"
   if ((rc == 0)); then
-    echo "Jido setup ok setup_ms=$(($(now) - start))"
+    echo "setup ok total=$(($(date +%s) - started))s"
   else
-    echo "<== $current_step FAILED step_ms=$(($(now) - step_start))" >&2
-    echo "Jido setup FAILED step=$current_step rc=$rc setup_ms=$(($(now) - start))" >&2
+    echo "setup FAILED step=\"$step_name\" rc=$rc total=$(($(date +%s) - started))s" >&2
   fi
-  exit "$rc"
 }
 trap finish EXIT
 
-# Runs one named step and prints its duration. A failing command exits the
-# script through errexit, and the EXIT trap names the failed step.
 step() {
-  current_step=$1
+  step_name=$1
   shift
-  step_start=$(now)
-  echo "==> $current_step"
+  local t0=$SECONDS
+  echo "==> $step_name"
   "$@"
-  echo "<== $current_step step_ms=$(($(now) - step_start))"
+  echo "<== $step_name $((SECONDS - t0))s"
 }
 
-# Retries one external command at most $1 times with a short backoff and
-# returns the last attempt's exit code, such as 124 from timeout.
+warn() { echo "WARNING: $*" >&2; }
+
+# Runs a command with a per-attempt timeout capped by the remaining setup budget,
+# retrying network failures up to $1 times. Usage: retry TRIES SECONDS CMD...
 retry() {
-  local attempts=$1 n=1 rc
-  shift
-  until "$@"; do
-    rc=$?
-    if ((n >= attempts)); then
-      echo "giving up after $n attempts (rc=$rc): $*" >&2
-      return "$rc"
-    fi
-    echo "attempt $n failed, retrying: $*" >&2
-    sleep $((n * 2))
+  local tries=$1 limit=$2 n=1 rc left
+  shift 2
+  while :; do
+    left=$((deadline - $(date +%s)))
+    ((left > 0)) || { warn "setup time budget spent before: $*"; return 124; }
+    ((limit < left)) || limit=$left
+    rc=0
+    timeout --kill-after=15 "$limit" "$@" || rc=$?
+    ((rc == 0)) && return 0
+    ((n < tries)) || return "$rc"
+    warn "attempt $n failed (rc=$rc), retrying: $*"
+    sleep $((n * 3))
     n=$((n + 1))
   done
 }
 
-require_tools() {
-  local missing=() tool
-  for tool in "$@"; do
-    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+# Runs a long local command within the remaining budget. Usage: budget CMD...
+budget() {
+  local left=$((deadline - $(date +%s)))
+  ((left > 0)) || { warn "setup time budget spent before: $*"; return 124; }
+  timeout --kill-after=15 "$left" "$@"
+}
+
+apt_install() {
+  local missing=() pkg
+  for pkg in "$@"; do
+    [[ $(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null) == 'install ok installed' ]] || missing+=("$pkg")
   done
-  if ((${#missing[@]})); then
-    echo "missing required tools: ${missing[*]}" >&2
-    return 1
+  ((${#missing[@]})) || return 0
+  echo "installing: ${missing[*]}"
+  retry 3 300 sudo apt-get -qq update
+  retry 3 600 sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y --no-install-recommends "${missing[@]}"
+}
+
+system_packages() {
+  # shellcheck disable=SC2086 # EXTRA_APT is a word list
+  apt_install build-essential ca-certificates curl git unzip $EXTRA_APT
+}
+
+download() { # download PATH_UNDER_BUILDS SHA256 OUT
+  retry 3 300 curl -fsSL --compressed --connect-timeout 20 "https://builds.hex.pm/builds/$1" -o "$3"
+  echo "$2  $3" | sha256sum -c --quiet -
+}
+
+# ubuntu-22.04 builds need glibc 2.35, so they run on Debian 12 and 13 orbs.
+toolchain() {
+  if [[ ! -x $otp_dir/bin/erl ]]; then
+    download "otp/ubuntu-22.04/OTP-$OTP_VERSION.tar.gz" "$OTP_SHA256" "$tmp/otp.tar.gz"
+    sudo mkdir -p /opt/erlang
+    sudo rm -rf "$otp_dir"
+    sudo tar -xzf "$tmp/otp.tar.gz" -C /opt/erlang
+    sudo "$otp_dir/Install" -minimal "$otp_dir" >/dev/null
+  fi
+  if [[ ! -x $elixir_dir/bin/mix ]]; then
+    download "elixir/v$ELIXIR_VERSION-otp-$otp_major.zip" "$ELIXIR_SHA256" "$tmp/elixir.zip"
+    sudo rm -rf "$elixir_dir"
+    sudo mkdir -p "$elixir_dir"
+    sudo unzip -q "$tmp/elixir.zip" -d "$elixir_dir"
+  fi
+  # /usr/local/bin is on PATH for setup, agents, terminals and services alike.
+  sudo ln -sfn "$otp_dir"/bin/{erl,erlc,epmd,escript,dialyzer,typer,run_erl,to_erl} /usr/local/bin/
+  sudo ln -sfn "$elixir_dir"/bin/{elixir,elixirc,iex,mix} /usr/local/bin/
+  erl -noshell -eval 'ok = application:ensure_started(crypto), halt().'
+  elixir --version | tail -n 1
+  local pinned
+  if [[ -f .tool-versions ]]; then
+    pinned=$(awk '$1 == "erlang" {e = $2} $1 == "elixir" {x = $2} END {sub(/-otp-.*/, "", x); print e, x}' .tool-versions)
+    [[ $pinned == "$OTP_VERSION $ELIXIR_VERSION" ]] ||
+      warn ".tool-versions pins '$pinned' but setup installs '$OTP_VERSION $ELIXIR_VERSION'"
   fi
 }
 
-check_v3() {
-  grep -Eq '@version "3\.' mix.exs || {
-    echo 'Expected Jido v3' >&2
-    return 1
-  }
+mix_tools() {
+  retry 3 120 mix local.hex --if-missing --force
+  retry 3 120 mix local.rebar --if-missing --force
 }
 
-# Native dependencies need a C and C++ toolchain when they compile later.
-# dpkg status, not command lookup, decides: cc and make can exist without g++.
-install_system_packages() {
-  local pkgs=() pkg
-  for pkg in build-essential g++ curl unzip ca-certificates; do
-    [[ $(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null) == 'install ok installed' ]] || pkgs+=("$pkg")
+# Amp adds its GitHub URL rewrites to ~/.gitconfig only after setup, and setup
+# has no SSH key, so rewrite git@github.com: dependencies to anonymous HTTPS here.
+git_rewrites() {
+  local n=${GIT_CONFIG_COUNT:-0}
+  export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=$((n + 2))
+  export "GIT_CONFIG_KEY_$n=url.https://github.com/.insteadOf" "GIT_CONFIG_VALUE_$n=git@github.com:"
+  export "GIT_CONFIG_KEY_$((n + 1))=url.https://github.com/.insteadOf" "GIT_CONFIG_VALUE_$((n + 1))=ssh://git@github.com/"
+}
+
+# A warm tree resolves offline from Hex's cache; only a changed lock goes online.
+deps_get() {
+  sha256sum mix.exs mix.lock >"$tmp/lock.sum"
+  if [[ -d deps ]] && HEX_OFFLINE=1 budget mix deps.get --check-locked >"$tmp/deps.log" 2>&1; then
+    tail -n 1 "$tmp/deps.log"
+  else
+    retry 3 600 mix deps.get --check-locked
+  fi
+  sha256sum -c --quiet "$tmp/lock.sum" # fail if the fetch changed mix.exs or mix.lock
+}
+
+# Compiling only warns on failure or when the time budget runs out: a failed setup
+# publishes no snapshot, so every new orb would start over, while Mix resumes a
+# partial build incrementally on the next refresh or the agent's first command.
+compile_env() {
+  local rc=0
+  MIX_ENV=$1 budget mix deps.loadpaths && MIX_ENV=$1 budget mix compile || rc=$?
+  ((rc == 0)) || warn "MIX_ENV=$1 did not finish compiling (rc=$rc); the next mix command resumes it"
+}
+
+# The installers load (and so compile) dev dependencies, so this runs after compiling.
+assets_setup() {
+  MIX_ENV=dev budget mix assets.setup || warn "Tailwind and esbuild not installed; mix assets.setup installs them"
+}
+
+plt() {
+  MIX_ENV=$PLT_ENV budget mix dialyzer --plt --no-compile || warn "Dialyzer PLT not built; mix dialyzer builds it on first use"
+}
+
+local_postgres() {
+  apt_install postgresql
+  sudo systemctl enable --now postgresql
+  for _ in {1..30}; do pg_isready -q -h localhost && break || sleep 1; done
+  pg_isready -h localhost
+  sudo -u postgres psql -qc "ALTER USER postgres PASSWORD 'postgres'"
+}
+
+npm_ci() {
+  local dir stamp sum
+  for dir in $NPM_DIRS; do
+    stamp=$dir/node_modules/.amp-setup-lock
+    sum=$(cat "$dir/package.json" "$dir/package-lock.json" | sha256sum | cut -d' ' -f1)
+    if [[ $(cat "$stamp" 2>/dev/null) == "$sum" ]]; then
+      echo "$dir/node_modules up to date"
+    else
+      (cd "$dir" && retry 3 600 npm ci --no-audit --no-fund --loglevel=error)
+      mkdir -p "$dir/node_modules"
+      echo "$sum" >"$stamp"
+    fi
   done
-  if ((${#pkgs[@]} == 0)); then
-    echo "system packages already installed"
-    return
-  fi
-  retry 3 sudo timeout 300 apt-get update -qq
-  retry 3 sudo DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y -qq "${pkgs[@]}"
 }
 
-fetch() {
-  # --retry 2 makes at most 3 attempts, like retry 3.
-  curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 20 --max-time 600 \
-    "https://builds.hex.pm/builds/$1" -o "$tmp/$2"
-  echo "$3  $tmp/$2" | sha256sum -c -
+# Runs a step in the repository, then in each EXTRA_PROJECTS directory that exists.
+# Usage: each_project STEP_NAME FUNCTION ARGS...
+each_project() {
+  local name=$1 dir
+  shift
+  step "$name ." "$@"
+  for dir in $EXTRA_PROJECTS; do
+    if [[ ! -f $root/$dir/mix.exs ]]; then
+      warn "skipping $dir: no mix.exs"
+      continue
+    fi
+    cd "$root/$dir"
+    step "$name $dir" "$@"
+  done
+  cd "$root"
 }
 
-install_toolchain() {
-  if [[ -x $otp/bin/erl && -x $ex/bin/mix ]]; then
-    echo "OTP $OTP_VERSION and Elixir $ELIXIR_VERSION already installed"
-  else
-    fetch "otp/ubuntu-22.04/OTP-$OTP_VERSION.tar.gz" otp "$OTP_SHA256"
-    fetch "elixir/v$ELIXIR_VERSION-otp-29.zip" ex "$ELIXIR_SHA256"
-    sudo mkdir -p /opt/erlang "$ex"
-    sudo tar -xzf "$tmp/otp" -C /opt/erlang
-    sudo "$otp/Install" -minimal "$otp"
-    sudo unzip -qo "$tmp/ex" -d "$ex"
-  fi
-  sudo ln -sfn "$otp"/bin/{erl,erlc,epmd,escript,dialyzer} "$ex"/bin/{elixir,elixirc,iex,mix} /usr/local/bin/
-  elixir --version
-}
-
-install_mix_tools() {
-  if compgen -G "$mix_home/archives/hex-*/ebin" >/dev/null ||
-    compgen -G "$mix_home/archives/hex-*/hex-*/ebin" >/dev/null; then
-    echo "Hex already installed"
-  else
-    retry 3 timeout 120 mix local.hex --force
-  fi
-  if [[ -x $mix_home/elixir/1-20-otp-29/rebar3 ]]; then
-    echo "rebar3 already installed"
-  else
-    retry 3 timeout 120 mix local.rebar --force
-  fi
-}
-
-fetch_deps() {
-  sha256sum mix.exs mix.lock >"$tmp/key"
-  retry 3 timeout 600 mix deps.get --check-locked
-  # Fail if the fetch changed mix.exs or mix.lock.
-  sha256sum -c "$tmp/key"
-}
-
-step "check tools" require_tools date mktemp sudo sha256sum tar timeout grep dpkg-query
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-echo "repo $PWD"
-export PATH=/usr/local/bin:$PATH
-step "jido v3" check_v3
-step "system packages" install_system_packages
-step "toolchain" install_toolchain
-step "hex and rebar3" install_mix_tools
-step "dependencies" fetch_deps
+root=$PWD
+export PATH=/usr/local/bin:$PATH LANG=${LANG:-C.UTF-8}
+# One dependency-compile partition per CPU: on a 4 vCPU orb this cut Jido's test
+# compile from 129s to 90s at the same total CPU time.
+MIX_OS_DEPS_COMPILE_PARTITION_COUNT=${MIX_OS_DEPS_COMPILE_PARTITION_COUNT:-$(nproc)}
+export MIX_OS_DEPS_COMPILE_PARTITION_COUNT
+git_rewrites
+step "system packages" system_packages
+step "toolchain $OTP_VERSION/$ELIXIR_VERSION" toolchain
+step "hex and rebar3" mix_tools
+if ((POSTGRES)); then step postgres local_postgres; fi
+# Required downloads first; everything after them only warns, so a partial
+# snapshot still publishes and the next refresh finishes it.
+each_project deps deps_get
+if [[ -n $NPM_DIRS ]]; then step npm npm_ci; fi
+for env in $COMPILE_ENVS; do each_project "compile $env" compile_env "$env"; done
+if ((ASSETS)); then step assets assets_setup; fi
+if [[ -n $PLT_ENV ]]; then step "dialyzer plt $PLT_ENV" plt; fi
+step "project steps" project_steps
+echo "disk: $(du -sh deps _build 2>/dev/null | awk '{printf "%s %s  ", $2, $1}')"
