@@ -7,6 +7,8 @@ defmodule Jido.Instance.AddressRuntime do
   alias Jido.Durable.Continuation
   alias Jido.Instance.{Cluster, Mesh, Names, Options, Ownership, RuntimeStore}
 
+  @cluster_operations [:call, :cast, :status, :turn_result, :acknowledge_turn_result]
+
   @doc "Builds an address in the namespace of the running instance."
   @spec agent_address(atom(), String.t(), keyword()) ::
           {:ok, Address.t()} | {:error, Jido.Error.ValidationError.t()}
@@ -335,13 +337,23 @@ defmodule Jido.Instance.AddressRuntime do
     end
   end
 
-  @doc "Acknowledges the stored result and restores any prior activation."
+  @doc "Routes acknowledgement of a stored result to the current owner."
   @spec acknowledge_turn_result(atom(), Address.t(), String.t()) :: :ok | {:error, term()}
-  def acknowledge_turn_result(instance, %Address{} = address, turn_id)
-      when is_binary(turn_id) do
-    with :ok <- Cluster.require_ready_home(instance),
-         {:ok, address} <- validate_instance_address(instance, address),
-         :ok <- validate_turn_id(:acknowledge_turn_result, turn_id),
+  def acknowledge_turn_result(instance, %Address{} = address, turn_id) when is_binary(turn_id) do
+    with :ok <- validate_turn_id(:acknowledge_turn_result, turn_id) do
+      route_address(instance, address, :acknowledge_turn_result, [turn_id])
+    end
+  end
+
+  def acknowledge_turn_result(_instance, address, turn_id),
+    do:
+      Options.invalid_runtime_input(:acknowledge_turn_result, %{
+        agent_address: address,
+        turn_id: turn_id
+      })
+
+  defp local_acknowledge_turn_result(instance, address, turn_id) do
+    with {:ok, address} <- validate_instance_address(instance, address),
          :ok <- ensure_reconciled(instance, address),
          {:ok, reactivate?} <- prepare_result_acknowledgement(instance, address) do
       result = acknowledge_saved_turn_result(instance, address, turn_id)
@@ -354,13 +366,6 @@ defmodule Jido.Instance.AddressRuntime do
       end
     end
   end
-
-  def acknowledge_turn_result(_instance, address, turn_id),
-    do:
-      Options.invalid_runtime_input(:acknowledge_turn_result, %{
-        agent_address: address,
-        turn_id: turn_id
-      })
 
   @doc "Deletes a stored Agent only when its address has no live activation."
   @spec delete_agent(atom(), Address.t(), keyword()) :: :ok | {:error, term()}
@@ -489,7 +494,7 @@ defmodule Jido.Instance.AddressRuntime do
   @doc false
   @spec __cluster_dispatch__(term(), atom(), node(), term(), Address.t(), atom(), list()) :: {:jido_cluster_v1, term()}
   def __cluster_dispatch__(:jido_mesh_v1, instance, home, {mesh, epoch}, %Address{} = address, operation, args)
-      when is_atom(instance) and home == node() and operation in [:call, :cast, :status, :turn_result] do
+      when is_atom(instance) and home == node() and operation in @cluster_operations do
     result =
       with {owner, %{mesh: ^mesh} = cluster} <- RuntimeStore.instance_cluster(instance),
            {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
@@ -505,7 +510,7 @@ defmodule Jido.Instance.AddressRuntime do
   end
 
   def __cluster_dispatch__(:jido_cluster_v1, instance, home, generation, %Address{} = address, operation, args)
-      when is_atom(instance) and not is_pid(generation) and operation in [:call, :cast, :status, :turn_result] do
+      when is_atom(instance) and not is_pid(generation) and operation in @cluster_operations do
     result =
       with {owner, %{home: ^home, generation: ^generation} = cluster} when home == node() <-
              RuntimeStore.instance_cluster(instance),
@@ -580,8 +585,9 @@ defmodule Jido.Instance.AddressRuntime do
          do: {:ok, [signal], limit}
   end
 
-  defp cluster_request(:turn_result, [id], limit) when is_binary(id) and byte_size(id) > 0,
-    do: {:ok, [id], limit}
+  defp cluster_request(operation, [id], limit)
+       when operation in [:turn_result, :acknowledge_turn_result] and is_binary(id) and byte_size(id) > 0,
+       do: {:ok, [id], limit}
 
   defp cluster_request(:turn_result, [{:chain, id} = lookup], limit) when is_binary(id) and byte_size(id) > 0,
     do: {:ok, [lookup], limit}
@@ -626,6 +632,12 @@ defmodule Jido.Instance.AddressRuntime do
       false ->
         {:error, :cluster_unavailable}
     end
+  end
+
+  # The owner must keep its admission until the write and any reactivation
+  # finish. A timed-out read helper could leave this work running after release.
+  defp cluster_address_operation(:acknowledge_turn_result, instance, address, [turn_id], _timeout, _owner) do
+    local_acknowledge_turn_result(instance, address, turn_id)
   end
 
   defp cluster_address_operation(operation, instance, address, args, timeout, _owner) do
@@ -685,6 +697,9 @@ defmodule Jido.Instance.AddressRuntime do
 
   defp local_address_operation(:turn_result, instance, address, [turn_id]),
     do: local_turn_result(instance, address, turn_id)
+
+  defp local_address_operation(:acknowledge_turn_result, instance, address, [turn_id]),
+    do: local_acknowledge_turn_result(instance, address, turn_id)
 
   defp with_address_server(instance, address, operation) do
     with {:ok, pid} <- resolve_or_activate(instance, address) do

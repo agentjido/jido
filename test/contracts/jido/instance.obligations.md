@@ -114,7 +114,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I12 — Fixed-home namespace routing
 
 - **scope:** `cluster:`, `Jido.change_cluster_home/4`, `Jido.check_cluster_home/3`, and routed Address operations
-- **must:** Start only ingress on peers, require the exact canonical record before a durable home starts, and keep activation on the configured home's tree. Refuse admission if the home role is missing or a Worker has lost a monitored dependency. Route supported operations at most once. Bound the wait for activation before dispatch. Preserve a known result and report an ambiguous mutation without replay or promotion. Change the record with an exact comparison. Reject a generation previously retired by this namespace, even when the home returns to the original node.
+- **must:** Start only ingress on peers, require the exact canonical record before a durable home starts, and keep activation on the configured home's tree. Refuse admission if the home role is missing or a Worker has lost a monitored dependency. Route supported operations at most once. Route acknowledgements to the current home and reject a stale generation before changing a retained result. Bound the wait for activation before dispatch. Preserve a known result and report an ambiguous mutation without replay or promotion. Change the record with an exact comparison. Reject a generation previously retired by this namespace, even when the home returns to the original node.
 - **why:** Reachability cannot authorize a second Agent activation.
 - **kind:** functional
 - **status:** active
@@ -122,7 +122,7 @@ meaning, and downstream operation results stay with their owning components.
 ### jido.instance.I13 — Controlled Address placement
 
 - **scope:** `Jido.Instance.Mesh`, `cluster: [mesh: pid]`, Address routing and the mesh Store gateway
-- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Stop displaced activations before publishing a planned move. In automatic mode, revoke a disconnected member before granting its Addresses to survivors. Reject its later writes and reuse of its node name. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
+- **must:** Use an explicit membership and a stable Address. Reject stale membership changes and stale read conditions. Only the selected node can admit a routed command or write an Agent or execution record. Route a result acknowledgement from any participant to that node. Reject a stale epoch before stopping the Agent. Keep admission through the conditional write and any reactivation. Stop displaced activations before publishing a planned move. In automatic mode, revoke a disconnected member before granting its Addresses to survivors. Reject its later writes and reuse of its node name. Preserve unaffected activations. An unavailable authority cannot grant a replacement.
 - **why:** Each Agent has one writer even when another node can receive a Signal.
 - **kind:** functional
 - **status:** active

@@ -1,7 +1,7 @@
 ---
 title: Route and recover a Jido namespace on two BEAM nodes
 status: current
-last-reviewed: 2026-12-24
+last-reviewed: 2026-12-26
 ---
 
 # Route and recover a Jido namespace on two BEAM nodes
@@ -63,7 +63,9 @@ reply.
 ```elixir
 {:ok, address} = Jido.agent_address(MyApp.Tickets, "ticket-42")
 Jido.call(MyApp.Tickets, address, signal, turn_id: turn_id, result_handoff: true)
-Jido.turn_result(MyApp.Tickets, address, turn_id)
+{:ok, result} = Jido.turn_result(MyApp.Tickets, address, turn_id)
+# Record the result before you clear it.
+:ok = Jido.acknowledge_turn_result(MyApp.Tickets, address, result.turn_id)
 ```
 
 Use `Jido.status/3` for observation and `Jido.cast/3` for best-effort dispatch.
@@ -73,7 +75,7 @@ The router makes one attempt. The home limits the wait for activation before
 it sends the Signal. A transport failure can occur before or after admission.
 A caller timeout leaves accepted work running. Look up or reconcile the
 outcome before resending. A retained result remains readable
-until you acknowledge it on the home. An absent result can mean work is still
+until you acknowledge it from either node. An absent result can mean work is still
 running. A repeated Turn ID does not deduplicate submissions.
 
 Use the home for creation, activation, lifecycle controls, writes through the
@@ -230,15 +232,18 @@ signal = Jido.Signal.new!("park.visit", %{}, source: "/gate")
 A call with `result_handoff: true` keeps its result until you acknowledge it.
 Until then, every call to that key returns
 `{:error, :result_acknowledgement_required}`. Read the result by Turn ID,
-record it, and acknowledge it on the key's owner node.
-`Jido.acknowledge_turn_result/3` is not routed and returns
-`{:error, :cluster_not_home}` on other nodes.
+record it, and acknowledge its exact Turn ID from any participant.
 
 ```elixir
 {:ok, ^result} = Jido.turn_result(MyApp.Park, address, signal.id)
-owner = Manager.owner_node(manager, "guest-1")
-:ok = :erpc.call(owner, Jido, :acknowledge_turn_result, [MyApp.Park, address, signal.id])
+:ok = Jido.acknowledge_turn_result(MyApp.Park, address, result.turn_id)
 ```
+
+The current owner checks the placement epoch before it stops an idle Agent,
+clears the result, and restores the Agent. A stale grant returns
+`{:error, :cluster_not_home}` and leaves the result intact. A planned move
+returns `:cluster_busy` while the owner handles the acknowledgement.
+If the reply is lost, check the retained result before you retry.
 
 Pass the manager PID or its `:name`. The name works on the manager's node
 and on every participant that runs the Jido instance it configures.

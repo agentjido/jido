@@ -338,7 +338,7 @@ defmodule Jido.Instance.Cluster do
 
   @spec transport_failure(term(), term()) ::
           {:error, {:cluster_outcome_unknown, term()} | :cluster_unavailable}
-  def transport_failure(operation, reason) when operation in [:call, :cast],
+  def transport_failure(operation, reason) when operation in [:call, :cast, :acknowledge_turn_result],
     do: {:error, {:cluster_outcome_unknown, reason}}
 
   def transport_failure(_operation, _reason), do: {:error, :cluster_unavailable}
