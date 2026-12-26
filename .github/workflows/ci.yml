@@ -197,11 +197,20 @@ jobs:
           if-no-files-found: warn
 
   plumbline_checks:
-    name: Plumbline (${{ matrix.group }})
+    name: Plumbline (${{ matrix.group }}${{ matrix.partition && format(' {0}', matrix.partition) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        group: [suite, dialyzer, covenant, static]
+        # Partitions run the suite group's tests with coverage. Keep the count
+        # in step with the merge job below.
+        include:
+          - group: dialyzer
+          - group: covenant
+          - group: static
+          - { group: suite, partition: 1/4 }
+          - { group: suite, partition: 2/4 }
+          - { group: suite, partition: 3/4 }
+          - { group: suite, partition: 4/4 }
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -223,15 +232,56 @@ jobs:
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
       - name: Assess with Plumbline
-        run: mix run --no-start checks/plumbline_ci.exs ${{ matrix.group }}
+        run: mix run --no-start checks/plumbline_ci.exs ${{ matrix.group }} ${{ matrix.partition }}
+      - name: Upload suite partition
+        if: matrix.partition
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plumbline-suite-${{ strategy.job-index }}
+          path: tmp/plumbline-suite
+          if-no-files-found: error
+          retention-days: 1
+
+  # Assess the suite group once from the combined partitions. A failed or
+  # cancelled group or partition skips this job, and a missing one fails it.
+  plumbline_suite:
+    name: Plumbline (suite)
+    needs: plumbline_checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MIX_ENV: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.5"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            deps
+            _build
+          key: plumbline-${{ runner.os }}-otp29-elixir1.20.5-${{ hashFiles('mix.lock') }}
+      - run: mix deps.get --check-locked
+      - run: mix compile --warnings-as-errors
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: plumbline-suite-*
+          path: tmp/plumbline-suite
+          merge-multiple: true
+      - name: Assess with Plumbline
+        run: mix run --no-start checks/plumbline_ci.exs suite-merge 4
 
   # Keep the required check and fail if any group failed or was skipped.
   plumbline:
     name: Plumbline Build
-    needs: plumbline_checks
+    needs: [plumbline_checks, plumbline_suite]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - run: test "${{ needs.plumbline_checks.result }}" = success
+      - run: test "${{ needs.plumbline_checks.result }}" = success && test "${{ needs.plumbline_suite.result }}" = success
