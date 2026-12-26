@@ -23,6 +23,40 @@ mix test
 - Use Conventional Commits.
 - Do not edit `CHANGELOG.md`. The release process generates it.
 
+## Optional format check while editing
+
+Run this in Bash from the repository root. It checks the working copy of
+staged, unstaged and untracked files. For partially staged files, that includes
+your unstaged edits. Mix uses `.formatter.exs` and `Jido.Formatter` and names
+the files that need formatting.
+
+```bash
+(
+  echo 'Format only. Still run mix format --check-formatted, mix test.ci and mix quality.'
+  files=()
+  # Only use the selection if Git finishes successfully (an extra NUL).
+  while IFS= read -r -d '' entry; do
+    if [[ -z $entry && ${#files[@]} -gt 0 ]]; then
+      exec mix format --check-formatted "${files[@]}"
+    fi
+    path=${entry:3}
+    case "$path" in
+      ''|.formatter.exs|*/.formatter.exs|lib/jido/formatter.ex|mix.exs|mix.lock) break ;;
+      *.md) continue ;;
+    esac
+    [[ ${entry:0:2} == *D* && ! -e $path ]] && continue
+    [[ -f $path && ! -L $path ]] || break
+    [[ $path =~ ^(config|lib|test|examples|tools)/[a-zA-Z0-9_./\ -]+\.exs?$ ]] || break
+    files+=("$path")
+  done < <(git status --porcelain=v1 -z --no-renames -uall && printf '\0')
+  echo 'Checking all formatter inputs.'
+  mix format --check-formatted
+)
+```
+
+The command skips deleted files and Markdown. It checks all formatter inputs
+if Git fails, formatter settings change, or the selection is empty or uncertain.
+
 ## Required checks
 
 Run the checks that match your change. Finish with the main offline gates.
