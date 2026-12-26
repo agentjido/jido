@@ -41,6 +41,7 @@ enforces this alignment in `mix quality` and CI.
 
 ## Work rules
 
+- Follow the [pull request rules](CONTRIBUTING.md#pull-requests) to check for open work before starting an issue and again before opening a pull request, and to name the issue in the body.
 - Run Mix commands from this directory.
 - Keep one `:jido` OTP application. Keep `Jido.Application` as its only composition root.
 - Change one namespace or Covenant component at a time. Change its tests and contract records in the same work.

@@ -47,4 +47,19 @@ Create V3 work from `main`. Create V2 maintenance work from `v2.x`. Explain
 public or compatibility changes in the pull request. Include the commands and
 results that prove the change.
 
+Before starting work on an issue and again before opening a pull request, list
+open pull requests. Searching by issue number alone can miss work.
+
+```sh
+gh pr list --state open --limit 1000 --json number,title,body,baseRefName,files
+```
+
+Read any that name the issue, target the same base branch, or change the same
+files. If a pull request already covers the work, stop and report it to the
+requester instead of opening another.
+
+Name the issue in every pull request body. Use `Closes #N` when the change
+resolves the issue or `Refs #N` for related work. This also applies when you
+skip the template with `gh pr create --body` or the API.
+
 See [the documentation index](docs/README.md), [the architecture map](docs/architecture/module-dependency-map.md), and [the usage rules](usage-rules.md) for more project context.
