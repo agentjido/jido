@@ -523,6 +523,14 @@ defmodule Jido.MixProject do
     end
   end
 
+  # Closing a port closes stdin but does not stop its OS process. Watch that
+  # pipe in each child Mix VM, including the one started by covenant.check.
+  if System.get_env("JIDO_TEST_CI_CHILD") == "1" do
+    spawn(fn ->
+      if IO.read(:stdio, :eof) == :eof, do: System.halt(1)
+    end)
+  end
+
   defp run_test_ci([]) do
     [
       ["test", "--seed", "0"],
@@ -542,13 +550,69 @@ defmodule Jido.MixProject do
 
   defp run_test_ci(args), do: Mix.raise("mix test.ci does not accept arguments: #{inspect(args)}")
 
-  defp run_mix_task!(args) do
+  defp run_mix_task!([task | _] = args) do
     mix = System.find_executable("mix") || Mix.raise("mix executable is not available")
-    Mix.shell().info("test.ci: mix #{Enum.join(args, " ")}")
+    command = "mix #{Enum.join(args, " ")}"
+    Mix.shell().info("test.ci: #{command}")
+    started = System.monotonic_time(:millisecond)
 
-    case System.cmd(mix, args, env: [{"MIX_ENV", "test"}], stderr_to_stdout: true) do
-      {output, 0} -> IO.write(output)
-      {output, status} -> Mix.raise("mix #{Enum.join(args, " ")} failed with status #{status}\n#{output}")
+    port =
+      Port.open({:spawn_executable, mix}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: args,
+        env: [{~c"MIX_ENV", ~c"test"}, {~c"JIDO_TEST_CI_CHILD", ~c"1"}]
+      ])
+
+    step = if "scxml_conformance" in args, do: "scxml_conformance", else: task
+    status = stream_step(port, "[#{step}] ", "", true)
+    elapsed = System.monotonic_time(:millisecond) - started
+
+    if status == 0 do
+      Mix.shell().info("test.ci: #{command} passed in #{elapsed} ms")
+    else
+      Mix.raise("#{command} failed with status #{status} after #{elapsed} ms")
+    end
+  end
+
+  # Stream progress dots immediately. A port chunk can end inside a UTF-8 character.
+  defp stream_step(port, prefix, pending, line_start?) do
+    receive do
+      {^port, {:data, data}} ->
+        {text, rest} =
+          case :unicode.characters_to_binary(pending <> data) do
+            {:incomplete, text, rest} -> {text, rest}
+            {:error, text, rest} -> {text <> String.replace_invalid(rest), ""}
+            text -> {text, ""}
+          end
+
+        {held, next_line?} = write_step(text, prefix, line_start?)
+        stream_step(port, prefix, held <> rest, next_line?)
+
+      {^port, {:exit_status, status}} ->
+        if line_start? and pending != "", do: IO.write(prefix)
+        unless line_start? and pending == "", do: IO.puts(String.replace_invalid(pending))
+        status
+    end
+  end
+
+  defp write_step(text, prefix, line_start?) do
+    # Leave ExUnit's summary at column one even when its label spans chunks.
+    label = if line_start? and not String.starts_with?(text, ["\n", "Result: "]), do: prefix, else: ""
+
+    case :binary.split(text, "\n") do
+      [line, rest] ->
+        IO.puts([label, line])
+        write_step(rest, prefix, true)
+
+      [fragment] ->
+        if line_start? and String.starts_with?("Result: ", fragment) do
+          {fragment, true}
+        else
+          IO.write([label, fragment])
+          {"", false}
+        end
     end
   end
 
