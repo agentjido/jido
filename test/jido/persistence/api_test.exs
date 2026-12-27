@@ -40,6 +40,7 @@ defmodule Jido.Persistence.ApiTest do
   test "the Store behavior has one required read and atomic write contract" do
     assert Store.behaviour_info(:callbacks) |> Enum.sort() ==
              [
+               commit_with: 3,
                compare_and_swap: 4,
                delete: 2,
                get: 2,
@@ -49,7 +50,7 @@ defmodule Jido.Persistence.ApiTest do
              ]
 
     assert Store.behaviour_info(:optional_callbacks) |> Enum.sort() ==
-             [put: 3, scan: 4]
+             [commit_with: 3, put: 3, scan: 4]
   end
 
   @tag obligation: ["jido.persistence.I10", "jido.persistence.I11"]

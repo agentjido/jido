@@ -48,6 +48,17 @@ defmodule Jido.Persistence.Store do
   @callback compare_and_swap(key(), condition(), value(), options()) ::
               :ok | {:error, term()}
 
+  @doc """
+  Applies a Plugin change and the terminal checkpoint in one transaction.
+
+  Accept only supported Plugins. Run the checkpoint function once, in the
+  same process and transaction. Roll back on any error. Return its error
+  unchanged, or `{:error, {:rejected, reason}}` for a known Plugin rejection
+  with no committed writes. Report uncertain outcomes as `:indeterminate`.
+  The change is transient and must stay out of logs and checkpoints.
+  """
+  @callback commit_with({module(), term()}, (-> :ok | {:error, term()}), options()) :: :ok | {:error, term()}
+
   @doc "Physically deletes one value for explicit maintenance."
   @callback delete(key(), options()) :: :ok | {:error, term()}
 
@@ -60,7 +71,19 @@ defmodule Jido.Persistence.Store do
   @callback scan(binary(), cursor(), pos_integer(), options()) ::
               {:ok, [{key(), value()}], cursor()} | {:error, term()}
 
-  @optional_callbacks put: 3, scan: 4
+  @optional_callbacks put: 3, scan: 4, commit_with: 3
+
+  @doc false
+  @spec commit_with(config(), {module(), term()} | nil, (-> :ok | {:error, term()})) :: :ok | {:error, term()}
+  def commit_with(_store, nil, checkpoint), do: checkpoint.()
+
+  def commit_with({adapter, opts}, change, checkpoint) do
+    if function_exported?(adapter, :commit_with, 3) do
+      safe_write(:commit_with, fn -> adapter.commit_with(change, checkpoint, opts) end)
+    else
+      {:error, {:rejected, :checkpoint_transaction_not_supported}}
+    end
+  end
 
   @doc "Validates a byte adapter and returns its normalized configuration."
   @spec open(declaration()) :: {:ok, config()} | {:error, term()}

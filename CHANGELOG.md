@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+### Features
+
+- A Plugin can submit a change with the terminal checkpoint through the
+  optional Store callback `commit_with/3`. A durable admission can supply a
+  version so recovery repeats the read without storing the live input.
+
 ### Fixes
 
 - `codec/2` accepts aliased modules in `{module, function}` and

@@ -47,6 +47,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0040](0040-regulator-packs.md) | Proposed | Run control packs through existing Agent effects |
 | [0041](0041-cluster-capabilities-on-the-mesh-authority.md) | Accepted | Bring the Jido Cluster v2 capabilities to core on the Mesh authority |
 | [0042](0042-agent-lookup-and-operation-results.md) | Proposed | Keep local PID lookup and preserve AgentServer operation results |
+| [0043](0043-plugin-checkpoint-transactions.md) | Proposed | Commit a Plugin change and a terminal checkpoint together |
 
 ## Backlog
 

@@ -4,12 +4,12 @@ defmodule Jido.PublicAPI.PluginTest do
 
   public_api Jido.Plugin do
     @callback admit(nil | term(), Jido.Plugin.Context.Admission.t(), keyword()) ::
-                {:error, term()} | {:ok, term()}
+                {:error, term()} | {:ok, term()} | {:ok, term(), {:revalidate, term()}}
     @callback after_commit(nil | term(), Jido.Plugin.Context.Commit.t(), keyword()) ::
                 :ok | {:error, term()}
     @callback await_ready(term(), keyword()) :: :ok | {:error, term()}
     @callback before_commit(nil | term(), Jido.Plugin.Context.Commit.t(), keyword()) ::
-                :ok | {:error, term()}
+                :ok | {:error, term()} | {:with_checkpoint, term()}
     @callback child_spec(Jido.Plugin.Init.t()) :: Supervisor.child_spec()
     @callback directives(keyword()) :: [module()] | {:error, term()}
     @callback dispatch(nil | term(), struct(), Jido.Plugin.Context.directive_t(), keyword()) ::
@@ -251,6 +251,7 @@ defmodule Jido.PublicAPI.PluginTest do
     @struct agent_id: :required,
             agent_module: :required,
             caller_context: :required,
+            jido_persistence?: :optional,
             plugin: :required,
             plugin_state: :required,
             prepared_input: :required,
@@ -260,6 +261,7 @@ defmodule Jido.PublicAPI.PluginTest do
             agent_id: String.t(),
             agent_module: module(),
             caller_context: map(),
+            jido_persistence?: boolean(),
             plugin: module(),
             plugin_state: term(),
             prepared_input: term(),
@@ -271,6 +273,7 @@ defmodule Jido.PublicAPI.PluginTest do
   public_api Jido.Plugin.Context.Commit do
     @struct agent_id: :required,
             agent_module: :required,
+            candidate_state: :optional,
             jido: :optional,
             jido_persistence?: :optional,
             partition: :optional,
@@ -282,6 +285,7 @@ defmodule Jido.PublicAPI.PluginTest do
     @type t() :: %Jido.Plugin.Context.Commit{
             agent_id: String.t(),
             agent_module: module(),
+            candidate_state: map() | nil,
             jido: atom() | nil,
             jido_persistence?: boolean(),
             partition: term(),
@@ -408,8 +412,8 @@ defmodule Jido.PublicAPI.PluginTest do
   end
 
   public_api Jido.Plugin.Input do
-    @struct prepared: :optional, runtime: :optional
-    @type t() :: %Jido.Plugin.Input{prepared: term(), runtime: term()}
+    @struct prepared: :optional, revalidate: :optional, runtime: :optional
+    @type t() :: %Jido.Plugin.Input{prepared: term(), revalidate: term(), runtime: term()}
   end
 
   public_api Jido.Plugin.OpenWorkflow do

@@ -41,6 +41,7 @@ defmodule Jido.Plugin.ApiTest do
              :agent_id,
              :agent_module,
              :caller_context,
+             :jido_persistence?,
              :plugin,
              :plugin_state,
              :prepared_input,
@@ -51,6 +52,7 @@ defmodule Jido.Plugin.ApiTest do
     assert fields(Commit) == [
              :agent_id,
              :agent_module,
+             :candidate_state,
              :jido,
              :jido_persistence?,
              :partition,
