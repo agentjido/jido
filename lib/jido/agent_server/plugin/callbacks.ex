@@ -14,7 +14,8 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
   @spec before_commit_specs([Jido.Plugin.Spec.t()]) :: [Jido.Plugin.Spec.t()]
   def before_commit_specs(specs), do: callback_specs(specs, :before_commit, 3)
 
-  @spec before_commit(Jido.Plugin.Spec.t(), term(), Commit.t()) :: :ok | {:error, term()}
+  @spec before_commit(Jido.Plugin.Spec.t(), term(), Commit.t()) ::
+          :ok | {:with_checkpoint, {module(), term()}} | {:error, term()}
   def before_commit(%{agent_server: %Spec{} = spec}, runtime_ref, %Commit{} = commit) do
     run_commit(spec, :before_commit, runtime_ref, commit, "Agent Server Plugin before_commit/3 failed")
   end
@@ -37,10 +38,13 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
       [runtime_ref, commit, spec.options],
       message
     )
-    |> validate_status_result(
-      spec,
-      "Agent Server Plugin #{callback}/3 returned an invalid result"
-    )
+    |> case do
+      {:with_checkpoint, change} when callback == :before_commit and commit.jido_persistence? ->
+        {:with_checkpoint, {spec.package, change}}
+
+      result ->
+        validate_status_result(result, spec, "Agent Server Plugin #{callback}/3 returned an invalid result")
+    end
   end
 
   @doc false
@@ -48,9 +52,10 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
           Command.t(),
           [Jido.Plugin.Spec.t()],
           %{optional(module()) => term() | nil},
-          non_neg_integer()
+          non_neg_integer(),
+          boolean()
         ) :: {:ok, Command.t()} | {:error, term()}
-  def admit(%Command{} = command, specs, runtime_refs, state_version) do
+  def admit(%Command{} = command, specs, runtime_refs, state_version, durable? \\ false) do
     specs
     |> callback_specs(:admit, 3)
     |> Enum.reduce_while({:ok, command}, fn plugin_spec, {:ok, current} ->
@@ -58,7 +63,8 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
              current,
              plugin_spec,
              Map.get(runtime_refs, plugin_spec.module),
-             state_version
+             state_version,
+             durable?
            ) do
         {:ok, admitted} -> {:cont, {:ok, admitted}}
         {:error, _reason} = error -> {:halt, error}
@@ -142,7 +148,8 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
          command,
          %{agent_server: %Spec{} = spec} = plugin_spec,
          runtime_ref,
-         state_version
+         state_version,
+         durable?
        ) do
     package_input = Map.get(command.plugin_inputs, spec.package, %Input{})
 
@@ -154,7 +161,8 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
       caller_context: command.context,
       plugin_state: owned_state(command.agent.state, plugin_spec),
       prepared_input: package_input.prepared,
-      state_version: state_version
+      state_version: state_version,
+      jido_persistence?: durable?
     }
 
     PluginBoundary.invoke(
@@ -190,6 +198,11 @@ defmodule Jido.AgentServer.Plugin.Callbacks do
           %{result: result}
         )
     end
+  end
+
+  defp validate_runtime_input({:ok, runtime, {:revalidate, token}}, command, spec) when not is_nil(token) do
+    command = Command.put_plugin_runtime_input(command, spec.package, runtime)
+    {:ok, put_in(command.plugin_inputs[spec.package].revalidate, token)}
   end
 
   defp validate_runtime_input({:ok, runtime_input}, command, spec) do

@@ -97,8 +97,15 @@ defmodule Jido.Plugin do
   """
   @callback prepare_route_input(map(), map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
   @callback validate_options(keyword()) :: :ok | {:error, term()}
+
+  @doc """
+  Returns input for the Turn. Durable continuations retain portable input.
+  To keep a live value out of storage, return `{:ok, input, {:revalidate, token}}`
+  with a portable, non-nil version. Recovery repeats admission. A changed
+  token fails the Turn before execution.
+  """
   @callback admit(term() | nil, Jido.Plugin.Context.Admission.t(), keyword()) ::
-              {:ok, term()} | {:error, term()}
+              {:ok, term()} | {:ok, term(), {:revalidate, term()}} | {:error, term()}
   @callback prepare_outbound(
               term() | nil,
               Jido.Signal.t(),
@@ -120,11 +127,13 @@ defmodule Jido.Plugin do
   Return `:ok` to proceed or `{:error, reason}` to fail the Turn.
   Return `{:error, :indeterminate}` when the write outcome is unknown.
   An activation supports one state-owning callback and uses `commit_timeout`.
-  With Jido persistence enabled, this callback may validate the proposal.
+  With Jido persistence enabled, return `{:with_checkpoint, change}` to
+  submit a transient change to the Store's optional `commit_with/3`.
+  The Store must commit it and the checkpoint in one transaction.
   Make external writes here only when Jido persistence is disabled.
   """
   @callback before_commit(term() | nil, Jido.Plugin.Context.Commit.t(), keyword()) ::
-              :ok | {:error, term()}
+              :ok | {:with_checkpoint, term()} | {:error, term()}
 
   @doc """
   Runs after a successful Turn commit and before Directive dispatch.

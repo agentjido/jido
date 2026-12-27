@@ -428,12 +428,14 @@ defmodule Jido.AgentServer.Worker.Turns do
     case mode do
       {:restore, receipt} ->
         Execution.operation(:restore_turn, %{data | active: active}, fn ->
-          Lifecycle.restore_continuation(agent, receipt, context, data.plugin_specs)
+          with {:ok, live} <- Plugin.revalidate(agent, receipt, context, data),
+               do: Lifecycle.restore_continuation(agent, live, context, data.plugin_specs)
         end)
 
       {:handoff, receipt} ->
         Execution.operation(:restore_handoff, %{data | active: active, pending_handoff: nil}, fn ->
-          Lifecycle.restore_handoff(agent, receipt, context, data.plugin_specs)
+          with {:ok, live} <- Plugin.revalidate(agent, receipt, context, data),
+               do: Lifecycle.restore_handoff(agent, live, context, data.plugin_specs)
         end)
 
       mode when elem(mode, 0) in [:turn, :topology] ->
@@ -671,21 +673,16 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
+  defp operation_result(kind, {:error, :stale_plugin_input} = error, data)
+       when kind in [:restore_turn, :restore_handoff],
+       do: finish(put_in(data.active.failure_stage, :preparing), error)
+
   defp operation_result(kind, {:error, reason}, data)
        when kind in [:restore_turn, :restore_handoff],
        do: stop_durable(data, reason)
 
   defp operation_result(:prepare_handoff, {:ok, receipt}, data) do
-    result = data.active.result
-
-    data =
-      data
-      |> put_in([:active, :handoff_receipt], receipt)
-      |> then(fn data ->
-        if data.persistence in [nil, false], do: data, else: %{data | server_turn: receipt}
-      end)
-
-    finish(data, result)
+    finish(put_in(data, [:active, :handoff_receipt], receipt), data.active.result)
   end
 
   defp operation_result(:prepare_handoff, {:error, reason}, data),
@@ -755,11 +752,14 @@ defmodule Jido.AgentServer.Worker.Turns do
     Process.cancel_timer(timer)
 
     case Lifecycle.write_result(result, deadline) do
+      {:committed, receipt} ->
+        publish_commit(%{data | server_turn: receipt}, data.active.result)
+
+      {:rejected, reason} ->
+        reject_commit(data, reason)
+
       :ok ->
-        case data.active.result do
-          {:error, _reason} = turn_result -> publish_failed_result(data, turn_result)
-          turn_result -> publish_commit(data, turn_result)
-        end
+        publish_failed_result(data, data.active.result)
 
       {:error, reason} ->
         stop_durable(data, reason)
@@ -775,6 +775,7 @@ defmodule Jido.AgentServer.Worker.Turns do
     else
       case result do
         :ok -> commit_candidate(data, data.active.result)
+        {:with_checkpoint, change} -> commit_candidate(data, data.active.result, change)
         {:error, :indeterminate} -> stop_durable(data, :indeterminate)
         {:error, reason} -> reject_commit(data, reason)
       end
@@ -1061,28 +1062,6 @@ defmodule Jido.AgentServer.Worker.Turns do
   end
 
   defp finish(
-         %{persistence: persistence} = data,
-         {:handoff, candidate, _instruction, _directives} = result
-       )
-       when persistence not in [nil, false] do
-    storage = Execution.arm_storage_timer(data.active, :persistence_timeout, data.persistence_timeout)
-    active = Map.merge(data.active, %{result: result, storage: storage, persisted: true})
-    receipt = data.active.handoff_receipt
-    data = %{data | server_turn: receipt}
-
-    Execution.operation(:save, %{data | active: active}, fn ->
-      Lifecycle.save(
-        data,
-        candidate,
-        data.state_version + 1,
-        data.state_version,
-        receipt,
-        Execution.commit_topology_options(data)
-      )
-    end)
-  end
-
-  defp finish(
          %{
            active: %{turn_id: turn_id, result_handoff: true},
            server_turn: %{terminal_result: %{turn_id: turn_id}}
@@ -1114,12 +1093,13 @@ defmodule Jido.AgentServer.Worker.Turns do
     end)
   end
 
-  defp finish(data, {:ok, candidate, _} = result) do
+  defp finish(data, result) when elem(result, 0) in [:ok, :handoff] do
     case PluginCallbacks.before_commit_specs(data.plugin_specs) do
       [] ->
         commit_candidate(data, result)
 
       [plugin] ->
+        {candidate, _} = Projection.success_candidate_and_directives(result)
         storage = Execution.arm_storage_timer(data.active, :before_commit_timeout, data.commit_timeout)
         active = Map.merge(data.active, %{result: result, storage: storage})
 
@@ -1129,14 +1109,33 @@ defmodule Jido.AgentServer.Worker.Turns do
     end
   end
 
-  defp finish(data, {:handoff, _, _, _} = result), do: publish_commit(data, result)
   defp finish(data, result), do: finish_result(data, result)
 
-  defp commit_candidate(%{persistence: persistence} = data, {:ok, candidate, _} = result)
+  defp commit_candidate(data, result, change \\ nil)
+
+  defp commit_candidate(%{persistence: persistence} = data, result, change)
        when persistence not in [nil, false] do
+    {candidate, _} = Projection.success_candidate_and_directives(result)
     storage = Execution.arm_storage_timer(data.active, :persistence_timeout, data.persistence_timeout)
     active = Map.merge(data.active, %{result: result, storage: storage})
+    receipt = commit_receipt(data, result)
 
+    Execution.operation(:save, %{data | active: active}, fn ->
+      opts = [plugin_write: change] ++ Execution.commit_topology_options(data)
+
+      case Lifecycle.save(data, candidate, data.state_version + 1, data.state_version, receipt, opts) do
+        :ok -> {:committed, receipt}
+        {:error, {:rejected, reason}} when not is_nil(change) -> {:rejected, reason}
+        error -> error
+      end
+    end)
+  end
+
+  defp commit_candidate(data, result, nil), do: publish_commit(data, result)
+
+  defp commit_receipt(data, {:handoff, _, _, _}), do: data.active.handoff_receipt
+
+  defp commit_receipt(data, result) do
     receipt =
       if data.active.persisted,
         do: Continuation.put_status!(data.server_turn, :completed),
@@ -1150,26 +1149,10 @@ defmodule Jido.AgentServer.Worker.Turns do
         data.state_version + 1
       )
 
-    receipt =
-      receipt
-      |> put_resume_result(data, projected)
-      |> maybe_retain_result(data, projected)
-
-    data = %{data | server_turn: receipt}
-
-    Execution.operation(:save, %{data | active: active}, fn ->
-      Lifecycle.save(
-        data,
-        candidate,
-        data.state_version + 1,
-        data.state_version,
-        receipt,
-        Execution.commit_topology_options(data)
-      )
-    end)
+    receipt
+    |> put_resume_result(data, projected)
+    |> maybe_retain_result(data, projected)
   end
-
-  defp commit_candidate(data, result), do: publish_commit(data, result)
 
   defp reject_commit(data, reason),
     do: finish(put_in(data.active.failure_stage, :commit), {:error, reason})

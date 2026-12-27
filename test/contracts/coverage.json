@@ -2171,17 +2171,20 @@
         "jido.agent_server.plugin_runtime.I14": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 8,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a Store without transaction support cannot drop a requested change",
             "test a changeset validation failure writes no row or ledger entry",
             "test a read-only Turn uses the row and does not advance its version",
+            "test a rejected handoff leaves the original checkpoint and does not run its successor",
             "test a stale row fails the Turn and leaves the ledger empty",
             "test an unchanged proposal still fails when its row is stale",
             "test before_commit can reject a durable Turn and retain the last approved checkpoint",
             "test each Turn reads the canonical row, including after restart",
             "test the Ecto Plugin rejects writes with Jido persistence and allows reads",
+            "test the Store can commit or reject a change with the terminal checkpoint",
             "test the built-in Plugin can commit without a ledger Plugin"
           ]
         },
@@ -2218,12 +2221,13 @@
         "jido.agent_server.plugin_runtime.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
             "test admission fails when the canonical row is missing",
-            "test callback adapters preserve explicit errors and report invalid or raised results"
+            "test callback adapters preserve explicit errors and report invalid or raised results",
+            "test recovery reloads transient input and rejects a different version"
           ]
         },
         "jido.agent_server.plugin_runtime.I5": {

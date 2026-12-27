@@ -6,14 +6,23 @@ defmodule Jido.Plugin.Input do
   facet owns `runtime`. Jido keeps the two values separate so that live
   admission cannot replace pure preparation.
 
-  `prepared` must be portable. `runtime` is transient and can contain runtime
-  terms. Neither value enters Agent state, checkpoints, or Signals unless
-  application code copies portable data into an owned result.
+  Durable Turns retain portable inputs for recovery. A Plugin can supply a
+  `revalidate` token at admission to keep its runtime value out of storage.
+  Recovery repeats admission and requires the same token.
   """
 
-  defstruct prepared: nil, runtime: nil
+  defstruct prepared: nil, runtime: nil, revalidate: nil
 
-  @type t :: %__MODULE__{prepared: term(), runtime: term()}
+  @type t :: %__MODULE__{prepared: term(), runtime: term(), revalidate: term()}
+
+  @doc false
+  @spec checkpoint(map()) :: map()
+  def checkpoint(inputs) do
+    Map.new(inputs, fn
+      {module, %{revalidate: token} = input} when not is_nil(token) -> {module, %{input | runtime: nil}}
+      entry -> entry
+    end)
+  end
 
   @doc false
   @spec put_prepared(t(), term()) :: t()

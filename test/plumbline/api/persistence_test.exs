@@ -213,6 +213,8 @@ defmodule Jido.PublicAPI.PersistenceTest do
   end
 
   public_api Jido.Persistence.Store do
+    @callback commit_with({module(), term()}, (-> :ok | {:error, term()}), options()) ::
+                :ok | {:error, term()}
     @callback compare_and_swap(key(), condition(), value(), options()) :: :ok | {:error, term()}
     @callback delete(key(), options()) :: :ok | {:error, term()}
     @callback get(key(), options()) :: {:error, term()} | {:ok, value(), token()} | {:ok, value()}
@@ -221,6 +223,7 @@ defmodule Jido.PublicAPI.PersistenceTest do
                 {:error, term()} | {:ok, [{key(), value()}], cursor()}
     @callback validate_options(options()) :: :ok | {:error, term()}
     @function scan: 2
+    @optional_callbacks commit_with: 3
     @optional_callbacks put: 3
     @optional_callbacks scan: 4
     @spec compare_and_swap(config(), binary(), condition(), binary()) :: :ok | {:error, term()}

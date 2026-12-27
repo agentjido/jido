@@ -17,7 +17,7 @@ defmodule Jido.Plugin.Context.Admission do
     :prepared_input,
     :state_version
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [jido_persistence?: false]
 
   @typedoc "Read-only input for one live Plugin admission callback."
   @type t :: %__MODULE__{
@@ -28,6 +28,7 @@ defmodule Jido.Plugin.Context.Admission do
           caller_context: map(),
           plugin_state: term(),
           prepared_input: term(),
-          state_version: non_neg_integer()
+          state_version: non_neg_integer(),
+          jido_persistence?: boolean()
         }
 end

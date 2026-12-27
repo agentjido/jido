@@ -59,7 +59,7 @@ wake record layout and wake recovery health, but not wait semantics.
 
 ### jido.persistence.I4 — Atomic write and delete result
 
-- **scope:** `Jido.Persistence.Store.compare_and_swap/4`, `Jido.Persistence.Store.delete/2`
+- **scope:** `Jido.Persistence.Store.compare_and_swap/4`, `Jido.Persistence.Store.delete/2`, optional `commit_with/3` transactions
 - **must:** Send one valid condition and one binary value to the adapter. Keep conflict and explicit rejection certain. Apply the same result rules to physical delete. Treat an explicit indeterminate result, unknown error, invalid reply, callback fault, throw, or exit as an unknown write result. Do not retry inside the shared Store.
 - **why:** The caller must know when storage can be ahead of its local state.
 - **kind:** functional

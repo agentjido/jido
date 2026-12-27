@@ -449,7 +449,11 @@ defmodule Jido.AgentServer.Lifecycle do
     handoffs = Keyword.get(opts, :topology_handoffs, :preserve)
     collected = collected_execution_ids(data.activation_state)
 
-    with :ok <- Jido.Persistence.save_agent_runtime(data.persistence, agent, persistence_opts, handoffs, collected),
+    checkpoint = fn ->
+      Jido.Persistence.save_agent_runtime(data.persistence, agent, persistence_opts, handoffs, collected)
+    end
+
+    with :ok <- Jido.Persistence.Store.commit_with(data.persistence.store, opts[:plugin_write], checkpoint),
          do: forget_collected_executions(data.activation_state, collected)
   end
 
@@ -533,7 +537,7 @@ defmodule Jido.AgentServer.Lifecycle do
                  :turn_id,
                  :trace_context
                ]),
-             plugin_inputs: prepared.instruction.context.plugin_inputs,
+             plugin_inputs: Jido.Plugin.Input.checkpoint(prepared.instruction.context.plugin_inputs),
              target: instruction.target,
              expires_at: continuation_expiry(data.active),
              result_handoff: Map.get(data.active, :result_handoff, false)
@@ -584,7 +588,7 @@ defmodule Jido.AgentServer.Lifecycle do
            Continuation.release_handoff(receipt, %{
              expires_at: continuation_expiry(data.active),
              admitted_signal: prepared.signal,
-             plugin_inputs: prepared.instruction.context.plugin_inputs
+             plugin_inputs: Jido.Plugin.Input.checkpoint(prepared.instruction.context.plugin_inputs)
            }),
          do: validate_continuation_receipt(data, released)
   end

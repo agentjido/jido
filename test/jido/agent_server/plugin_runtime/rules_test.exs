@@ -48,9 +48,17 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
     def state_spec(_opts), do: {:count, Jido.Joi.integer() |> Jido.Joi.default(0)}
 
     @impl true
+    def admit(_, %{jido_persistence?: true, signal: signal}, _),
+      do: {:ok, make_ref(), {:revalidate, signal.data.count}}
+
+    @impl true
     def reduce(reduction, _opts), do: {:ok, reduction.signal.data.count}
 
     @impl true
+    def before_commit(_, %Commit{jido_persistence?: true, candidate_state: %{count: count}}, _)
+        when count in [1, 3],
+        do: {:with_checkpoint, count}
+
     def before_commit(_runtime, %Commit{jido_persistence?: true, plugin_state: count}, _opts)
         when count <= 3,
         do: :ok
@@ -59,10 +67,42 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
       do: {:error, :count_above_limit}
   end
 
+  defmodule CounterStore do
+    alias Jido.Persistence.File
+
+    defdelegate validate_options(opts), to: File
+    defdelegate get(key, opts), to: File
+    defdelegate compare_and_swap(key, expected, value, opts), to: File
+    defdelegate delete(key, opts), to: File
+
+    def commit_with({CountValidator, 1}, checkpoint, _opts), do: checkpoint.()
+    def commit_with({CountValidator, 3}, _checkpoint, _opts), do: {:error, {:rejected, :stale_count}}
+  end
+
+  defmodule SelectNext do
+    use Jido.Action, name: "counter_select_next"
+
+    @impl true
+    def run(_, _) do
+      template = Jido.Instruction.template(:action, Jido.Test.AgentServer.RuntimeFixtures.ReturnDirective)
+      {:ok, instruction} = Jido.Instruction.bind(template, %{}, %{})
+      {:handoff, %{}, instruction}
+    end
+  end
+
   defmodule ValidatedCounter do
     use Jido.Agent, name: "validated_counter", plugins: [CountValidator]
 
     routes do
+      route "validation.chain" do
+        flow do
+          handoff "next", selector: SelectNext, params: input()
+          output result("next")
+        end
+
+        state(:unchanged)
+      end
+
       route "validation.set" do
         flow schema: Jido.Joi.object(%{count: Jido.Joi.integer()}) do
           step "count", [count <- input(:count)] do
@@ -211,6 +251,66 @@ defmodule Jido.AgentServer.PluginRuntime.RulesTest do
 
     assert {:ok, %{state: %{count: 2}}, _revision, 1, %{id: ^failed_id, status: :failed}} =
              Jido.Persistence.load_agent_with_server_turn(jido, ValidatedCounter, "validator", [])
+  end
+
+  @tag obligation: "jido.agent_server.plugin_runtime.I4"
+  test "recovery reloads transient input and rejects a different version" do
+    agent = ValidatedCounter.instantiate!(id: "reload")
+    {:ok, specs} = Jido.Plugin.Normalizer.normalize_all(Jido.Agent.Plugin.declarations(agent))
+    data = %{plugin_specs: specs, plugin_refs: %{}, persistence: true, state_version: 1}
+    input = %Jido.Plugin.Input{runtime: make_ref(), revalidate: 2}
+    inputs = Jido.Plugin.Input.checkpoint(%{CountValidator => input})
+    assert is_nil(inputs[CountValidator].runtime)
+    receipt = %{admitted_signal: signal("validation.set", %{count: 2}), plugin_inputs: inputs}
+    assert {:ok, live} = Plugin.revalidate(agent, receipt, %{}, data)
+    assert is_reference(live.plugin_inputs[CountValidator].runtime)
+    refute input.runtime == live.plugin_inputs[CountValidator].runtime
+    stale = put_in(receipt.plugin_inputs[CountValidator].revalidate, 1)
+    assert {:error, :stale_plugin_input} = Plugin.revalidate(agent, stale, %{}, data)
+  end
+
+  @tag :tmp_dir
+  @tag obligation: "jido.agent_server.plugin_runtime.I14"
+  test "the Store can commit or reject a change with the terminal checkpoint", context do
+    %{jido: jido} = restart_jido!(context, {CounterStore, path: context.tmp_dir})
+    assert {:ok, server} = Jido.start_agent(jido, ValidatedCounter, id: "counter")
+    assert :ok = AgentServer.await_ready(server)
+    assert {:ok, %{status: :committed}} = AgentServer.call(server, signal("validation.set", %{count: 1}))
+
+    assert {:ok, %{status: :failed, error: :stale_count, turn_id: id}} =
+             AgentServer.call(server, signal("validation.set", %{count: 3}))
+
+    assert %{agent: %{state: %{count: 1}}, agent_revision: 1} = AgentServer.snapshot(server)
+
+    assert {:ok, %{state: %{count: 1}}, _, 1, %{id: ^id, status: :failed}} =
+             Jido.Persistence.load_agent_with_server_turn(jido, ValidatedCounter, "counter", [])
+  end
+
+  @tag :tmp_dir
+  @tag obligation: "jido.agent_server.plugin_runtime.I14"
+  test "a rejected handoff leaves the original checkpoint and does not run its successor", context do
+    %{jido: jido} = restart_jido!(context, {CounterStore, path: context.tmp_dir})
+    assert {:ok, server} = Jido.start_agent(jido, ValidatedCounter, id: "handoff")
+    assert :ok = AgentServer.await_ready(server)
+
+    assert {:ok, %{status: :failed, error: :stale_count}} =
+             AgentServer.call(server, signal("validation.chain", %{count: 3}))
+
+    assert {:ok, %{state: %{count: 0}}, _, 0, %{status: :failed}} =
+             Jido.Persistence.load_agent_with_server_turn(jido, ValidatedCounter, "handoff", [])
+  end
+
+  @tag :tmp_dir
+  @tag obligation: "jido.agent_server.plugin_runtime.I14"
+  test "a Store without transaction support cannot drop a requested change", context do
+    %{jido: jido} = restart_jido!(context, {Jido.Persistence.File, path: context.tmp_dir})
+    assert {:ok, server} = Jido.start_agent(jido, ValidatedCounter, id: "unsupported")
+    assert :ok = AgentServer.await_ready(server)
+
+    assert {:ok, %{status: :failed, error: :checkpoint_transaction_not_supported}} =
+             AgentServer.call(server, signal("validation.set", %{count: 1}))
+
+    assert %{agent_revision: 0} = AgentServer.snapshot(server)
   end
 
   @tag obligation: "jido.agent_server.plugin_runtime.I8"

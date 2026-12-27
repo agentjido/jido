@@ -47,7 +47,7 @@ This component has no DSL or forwarding facade.
 
 - **scope:** `Jido.AgentServer.Plugin.admit/2`
 - **must:** Run declared admission callbacks after pure Plugin preparation and in declaration order. Supply the current root reference, prepared package input, committed owned state and revision, source Signal, caller context, and Agent identity. Accept one package-owned transient runtime input. Support a Plugin with no runtime root. A rejection, exception, or invalid result must prevent execution and commit.
-- **why:** Live Plugin input must stay transient and must not bypass the commit boundary.
+- **why:** A Plugin can supply a portable version at admission so that recovery must repeat the read and match the version. Its live value stays out of the continuation.
 - **kind:** functional
 - **status:** active
 
@@ -118,7 +118,7 @@ This component has no DSL or forwarding facade.
 ### jido.agent_server.plugin_runtime.I14 — Terminal commit approval
 
 - **scope:** `Jido.Plugin.before_commit/3` and the terminal AgentServer Turn
-- **must:** Run the single state owner's callback with its validated proposed value, next revision, transient admission input, and Jido persistence flag before the terminal save or publish. A rejection keeps the prior Agent state and skips post-commit hooks. A durable Flow records the failed Turn. An external write requires Jido persistence to be disabled.
+- **must:** Run the single state owner's callback with the validated candidate, next revision, transient admission input, and Jido persistence flag before the terminal save or publish. A rejection keeps the prior Agent state and skips post-commit hooks. A durable Flow records the failed Turn. Only a Store transaction can commit a Plugin change with a durable checkpoint. Reject a request for an unsupported transaction.
 - **why:** The caller needs to know whether the proposed state passed validation or the authoritative state write succeeded.
 - **kind:** ordering
 - **status:** active

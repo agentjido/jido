@@ -86,17 +86,45 @@ defmodule Jido.AgentServer.Plugin do
       command,
       data.plugin_specs,
       data.plugin_refs,
-      data.state_version
+      data.state_version,
+      data.persistence not in [nil, false]
     )
   end
 
   @doc false
-  @spec before_commit(map(), Jido.Agent.t(), Jido.Plugin.Spec.t()) :: :ok | {:error, term()}
+  @spec revalidate(Jido.Agent.t(), map(), map(), map()) :: {:ok, map()} | {:error, term()}
+  def revalidate(agent, receipt, context, data) do
+    case versions(receipt.plugin_inputs) do
+      empty when map_size(empty) == 0 ->
+        {:ok, receipt}
+
+      versions ->
+        specs = Enum.filter(data.plugin_specs, &Map.has_key?(versions, &1.module))
+        inputs = Map.new(receipt.plugin_inputs, fn {mod, input} -> {mod, Map.put(input, :revalidate, nil)} end)
+
+        with {:ok, command} <- Command.new_trusted_agent(agent, receipt.admitted_signal, context),
+             {:ok, live} <- admit(%{command | plugin_inputs: inputs}, %{data | plugin_specs: specs}),
+             ^versions <- versions(live.plugin_inputs) do
+          {:ok, %{receipt | plugin_inputs: live.plugin_inputs}}
+        else
+          {:error, _} = error -> error
+          _ -> {:error, :stale_plugin_input}
+        end
+    end
+  end
+
+  defp versions(inputs) do
+    for {mod, %{revalidate: token}} <- inputs, not is_nil(token), into: %{}, do: {mod, token}
+  end
+
+  @doc false
+  @spec before_commit(map(), Jido.Agent.t(), Jido.Plugin.Spec.t()) ::
+          :ok | {:with_checkpoint, {module(), term()}} | {:error, term()}
   def before_commit(data, candidate, plugin) do
     active = data.active
     commit = commit_context(data, active, plugin, candidate, data.state_version + 1)
     input = Map.get(active.prepared.instruction.context.plugin_inputs, plugin.module, %Jido.Plugin.Input{})
-    commit = %{commit | runtime_input: input.runtime}
+    commit = %{commit | runtime_input: input.runtime, candidate_state: candidate.state}
     Callbacks.before_commit(plugin, Map.get(data.plugin_refs, plugin.module), commit)
   end
 
