@@ -424,25 +424,24 @@ defmodule Jido.AgentServer.Worker.Turns do
 
   defp pending_input(_mode), do: {nil, nil}
 
-  defp begin_turn_execution(mode, data, active, signal, context, agent) do
-    case mode do
-      {:restore, receipt} ->
-        Execution.operation(:restore_turn, %{data | active: active}, fn ->
-          with {:ok, live} <- Plugin.revalidate(agent, receipt, context, data),
-               do: Lifecycle.restore_continuation(agent, live, context, data.plugin_specs)
-        end)
+  defp begin_turn_execution({:restore, receipt}, data, active, _signal, context, agent) do
+    Execution.operation(:restore_turn, %{data | active: active}, fn ->
+      with {:ok, live} <- Plugin.revalidate(agent, receipt, context, data),
+           do: Lifecycle.restore_continuation(agent, live, context, data.plugin_specs)
+    end)
+  end
 
-      {:handoff, receipt} ->
-        Execution.operation(:restore_handoff, %{data | active: active, pending_handoff: nil}, fn ->
-          with {:ok, live} <- Plugin.revalidate(agent, receipt, context, data),
-               do: Lifecycle.restore_handoff(agent, live, context, data.plugin_specs)
-        end)
+  defp begin_turn_execution({:handoff, receipt}, data, active, _signal, context, agent) do
+    Execution.operation(:restore_handoff, %{data | active: active, pending_handoff: nil}, fn ->
+      with {:ok, live} <- Plugin.revalidate(agent, receipt, context, data),
+           do: Lifecycle.restore_handoff(agent, live, context, data.plugin_specs)
+    end)
+  end
 
-      mode when elem(mode, 0) in [:turn, :topology] ->
-        Execution.operation(:prepare, %{data | active: active}, fn ->
-          Execution.prepare_turn(agent, signal, context, data)
-        end)
-    end
+  defp begin_turn_execution(mode, data, active, signal, context, agent) when elem(mode, 0) in [:turn, :topology] do
+    Execution.operation(:prepare, %{data | active: active}, fn ->
+      Execution.prepare_turn(agent, signal, context, data)
+    end)
   end
 
   @spec abort_turn(atom(), map(), term()) :: :gen_statem.event_handler_result(atom())
