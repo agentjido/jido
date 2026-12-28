@@ -6,7 +6,7 @@ This tutorial connects Actions into a Flow that prices an invoice and decides ho
 
 ```elixir
 Mix.install([
-  {:jido, github: "agentjido/jido", branch: "main"}
+  {:jido, "== 3.0.0-beta.3"}
 ])
 ```
 

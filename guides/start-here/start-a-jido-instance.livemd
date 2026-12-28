@@ -8,7 +8,7 @@ Actions and Flows run through `Jido.Exec.run/4` without an instance. You need on
 
 ```elixir
 Mix.install([
-  {:jido, github: "agentjido/jido", branch: "main"}
+  {:jido, "== 3.0.0-beta.3"}
 ])
 ```
 
