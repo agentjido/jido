@@ -1,6 +1,6 @@
 defmodule Jido.AgentServer.Composition.TopologyRemovalTest do
-  use Jido.Test.Case, async: false
-  use Covenant.Case, component: "jido.agent_server.composition", async: false
+  use Jido.Test.Case, async: true
+  use Covenant.Case, component: "jido.agent_server.composition", async: true
 
   @moduletag :tmp_dir
 

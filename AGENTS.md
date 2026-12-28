@@ -48,7 +48,7 @@ enforces this alignment in `mix quality` and CI.
 - Update `docs/architecture/module-dependency-map.md` when ownership or dependency direction changes.
 - Record a lasting architecture decision in `docs/adr/` and update its index.
 - Run focused tests and `mix format --check-formatted` before handoff. For architecture changes, also run `mix reach.check --arch --smells` and the Covenant checks for the changed component.
-- Run `mix test.authoring` for public authoring compatibility and `mix test.contracts` for all Covenant contracts. Both commands run in `mix test.ci`.
+- Run `mix test.authoring` for public authoring compatibility and `mix test.contracts` for all Covenant contracts. `mix test.ci` runs authoring and checks the Covenant results from its unit run.
 - Do not edit generated files in `_build/`, `cover/`, or `deps/`.
 
 ## Change verification matrix
@@ -59,9 +59,9 @@ It does not select live provider or external-service tests.
 
 | Change type | Required focused command |
 |---|---|
-| Unit behavior | The narrow `mix test path/to/test.exs`, then `mix test` |
+| Unit behavior | The narrow `mix test path/to/test.exs`, then `mix test` for fast tests or `mix test test` for the full unit suite |
 | Public DSL, JSON, codec, or authoring | `mix test.authoring` |
-| Supported numbered example | `mix test.examples` |
+| Supported numbered example | `mix test.examples` with the lesson path, then `mix test.examples.all` for the full suite |
 | Generated invariant or public API fuzz surface | `mix test.property` and `mix test.fuzz` |
 | Runtime, persistence, recovery, or process cleanup | The focused runtime tests and, when applicable, `mix test.peer` |
 | Concurrency, ownership, or sustained execution | `mix test.load` |

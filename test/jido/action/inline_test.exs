@@ -1,5 +1,5 @@
 defmodule Jido.Action.InlineTest do
-  use Covenant.Case, component: "jido.action.inline", async: false
+  use Covenant.Case, component: "jido.action.inline", async: true, group: :inline_compiler
 
   alias Jido.Action.Inline
 
@@ -87,20 +87,8 @@ defmodule Jido.Action.InlineTest do
     end
   end
 
-  setup do
-    loaded = MapSet.new(:code.all_loaded(), &elem(&1, 0))
-
-    on_exit(fn ->
-      for {module, _} <- :code.all_loaded(),
-          not MapSet.member?(loaded, module),
-          String.starts_with?(Atom.to_string(module), [
-            "Elixir.Jido.Action.InlineTest.",
-            "Elixir.Jido.Action.Generated.Inline."
-          ]) do
-        :code.purge(module)
-        :code.delete(module)
-      end
-    end)
+  setup_all do
+    Jido.Test.InlineModules.cleanup_on_exit(__MODULE__, :action)
   end
 
   @tag obligation: "jido.action.inline.I2"
@@ -447,6 +435,7 @@ defmodule Jido.Action.InlineTest do
 
     foreign_owner = unique_owner("Foreign")
     {target, _} = generated_identity(foreign_owner, path("same"))
+    on_exit(fn -> Jido.Test.InlineModules.unload(target) end)
     Code.compile_string("defmodule #{inspect(target)}, do: def(untouched(), do: :foreign)")
 
     assert_raise CompileError, ~r/generated inline Action module.*already belongs/, fn ->

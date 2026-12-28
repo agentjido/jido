@@ -555,6 +555,10 @@ Report bugs in [GitHub issues](https://github.com/agentjido/jido/issues). Read
 before opening a pull request: 3.0 work targets `main`, and 2.x maintenance
 targets `v2.x`. It covers development setup and the required checks.
 
+Run `mix test` and `mix test.examples` for quick local checks. Run
+`mix test.slow` and `mix test.examples.slow` for the remaining cases.
+Use `mix test test` and `mix test.examples.all` to run both complete sets.
+
 ## License
 
 Jido is released under the

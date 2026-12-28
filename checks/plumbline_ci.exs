@@ -20,6 +20,8 @@ end
 selected = %{standard | checks: Map.fetch!(groups, group)}
 
 # Use the same reporting and exit decision as mix plumbline.
-unless Mix.Tasks.Plumbline.report(&System.cmd/3, standard: selected, mode: :assess) do
-  exit({:shutdown, 1})
-end
+Jido.MixProject.with_plumbline_results(fn ->
+  unless Mix.Tasks.Plumbline.report(&System.cmd/3, standard: selected, mode: :assess) do
+    exit({:shutdown, 1})
+  end
+end)

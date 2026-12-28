@@ -1,5 +1,5 @@
 defmodule Jido.AgentServer.EctoStateTest do
-  use Covenant.Case, component: "jido.agent_server.plugin_runtime", async: false
+  use Covenant.Case, component: "jido.agent_server.plugin_runtime", async: true, group: :jido_ecto_repo
 
   alias Ecto.Adapters.SQL
   alias Ecto.Changeset

@@ -1,5 +1,9 @@
 defmodule Jido.Flow.DSL.InlineStepTest do
-  use Covenant.Case, component: "jido.action.inline", async: false
+  use Covenant.Case, component: "jido.action.inline", async: true, group: :inline_compiler
+
+  setup_all do
+    Jido.Test.InlineModules.cleanup_on_exit(__MODULE__, :action)
+  end
 
   import Jido.Test.InvalidCall
 
@@ -222,6 +226,7 @@ defmodule Jido.Flow.DSL.InlineStepTest do
   test "foreign generated module names cannot be overwritten" do
     owner = unique_owner("Foreign")
     {target, _function} = generated_identity(owner, "same")
+    on_exit(fn -> Jido.Test.InlineModules.unload(target) end)
     compile_source("defmodule #{inspect(target)} do\n def untouched, do: :foreign\nend")
 
     assert_raise CompileError, ~r/generated inline Step module.*already belongs/, fn ->
@@ -1177,26 +1182,6 @@ defmodule Jido.Flow.DSL.InlineStepTest do
   defp diagnostic_line(%{position: line}), do: line
 
   defp compile_source(source, file \\ "inline_compile.ex") do
-    loaded = MapSet.new(:code.all_loaded(), &elem(&1, 0))
-
-    try do
-      Code.compile_string(source, file)
-    after
-      owned =
-        for {module, _} <- :code.all_loaded(),
-            not MapSet.member?(loaded, module),
-            String.starts_with?(Atom.to_string(module), [
-              "Elixir.Jido.Flow.DSL.InlineStepTest.",
-              "Elixir.Jido.Action.Generated.Inline."
-            ]),
-            do: module
-
-      on_exit(fn ->
-        Enum.each(owned, fn module ->
-          :code.purge(module)
-          :code.delete(module)
-        end)
-      end)
-    end
+    Code.compile_string(source, file)
   end
 end

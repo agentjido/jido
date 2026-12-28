@@ -1,5 +1,5 @@
 defmodule Jido.Durable.PackedCheckpointTest do
-  use Covenant.Case, component: "jido.durable", async: false
+  use Covenant.Case, component: "jido.durable", async: true
 
   alias Jido.Durable
   alias Jido.Persistence.ContinuationStore

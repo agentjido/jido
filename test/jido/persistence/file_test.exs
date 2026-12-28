@@ -1,5 +1,5 @@
 defmodule Jido.Persistence.FileTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Jido.Persistence.File, as: FilePersistence
 

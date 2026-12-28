@@ -1,5 +1,5 @@
 defmodule Jido.Instruction.ConfigTest do
-  use Covenant.Case, component: "jido.action", async: false
+  use Covenant.Case, component: "jido.action", async: true
 
   alias Jido.Error.ValidationError
   alias Jido.Instruction.Config

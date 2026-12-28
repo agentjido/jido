@@ -1,5 +1,5 @@
 defmodule Jido.Durable.IdentityContractTest do
-  use Covenant.Case, component: "jido.execution", async: false
+  use Covenant.Case, component: "jido.execution", async: true
 
   import Jido.Test.Case, only: [signal: 2]
 

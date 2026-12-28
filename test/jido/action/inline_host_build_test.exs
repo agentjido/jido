@@ -1,6 +1,6 @@
 defmodule Jido.Action.InlineHostBuildTest do
-  use ExUnit.Case, async: false
-
+  # Each consumer runs in a separate VM with its own source and build directories.
+  use ExUnit.Case, async: true
   alias Jido.Test.Action.InlineBuild, as: Build
 
   @moduletag :tmp_dir

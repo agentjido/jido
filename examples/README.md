@@ -84,11 +84,17 @@ with Ctrl+C twice.
 
 ## Check the examples
 
-Pass a chapter path to run its lessons. Omit the path to run the full suite.
+Run `mix test.examples` for a quick local check. Use `mix test.examples.slow`
+for the shared blackboard swarm, saved Agent and VM restart tests, Waterpark,
+the [long-running agent](20_context_and_memory_flows/20_05_long_running_agent/README.md)
+and [distributed agents](26_distributed_agents/README.md). A chapter, lesson or
+file path always selects that path. CI runs the full suite.
 
 ```sh
 mix test.examples examples/00_start_here --warnings-as-errors
 mix test.examples --warnings-as-errors
+mix test.examples.slow --warnings-as-errors
+mix test.examples.all --warnings-as-errors
 ```
 
 See the [authoring standards](AGENTS.md) and [SDK findings](core_gaps.md)

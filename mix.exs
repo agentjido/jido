@@ -53,6 +53,8 @@ defmodule Jido.MixProject do
         "test.ci": :test,
         "test.contracts": :test,
         "test.examples": :test,
+        "test.examples.all": :test,
+        "test.examples.slow": :test,
         "test.fuzz": :test,
         "test.integration": :test,
         "test.live": :test,
@@ -60,7 +62,8 @@ defmodule Jido.MixProject do
         "test.peer": :test,
         "test.property": :test,
         "test.select": :test,
-        "test.services": :test
+        "test.services": :test,
+        "test.slow": :test
       ]
     ]
   end
@@ -460,6 +463,10 @@ defmodule Jido.MixProject do
 
   defp aliases do
     [
+      test: &run_tests/1,
+      "test.slow": &run_slow_tests/1,
+      plumbline: &run_assessment("plumbline", &1),
+      "plumbline.climb": &run_assessment("plumbline.climb", &1),
       bench: "run test/perf/jido_ai/react_memory.exs",
       "bench.ai.fresh_workflow": "run test/perf/jido_ai/react_fresh_workflow.exs",
       "bench.ai.state_growth": "run test/perf/jido_ai/react_state_growth.exs",
@@ -491,7 +498,9 @@ defmodule Jido.MixProject do
       "test.bench": test_alias("test/perf", :bench),
       "test.ci": &run_test_ci/1,
       "test.contracts": "covenant.check",
-      "test.examples": test_alias("examples", :integration),
+      "test.examples": &run_examples(:fast, &1),
+      "test.examples.all": test_alias("examples", :integration),
+      "test.examples.slow": &run_examples(:slow, &1),
       "test.fuzz": fn args ->
         run_tagged_tests("test/property", :fuzz, args)
         check_property_report!(args, :fuzz)
@@ -506,6 +515,124 @@ defmodule Jido.MixProject do
       end,
       "test.services": test_alias("test/external", :service)
     ]
+  end
+
+  defp run_assessment(task, args) do
+    with_plumbline_results(fn -> Mix.Task.run(task, args) end)
+  end
+
+  # Keep the directory private to one assessment. A failed suite must never
+  # leave a passing report for the next run or a concurrent checkout.
+  @doc false
+  def with_plumbline_results(run) do
+    with_results_dir(fn dir ->
+      old = System.get_env("JIDO_PLUMBLINE_RESULTS")
+      System.put_env("JIDO_PLUMBLINE_RESULTS", dir)
+
+      try do
+        run.()
+      after
+        if old, do: System.put_env("JIDO_PLUMBLINE_RESULTS", old), else: System.delete_env("JIDO_PLUMBLINE_RESULTS")
+      end
+    end)
+  end
+
+  defp with_results_dir(run) do
+    dir = Path.join(System.tmp_dir!(), "jido-contracts-#{System.pid()}-#{System.unique_integer([:positive])}")
+    File.mkdir!(dir)
+
+    try do
+      run.(dir)
+    after
+      File.rm_rf!(dir)
+    end
+  end
+
+  # Keep real release builds, real lease expiry, and long recovery runs
+  # intact. An explicit path (including "test") always wins over this list.
+  @slow_units ~w(
+    test/jido/action/inline_host_build_test.exs
+    test/jido/agent_server/durable_activation_contract_test.exs
+    test/jido/ai/reasoning/react/runtime_contract_test.exs
+    test/jido/ai/reasoning/react/runtime_recovery_contract_test.exs
+    test/jido/cluster/instance_manager_lease_test.exs
+  )
+
+  @doc false
+  def unit_paths(:slow), do: @slow_units
+  def unit_paths(:fast), do: Path.wildcard("test/**/*_test.exs") -- @slow_units
+
+  # Leave selectors, coverage, stale runs, and unknown flags to Mix. Only
+  # options that affect reporting or scheduling can use the local default.
+  @doc false
+  def local_unit_run?(args) do
+    options = [
+      warnings_as_errors: :boolean,
+      seed: :integer,
+      formatter: :keep,
+      trace: :boolean,
+      max_cases: :integer,
+      max_failures: :integer,
+      slowest: :integer
+    ]
+
+    match?({_, [], []}, OptionParser.parse(args, strict: options))
+  end
+
+  defp run_tests(args) do
+    cond do
+      dir = System.get_env("JIDO_PLUMBLINE_RESULTS") ->
+        System.delete_env("JIDO_PLUMBLINE_RESULTS")
+        System.put_env("COVENANT_RESULTS_DIR", dir)
+        Mix.Task.run("test", ["--formatter", "Covenant.Formatter" | args])
+
+      local_unit_run?(args) ->
+        Mix.shell().info("Running fast tests. Use mix test.slow for slow tests or mix test test for both.")
+        Mix.Task.run("test", unit_paths(:fast) ++ args)
+
+      true ->
+        Mix.Task.run("test", args)
+    end
+  end
+
+  defp run_slow_tests(args) do
+    paths = if Enum.any?(args, &test_path?/1), do: [], else: unit_paths(:slow)
+    Mix.Task.run("test", paths ++ args)
+  end
+
+  # Select files before ExUnit loads them. --only integration would include
+  # the peer tests even if we added another exclusion to test_helper.exs.
+  @slow_examples [
+    "examples/11_built_in_capabilities/11_11_shared_blackboard/swarm_test.exs",
+    "examples/13_durable_execution/13_01_saved_agent/saved_agent_test.exs",
+    "examples/13_durable_execution/13_03_vm_recovery/vm_recovery_test.exs",
+    "examples/13_durable_execution/13_08_waterpark/waterpark_test.exs",
+    "examples/20_context_and_memory_flows/20_05_long_running_agent/",
+    "examples/26_distributed_agents/"
+  ]
+
+  @doc false
+  def example_paths(scope) when scope in [:fast, :slow] do
+    for path <- Path.wildcard("examples/**/*_test.exs"),
+        String.starts_with?(path, @slow_examples) == (scope == :slow),
+        do: path
+  end
+
+  defp run_examples(scope, args) do
+    if Enum.any?(args, &test_path?/1) do
+      run_tagged_tests([], :integration, args)
+    else
+      paths = example_paths(scope)
+      if paths == [], do: Mix.raise("No #{scope} example tests found")
+
+      if scope == :fast do
+        Mix.shell().info(
+          "Running fast examples. Use mix test.examples.slow for slow examples or mix test.examples.all for both."
+        )
+      end
+
+      run_tagged_tests(paths, :integration, args)
+    end
   end
 
   defp test_alias(default_paths, tag) do
@@ -524,8 +651,8 @@ defmodule Jido.MixProject do
     end
   end
 
-  # Closing a port closes stdin but does not stop its OS process. Watch that
-  # pipe in each child Mix VM, including the one started by covenant.check.
+  # Closing a port closes stdin but does not stop its OS process.
+  # Watch that pipe in each child Mix VM.
   if System.get_env("JIDO_TEST_CI_CHILD") == "1" do
     spawn(fn ->
       if IO.read(:stdio, :eof) == :eof, do: System.halt(1)
@@ -533,10 +660,18 @@ defmodule Jido.MixProject do
   end
 
   defp run_test_ci([]) do
+    with_results_dir(fn dir ->
+      run_mix_task!(
+        ~w(test test --seed 0 --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter),
+        [{~c"COVENANT_RESULTS_DIR", String.to_charlist(dir)}]
+      )
+
+      run_mix_task!(["test.authoring"])
+      unless File.regular?(Path.join(dir, "jido.json")), do: Mix.raise("Missing Covenant results from mix test")
+      run_mix_task!(["covenant.check", "--no-run", "--results-dir", dir])
+    end)
+
     [
-      ["test", "--seed", "0"],
-      ["test.authoring"],
-      ["test.contracts"],
       ["test.integration"],
       ["run", "examples/support/migration_guides.exs"],
       ["test.property"],
@@ -551,7 +686,7 @@ defmodule Jido.MixProject do
 
   defp run_test_ci(args), do: Mix.raise("mix test.ci does not accept arguments: #{inspect(args)}")
 
-  defp run_mix_task!([task | _] = args) do
+  defp run_mix_task!([task | _] = args, env \\ []) do
     mix = System.find_executable("mix") || Mix.raise("mix executable is not available")
     command = "mix #{Enum.join(args, " ")}"
     Mix.shell().info("test.ci: #{command}")
@@ -563,7 +698,7 @@ defmodule Jido.MixProject do
         :exit_status,
         :stderr_to_stdout,
         args: args,
-        env: [{~c"MIX_ENV", ~c"test"}, {~c"JIDO_TEST_CI_CHILD", ~c"1"}]
+        env: [{~c"MIX_ENV", ~c"test"}, {~c"JIDO_TEST_CI_CHILD", ~c"1"} | env]
       ])
 
     step = if "scxml_conformance" in args, do: "scxml_conformance", else: task
@@ -618,7 +753,7 @@ defmodule Jido.MixProject do
   end
 
   defp test_path?(argument) do
-    not String.starts_with?(argument, "-") and File.exists?(argument)
+    not String.starts_with?(argument, "-") and File.exists?(String.replace(argument, ~r/(:\d+)+$/, ""))
   end
 
   defp check_property_report!(args, suite) do

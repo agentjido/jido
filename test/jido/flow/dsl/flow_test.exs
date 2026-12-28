@@ -76,7 +76,7 @@ defmodule Jido.Flow.DSL.FlowTest.InlineAndExistingFlow do
 end
 
 defmodule Jido.Flow.DSL.FlowTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Jido.Flow.Ref
 

@@ -1,5 +1,6 @@
 defmodule Jido.Durable.OperationTest do
-  use Covenant.Case, component: "jido.durable", async: false
+  # Start after parallel file loading so compilation cannot starve the deadline.
+  use Covenant.Case, component: "jido.durable", async: true, group: :durable_operation
 
   alias Jido.Durable
   alias Jido.Durable.{Ref, Status}

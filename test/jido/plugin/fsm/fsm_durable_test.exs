@@ -1,5 +1,5 @@
 defmodule Jido.Plugin.FSMDurableTest do
-  use Covenant.Case, component: "jido.plugin.fsm", async: false
+  use Covenant.Case, component: "jido.plugin.fsm", async: true
 
   import Jido.Test.Case, only: [unique_id: 1]
 

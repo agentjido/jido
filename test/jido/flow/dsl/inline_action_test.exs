@@ -1,5 +1,9 @@
 defmodule Jido.Flow.DSL.InlineActionTest do
-  use Covenant.Case, component: "jido.action.inline", async: false
+  use Covenant.Case, component: "jido.action.inline", async: true, group: :inline_compiler
+
+  setup_all do
+    Jido.Test.InlineModules.cleanup_on_exit(__MODULE__, :action)
+  end
 
   alias Jido.Action.Inline
 
@@ -409,39 +413,19 @@ defmodule Jido.Flow.DSL.InlineActionTest do
          after_code \\ "",
          output \\ "result(\"increment\")"
        ) do
-    loaded = MapSet.new(:code.all_loaded(), &elem(&1, 0))
-
-    try do
-      source = """
-      defmodule #{inspect(owner)} do
-        use Jido.Flow, name: "inline_step_test"
-        #{before_code}
-        flow do
-          #{declarations}
-          output #{output}
-        end
-        #{after_code}
+    source = """
+    defmodule #{inspect(owner)} do
+      use Jido.Flow, name: "inline_step_test"
+      #{before_code}
+      flow do
+        #{declarations}
+        output #{output}
       end
-      """
-
-      Code.compile_string(source, "inline_step.ex")
-    after
-      owned =
-        for {module, _} <- :code.all_loaded(),
-            not MapSet.member?(loaded, module),
-            String.starts_with?(Atom.to_string(module), [
-              "Elixir.Jido.Flow.DSL.InlineActionTest.",
-              "Elixir.Jido.Action.Generated.Inline."
-            ]),
-            do: module
-
-      on_exit(fn ->
-        for module <- owned do
-          :code.purge(module)
-          :code.delete(module)
-        end
-      end)
+      #{after_code}
     end
+    """
+
+    Code.compile_string(source, "inline_step.ex")
   end
 
   defp generated_target(owner, name) do
