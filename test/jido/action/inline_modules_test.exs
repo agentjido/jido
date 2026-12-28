@@ -27,7 +27,7 @@ defmodule Jido.Test.InlineModulesTest do
     Module.create(owner, quote(do: :ok), __ENV__)
 
     for {name, host} <- [{target, owner}, {other, OtherSuite}] do
-      Module.create(name, quote(do: def(__jido_inline_action__(), do: {unquote(host), []})), __ENV__)
+      Module.create(name, quote(do: def(__jido_inline_action__, do: {unquote(host), []})), __ENV__)
     end
   end
 end
