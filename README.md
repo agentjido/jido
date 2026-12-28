@@ -49,6 +49,13 @@ Use the Git dependency to test the current development branch:
 {:jido, github: "agentjido/jido", branch: "main"}
 ```
 
+## Versions and support
+
+Jido V3 ships as 3.0 prereleases from `main`. Jido 2.x is maintained on the
+`v2.x` branch and stays supported after 3.0.0 ships. Both lines receive
+security fixes. To report a vulnerability privately, follow the
+[security policy](https://github.com/agentjido/jido/blob/main/SECURITY.md).
+
 ## Local checks
 
 ```sh
