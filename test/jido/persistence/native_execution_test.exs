@@ -1,5 +1,5 @@
 defmodule Jido.Persistence.NativeExecutionTest do
-  use Covenant.Case, component: "jido.persistence.execution_backend", async: false
+  use Covenant.Case, component: "jido.persistence.execution_backend", async: true, group: :jido_ecto_repo
 
   alias Jido.{Durable, Signal}
   alias Jido.Instance.Mesh

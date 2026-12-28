@@ -1,5 +1,5 @@
 defmodule Jido.Durable.ApiTest do
-  use Jido.Test.Case, async: false
+  use Jido.Test.Case, async: true
 
   alias Jido.Durable
   alias Jido.Durable.Status

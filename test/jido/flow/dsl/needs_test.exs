@@ -1,5 +1,5 @@
 defmodule Jido.Flow.DSL.NeedsTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   alias Jido.Test.Action.Fixtures.Actions.Add
   alias Jido.Test.Flow.Codec, as: Codec
 

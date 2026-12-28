@@ -1,5 +1,5 @@
 defmodule Jido.Plugin.RegulatorTest do
-  use Covenant.Case, component: "jido.plugin.regulator", async: false
+  use Covenant.Case, component: "jido.plugin.regulator", async: true
 
   import Jido.Test.Eventually
   alias Jido.{AgentServer, Joi, Regulator, Signal}

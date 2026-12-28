@@ -1,5 +1,6 @@
 defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
-  use Covenant.Case, component: "jido.agent_server.composition", async: false
+  # Start after parallel file loading so compilation cannot starve the deadline.
+  use Covenant.Case, component: "jido.agent_server.composition", async: true, group: :durable_handoff
 
   alias Jido.Agent.Directive
   alias Jido.AgentServer, as: Server

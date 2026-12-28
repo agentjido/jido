@@ -1,5 +1,5 @@
 defmodule Jido.Exec.Runner.ImmediateTaskTest do
-  use Covenant.Case, component: "jido.execution", async: false
+  use Covenant.Case, component: "jido.execution", async: true
   @moduletag obligation: "jido.execution.I20"
 
   alias Jido.Exec
@@ -86,10 +86,11 @@ defmodule Jido.Exec.Runner.ImmediateTaskTest do
         output: Ref.result("only")
       })
 
-    caller = run_blocking(flow, [])
+    supervisor = start_supervised!(Task.Supervisor)
+    caller = run_blocking(flow, task_supervisor: supervisor)
 
     assert_receive {:action_started, action_pid, _group_leader}, 1_000
-    assert [_root] = Task.Supervisor.children(Jido.Exec.TaskSupervisor)
+    assert [_root] = Task.Supervisor.children(supervisor)
 
     send(action_pid, :release)
     assert_caller_result(caller, {:ok, %{released: true}})

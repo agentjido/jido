@@ -1,5 +1,5 @@
 defmodule Jido.Flow.DSL.WrapperTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   test "recompiling a loaded Flow uses the new declarations" do
     owner = __MODULE__.ReloadedFlow

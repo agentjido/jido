@@ -1,5 +1,5 @@
 defmodule Jido.Durable.InspectionTest do
-  use Covenant.Case, component: "jido.durable.debugging", async: false
+  use Covenant.Case, component: "jido.durable.debugging", async: true, group: :jido_ecto_repo
 
   alias Jido.{Durable, Signal}
   alias Jido.Persistence.{Ecto, Store}

@@ -96,25 +96,13 @@ defmodule Jido.Flow.InlineTest.Owner do
 end
 
 defmodule Jido.Flow.InlineTest do
-  use Covenant.Case, component: "jido.flow.inline", async: false
+  use Covenant.Case, component: "jido.flow.inline", async: true, group: :inline_compiler
 
   alias Jido.Flow.Inline
   alias Jido.Flow.InlineTest.{LateOwner, Owner}
 
-  setup do
-    loaded = MapSet.new(:code.all_loaded(), &elem(&1, 0))
-
-    on_exit(fn ->
-      for {module, _} <- :code.all_loaded(),
-          not MapSet.member?(loaded, module),
-          String.starts_with?(Atom.to_string(module), [
-            "Elixir.Jido.Flow.InlineTest.",
-            "Elixir.Jido.Flow.Generated.Inline."
-          ]) do
-        :code.purge(module)
-        :code.delete(module)
-      end
-    end)
+  setup_all do
+    Jido.Test.InlineModules.cleanup_on_exit(__MODULE__, :flow)
   end
 
   @tag obligation: ["jido.flow.inline.I1", "jido.flow.inline.I2"]
@@ -601,6 +589,7 @@ defmodule Jido.Flow.InlineTest do
     owner = unique_owner("Foreign")
     declaration_path = path("foreign")
     target = generated_target(owner, declaration_path)
+    on_exit(fn -> purge([target]) end)
 
     Module.create(
       target,
