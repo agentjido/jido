@@ -194,18 +194,18 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
 
   test "the shorter timeout applies and the run deadline prevents a later call" do
     {_, report} =
-      Budget.with_run([elapsed_ms: 100], fn context ->
+      Budget.with_run([elapsed_ms: 10_000], fn context ->
         assert {:ok, _} =
                  vote(context, fn opts ->
-                   assert opts[:total_timeout] <= 50
+                   assert opts[:total_timeout] == 50
                    success()
                  end)
 
-        Process.sleep(105)
+        Agent.update(context.jido_ai_budget, fn state -> %{state | started_at_ms: state.started_at_ms - 10_000} end)
         assert {:error, {:budget, :elapsed_ms}} = vote(context, &blocked/1)
       end)
 
-    assert report.elapsed_ms >= 100
+    assert report.elapsed_ms >= 10_000
     assert report.model_calls == 1
   end
 

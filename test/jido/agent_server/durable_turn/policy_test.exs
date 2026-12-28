@@ -1,6 +1,7 @@
 defmodule Jido.AgentServer.DurableTurn.PolicyTest do
-  use Jido.Test.Case, async: false
-  use Covenant.Case, component: "jido.agent_server.durable_turn", async: false
+  use Covenant.Case, component: "jido.agent_server.durable_turn", async: true
+
+  import Jido.Test.Case, only: [signal: 1, signal: 2]
 
   alias Jido.AgentServer.Lifecycle
   alias Jido.Flow.Identity

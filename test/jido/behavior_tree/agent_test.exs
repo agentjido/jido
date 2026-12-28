@@ -28,60 +28,26 @@ defmodule Jido.BehaviorTree.AgentTest do
   end
 
   describe "Agent.start_link/1" do
-    test "starts agent with simple tree" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
+    test "starts idle in manual mode and ignores unsolicited ticks" do
+      agent = start_supervised!({Agent, tree: Tree.new(SimpleNode.new("test"))})
       assert is_pid(agent)
       assert Process.alive?(agent)
-
-      GenServer.stop(agent)
-    end
-
-    test "starts agent with initial blackboard" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} =
-        Agent.start_link(
-          tree: tree,
-          blackboard: %{user_id: 123, status: "active"}
-        )
-
-      bb = Agent.blackboard(agent)
-      assert Blackboard.get(bb, :user_id) == 123
-      assert Blackboard.get(bb, :status) == "active"
-
-      GenServer.stop(agent)
-    end
-
-    test "starts agent in manual mode by default" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
       assert Agent.mode(agent) == :manual
+      assert Agent.jido_agent(agent) == nil
+      assert Agent.directives(agent) == []
+      assert Agent.status(agent) == :idle
 
-      GenServer.stop(agent)
+      send(agent, :tick)
+      assert Agent.status(agent) == :idle
+      assert Agent.tick(agent) == :success
+      assert Agent.status(agent) == :success
     end
 
-    test "starts agent in auto mode when specified" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} =
-        Agent.start_link(
-          tree: tree,
-          mode: :auto,
-          interval: 100
-        )
-
+    test "auto mode ticks repeatedly without manual input" do
+      tree = Tree.new(RunningNode.new(2))
+      agent = start_supervised!({Agent, tree: tree, mode: :auto, interval: 5})
       assert Agent.mode(agent) == :auto
-
-      GenServer.stop(agent)
+      Jido.Test.Eventually.eventually(fn -> Agent.status(agent) == :success end)
     end
 
     test "returns validation error when :tree is missing" do
@@ -132,61 +98,19 @@ defmodule Jido.BehaviorTree.AgentTest do
   end
 
   describe "Agent.tick/1" do
-    test "executes tree tick and returns status" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      status = Agent.tick(agent)
-      assert status == :success
-
-      GenServer.stop(agent)
+    test "keeps progress across ticks and resets it on halt" do
+      agent = start_supervised!({Agent, tree: Tree.new(RunningNode.new(2))})
+      assert Agent.tick(agent) == :running
+      assert :ok = Agent.halt(agent)
+      assert Agent.tick(agent) == :running
+      assert Agent.tick(agent) == :success
     end
 
-    test "updates node state on tick" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      # First tick
-      Agent.tick(agent)
-
-      # Second tick should increment tick count
-      Agent.tick(agent)
-
-      GenServer.stop(agent)
-    end
-
-    test "handles running nodes" do
-      # Will run for 2 ticks
-      node = RunningNode.new(2)
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      # First tick should return :running
-      status1 = Agent.tick(agent)
-      assert status1 == :running
-
-      # Second tick should return :success
-      status2 = Agent.tick(agent)
-      assert status2 == :success
-
-      GenServer.stop(agent)
-    end
-
-    test "handles failing nodes" do
-      node = FailureNode.new("test failure")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      status = Agent.tick(agent)
-      assert status == :failure
-
-      GenServer.stop(agent)
+    test "executes the replacement root on the next tick" do
+      agent = start_supervised!({Agent, tree: Tree.new(SimpleNode.new("old"))})
+      assert Agent.tick(agent) == :success
+      assert :ok = Agent.replace_root(agent, FailureNode.new("test failure"))
+      assert Agent.tick(agent) == :failure
     end
 
     test "persists blackboard writes from SetBlackboard node" do
@@ -220,138 +144,25 @@ defmodule Jido.BehaviorTree.AgentTest do
     end
   end
 
-  describe "Agent.status/1" do
-    test "returns idle before first tick and latest status after ticking" do
-      tree = Tree.new(SimpleNode.new("status"))
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      assert :idle == Agent.status(agent)
-      assert :success == Agent.tick(agent)
-      assert :success == Agent.status(agent)
-
-      GenServer.stop(agent)
-    end
-  end
-
-  describe "Agent.jido_agent/1 and Agent.directives/1" do
-    test "returns nil agent context and empty directives before first tick by default" do
-      tree = Tree.new(SimpleNode.new("defaults"))
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      assert Agent.jido_agent(agent) == nil
-      assert Agent.directives(agent) == []
-
-      GenServer.stop(agent)
-    end
-  end
-
-  describe "Agent.blackboard/1" do
-    test "returns current blackboard" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} =
-        Agent.start_link(
-          tree: tree,
-          blackboard: %{initial: "data"}
-        )
-
-      bb = Agent.blackboard(agent)
-      assert Blackboard.get(bb, :initial) == "data"
-
-      GenServer.stop(agent)
-    end
-  end
-
-  describe "Agent.put/3 and Agent.get/3" do
-    test "stores and retrieves values from blackboard" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      :ok = Agent.put(agent, :key, "value")
-      value = Agent.get(agent, :key)
-      assert value == "value"
-
-      GenServer.stop(agent)
-    end
-
-    test "returns default for missing keys" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      value = Agent.get(agent, :missing_key, "default")
-      assert value == "default"
-
-      GenServer.stop(agent)
-    end
-  end
-
-  describe "Agent.replace_root/2" do
-    test "replaces the root node of the tree" do
-      old_node = SimpleNode.new("old")
-      tree = Tree.new(old_node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      new_node = SimpleNode.new("new")
-      :ok = Agent.replace_root(agent, new_node)
-
-      # Verify the tree was updated by checking tick behavior
-      Agent.tick(agent)
-
-      GenServer.stop(agent)
-    end
-  end
-
-  describe "Agent.halt/1" do
-    test "halts the agent and cleans up tree" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree)
-
-      :ok = Agent.halt(agent)
-
-      GenServer.stop(agent)
-    end
+  test "blackboard reads include initial data, defaults and later writes" do
+    tree = Tree.new(SimpleNode.new("test"))
+    agent = start_supervised!({Agent, tree: tree, blackboard: %{user_id: 123, status: "active"}})
+    assert Blackboard.get(Agent.blackboard(agent), :user_id) == 123
+    assert Agent.get(agent, :status) == "active"
+    assert Agent.get(agent, :key, "default") == "default"
+    assert :ok = Agent.put(agent, :key, "value")
+    assert Agent.get(agent, :key) == "value"
+    assert Blackboard.get(Agent.blackboard(agent), :key) == "value"
   end
 
   describe "Agent.set_mode/2" do
-    test "changes from manual to auto mode" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} = Agent.start_link(tree: tree, mode: :manual)
-
+    test "switches between manual and auto mode" do
+      agent = start_supervised!({Agent, tree: Tree.new(SimpleNode.new("test")), mode: :manual})
       assert Agent.mode(agent) == :manual
-
-      :ok = Agent.set_mode(agent, :auto)
+      assert :ok = Agent.set_mode(agent, :auto)
       assert Agent.mode(agent) == :auto
-
-      GenServer.stop(agent)
-    end
-
-    test "changes from auto to manual mode" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} =
-        Agent.start_link(
-          tree: tree,
-          mode: :auto,
-          interval: 100
-        )
-
-      assert Agent.mode(agent) == :auto
-
-      :ok = Agent.set_mode(agent, :manual)
+      assert :ok = Agent.set_mode(agent, :manual)
       assert Agent.mode(agent) == :manual
-
-      GenServer.stop(agent)
     end
 
     test "returns validation error for invalid mode and keeps existing mode" do
@@ -368,38 +179,6 @@ defmodule Jido.BehaviorTree.AgentTest do
     end
   end
 
-  describe "Auto mode execution" do
-    test "automatically ticks in auto mode" do
-      node = SimpleNode.new("test")
-      tree = Tree.new(node)
-
-      {:ok, agent} =
-        Agent.start_link(
-          tree: tree,
-          mode: :auto,
-          # Short interval for testing
-          interval: 50
-        )
-
-      # Wait for a few automatic ticks
-      Process.sleep(150)
-
-      GenServer.stop(agent)
-    end
-
-    test "ignores internal :tick messages when in manual mode" do
-      tree = Tree.new(SimpleNode.new("test"))
-      {:ok, agent} = Agent.start_link(tree: tree, mode: :manual)
-
-      send(agent, :tick)
-      Process.sleep(20)
-
-      assert Agent.status(agent) == :idle
-
-      GenServer.stop(agent)
-    end
-  end
-
   describe "Agent termination" do
     test "properly cleans up on termination" do
       node = SimpleNode.new("test")
@@ -407,20 +186,9 @@ defmodule Jido.BehaviorTree.AgentTest do
 
       {:ok, agent} = Agent.start_link(tree: tree)
 
-      # Monitor the process
       monitor_ref = Process.monitor(agent)
-
-      # Stop the agent
       GenServer.stop(agent)
-
-      # Wait for termination
-      receive do
-        {:DOWN, ^monitor_ref, :process, ^agent, _reason} ->
-          :ok
-      after
-        1000 ->
-          flunk("Agent did not terminate within timeout")
-      end
+      assert_received {:DOWN, ^monitor_ref, :process, ^agent, :normal}
     end
   end
 end

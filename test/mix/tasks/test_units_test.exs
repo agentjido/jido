@@ -3,11 +3,15 @@ defmodule Jido.TestUnitsTest do
 
   alias Jido.MixProject
 
-  test "every unit file belongs to exactly one local run" do
+  test "the default run leaves slow and opt-in files to their own suites" do
     fast = MixProject.unit_paths(:fast)
     slow = MixProject.unit_paths(:slow)
-    assert Enum.sort(fast ++ slow) == Enum.sort(Path.wildcard("test/**/*_test.exs"))
+    opt_in = MixProject.unit_paths(:opt_in)
+    assert Enum.sort(fast ++ slow ++ opt_in) == Enum.sort(Path.wildcard("test/**/*_test.exs"))
     assert "test/jido/public_api_test.exs" in fast
+    assert "test/plumbline/api_test.exs" in fast
+    assert "test/jido/instance/cluster_peer_test.exs" in opt_in
+    assert "test/property/report_test.exs" in opt_in
     assert "test/jido/cluster/instance_manager_lease_test.exs" in slow
     assert "test/jido/action/inline_host_build_test.exs" in slow
   end

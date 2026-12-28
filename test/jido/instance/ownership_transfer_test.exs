@@ -1,6 +1,5 @@
 defmodule Jido.Instance.OwnershipTransferTest do
-  use ExUnit.Case, async: false
-  use Covenant.Case, component: "jido.instance", async: false
+  use Covenant.Case, component: "jido.instance", async: true
 
   import Jido.Test.Eventually
 

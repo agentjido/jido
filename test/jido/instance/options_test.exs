@@ -1,6 +1,5 @@
 defmodule Jido.Instance.OptionsTest do
-  use ExUnit.Case, async: false
-  use Covenant.Case, component: "jido.instance", async: false
+  use Covenant.Case, component: "jido.instance", async: true
 
   alias Jido.Instance.Options
 

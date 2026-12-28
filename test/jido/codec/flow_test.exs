@@ -1,5 +1,5 @@
 defmodule Jido.Flow.CodecTest do
-  use Covenant.Case, component: "jido.flow", async: false
+  use Covenant.Case, component: "jido.flow", async: true
   @moduletag obligation: "jido.flow.I15"
 
   alias Jido.Catalog

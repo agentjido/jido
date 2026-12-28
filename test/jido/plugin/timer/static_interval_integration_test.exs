@@ -1,5 +1,6 @@
 defmodule Jido.Plugin.Timer.StaticIntervalIntegrationTest do
-  use Jido.Test.Case, async: false
+  # Start the real timers after parallel compilation, alongside other async groups.
+  use Jido.Test.Case, async: true, group: :plugin_timer
 
   alias Jido.AgentServer
   alias Jido.Plugin.Timer

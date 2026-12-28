@@ -561,9 +561,27 @@ defmodule Jido.MixProject do
     test/jido/cluster/instance_manager_lease_test.exs
   )
 
+  # ExUnit applies tags after compiling the entire file. Skip that work for
+  # suites with no default tests. Mixed files still go through ExUnit.
+  @opt_in_units ~w(
+    test/jido/agent_server/peer_case_test.exs
+    test/jido/flow/builder_waits_test.exs
+    test/jido/joi_rebuild_test.exs
+    test/jido/persistence/cross_beam_atom_test.exs
+    test/jido/persistence/mnesia_disk_restart_test.exs
+    test/jido/plugin/statechart/w3c_test.exs
+  )
+
   @doc false
   def unit_paths(:slow), do: @slow_units
-  def unit_paths(:fast), do: Path.wildcard("test/**/*_test.exs") -- @slow_units
+
+  def unit_paths(:opt_in) do
+    @opt_in_units ++
+      Path.wildcard("test/jido/**/*_peer_test.exs") ++
+      Path.wildcard("test/{authoring,external,perf,property}/**/*_test.exs")
+  end
+
+  def unit_paths(:fast), do: Path.wildcard("test/**/*_test.exs") -- (@slow_units ++ unit_paths(:opt_in))
 
   # Leave selectors, coverage, stale runs, and unknown flags to Mix. Only
   # options that affect reporting or scheduling can use the local default.

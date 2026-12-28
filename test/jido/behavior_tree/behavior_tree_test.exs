@@ -1,22 +1,18 @@
 defmodule Jido.BehaviorTreeTest do
-  use ExUnit.Case
+  use ExUnit.Case, async: true
   doctest Jido.BehaviorTree
 
   alias Jido.BehaviorTree
   alias Jido.BehaviorTree.Blackboard
   alias Jido.BehaviorTree.Test.Nodes.SimpleNode
 
-  test "creates new behavior tree" do
+  test "creates a behavior tree and ticks its root" do
     node = SimpleNode.new("test")
     tree = BehaviorTree.new(node)
 
     assert %BehaviorTree.Tree{} = tree
     assert BehaviorTree.Tree.root(tree) == node
-  end
 
-  test "executes behavior tree tick" do
-    node = SimpleNode.new("test")
-    tree = BehaviorTree.new(node)
     tick = BehaviorTree.tick()
 
     {status, updated_tree} = BehaviorTree.tick(tree, tick)

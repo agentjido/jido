@@ -1,5 +1,7 @@
 defmodule Jido.Plugin.ValidationTest do
-  use Jido.Test.Case, async: true
+  use ExUnit.Case, async: true
+
+  import Jido.Test.Case, only: [signal: 1]
 
   alias Jido.Plugin
   alias Jido.Plugin.{Context, Init}

@@ -1,6 +1,6 @@
 defmodule Jido.Plugin.Timer.RuntimeContractTest do
-  use Jido.Test.Case, async: false
-  use Covenant.Case, component: "jido.plugin.timer", async: false
+  use Jido.Test.Case, async: true, group: :plugin_timer
+  use Covenant.Case, component: "jido.plugin.timer", async: true, group: :plugin_timer
 
   alias Jido.AgentServer, as: Server
   alias Jido.Plugin.Context, as: PluginContext
@@ -604,6 +604,8 @@ defmodule Jido.Plugin.Timer.RuntimeContractTest do
              )
 
     eventually(fn -> Server.snapshot(server).agent.state.ticks >= 2 end)
+    timer = Jido.Test.AgentServer.Assertions.plugin(server, Timer)
+    {_spec, ref, token, scheduled_at} = :sys.get_state(timer.pid).interval_jobs.heartbeat
 
     assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
              Server.call(
@@ -614,8 +616,11 @@ defmodule Jido.Plugin.Timer.RuntimeContractTest do
                })
              )
 
+    eventually(fn -> :sys.get_state(timer.pid).interval_jobs == %{} end)
+    refute Process.read_timer(ref)
     paused_ticks = Server.snapshot(server).agent.state.ticks
-    Process.sleep(75)
+    send(timer.pid, {:interval_tick, :heartbeat, token, scheduled_at})
+    assert :sys.get_state(timer.pid).interval_jobs == %{}
     assert Server.snapshot(server).agent.state.ticks == paused_ticks
   end
 

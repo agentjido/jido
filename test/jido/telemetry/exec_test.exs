@@ -233,8 +233,9 @@ defmodule Jido.Telemetry.ExecTest do
     defoverridable name: 0
 
     def name do
-      send(__MODULE__, {:flow_callback_started, self()})
-      Process.sleep(:infinity)
+      owner = Process.whereis(__MODULE__)
+      send(owner, {:flow_callback_started, self()})
+      Jido.Test.Case.await_cancellation(owner)
     end
   end
 
@@ -267,7 +268,7 @@ defmodule Jido.Telemetry.ExecTest do
 
   def block_flow_handler(_event, _measurements, %{flow: name}, {owner, name}) do
     send(owner, {:flow_handler_started, self()})
-    Process.sleep(:infinity)
+    Jido.Test.Case.await_cancellation(owner)
   end
 
   def block_flow_handler(_event, _measurements, _metadata, _config), do: :ok
@@ -284,7 +285,7 @@ defmodule Jido.Telemetry.ExecTest do
 
     assert {:error, %Error.ValidationError{}} = Exec.run(:telemetry_unknown_target)
 
-    refute_receive {^token, _event, _measurements, _metadata}, 50
+    refute_received {^token, _event, _measurements, _metadata}
   end
 
   test "managed execution combines Jido Action spans with Runic runtime events" do

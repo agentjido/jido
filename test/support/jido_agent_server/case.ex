@@ -92,6 +92,17 @@ defmodule Jido.Test.Case do
     Jido.Signal.new!(type, data, source: source)
   end
 
+  @doc "Hold a worker until the runtime cancels it, without outliving the test."
+  def await_cancellation(owner) do
+    ref = Process.monitor(owner)
+
+    receive do
+      {:DOWN, ^ref, :process, ^owner, _} -> exit(:normal)
+    after
+      5_000 -> raise "worker was not cancelled"
+    end
+  end
+
   @doc "Restarts the test Jido instance with one instance-level persistence profile."
   def restart_jido!(%{jido: jido} = context, persistence) do
     namespace = Jido.Instance.RuntimeStore.instance_namespace(jido)

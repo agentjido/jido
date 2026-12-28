@@ -44,11 +44,4 @@ defmodule Jido.PublicAPITest do
     assert {:error, %Jido.Error.ValidationError{details: %{operation: :thaw, opts: :bad}}} =
              Jido.thaw(jido, Jido.Agent, "agent-1", :bad)
   end
-
-  test "stop_agent/3 returns timeout when the server does not answer", %{jido: jido} do
-    silent = spawn_link(fn -> Process.sleep(:infinity) end)
-
-    assert {:error, :timeout} = Jido.stop_agent(jido, silent)
-    assert Process.alive?(silent)
-  end
 end

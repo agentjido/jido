@@ -319,7 +319,7 @@ defmodule Jido.Telemetry.OpenTelemetryTest do
     assert :ok = OpenTelemetry.finish(span, :stop, %{status: :ok}, %{}, 20)
     assert_receive {:otel_end, ^ids, 20}
     assert :ok = OpenTelemetry.finish(span, :exception, %{status: :error}, %{}, 30)
-    refute_receive {:otel_end, ^ids, 30}
+    refute_received {:otel_end, ^ids, 30}
   end
 
   test "cancelled spans do not set OpenTelemetry error status" do

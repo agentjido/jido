@@ -257,19 +257,10 @@ defmodule Jido.Exec.ValidationContractTest do
     for failure <- [:raise, :throw, :exit, :invalid, :reason, :exception] do
       id = make_ref()
 
-      assert {:ok, _worker} =
-               Jido.Test.Exec.RunnerHarness.start(runner, id, FlowValidator, %{
-                 phase: :input,
-                 failure: failure
-               })
+      params = %{phase: :input, failure: failure}
 
       assert {:error, error} =
-               Jido.Test.Eventually.eventually(fn ->
-                 case Jido.Test.Exec.RunnerHarness.result(runner, id) do
-                   {:error, %{details: %{reason: :execution_active}}} -> false
-                   result -> result
-                 end
-               end)
+               Jido.Test.Exec.RunnerHarness.run(runner, id, FlowValidator, params, %{})
 
       assert error.details.phase == :flow_input
       refute Map.has_key?(error.details, :non_portable_durable_value)

@@ -1,5 +1,4 @@
 defmodule Jido.Persistence.CheckpointIdentityTest do
-  use Jido.Test.Case, async: true
   use Covenant.Case, component: "jido.persistence", async: true
 
   alias Jido.Persistence
@@ -7,7 +6,7 @@ defmodule Jido.Persistence.CheckpointIdentityTest do
   alias Jido.Test.Persistence.ProbeStore, as: Store
 
   setup do
-    {:ok, store: {Store, store: start_supervised!(Store)}, id: unique_id("checkpoint-identity")}
+    {:ok, store: {Store, store: start_supervised!(Store)}, id: "checkpoint-identity"}
   end
 
   @tag obligation: ["jido.persistence.I2", "jido.persistence.I12"]

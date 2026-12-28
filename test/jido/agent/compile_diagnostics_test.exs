@@ -5,22 +5,21 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
   @timeout 30_000
 
   # A cycle used to hang the compiler, so the timeout makes a regression fail.
-  defp compile_failure(tmp_dir, source) do
+  defp compile_fixture(tmp_dir, source) do
     file = Path.join(tmp_dir, "agent.ex")
     File.write!(file, source)
 
-    {pid, ref} =
-      spawn_monitor(fn ->
-        exit({:returned, Kernel.ParallelCompiler.compile([file], return_diagnostics: true)})
+    # A corrected fixture recompiles the same generated inline Action.
+    {result, _diagnostics} =
+      ExUnit.CaptureIO.with_io(:stderr, fn ->
+        {pid, ref} =
+          spawn_monitor(fn ->
+            exit({:returned, Kernel.ParallelCompiler.compile([file], return_diagnostics: true)})
+          end)
+
+        wait(pid, ref)
       end)
 
-    ExUnit.CaptureIO.capture_io(:stderr, fn ->
-      ExUnit.CaptureLog.capture_log(fn ->
-        send(self(), {:result, wait(pid, ref)})
-      end)
-    end)
-
-    assert_received {:result, result}
     {file, result}
   end
 
@@ -40,7 +39,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     module = "Jido.Test.InvalidSignalSource#{suffix()}"
 
     {file, result} =
-      compile_failure(tmp_dir, """
+      compile_fixture(tmp_dir, """
       defmodule #{module} do
         use Jido.Agent, name: "bad_signal_source"
 
@@ -70,7 +69,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
       plugin = "Jido.Test.#{name}#{id}"
 
       {file, result} =
-        compile_failure(tmp_dir, """
+        compile_fixture(tmp_dir, """
         defmodule #{plugin} do
           #{body}
         end
@@ -112,7 +111,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     module = "Jido.Test.SelfMember#{suffix()}"
 
     {file, result} =
-      compile_failure(tmp_dir, """
+      compile_fixture(tmp_dir, """
       defmodule #{module} do
         use Jido.Agent, name: "self_member"
 
@@ -132,7 +131,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     id = suffix()
 
     {file, result} =
-      compile_failure(tmp_dir, """
+      compile_fixture(tmp_dir, """
       defmodule Jido.Test.CycleA#{id} do
         use Jido.Agent, name: "cycle_a"
 
@@ -159,7 +158,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     id = suffix()
 
     {file, result} =
-      compile_failure(tmp_dir, """
+      compile_fixture(tmp_dir, """
       defmodule Jido.Test.NoOutputAction#{id} do
         use Jido.Action, name: "no_output_action"
         def run(_params, _context), do: {:ok, %{}}
@@ -187,7 +186,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     id = suffix()
 
     {file, result} =
-      compile_failure(tmp_dir, """
+      compile_fixture(tmp_dir, """
       defmodule Jido.Test.DeclaredOutputAction#{id} do
         use Jido.Action,
           name: "declared_output_action",
@@ -239,7 +238,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     end
     """
 
-    {file, result} = compile_failure(tmp_dir, source)
+    {file, result} = compile_fixture(tmp_dir, source)
     assert {^file, 1, message} = diagnostic(result)
     assert message =~ ":unsupported_output_path"
     assert message =~ "[:routes, 0, :state, :path, 0]"
@@ -252,8 +251,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
         "action _params, output_schema: Jido.Joi.object(%{state: Jido.Joi.object(%{}), reply: Jido.Joi.object(%{})}) do"
       )
 
-    File.write!(file, corrected)
-    assert {:ok, _modules, _info} = Kernel.ParallelCompiler.compile([file], return_diagnostics: true)
+    assert {^file, {:returned, {:ok, _modules, _info}}} = compile_fixture(tmp_dir, corrected)
 
     assert %{routes: [%{state: %{path: [:state]}, reply: %{from: %{path: [:reply]}}}]} =
              module.definition()
@@ -280,14 +278,14 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     end
     """
 
-    {file, result} = compile_failure(tmp_dir, source)
+    {file, result} = compile_fixture(tmp_dir, source)
     assert {^file, 1, message} = diagnostic(result)
     assert message =~ ":reply_source_required"
     assert message =~ "[:signal_source]"
     refute Code.loaded?(module)
 
-    File.write!(file, String.replace(source, "routes do", "routes do\n    signal_source \"/test\""))
-    assert {:ok, _modules, _info} = Kernel.ParallelCompiler.compile([file], return_diagnostics: true)
+    corrected = String.replace(source, "routes do", "routes do\n    signal_source \"/test\"")
+    assert {^file, {:returned, {:ok, _modules, _info}}} = compile_fixture(tmp_dir, corrected)
     assert %{signal_source: "/test", routes: [%{reply: %{type: "test.reply.done"}}]} = module.definition()
   end
 
@@ -295,7 +293,7 @@ defmodule Jido.Agent.CompileDiagnosticsTest do
     id = suffix()
 
     {_file, result} =
-      compile_failure(tmp_dir, """
+      compile_fixture(tmp_dir, """
       defmodule Jido.Test.Leaf#{id} do
         use Jido.Agent, name: "leaf"
       end

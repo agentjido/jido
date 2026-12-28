@@ -119,7 +119,7 @@ defmodule Jido.Plugin.RegulatorTest do
     @impl true
     def run(_, %{observer: observer}) do
       send(observer, :checking)
-      Process.sleep(:infinity)
+      Jido.Test.Case.await_cancellation(observer)
     end
   end
 
