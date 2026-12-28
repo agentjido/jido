@@ -454,7 +454,7 @@ defmodule Jido.MixProject do
     [
       {:lumis, "~> 0.10.9", only: envs},
       {:lumis_wasm_elixir, "~> 0.26.10", only: envs},
-      {:mdex, "~> 0.15.0", only: envs},
+      {:mdex, "~> 0.16.0", only: envs},
       {:phoenix_playground, "~> 0.1.9", only: envs}
     ]
   end
