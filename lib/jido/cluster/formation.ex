@@ -24,15 +24,15 @@ defmodule Jido.Cluster.Formation do
   @doc "Return the child specification for the selected discovery library."
   @spec child_spec(keyword()) :: Supervisor.child_spec()
   def child_spec(opts) do
-    case {Keyword.has_key?(opts, :topologies), Keyword.has_key?(opts, :query)} do
-      {true, false} ->
+    case {Keyword.fetch(opts, :topologies), Keyword.has_key?(opts, :query)} do
+      {{:ok, topologies}, false} ->
         require_library!(@libcluster, ":libcluster", ":topologies")
         name = Keyword.get(opts, :name, __MODULE__)
-        Supervisor.child_spec({@libcluster, [Keyword.fetch!(opts, :topologies), [name: name]]}, id: {__MODULE__, name})
+        Supervisor.child_spec({@libcluster, [topologies, [name: name]]}, id: {__MODULE__, name})
 
-      {false, true} ->
+      {:error, true} ->
         require_library!(@dns_cluster, ":dns_cluster", ":query")
-        Supervisor.child_spec({@dns_cluster, opts}, id: {__MODULE__, Keyword.get(opts, :name, DNSCluster)})
+        Supervisor.child_spec({@dns_cluster, opts}, id: {__MODULE__, Keyword.get(opts, :name, @dns_cluster)})
 
       _ ->
         raise ArgumentError,

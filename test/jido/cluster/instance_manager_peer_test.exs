@@ -1,46 +1,13 @@
 defmodule Jido.Cluster.InstanceManagerPeerTest do
   use Jido.Test.AgentServer.PeerCase, async: false
 
-  alias Jido.Cluster.{InstanceManager, Topology}
-  alias Jido.Test.ClusterGuest
+  alias Jido.Cluster.InstanceManager
+  alias Jido.Test.ClusterPeers
 
   @instance __MODULE__.Park
   @moduletag :tmp_dir
 
-  setup c do
-    %{peer_a: a, peer_b: b, node_a: na, node_b: nb} = c
-
-    key =
-      Enum.find_value(1..100, fn id ->
-        key = "ticket-#{id}"
-        if Topology.owner_node("park", key, [na, nb]) == nb, do: key
-      end)
-
-    opts = [
-      name: @instance,
-      namespace: "park",
-      keys: [key],
-      members: [na, nb],
-      store: {Jido.Persistence.File, path: c.tmp_dir}
-    ]
-
-    opts = if c[:automatic], do: Keyword.put(opts, :failover, :automatic), else: opts
-    assert {:ok, manager} = peer_call(a, Supervisor, :start_child, [Jido.Supervisor, {InstanceManager, opts}])
-    options = peer_call(a, InstanceManager, :options, [manager])
-
-    for peer <- [a, b],
-        do: assert({:ok, _} = peer_call(peer, Supervisor, :start_child, [Jido.Supervisor, {Jido, options}]))
-
-    assert ^nb = peer_call(a, InstanceManager, :owner_node, [manager, key])
-    assert {:ok, address} = peer_call(a, InstanceManager, :create, [manager, key, ClusterGuest])
-    signal = Jido.Signal.new!("park.visit", %{}, source: "/gate")
-
-    assert {:ok, %{status: :committed, agent_revision: 1}} =
-             peer_call(a, InstanceManager, :call, [manager, key, signal])
-
-    assert {:ok, old} = peer_call(b, Jido, :resolve_agent, [@instance, address])
-    %{manager: manager, key: key, address: address, old: old, signal: signal}
-  end
+  setup c, do: ClusterPeers.visited_guest(c, @instance, :pid)
 
   test "a different participant acknowledges a retained result on the owner and unblocks the key", c do
     %{peer_a: a, peer_b: b, node_b: nb, manager: manager, key: key, address: address, signal: signal} = c
@@ -54,21 +21,19 @@ defmodule Jido.Cluster.InstanceManagerPeerTest do
 
     # Hold the worker at the idle check. A planned move must wait for the
     # acknowledgement to finish on this owner, including reactivation.
-    assert :ok = peer_call(b, :sys, :suspend, [c.old])
-    ack = Task.async(fn -> peer_call(a, Jido, :acknowledge_turn_result, [@instance, address, result.turn_id]) end)
-
-    try do
-      peer_eventually(fn -> match?({:ok, %{active: 1}}, peer_call(a, InstanceManager, :stats, [manager])) end)
-      assert {:error, :cluster_busy} = peer_call(a, InstanceManager, :reconfigure, [manager, 1, [c.node_a]])
-    after
-      assert :ok = peer_call(b, :sys, :resume, [c.old])
-    end
+    ack =
+      ClusterPeers.suspended(b, c.worker, fn ->
+        task = Task.async(fn -> peer_call(a, Jido, :acknowledge_turn_result, [@instance, address, result.turn_id]) end)
+        peer_eventually(fn -> match?({:ok, %{active: 1}}, peer_call(a, InstanceManager, :stats, [manager])) end)
+        assert {:error, :cluster_busy} = peer_call(a, InstanceManager, :reconfigure, [manager, 1, [c.node_a]])
+        task
+      end)
 
     assert :ok = Task.await(ack)
     assert {:error, :not_found} = peer_call(b, Jido, :turn_result, [@instance, address, result.turn_id])
     assert {:ok, restored} = peer_call(b, Jido, :resolve_agent, [@instance, address])
     assert node(restored) == nb
-    refute restored == c.old
+    refute restored == c.worker
     assert {:error, :not_found} = peer_call(a, Jido, :resolve_agent, [@instance, address])
     assert {:ok, %{agent_revision: 3}} = peer_call(a, Jido, :call, [@instance, address, next])
   end
@@ -77,7 +42,7 @@ defmodule Jido.Cluster.InstanceManagerPeerTest do
     %{peer_a: a, peer_b: b, node_a: na, manager: manager, key: key, address: address, signal: signal} = c
     assert {:ok, _, epoch} = peer_call(a, Jido.Instance.Mesh, :owner, [manager, address])
     assert {:ok, [^key]} = peer_call(a, InstanceManager, :reconfigure, [manager, 1, [na]])
-    refute peer_call(b, Process, :alive?, [c.old])
+    refute peer_call(b, Process, :alive?, [c.worker])
     assert {:error, :conflict} = peer_call(a, InstanceManager, :reconfigure, [manager, 1, [na]])
     assert {:ok, 2, [^na]} = peer_call(a, InstanceManager, :topology, [manager])
     opts = [turn_id: signal.id, result_handoff: true]
@@ -102,11 +67,10 @@ defmodule Jido.Cluster.InstanceManagerPeerTest do
     assert {:error, :not_found} = peer_call(a, InstanceManager, :owner_node, [manager, "missing"])
   end
 
-  @tag :automatic
+  @tag manager_opts: [failover: :automatic]
   test "an unplanned owner loss restores the keyed guest on the surviving node and evicts the lost node", c do
     %{peer_a: a, node_a: na, node_b: nb, manager: manager, key: key, address: address} = c
-    :ok = :peer.cast(c.peer_b, :erlang, :halt, [0])
-    peer_eventually(fn -> peer_call(a, InstanceManager, :topology, [manager]) == {:ok, 2, [na]} end)
+    ClusterPeers.lose_owner(c)
     assert {:error, :evicted_member} = peer_call(a, InstanceManager, :reconfigure, [manager, 2, [na, nb]])
     assert peer_call(a, InstanceManager, :owner_node, [manager, key]) == na
     signal = Jido.Signal.new!("park.visit", %{}, source: "/second-gate")

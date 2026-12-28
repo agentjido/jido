@@ -28,7 +28,7 @@ defmodule Jido.Persistence.Bedrock do
       not Keyword.keyword?(opts) ->
         {:error, "options must be a keyword list"}
 
-      Keyword.keys(opts) -- Enum.uniq(Keyword.keys(opts)) != [] ->
+      length(opts) != map_size(Map.new(opts)) ->
         {:error, "options must be unique"}
 
       Keyword.keys(opts) -- [:repo, :prefix] != [] ->
@@ -54,9 +54,9 @@ defmodule Jido.Persistence.Bedrock do
 
   @impl true
   def get(key, opts) when is_binary(key) and is_list(opts) do
-    repo = repo!(opts)
+    {repo, base} = settings!(opts)
 
-    case transact(repo, fn -> {:ok, repo.get(full(key, opts))} end) do
+    case transact(repo, fn -> {:ok, repo.get(base <> key)} end) do
       {:ok, nil} -> {:error, :not_found}
       {:ok, value} when is_binary(value) -> {:ok, value}
       {:error, _} = error -> error
@@ -64,65 +64,48 @@ defmodule Jido.Persistence.Bedrock do
   end
 
   @impl true
-  def put(key, value, opts) when is_binary(key) and is_binary(value) and is_list(opts) do
-    repo = repo!(opts)
+  def put(key, value, opts), do: write(key, :any, value, opts)
 
-    with :ok <- check_size(key, value, opts) do
-      transact(repo, fn -> repo.put(full(key, opts), value) end)
+  @impl true
+  def compare_and_swap(key, :not_found, value, opts), do: write(key, nil, value, opts)
+  def compare_and_swap(key, expected, value, opts) when is_binary(expected), do: write(key, expected, value, opts)
+
+  defp write(key, expected, value, opts) when is_binary(key) and is_binary(value) and is_list(opts) do
+    {repo, base} = settings!(opts)
+
+    cond do
+      byte_size(value) > @max_value -> {:error, {:rejected, :value_too_large}}
+      byte_size(base) + byte_size(key) > @max_key -> {:error, {:rejected, :key_too_large}}
+      true -> transact(repo, fn -> swap(repo, base <> key, expected, value) end)
     end
   end
 
-  @impl true
-  def compare_and_swap(key, expected, value, opts)
-      when is_binary(key) and (expected == :not_found or is_binary(expected)) and is_binary(value) and
-             is_list(opts) do
-    repo = repo!(opts)
-    stored = full(key, opts)
-
-    with :ok <- check_size(key, value, opts) do
-      transact(repo, fn -> swap(repo, stored, expected, value) end)
-    end
+  defp swap(repo, key, expected, value) do
+    if expected == :any or repo.get(key) == expected, do: repo.put(key, value), else: {:error, :conflict}
   end
 
   @impl true
   def delete(key, opts) when is_binary(key) and is_list(opts) do
-    repo = repo!(opts)
-    transact(repo, fn -> repo.clear(full(key, opts)) end)
+    {repo, base} = settings!(opts)
+    transact(repo, fn -> repo.clear(base <> key) end)
   end
 
   @impl true
   def scan(prefix, cursor, limit, opts)
       when is_binary(prefix) and (is_nil(cursor) or is_binary(cursor)) and is_integer(limit) and limit > 0 and
              is_list(opts) do
-    repo = repo!(opts)
-    base = Keyword.get(opts, :prefix, @default_prefix)
+    {repo, base} = settings!(opts)
     # A cursor is the last key returned, so the next page starts just after it.
     first = if cursor, do: base <> cursor <> <<0>>, else: base <> prefix
     range = {first, strinc(base <> prefix)}
 
-    with {:ok, entries} <- transact(repo, fn -> {:ok, Enum.to_list(repo.get_range(range, limit: limit + 1))} end) do
-      page =
-        for {stored, value} <- Enum.take(entries, limit),
-            do: {binary_part(stored, byte_size(base), byte_size(stored) - byte_size(base)), value}
+    read = fn -> {:ok, Enum.split(repo.get_range(range, limit: limit + 1), limit)} end
 
-      next = if length(entries) > limit, do: page |> List.last() |> elem(0)
+    with {:ok, {entries, rest}} <- transact(repo, read) do
+      page = Enum.map(entries, fn {<<^base::binary, key::binary>>, value} -> {key, value} end)
+
+      next = if rest != [], do: page |> List.last() |> elem(0)
       {:ok, page, next}
-    end
-  end
-
-  defp swap(repo, stored, expected, value) do
-    if matches?(repo.get(stored), expected), do: repo.put(stored, value), else: {:error, :conflict}
-  end
-
-  defp matches?(nil, :not_found), do: true
-  defp matches?(current, expected) when is_binary(current), do: current == expected
-  defp matches?(_, _), do: false
-
-  defp check_size(key, value, opts) do
-    cond do
-      byte_size(value) > @max_value -> {:error, {:rejected, :value_too_large}}
-      byte_size(full(key, opts)) > @max_key -> {:error, {:rejected, :key_too_large}}
-      true -> :ok
     end
   end
 
@@ -137,14 +120,12 @@ defmodule Jido.Persistence.Bedrock do
     error -> {:error, error}
   end
 
-  defp repo!(opts) do
+  defp settings!(opts) do
     case validate_options(opts) do
-      :ok -> Keyword.fetch!(opts, :repo)
+      :ok -> {Keyword.fetch!(opts, :repo), Keyword.get(opts, :prefix, @default_prefix)}
       {:error, reason} -> raise ArgumentError, "invalid Bedrock options: #{reason}"
     end
   end
-
-  defp full(key, opts), do: Keyword.get(opts, :prefix, @default_prefix) <> key
 
   # The smallest key greater than every key that starts with the given bytes.
   defp strinc(bytes) do

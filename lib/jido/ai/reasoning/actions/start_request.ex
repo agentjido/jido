@@ -35,10 +35,8 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
          {:ok, session} <-
            Projection.append(session, %{role: :user, content: params.input}, refs, now),
          {:ok, document} <- Session.encode_for_runic(session) do
-      review_tools =
-        if Map.get(params, :review_tools, false), do: selection.visible, else: selection.review
-
-      review_required = Map.get(params, :review_tools, false) or review_tools != []
+      review_all? = Map.get(params, :review_tools, false)
+      review_tools = if review_all?, do: selection.visible, else: selection.review
 
       turn = %{
         agent_state: turn_agent_state(agent_state, session_owner),
@@ -68,7 +66,7 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
         output_schema: Map.get(params, :output_schema),
         prompt_cache: Map.get(params, :prompt_cache, %{enabled: false}),
         stream: Map.get(params, :stream, false),
-        review_required: review_required,
+        review_required: review_all? or review_tools != [],
         review_tools: review_tools,
         review_id: nil,
         repair_instruction: nil,
@@ -123,7 +121,7 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
     do: {:error, :invalid_session}
 
   defp session(_state, context, now) do
-    agent_id = Map.get(context, :agent_id, Jido.Id.uuid7())
+    agent_id = Map.get_lazy(context, :agent_id, &Jido.Id.uuid7/0)
     {:ok, Session.new(id: "session:#{agent_id}", now: now), :agent}
   end
 

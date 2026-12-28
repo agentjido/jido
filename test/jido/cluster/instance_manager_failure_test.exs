@@ -1,5 +1,4 @@
 defmodule Jido.Cluster.InstanceManagerFailureTest do
-  use ExUnit.Case, async: true
   use Covenant.Case, component: "jido.instance", async: true
 
   import Jido.Test.Eventually
@@ -38,7 +37,7 @@ defmodule Jido.Cluster.InstanceManagerFailureTest do
     manager = start_supervised!({InstanceManager, opts}, id: :manager)
     start_supervised!({Jido, InstanceManager.options(manager)}, id: :jido)
     assert {:ok, address} = InstanceManager.create(manager, "guest", ClusterGuest)
-    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(manager, "guest", visit())
+    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(manager, "guest", ClusterGuest.visit())
     assert {:ok, pid} = Jido.resolve_agent(opts[:name], address)
     :ok = stop_supervised(:manager)
     eventually(fn -> not Process.alive?(pid) end)
@@ -51,11 +50,10 @@ defmodule Jido.Cluster.InstanceManagerFailureTest do
     start_supervised!({Jido, InstanceManager.options(manager)}, id: :jido)
     assert {:ok, address} = InstanceManager.create(manager, "guest", ClusterGuest)
     assert {:ok, pid} = InstanceManager.get(manager, "guest")
+    monitor = Process.monitor(pid)
     :ok = stop_supervised(:manager)
-    Process.sleep(200)
+    refute_receive {:DOWN, ^monitor, :process, ^pid, _}, 200
     assert Process.alive?(pid)
     assert {:ok, ^pid} = Jido.resolve_agent(opts[:name], address)
   end
-
-  defp visit, do: Jido.Signal.new!("park.visit", %{}, source: "/gate")
 end

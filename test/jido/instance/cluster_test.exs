@@ -1,5 +1,4 @@
 defmodule Jido.Instance.ClusterTest do
-  use ExUnit.Case, async: true
   use Covenant.Case, component: "jido.instance", async: true
 
   alias Jido.Agent.Address
@@ -43,6 +42,21 @@ defmodule Jido.Instance.ClusterTest do
     if not Node.alive?() do
       assert {:error, %Jido.Error.ValidationError{}} =
                Options.validate(name: __MODULE__, namespace: "tickets", cluster: [home: :home@host])
+    end
+  end
+
+  @tag obligation: "jido.instance.I17"
+  test "a participant can only monitor the Mesh used by its store" do
+    authority = self()
+    gateway = {Jido.Instance.Mesh.Gateway, authority: authority}
+    native = [store: gateway, execution_layout: :native, execution_compression: true]
+
+    for store <- [gateway, native] do
+      assert {:ok, %{mesh: ^authority, on_authority_loss: :stop}} =
+               Cluster.validate([mesh: authority, on_authority_loss: :stop], "tickets", store)
+
+      assert {:error, %Jido.Error.ValidationError{}} =
+               Cluster.validate([mesh: Process.whereis(:init), on_authority_loss: :stop], "tickets", store)
     end
   end
 

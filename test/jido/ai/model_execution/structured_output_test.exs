@@ -35,20 +35,22 @@ defmodule Jido.AI.StructuredOutputTest do
              AI.generate_object("fixture:vote", "Vote", @vote, generate_object: fn _, _, _, _ -> {:error, :timeout} end)
   end
 
-  test "a malformed nested list is an invalid answer, including during recording" do
+  test "malformed replies stay private during inference and recording" do
     alias Jido.Plugin.InferenceRecording
-    object = %{verdict: "yes", evidence: [%{id: 1} | :invalid]}
-    assert {:error, :invalid_object_response} = answer(object)
 
-    assert {:ok, {:error, :invalid_object_response}, tape} =
-             InferenceRecording.record(fn session ->
-               AI.generate_object("fixture:review", "Vote", @vote,
-                 recording: {session, "review"},
-                 generate_object: fn _, _, _, _ -> {:ok, %{object: object}} end
-               )
-             end)
-
-    refute Jason.encode!(tape) =~ "verdict"
+    for object <- [
+          %{verdict: "yes", evidence: [%{id: 1} | :invalid]},
+          %{verdict: <<255>>},
+          %{"verdict" => "yes", verdict: "no"},
+          %{verdict: self()}
+        ] do
+      error = {:error, :invalid_object_response}
+      assert AI.StructuredOutput.encode_object(object) == error
+      assert answer(object) == error
+      assert {:ok, ^error, tape} = InferenceRecording.record(&answer(object, @vote, recording: {&1, "review"}))
+      refute Jason.encode!(tape) =~ "verdict"
+      assert {:ok, ^error} = InferenceRecording.replay(tape, &answer(object, @vote, recording: {&1, "review"}))
+    end
   end
 
   test "ambiguous local bindings and provider options fail before dispatch" do
@@ -60,7 +62,6 @@ defmodule Jido.AI.StructuredOutputTest do
 
   test "rejects extra keys, ambiguous names and wrong wire types at any depth" do
     for invalid <- [
-          %{"verdict" => "yes", verdict: "no"},
           %{verdict: "no", ignored: true},
           %{verdict: "no", evidence: [%{id: 1, extra: true}]},
           %{verdict: "no", evidence: [%{id: "42"}]}
@@ -78,12 +79,17 @@ defmodule Jido.AI.StructuredOutputTest do
     end
   end
 
-  test "an inference binding cannot fall through to an unbound operation" do
-    assert {:error, :bound_object_call_unsupported} =
-             AI.generate_object("fixture:review", "Vote", @vote,
-               context: %{jido_ai_inference_binding: {"tenant", 1}},
-               generate_object: fn _, _, _, _ -> flunk("unbound operation") end
-             )
+  test "invalid bindings and operations cannot fall through to an unbound client" do
+    never = fn _, _, _, _ -> flunk("unbound operation") end
+
+    for {context, operation, reason} <- [
+          {%{jido_ai_inference_binding: {"tenant", 1}}, never, :bound_object_call_unsupported},
+          {nil, never, :invalid_action_context},
+          {%{jido_ai_inference_client: nil}, nil, :invalid_object_operation}
+        ] do
+      assert {:error, ^reason} =
+               AI.generate_object("fixture:review", "Vote", @vote, context: context, generate_object: operation)
+    end
   end
 
   test "the configured ReqLLM client sends the schema to the Ollama endpoint" do
@@ -140,7 +146,10 @@ defmodule Jido.AI.StructuredOutputTest do
     assert {:ok, %{object: %{answer: %{"id" => "text"}}}} = answer(%{"answer" => %{"id" => "text"}}, schema)
 
     schema = Joi.object(%{answer: Joi.lazy(fn -> Joi.object(%{name: Joi.string()}) end)})
+    assert {:ok, wire} = AI.StructuredOutput.json_schema(schema)
+    assert wire["properties"]["answer"]["additionalProperties"] == false
     assert {:ok, %{object: %{answer: %{name: "A"}}}} = answer(%{"answer" => %{"name" => "A"}}, schema)
+    assert {:error, _} = answer(%{"answer" => %{"name" => "A", "extra" => true}}, schema)
 
     schema = Joi.object(%{answer: Joi.map_set(Joi.object(%{name: Joi.string()}), coerce: true)})
     assert {:ok, %{object: %{answer: names}}} = answer(%{"answer" => [%{"name" => "A"}]}, schema)
@@ -159,9 +168,8 @@ defmodule Jido.AI.StructuredOutputTest do
     assert {:error, _} = answer(put_in(data, ["pair", "extra"], 3), schema)
   end
 
-  defp answer(value), do: answer(value, @vote)
-
-  defp answer(value, schema) do
-    AI.generate_object("fixture:review", "Vote", schema, generate_object: fn _, _, _, _ -> {:ok, %{object: value}} end)
+  defp answer(value, schema \\ @vote, opts \\ []) do
+    generate = fn _, _, _, _ -> {:ok, %{object: value}} end
+    AI.generate_object("fixture:review", "Vote", schema, [generate_object: generate] ++ opts)
   end
 end

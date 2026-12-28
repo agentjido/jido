@@ -41,6 +41,8 @@ defmodule Jido.Flow.Builder do
 
   alias Jido.Flow.Ref
 
+  @list_results [:map, :parallel]
+
   @opaque t :: %__MODULE__{attrs: map(), nodes: [map()], last_over: atom() | nil}
   @type name :: atom() | String.t()
   @enforce_keys [:attrs]
@@ -55,15 +57,11 @@ defmodule Jido.Flow.Builder do
 
   @doc "Pass the preceding output to an Action. The first step gets the entire input."
   @spec step(t(), name(), module(), keyword()) :: t()
-  def step(builder, name, action, opts \\ []) do
-    add(builder, name, :step, opts, [params: previous(builder)], %{action: action})
-  end
+  def step(builder, name, action, opts \\ []), do: call(builder, name, :step, opts, [], %{action: action})
 
   @doc "Call a child Flow module. Use `scope/3` for nested Flow values."
   @spec subflow(t(), name(), module(), keyword()) :: t()
-  def subflow(builder, name, flow, opts \\ []) do
-    add(builder, name, :subflow, opts, [params: previous(builder)], %{flow: flow})
-  end
+  def subflow(builder, name, flow, opts \\ []), do: call(builder, name, :subflow, opts, [], %{flow: flow})
 
   @doc """
   Map an Action over a collection. Set `:over` to an input key, a list, a
@@ -77,13 +75,14 @@ defmodule Jido.Flow.Builder do
   """
   @spec map(t(), name(), module(), keyword()) :: t()
   def map(builder, name, action, opts \\ []) do
-    collection(builder, :map, name, action, opts, [:on_error, :shared])
+    collection(builder, name, :map, {:action, action}, options(opts, [:over, :params, :on_error, :shared]))
   end
 
   @doc "Fold items with an Action or a built Flow from `:over` in order. The accumulator starts at `:initial`, which defaults to `%{}`."
   @spec reduce(t(), name(), module() | Jido.Flow.t(), keyword()) :: t()
-  def reduce(builder, name, action, opts \\ []) do
-    collection(builder, :reduce, name, action, opts, initial: %{})
+  def reduce(builder, name, body, opts \\ []) do
+    target = if is_struct(body, Jido.Flow), do: :flow, else: :action
+    collection(builder, name, :reduce, {target, body}, options(opts, [:over, :params, initial: %{}]))
   end
 
   @doc """
@@ -98,11 +97,13 @@ defmodule Jido.Flow.Builder do
   """
   @spec choice(t(), name(), keyword()) :: t()
   def choice(builder, name, opts) do
+    params = previous(builder)
+
     fields =
       opts
       |> options([:options, :fallback])
-      |> calls(:options, builder)
-      |> Map.update(:fallback, nil, &default_params(&1, builder))
+      |> calls(:options, params)
+      |> Map.update(:fallback, nil, &default_params(&1, params))
 
     append(builder, name, :choice, fields)
   end
@@ -113,20 +114,13 @@ defmodule Jido.Flow.Builder do
   """
   @spec parallel(t(), name(), keyword()) :: t()
   def parallel(builder, name, opts) do
-    fields = opts |> options([:actions, :on_error]) |> calls(:actions, builder)
+    fields = opts |> options([:actions, :on_error]) |> calls(:actions, previous(builder))
     append(builder, name, :parallel, fields)
   end
 
   @doc "Race nested Flow values. Accepts :branches, :condition, :on_failure and :params."
   @spec scope(t(), name(), keyword()) :: t()
-  def scope(builder, name, opts) do
-    add(builder, name, :scope, opts, [
-      :branches,
-      :on_failure,
-      :condition,
-      params: previous(builder)
-    ])
-  end
+  def scope(builder, name, opts), do: call(builder, name, :scope, opts, [:branches, :on_failure, :condition])
 
   @doc """
   Loop with :action or :flow. A Flow can be a module or a built value.
@@ -155,15 +149,11 @@ defmodule Jido.Flow.Builder do
 
   @doc "Run a :decision Action and an :expander Action within the current execution."
   @spec invoke(t(), name(), keyword()) :: t()
-  def invoke(builder, name, opts) do
-    add(builder, name, :invoke, opts, [:decision, :expander, params: previous(builder)])
-  end
+  def invoke(builder, name, opts), do: call(builder, name, :invoke, opts, [:decision, :expander])
 
   @doc "End a root Flow with a :selector that returns a successor instruction."
   @spec handoff(t(), name(), keyword()) :: t()
-  def handoff(builder, name, opts) do
-    add(builder, name, :handoff, opts, [:selector, params: previous(builder)])
-  end
+  def handoff(builder, name, opts), do: call(builder, name, :handoff, opts, [:selector])
 
   @doc "Wait :after_ms milliseconds. Like other waits, follows the last node unless :needs is set."
   @spec timer(t(), name(), keyword()) :: t()
@@ -208,11 +198,12 @@ defmodule Jido.Flow.Builder do
 
     builder.attrs
     |> Map.put(:components, Enum.reverse(builder.nodes))
-    |> Map.put_new(:output, previous(builder))
+    |> Map.put_new_lazy(:output, fn -> previous(builder) end)
   end
 
-  defp add(builder, name, kind, opts, fields, fixed \\ %{}) do
-    append(builder, name, kind, Map.merge(fixed, options(opts, fields)))
+  defp call(builder, name, kind, opts, fields, fixed \\ %{}) do
+    fields = options(opts, fields ++ [params: previous(builder)])
+    append(builder, name, kind, Map.merge(fixed, fields))
   end
 
   defp options(opts, fields), do: opts |> Keyword.validate!([:needs, :meta] ++ fields) |> Map.new()
@@ -227,27 +218,22 @@ defmodule Jido.Flow.Builder do
     %{builder | nodes: [node | builder.nodes], last_over: key}
   end
 
-  defp calls(opts, key, builder) do
+  defp calls(opts, key, params) do
     Map.update(opts, key, [], fn
       entries when is_list(entries) ->
-        if List.improper?(entries), do: entries, else: Enum.map(entries, &default_params(&1, builder))
+        if List.improper?(entries), do: entries, else: Enum.map(entries, &default_params(&1, params))
 
       invalid ->
         invalid
     end)
   end
 
-  defp default_params(%{} = call, builder) when not is_struct(call), do: Map.put_new(call, :params, previous(builder))
+  defp default_params(%{} = call, params) when not is_struct(call), do: Map.put_new(call, :params, params)
   defp default_params(invalid, _), do: invalid
 
   defp wait(builder, name, kind, opts, fields) do
-    needs =
-      case builder.nodes do
-        [] -> []
-        [prev | _] -> [prev.name]
-      end
-
-    add(builder, name, kind, Keyword.put_new(opts, :needs, needs), fields)
+    needs = for prev <- Enum.take(builder.nodes, 1), do: prev.name
+    append(builder, name, kind, Map.put_new(options(opts, fields), :needs, needs))
   end
 
   defp termination(fields) do
@@ -268,37 +254,33 @@ defmodule Jido.Flow.Builder do
     end
   end
 
-  defp collection(builder, kind, name, action, opts, fields) do
-    {over, opts} = opts |> options([:over, :params] ++ fields) |> Map.pop(:over)
-    {source, key} = source(builder, over)
-
-    params =
-      case builder.nodes do
-        [] -> %{item: Ref.item()}
-        [%{kind: prev} | _] when prev in [:map, :parallel] -> %{item: Ref.item()}
-        _ -> %{item: Ref.item(), shared: previous(builder)}
-      end
-
-    params = if kind == :reduce, do: Map.put(params, :acc, Ref.accumulator()), else: params
-    target = if kind == :reduce and is_struct(action, Jido.Flow), do: :flow, else: :action
-    fields = Map.merge(%{target => action, collection: source, params: params}, bind_shared(opts))
-    append(builder, name, kind, fields, key)
+  defp collection(builder, name, kind, {target, body}, opts) do
+    {source, key} = source(builder, Map.get(opts, :over))
+    call = %{target => body, collection: source, params: bindings(opts, builder, kind)}
+    append(builder, name, kind, Map.merge(Map.drop(opts, [:over, :shared]), call), key)
   end
 
-  defp bind_shared(%{shared: _, params: _}),
+  defp bindings(%{shared: _, params: _}, _, _),
     do: raise(ArgumentError, "use :shared with the default item binding or :params to replace all bindings")
 
-  defp bind_shared(%{shared: shared} = opts),
-    do: opts |> Map.delete(:shared) |> Map.put(:params, %{item: Ref.item(), shared: shared})
+  defp bindings(%{params: params}, _, _), do: params
+  defp bindings(%{shared: shared}, _, :map), do: %{item: Ref.item(), shared: shared}
 
-  defp bind_shared(opts), do: opts
+  defp bindings(_, builder, kind) do
+    params = if kind == :reduce, do: %{item: Ref.item(), acc: Ref.accumulator()}, else: %{item: Ref.item()}
+
+    case builder.nodes do
+      [%{kind: prev} | _] when prev not in @list_results -> Map.put(params, :shared, previous(builder))
+      _ -> params
+    end
+  end
 
   defp source(_, %Ref{} = ref), do: {ref, nil}
   defp source(_, %Jido.Expr.Operation{} = expr), do: {expr, nil}
   defp source(_, items) when is_list(items), do: {items, nil}
 
   defp source(%{nodes: [%{kind: kind, name: name} | _], last_over: key}, over)
-       when kind in [:map, :parallel] and (is_nil(over) or over == key),
+       when kind in @list_results and (is_nil(over) or over == key),
        do: {Ref.result(name), key}
 
   defp source(_, key) when is_atom(key) and key not in [nil, true, false],
@@ -312,7 +294,7 @@ defmodule Jido.Flow.Builder do
 
   defp previous(%{nodes: []}), do: Ref.input([])
 
-  defp previous(%{nodes: [%{kind: kind, name: name} | _]}) when kind in [:map, :parallel],
+  defp previous(%{nodes: [%{kind: kind, name: name} | _]}) when kind in @list_results,
     do: %{name => Ref.result(name)}
 
   defp previous(%{nodes: [%{name: name} | _]}), do: Ref.result(name)

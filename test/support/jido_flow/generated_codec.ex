@@ -76,8 +76,7 @@ defmodule Jido.Test.Flow.GeneratedCodec do
 
   defp collect_components(values, components) do
     Enum.reduce(components, values, fn {_name, node}, acc ->
-      acc = Enum.reduce(Component.calls(node), acc, &collect_target/2)
-      acc = Enum.reduce(Component.inline_flows(node), acc, &collect_flow/2)
+      acc = Enum.reduce(Component.executable_targets(node), acc, &collect_target/2)
       acc = Enum.reduce(Component.values(node), acc, &collect_expression(&2, &1))
       acc = collect_expression(acc, node.meta)
 
@@ -88,10 +87,8 @@ defmodule Jido.Test.Flow.GeneratedCodec do
     end)
   end
 
-  defp collect_target({_role, %{target: %Flow{} = body}, _params}, values), do: collect_flow(body, values)
-
-  defp collect_target({_role, instruction, _params}, values),
-    do: add(values, instruction.kind, instruction.target)
+  defp collect_target({:flow, %Flow{} = body}, values), do: collect_flow(body, values)
+  defp collect_target({kind, target}, values), do: add(values, kind, target)
 
   defp collect_expression(values, expression) do
     reducer = fn

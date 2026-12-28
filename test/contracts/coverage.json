@@ -3454,9 +3454,9 @@
           "status": "active",
           "testable": true,
           "tests": [
-            "test a malformed nested list is an invalid answer, including during recording",
             "test ambiguous local bindings and provider options fail before dispatch",
-            "test an inference binding cannot fall through to an unbound operation",
+            "test invalid bindings and operations cannot fall through to an unbound client",
+            "test malformed replies stay private during inference and recording",
             "test model errors, invalid replies and indecision have separate results",
             "test one operation receives a closed schema and returns typed values and reported usage",
             "test only accepts typed object schemas before inference",
@@ -3469,47 +3469,53 @@
         "jido.ai.structured_calls.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 14,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a client exception, throw or exit releases its permit and counts exactly once",
             "test a failed or malformed attempt counts and does not become a vote",
-            "test a killed participant leaves unknown spend and releases its permit",
             "test a total alone can be reported as an integer string but a partial count is insufficient",
+            "test abandoned calls release every permit and retain unknown spend",
             "test an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options",
             "test closing a scope does not send an EXIT to a trapping host",
             "test in-flight calls can cross a token limit and both charges remain visible",
+            "test invalid cache groups cannot subtract a previous write",
             "test invalid totals cannot refund earlier work or admit another call",
             "test one concurrent caller can claim the last attempt and no client runs under the lock",
+            "test reporting flags cannot replace a missing counter, but measured zero is valid",
             "test the shorter timeout applies and the run deadline prevents a later call",
             "test token and cost limits use the sum of completed calls and identify the limit",
-            "test unknown cost stops paid work but a reported zero is valid",
-            "test unreported input tokens cannot be treated as a zero charge"
+            "test unknown cost stops paid work but a reported zero is valid"
           ]
         },
         "jido.ai.structured_calls.I3": {
           "failing": 0,
           "kind": "security",
-          "passing": 6,
+          "passing": 8,
           "status": "active",
           "testable": true,
           "tests": [
             "test a projection cannot substitute an old lifecycle or mark the task as already sent",
             "test a replacement Session receives only completed public exchanges and sends each once",
             "test a task alone never reads an Agent or imports an earlier ballot",
+            "test an allowed callback must still return a complete context with a valid message list",
             "test denied reads stop the call and a profile cannot smuggle in a private transcript",
             "test granted evidence cannot replace the profile or forward private message metadata",
+            "test invalid options stop composition before recall",
             "test two profiles share the transcript while each call selects its own granted projection"
           ]
         },
         "jido.ai.structured_calls.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 14,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a malformed reply still consumes its reported usage on replay",
             "test a provider that did not report usage stays unmetered",
+            "test an interrupted or duplicate call cannot leave a usable recording",
             "test an unbound call cannot replay a legacy text fixture with unknown account provenance",
             "test cache hits, writes and tool counts survive a JSON round trip",
             "test changing only the prompt, model, options or schema fails without leaking the changed value",
@@ -4686,7 +4692,7 @@
         "jido.execution.action_boundary.I5": {
           "failing": 0,
           "kind": "functional",
-          "passing": 22,
+          "passing": 23,
           "status": "active",
           "testable": true,
           "tests": [
@@ -4702,6 +4708,7 @@
             "test caller Instruction metadata does not select Flow execution behavior",
             "test compile/2 lowers an Action to its canonical one-step Flow",
             "test each speaker sees the last state and a pass leaves the accumulator intact",
+            "test effects keep their order within each item and across iterations",
             "test every component kind rebuilds from its build log and returns the same result",
             "test failures retain the nested step, iteration and item",
             "test independent branches join through Runic readiness",
@@ -4782,12 +4789,13 @@
         "jido.execution.action_boundary.I9": {
           "failing": 0,
           "kind": "functional",
-          "passing": 9,
+          "passing": 10,
           "status": "active",
           "testable": true,
           "tests": [
             "test a nested reduce keeps the failing cell position",
             "test each speaker sees the last state and a pass leaves the accumulator intact",
+            "test effects keep their order within each item and across iterations",
             "test failures retain the nested step, iteration and item",
             "test inline bodies cannot suspend or hide a malformed definition",
             "test inspection and identity include the steps in both bodies",
@@ -5256,17 +5264,19 @@
         "jido.flow.builder.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 14,
+          "passing": 16,
           "status": "active",
           "testable": true,
           "tests": [
             "test Jido can stop on an item failure or return individual errors",
+            "test a Map after Parallel uses its results unless an input key selects a different list",
             "test a bounded loop can stop early or fail at its limit",
             "test a repeated key, an omitted source and a result reference all use the updated items",
             "test a shared binding and replacement parameters are mutually exclusive",
             "test builder option errors point to the offending operation",
             "test explicit inputs bypass the previous map and different keys stay independent",
             "test explicit parameters replace defaults and preserve control edges",
+            "test explicit shared data replaces the preceding result even when false or nil",
             "test invalid conditions, waits, cycles, targets and terminal edges stay visible",
             "test native validation handles empty graphs, duplicate names and unknown references",
             "test one definition can branch at authoring time and end in either a list or a fold",
@@ -5448,12 +5458,13 @@
         "jido.instance.I13": {
           "failing": 0,
           "kind": "functional",
-          "passing": 5,
+          "passing": 6,
           "status": "active",
           "testable": true,
           "tests": [
             "test a failed move leaves the version, activation grant and record intact",
             "test a move cannot publish before every old owner confirms the stop",
+            "test a planned move freezes registration and advances only the keys that move",
             "test automatic placement requires an explicit mode and connected members",
             "test draining an Address blocks execution writes and deletes but preserves checkpoint reads",
             "test rendezvous ranking depends on the set and moves only keys won by a joining node"
@@ -5475,35 +5486,39 @@
         "jido.instance.I15": {
           "failing": 0,
           "kind": "functional",
-          "passing": 4,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a cast commits on the owner and keeps the admission until its Turn ends",
             "test a manager is reachable by name on its node and on each participant",
             "test get, whereis and stop manage the resident activation and keep the saved state",
-            "test stats count the keys each owner holds"
+            "test stats count the keys each owner holds",
+            "test the owner replies once to a cast and rejects a stale grant before delivery"
           ]
         },
         "jido.instance.I16": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 5,
           "status": "active",
           "testable": true,
           "tests": [
             "test a fixed catalogue still rejects unknown keys and invalid encoders fail at start",
             "test a key encoder maps application terms to stable IDs and rejects collisions",
+            "test a planned move freezes registration and advances only the keys that move",
+            "test catalogue recovery crosses page boundaries and ignores unrelated and malformed keys",
             "test create admits new keys and a new authority recovers them from the Store"
           ]
         },
         "jido.instance.I17": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a participant can only monitor the Mesh used by its store",
             "test a participant stops its activations when its authority goes away",
             "test a participant without the option keeps its activations when the authority goes away",
             "test failure options are validated and only an opted-in authority tells participants to stop"

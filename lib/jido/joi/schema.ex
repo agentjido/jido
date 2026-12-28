@@ -311,15 +311,9 @@ defmodule Jido.Joi.Schema do
     end
   end
 
-  defp rewrite_struct_unknown_keys(value, mode) do
-    fields =
-      value
-      |> Map.from_struct()
-      |> Map.new(fn {key, child} -> {key, rewrite_unknown_keys(child, mode)} end)
-
-    value
-    |> then(&struct!(&1.__struct__, fields))
-    |> put_unknown_keys_if_supported(mode)
+  defp rewrite_struct_unknown_keys(%module{} = value, mode) do
+    fields = value |> Map.from_struct() |> rewrite_unknown_keys(mode)
+    module |> struct!(fields) |> put_unknown_keys_if_supported(mode)
   end
 
   defp put_unknown_keys_if_supported(%Zoi.Types.DiscriminatedUnion{} = schema, :json),
@@ -331,14 +325,9 @@ defmodule Jido.Joi.Schema do
 
   defp put_unknown_keys_if_supported(schema, :json), do: put_unknown_keys_if_supported(schema, :error)
 
-  defp put_unknown_keys_if_supported(%Zoi.Types.Map{} = schema, mode),
-    do: %{schema | unrecognized_keys: mode}
-
-  defp put_unknown_keys_if_supported(%Zoi.Types.Struct{} = schema, mode),
-    do: %{schema | unrecognized_keys: mode}
-
-  defp put_unknown_keys_if_supported(%Zoi.Types.Keyword{} = schema, mode),
-    do: %{schema | unrecognized_keys: mode}
+  defp put_unknown_keys_if_supported(%type{} = schema, mode)
+       when type in [Zoi.Types.Map, Zoi.Types.Struct, Zoi.Types.Keyword],
+       do: %{schema | unrecognized_keys: mode}
 
   defp put_unknown_keys_if_supported(schema, _mode), do: schema
 

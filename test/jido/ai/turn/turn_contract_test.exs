@@ -1006,13 +1006,7 @@ defmodule Jido.AI.Turn.ContractTest do
 
     for {finish_reason, expected} <- reasons do
       assert {:ok, %{allowed: false, reason: ^expected}} =
-               GuardOutput.run(
-                 %{
-                   turn: turn,
-                   outcome: %{kind: :final_answer, text: "answer", finish_reason: finish_reason}
-                 },
-                 %{}
-               )
+               guard_final_output(turn, "answer", finish_reason: finish_reason)
     end
   end
 
@@ -1021,10 +1015,8 @@ defmodule Jido.AI.Turn.ContractTest do
     turn = %{tool_requirement: :optional, tool_rounds: 0, tools: [], output_schema: %{"type" => "object"}}
 
     for object <- [%{notes: ["private" | :bad]}, %{"vote" => "private", vote: "approve"}] do
-      outcome = %{kind: :final_answer, text: "", output: object, finish_reason: :stop}
-
       assert {:ok, %{allowed: false, reason: "model output does not match the required schema"}} =
-               GuardOutput.run(%{turn: turn, outcome: outcome}, %{})
+               guard_final_output(turn, "", output: object)
     end
   end
 
@@ -1044,49 +1036,39 @@ defmodule Jido.AI.Turn.ContractTest do
     assert {:ok, %{allowed: false, reason: "model output is missing required structured data"}} =
              guard_final_output(%{optional | output_schema: %{}}, "answer")
 
+    for text <- [" \n ", nil, :invalid, %{}] do
+      assert {:ok, %{allowed: false, reason: "model output is empty"}} = guard_final_output(optional, text)
+    end
+
+    outcome = %{kind: :final_answer, finish_reason: :stop}
+
     assert {:ok, %{allowed: false, reason: "model output is empty"}} =
-             guard_final_output(optional, " \n ")
+             GuardOutput.run(%{turn: optional, outcome: outcome}, %{})
 
-    assert {:ok, %{allowed: true, reason: ""}} =
-             guard_final_output(optional, String.duplicate("x", 32_000))
-
-    assert {:ok, %{allowed: false, reason: "model output is longer than 32000 characters"}} =
-             guard_final_output(optional, String.duplicate("x", 32_001))
+    assert {:ok, %{allowed: true}} =
+             GuardOutput.run(%{turn: optional, outcome: Map.put(outcome, :output, %{"value" => 1})}, %{})
 
     limited = Map.put(optional, :max_output_chars, 100)
 
-    assert {:ok, %{allowed: true, reason: ""}} =
-             guard_final_output(limited, String.duplicate("x", 100))
+    for {turn, limit} <- [{optional, 32_000}, {limited, 100}], character <- ["x", "é"] do
+      boundary = String.duplicate(character, limit)
+      reason = "model output is longer than #{limit} characters"
+      assert {:ok, %{allowed: true, reason: ""}} = guard_final_output(turn, boundary)
+      assert {:ok, %{allowed: false, reason: ^reason}} = guard_final_output(turn, boundary <> character)
+    end
 
     assert {:ok, %{allowed: false, reason: "model output is longer than 100 characters"}} =
-             guard_final_output(limited, String.duplicate("x", 101))
+             guard_final_output(limited, "short", output: %{"value" => String.duplicate("x", 101)})
 
-    assert {:ok, %{allowed: false, reason: "model output is longer than 100 characters"}} =
-             GuardOutput.run(
-               %{
-                 turn: limited,
-                 outcome: %{
-                   kind: :final_answer,
-                   text: "short",
-                   output: %{"value" => String.duplicate("x", 101)},
-                   finish_reason: :stop
-                 }
-               },
-               %{}
-             )
+    assert {:ok, %{allowed: false, reason: "one model response can contain at most 4 tool calls"}} =
+             guard_tool_output(optional, List.duplicate(%{}, 5))
 
     calls = for index <- 1..4, do: tool_call("call-#{index}", "add", %{left: index, right: 1})
     assert {:ok, %{allowed: true, reason: ""}} = guard_tool_output(%{optional | tools: [Add]}, calls)
 
     for finish_reason <- [nil, :stop, :tool_calls] do
       assert {:ok, %{allowed: true, reason: ""}} =
-               GuardOutput.run(
-                 %{
-                   turn: optional,
-                   outcome: %{kind: :final_answer, text: "answer", finish_reason: finish_reason}
-                 },
-                 %{}
-               )
+               guard_final_output(optional, "answer", finish_reason: finish_reason)
     end
   end
 
@@ -1097,11 +1079,9 @@ defmodule Jido.AI.Turn.ContractTest do
     )
   end
 
-  defp guard_final_output(turn, text) do
-    GuardOutput.run(
-      %{turn: turn, outcome: %{kind: :final_answer, text: text, finish_reason: :stop}},
-      %{}
-    )
+  defp guard_final_output(turn, text, opts \\ []) do
+    outcome = Map.merge(%{kind: :final_answer, text: text, finish_reason: :stop}, Map.new(opts))
+    GuardOutput.run(%{turn: turn, outcome: outcome}, %{})
   end
 
   defp request_params do

@@ -3,35 +3,19 @@ defmodule Jido.Test.Persistence.BedrockRepo do
   # An in-memory stand-in for a `Bedrock.Repo` module. Transactions are
   # serialized, buffer their writes and commit them only when the function
   # returns `:ok` or `{:ok, result}`, as Bedrock's serializable transactions do.
+  use Agent
 
   @table __MODULE__
   @buffer {__MODULE__, :writes}
 
-  def child_spec(_) do
-    %{id: __MODULE__, start: {__MODULE__, :start_link, []}}
-  end
-
-  def start_link do
-    parent = self()
-
-    pid =
-      spawn_link(fn ->
-        :ets.new(@table, [:ordered_set, :public, :named_table])
-        send(parent, {__MODULE__, :ready})
-        Process.sleep(:infinity)
-      end)
-
-    receive do
-      {__MODULE__, :ready} -> {:ok, pid}
-    end
-  end
+  def start_link(_opts), do: Agent.start_link(fn -> :ets.new(@table, [:ordered_set, :public, :named_table]) end)
 
   def transact(fun) do
     :global.trans({{__MODULE__, :tx}, self()}, fn -> run(fun) end, [node()])
   end
 
   defp run(fun) do
-    Process.put(@buffer, [])
+    Process.put(@buffer, %{})
 
     try do
       result = fun.()
@@ -45,36 +29,19 @@ defmodule Jido.Test.Persistence.BedrockRepo do
   end
 
   defp commit do
-    for write <- Enum.reverse(Process.get(@buffer)) do
-      case write do
-        {:put, key, value} -> :ets.insert(@table, {key, value})
-        {:clear, key} -> :ets.delete(@table, key)
-      end
-    end
+    Enum.each(Process.get(@buffer), fn
+      {key, nil} -> :ets.delete(@table, key)
+      pair -> :ets.insert(@table, pair)
+    end)
   end
 
   def rollback(reason), do: throw({__MODULE__, :rollback, reason})
 
-  def get(key) do
-    case Enum.find(Process.get(@buffer, []), &(elem(&1, 1) == key)) do
-      {:put, ^key, value} -> value
-      {:clear, ^key} -> nil
-      nil -> stored(key)
-    end
-  end
+  def get(key), do: Map.get_lazy(Process.get(@buffer, %{}), key, fn -> :ets.lookup_element(@table, key, 2, nil) end)
+  def clear(key), do: put(key, nil)
 
-  defp stored(key) do
-    case :ets.lookup(@table, key) do
-      [{^key, value}] -> value
-      [] -> nil
-    end
-  end
-
-  def put(key, value), do: buffer({:put, key, value})
-  def clear(key), do: buffer({:clear, key})
-
-  defp buffer(write) do
-    Process.put(@buffer, [write | Process.get(@buffer)])
+  def put(key, value) do
+    Process.put(@buffer, Map.put(Process.get(@buffer), key, value))
     :ok
   end
 

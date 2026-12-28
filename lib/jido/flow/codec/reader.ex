@@ -49,10 +49,10 @@ defmodule Jido.Flow.Codec.Reader do
   defp envelope(_document), do: failure("stored Flow document type must be jido.flow", ["type"])
 
   defp record(%{} = values, fields, registry, stored, canonical) when not is_struct(values) do
-    known = Map.new(fields, fn {field, _} -> {Atom.to_string(field), field} end)
-    unknown = Map.drop(values, Map.keys(known))
+    names = Keyword.keys(fields)
+    unknown = Map.drop(values, Enum.map(names, &Atom.to_string/1))
 
-    with :ok <- reject_field_keys(unknown, [:kind | Keyword.keys(fields)], stored) do
+    with :ok <- reject_field_keys(unknown, [:kind | names], stored) do
       {values, paths} =
         Enum.reduce(fields, {unknown, %{canonical => stored}}, fn {field, type}, {result, paths} ->
           read_field({field, type}, values, {result, paths}, registry, stored, canonical)
@@ -122,17 +122,10 @@ defmodule Jido.Flow.Codec.Reader do
   defp field(:state, value, registry, stored, canonical),
     do: record(value, Component.state_fields(), registry, stored, canonical)
 
-  defp field(type, values, registry, stored, canonical) when type in [:wait_options, :options],
-    do: sequence(values, &record(&1, option_fields(type), registry, &2, &3), stored, canonical)
-
-  defp field(:parallel_actions, values, registry, stored, canonical),
-    do:
-      sequence(
-        values,
-        &record(&1, Component.parallel_action_fields(), registry, &2, &3),
-        stored,
-        canonical
-      )
+  defp field(type, values, registry, stored, canonical) when type in [:wait_options, :options, :parallel_actions] do
+    fields = Component.entry_fields(type)
+    sequence(values, &record(&1, fields, registry, &2, &3), stored, canonical)
+  end
 
   defp field(:components, values, registry, stored, canonical),
     do: sequence(values, &component(&1, registry, &2, &3), stored, canonical)
@@ -163,9 +156,6 @@ defmodule Jido.Flow.Codec.Reader do
 
   defp field(_type, value, _registry, stored, canonical), do: {:ok, value, %{canonical => stored}}
 
-  defp option_fields(:wait_options), do: Component.wait_option_fields()
-  defp option_fields(:options), do: Component.option_fields()
-
   defp component(%{"kind" => kind} = value, registry, stored, canonical) do
     kind = Enum.find(Component.kinds(), &(Atom.to_string(&1) == kind))
 
@@ -189,27 +179,20 @@ defmodule Jido.Flow.Codec.Reader do
     do: failure("stored Flow component kind is required", stored ++ ["kind"])
 
   defp target(%{} = value, registry, stored, canonical, params?) when not is_struct(value) do
-    {kind, kind_errors} =
+    {kind, target} =
       case Map.fetch(@target_kinds, Map.get(value, "kind")) do
         {:ok, kind} ->
-          {kind, []}
+          {kind, {:module, kind}}
 
         :error ->
-          {nil,
-           [
-             Error.validation_error("stored Flow target kind must be action or flow", %{
-               path: stored ++ ["kind"]
-             })
-           ]}
+          error = Error.validation_error("stored Flow target kind must be action or flow", %{path: stored ++ ["kind"]})
+          {Component.stored_field_error([error]), :unresolved_target}
       end
 
-    fields =
-      [target: if(kind, do: {:module, kind}, else: :unresolved_target)] ++
-        if(params?, do: [params: {:value, :flow}], else: [])
+    fields = if params?, do: [target: target, params: {:value, :flow}], else: [target: target]
 
-    with {:ok, value, paths} <-
-           record(Map.delete(value, "kind"), fields, registry, stored, canonical) do
-      {:ok, Map.put(value, :kind, if(kind, do: kind, else: Component.stored_field_error(kind_errors))), paths}
+    with {:ok, value, paths} <- record(Map.delete(value, "kind"), fields, registry, stored, canonical) do
+      {:ok, Map.put(value, :kind, kind), paths}
     end
   end
 

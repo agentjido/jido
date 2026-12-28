@@ -319,8 +319,11 @@ defmodule Jido.Flow.Definition do
   defp first_error({:ok, value, analysis}), do: {:ok, value, analysis}
   defp first_error({:error, [issue | _]}), do: {:error, located(issue)}
 
-  defp located(%{error: error, location: location}),
-    do: %{error | details: Map.put(error.details, :path, location)}
+  @doc false
+  @spec located(issue()) :: Exception.t()
+  def located(%{error: error, location: location}) do
+    %{error | details: Map.put(error.details, :path, location)} |> Map.replace(:path, location)
+  end
 
   defp issue(error),
     do: %{kind: :definition, error: error, location: Map.get(error.details, :path, [])}

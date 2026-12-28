@@ -148,44 +148,28 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
 
   @tag obligation: ["jido.ai.model_execution.I1", "jido.ai.model_execution.I5"]
   test "model errors keep stable categories, retryability, and safe messages" do
-    errors = %{
-      "contract:timeout" => ReqLLM.Error.API.Timeout.exception(kind: :total, timeout: 10),
-      "contract:rate" => ReqLLM.Error.API.Request.exception(reason: "limited", status: 429),
-      "contract:unavailable" => ReqLLM.Error.API.Request.exception(reason: "down", status: 503),
-      "contract:request" => ReqLLM.Error.API.Request.exception(reason: "bad", status: 400),
-      "contract:retryable" => ReqLLM.Error.API.Request.exception(reason: "retry", retryable: true),
-      "contract:cause" =>
-        ReqLLM.Error.API.Request.exception(
-          reason: "transport",
-          cause: %Req.TransportError{reason: :econnrefused}
-        ),
-      "contract:stream" => ReqLLM.Error.API.Stream.exception(reason: "closed", cause: :closed),
-      "contract:overloaded" => :provider_overloaded,
-      "contract:string" => "plain failure",
-      "contract:tuple" => {:provider, :down},
-      "contract:unknown" => %{private: self()}
-    }
+    alias ReqLLM.Error.API
+    refused = %Req.TransportError{reason: :econnrefused}
 
-    stub(ReqLLM, :generate_text, fn model, _context, _options ->
-      {:error, Map.fetch!(errors, model)}
-    end)
-
-    expected = [
-      {"contract:timeout", :timeout, true},
-      {"contract:rate", :rate_limit, true},
-      {"contract:unavailable", :unavailable, true},
-      {"contract:request", :provider_error, false},
-      {"contract:retryable", :provider_error, true},
-      {"contract:cause", :provider_error, true},
-      {"contract:stream", :provider_error, true},
-      {"contract:overloaded", :overloaded, true},
-      {"contract:string", :provider_error, false},
-      {"contract:tuple", :provider_error, false},
-      {"contract:unknown", :provider_error, false}
+    cases = [
+      {"timeout", API.Timeout.exception(kind: :total, timeout: 10), :timeout, true},
+      {"rate", API.Request.exception(reason: "limited", status: 429), :rate_limit, true},
+      {"unavailable", API.Request.exception(reason: "down", status: 503), :unavailable, true},
+      {"request", API.Request.exception(reason: "bad", status: 400), :provider_error, false},
+      {"retryable", API.Request.exception(reason: "retry", retryable: true), :provider_error, true},
+      {"cause", API.Request.exception(reason: "transport", cause: refused), :provider_error, true},
+      {"stream", API.Stream.exception(reason: "closed", cause: :closed), :provider_error, true},
+      {"overloaded", :provider_overloaded, :overloaded, true},
+      {"string", "plain failure", :provider_error, false},
+      {"tuple", {:provider, :down}, :provider_error, false},
+      {"unknown", %{private: self()}, :provider_error, false}
     ]
 
     outcomes =
-      Map.new(expected, fn {model, category, retryable} ->
+      Map.new(cases, fn {name, error, category, retryable} ->
+        model = "contract:" <> name
+        expect(ReqLLM, :generate_text, fn ^model, _, _ -> {:error, error} end)
+
         assert {:ok, %{turn: next_turn, context: context, outcome: outcome}} =
                  CallModel.run(%{turn: turn(model), context: model_context()}, %{})
 
@@ -268,19 +252,9 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
 
   @tag obligation: "jido.ai.model_execution.I4"
   test "known portable options reach generation and streaming as keyword entries" do
-    owner = self()
-
-    for operation <- [:generate_text, :stream_text] do
-      stub(ReqLLM, operation, fn _model, _context, options ->
-        send(owner, {:options, options})
-        {:error, :closed}
-      end)
-    end
-
     for stream <- [false, true] do
       turn = turn("contract:options", stream: stream, options: %{"temperature" => 0.2})
-      assert {:ok, _result} = CallModel.run(%{turn: turn, context: model_context()}, %{})
-      assert_receive {:options, options}
+      {_tools, options} = capture_request(turn, true)
       assert Keyword.keyword?(options)
       assert options[:temperature] == 0.2
     end
@@ -288,15 +262,6 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
 
   @tag obligation: "jido.ai.model_execution.I4"
   test "only selected tools reach generation and streaming" do
-    owner = self()
-
-    for operation <- [:generate_text, :stream_text] do
-      stub(ReqLLM, operation, fn _model, context, options ->
-        send(owner, {:tools, context.tools, options})
-        {:error, :closed}
-      end)
-    end
-
     cases = [
       {[], :optional, true, []},
       {[], :disabled, true, []},
@@ -313,8 +278,7 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
           tool_requirement: requirement
         )
 
-      assert {:ok, _result} = CallModel.run(%{turn: turn, context: model_context(), tools: expose?}, %{})
-      assert_receive {:tools, context_tools, options}
+      {context_tools, options} = capture_request(turn, expose?)
       assert Enum.map(context_tools, & &1.name) == names
       assert Keyword.get(options, :tools, []) == context_tools
       assert options[:temperature] == 0.2
@@ -425,6 +389,20 @@ defmodule Jido.AI.ModelExecution.CallModelContractTest do
     assert outcome.kind == :tool_calls
     assert [%{name: "add"}] = outcome.tool_calls
     assert outcome.output == %{"summary" => "ready"}
+  end
+
+  defp capture_request(turn, expose?) do
+    owner = self()
+    operation = if turn.stream, do: :stream_text, else: :generate_text
+
+    expect(ReqLLM, operation, fn _model, context, options ->
+      send(owner, {:request, context.tools, options})
+      {:error, :closed}
+    end)
+
+    assert {:ok, _} = CallModel.run(%{turn: turn, context: model_context(), tools: expose?}, %{})
+    assert_receive {:request, tools, options}
+    {tools, options}
   end
 
   defp turn(model, overrides \\ []) do

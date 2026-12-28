@@ -4,19 +4,17 @@ defmodule Jido.Flow.BuilderWaitsTest do
   @moduletag :integration
   alias Jido.Durable
   alias Jido.Flow.Builder, as: Flow
+  alias Jido.Flow.Ref
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction, as: Echo
 
   @host __MODULE__.Host
 
-  setup do
-    start_host()
-    :ok
-  end
+  @store {Jido.Persistence.ETS, table: __MODULE__.Store}
+  @child {Jido, name: @host, namespace: "builder", persistence: @store}
 
-  defp start_host do
-    store = {Jido.Persistence.ETS, table: __MODULE__.Store}
-    child = {Jido, name: @host, namespace: "builder", persistence: store}
-    start_supervised!(child, id: @host)
+  setup do
+    start_supervised!(@child, id: @host)
+    :ok
   end
 
   defp signal(type, id), do: Jido.Signal.new!(type, %{id: id}, source: "/test")
@@ -33,7 +31,7 @@ defmodule Jido.Flow.BuilderWaitsTest do
       Flow.new("review")
       |> Flow.selection(:run,
         options: [
-          %{kind: :await, name: :approved, event: "review.done", match: %{id: Jido.Flow.Ref.input(:id)}},
+          %{kind: :await, name: :approved, event: "review.done", match: %{id: Ref.input(:id)}},
           %{kind: :timer, name: :expired, after_ms: 50}
         ]
       )
@@ -75,20 +73,13 @@ defmodule Jido.Flow.BuilderWaitsTest do
     flow =
       Flow.new("review_request")
       |> Flow.step(:request, Echo)
-      |> Flow.await(:review,
-        event: "review.done",
-        match: %{id: Jido.Flow.Ref.result(:request, :id)}
-      )
+      |> Flow.await(:review, event: "review.done", match: %{id: Ref.result(:request, :id)})
       |> Flow.step(:record, Echo)
-      |> Flow.output(%{
-        before: Jido.Flow.Ref.result(:request),
-        after: Jido.Flow.Ref.result(:record)
-      })
-      |> Flow.build!()
+      |> Flow.build!(output: %{before: Ref.result(:request), after: Ref.result(:record)})
 
     {ref, id} = open(flow)
     stop_supervised!(@host)
-    start_host()
+    start_supervised!(@child, id: @host)
     assert {:ok, %{state: :waiting, waits: [%{id: ^id}]}} = Durable.resume(@host, ref, now: 110)
     approved = Jido.Signal.new!("review.done", %{id: 7, ok: true}, source: "/test")
     assert {:ok, %{state: :completed}} = Durable.signal(@host, ref, id, approved, now: 111)

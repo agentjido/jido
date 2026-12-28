@@ -14,8 +14,14 @@ defmodule Jido.Exec.LoopFlowTest do
     def run(%{item: :custom}, _),
       do: {:error, Jido.Error.validation_error("speaker", %{item_index: 100, item_id: "fake"})}
 
+    def run(%{item: {:say, speaker}} = params, context) do
+      {:ok, state} = run(%{params | item: speaker}, context)
+      {:ok, state, [{:start, speaker}, {:finish, speaker}]}
+    end
+
     def run(%{item: :pass, acc: state}, _), do: {:ok, state}
     def run(%{item: :fail}, _), do: {:error, Jido.Error.validation_error("missing speaker")}
+    def run(%{item: :once, acc: %{turns: [:once | _]}}, _), do: {:error, Jido.Error.validation_error("repeat")}
 
     def run(%{item: speaker, acc: state}, _) do
       turns = state.turns ++ [speaker]
@@ -25,12 +31,24 @@ defmodule Jido.Exec.LoopFlowTest do
 
   test "each speaker sees the last state and a pass leaves the accumulator intact" do
     trial = trial(turn())
-    assert {:ok, %{iterations: 2, state: %{turns: [1, 2, 1, 2]}}} = Jido.Exec.run(trial, input(4))
+
+    assert {:ok, %{iterations: 2, state: %{turns: [1, 2, 1, 2]} = state, output: output}} =
+             Jido.Exec.run(trial, input(4))
+
+    assert output == state
     assert {:ok, %{iterations: 1, state: %{turns: [1, 2]}}} = Jido.Exec.run(trial, input(2))
-    assert {:ok, %{iterations: 0}} = Jido.Exec.run(trial, %{input(1) | open: false})
+    closed = %{input(1) | open: false}
+    assert {:ok, %{iterations: 0, output: nil, state: ^closed}} = Jido.Exec.run(trial, closed)
 
     assert {:error, %{phase: :iterate_exhaustion, details: %{completed_iterations: 2}}} =
              Jido.Exec.run(trial, input(5))
+  end
+
+  test "effects keep their order within each item and across iterations" do
+    input = %{input(4) | jurors: [{:say, 1}, :pass, {:say, 2}]}
+    round = [start: 1, finish: 1, start: 2, finish: 2]
+    assert {:ok, %{iterations: 2}, effects} = Jido.Exec.run(trial(turn()), input)
+    assert effects == round ++ round
   end
 
   test "failures retain the nested step, iteration and item" do
@@ -38,6 +56,11 @@ defmodule Jido.Exec.LoopFlowTest do
     assert details.node_path == ["cycles", "discussion", "speak"]
     assert details.iteration_index == 0
     assert details.item_index == 1
+    assert details.item_node_path == ["discussion"]
+
+    assert {:error, %{details: later}} = Jido.Exec.run(trial(turn()), %{input(4) | jurors: [:once, 2]})
+    assert %{iteration_index: 1, state_revision: 1, item_index: 0} = later
+    assert later.node_path == details.node_path
   end
 
   test "a nested reduce keeps the failing cell position" do
@@ -48,7 +71,9 @@ defmodule Jido.Exec.LoopFlowTest do
     flat = Flow.new("flat") |> Flow.reduce(:rows, turn(), over: :rows, initial: %{}) |> Flow.build!()
     assert {:error, %{details: %{item_index: 0}}} = Jido.Exec.run(flat, %{rows: [:custom]})
     assert details.node_path == ["rows", "cells"]
+    assert details.item_node_path == ["cells"]
     assert details.item_index == 1
+    assert is_binary(details.item_id)
   end
 
   test "inspection and identity include the steps in both bodies" do

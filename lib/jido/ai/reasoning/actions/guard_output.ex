@@ -35,41 +35,44 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
     {:ok, decision(reason)}
   end
 
-  def run(%{turn: turn, outcome: %{kind: :final_answer, text: text} = outcome} = params, context) do
+  def run(%{turn: turn, outcome: %{kind: :final_answer} = outcome} = params, context) do
     observe_token_limit(turn, outcome, context)
-
-    output = Map.get(outcome, :output)
-    content = output_content(text, output)
-    max_chars = Map.get(turn, :max_output_chars, @default_max_output_chars)
-
-    reason =
-      finish_reason(outcome.finish_reason) ||
-        cond do
-          not Toolset.requirement_satisfied?(
-            turn.tool_requirement,
-            turn.tool_rounds,
-            turn.tools
-          ) ->
-            "tool use is required before a final answer"
-
-          not is_nil(Map.get(turn, :output_schema)) and is_nil(output) ->
-            "model output is missing required structured data"
-
-          invalid_object?(turn, content) ->
-            "model output does not match the required schema"
-
-          String.trim(content) == "" ->
-            "model output is empty"
-
-          String.length(content) > max_chars ->
-            observe_limit(:output_chars, String.length(content), max_chars, turn, outcome, context)
-            "model output is longer than #{max_chars} characters"
-
-          true ->
-            nil
-        end
-
+    reason = finish_reason(outcome.finish_reason) || answer_reason(turn, outcome, context)
     Guards.check({:ok, decision(reason)}, :output, params, context)
+  end
+
+  defp answer_reason(turn, outcome, context) do
+    output = Map.get(outcome, :output)
+
+    cond do
+      not Toolset.requirement_satisfied?(turn.tool_requirement, turn.tool_rounds, turn.tools) ->
+        "tool use is required before a final answer"
+
+      not is_nil(Map.get(turn, :output_schema)) and is_nil(output) ->
+        "model output is missing required structured data"
+
+      true ->
+        content_reason(output_content(outcome, output), turn, outcome, context)
+    end
+  end
+
+  defp content_reason(content, turn, outcome, context) do
+    cond do
+      invalid_object?(turn, content) ->
+        "model output does not match the required schema"
+
+      String.trim(content) == "" ->
+        "model output is empty"
+
+      true ->
+        size = String.length(content)
+        maximum = Map.get(turn, :max_output_chars, @default_max_output_chars)
+
+        if size > maximum do
+          observe_limit(:output_chars, size, maximum, turn, outcome, context)
+          "model output is longer than #{maximum} characters"
+        end
+    end
   end
 
   defp invalid_object?(_turn, :invalid), do: true
@@ -89,30 +92,27 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
     do: "model requested a tool round without tool calls"
 
   defp tool_call_reason(calls, turn, outcome, context) do
-    ids = Enum.map(calls, & &1.id)
+    count = length(calls)
 
     cond do
-      length(calls) > @max_tool_calls_per_response ->
-        observe_limit(
-          :tool_calls_per_response,
-          length(calls),
-          @max_tool_calls_per_response,
-          turn,
-          outcome,
-          context
-        )
-
+      count > @max_tool_calls_per_response ->
+        observe_limit(:tool_calls_per_response, count, @max_tool_calls_per_response, turn, outcome, context)
         "one model response can contain at most #{@max_tool_calls_per_response} tool calls"
 
-      length(ids) != length(Enum.uniq(ids)) ->
+      MapSet.size(MapSet.new(calls, & &1.id)) != count ->
         "tool call IDs must be unique"
 
-      Enum.any?(calls, &(&1.name not in Toolset.names(turn.tools))) ->
-        "model requested a tool that is not allowed"
-
       true ->
-        Enum.find_value(calls, &invalid_call_reason(turn.tools, &1))
+        validate_calls(calls, turn.tools)
     end
+  end
+
+  defp validate_calls(calls, tools) do
+    names = Toolset.names(tools)
+
+    if Enum.any?(calls, &(&1.name not in names)),
+      do: "model requested a tool that is not allowed",
+      else: Enum.find_value(calls, &invalid_call_reason(tools, &1))
   end
 
   defp invalid_call_reason(tools, call) do
@@ -152,9 +152,10 @@ defmodule Jido.AI.Reasoning.Actions.GuardOutput do
   defp finish_reason(:error), do: "model returned an error finish reason"
   defp finish_reason(_reason), do: "model returned an unknown finish reason"
 
-  defp output_content(text, nil), do: text
+  defp output_content(%{text: text}, nil) when is_binary(text), do: text
+  defp output_content(_outcome, nil), do: ""
 
-  defp output_content(_text, output) do
+  defp output_content(_outcome, output) do
     case StructuredOutput.encode_object(output) do
       {:ok, content} -> content
       {:error, _} -> :invalid

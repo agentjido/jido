@@ -6,7 +6,6 @@ defmodule Jido.Exec.Node.Reduce do
   alias Jido.Error
   alias Jido.Exec.Node.{CollectionSupport, FlowTarget, Lifecycle, Targets}
   alias Jido.Exec.ValueResolver
-  alias Runic.Identity
   alias Runic.Workflow.SingleOutput.{Context, Result}
 
   @derive {Inspect, only: [:id, :name, :node_path]}
@@ -17,38 +16,7 @@ defmodule Jido.Exec.Node.Reduce do
 
   @doc false
   @spec new(keyword()) :: t()
-  def new(opts) do
-    opts =
-      Keyword.validate!(opts, [
-        :id,
-        :name,
-        :definition,
-        :location,
-        :child_workflow,
-        :node_path,
-        :target_versions
-      ])
-
-    id = Keyword.fetch!(opts, :id)
-    name = Keyword.fetch!(opts, :name)
-    definition = Keyword.fetch!(opts, :definition)
-
-    %__MODULE__{
-      id: id,
-      name: name,
-      hash:
-        Identity.digest(:component_definition, %{
-          kind: :jido_flow_reduce,
-          version: 1,
-          id: inspect(id)
-        }),
-      definition: definition,
-      target_versions: Keyword.get_lazy(opts, :target_versions, fn -> Targets.versions(definition) end),
-      location: Keyword.get(opts, :location),
-      child_workflow: Keyword.get(opts, :child_workflow),
-      node_path: Keyword.get(opts, :node_path, [name])
-    }
-  end
+  def new(opts), do: struct!(__MODULE__, FlowTarget.node_attributes(:jido_flow_reduce, opts))
 
   @impl Runic.Workflow.SingleOutput
   @doc false
@@ -70,14 +38,16 @@ defmodule Jido.Exec.Node.Reduce do
 
   defp reduce_items(items, initial, state, node, context) do
     items
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, initial, []}, fn {item, index}, {:ok, accumulator, effect_groups} ->
+    |> Enum.reduce_while({initial, [], 0}, fn item, {accumulator, reversed, index} ->
       case run_item(item, index, accumulator, state, node, context) do
-        {:ok, value, effects} -> {:cont, {:ok, value, [effects | effect_groups]}}
-        {:error, error} -> {:halt, {:error, error}}
+        {:ok, value, effects} -> {:cont, {value, Enum.reverse(effects, reversed), index + 1}}
+        {:error, _} = error -> {:halt, error}
       end
     end)
-    |> reduce_result()
+    |> case do
+      {value, reversed, _count} -> {:ok, value, Enum.reverse(reversed)}
+      {:error, _} = error -> error
+    end
   end
 
   defp run_item(item, index, accumulator, state, node, context) do
@@ -91,13 +61,8 @@ defmodule Jido.Exec.Node.Reduce do
         accumulator: accumulator
       })
 
-    result =
-      with {:ok, params} <- ValueResolver.resolve(node.definition.call.params, resolver) do
-        FlowTarget.call_body(node, params, context, index)
-      end
-
-    case result do
-      {:ok, _value, _effects} = success ->
+    case FlowTarget.resolve_body(node, resolver, context, index) do
+      {:ok, _, _} = success ->
         success
 
       {:error, %{details: %{item_index: _, item_id: _, item_node_path: [_ | _]}}} = nested
@@ -108,11 +73,6 @@ defmodule Jido.Exec.Node.Reduce do
         {:error, CollectionSupport.position_error(error, node, %{item_index: index, item_id: item_id})}
     end
   end
-
-  defp reduce_result({:ok, value, effect_groups}),
-    do: {:ok, value, effect_groups |> Enum.reverse() |> Enum.concat()}
-
-  defp reduce_result({:error, error}), do: {:error, error}
 
   defp validate_initial(value, _node)
        when is_map(value) and not is_struct(value),
@@ -144,19 +104,7 @@ defimpl Runic.Component, for: Jido.Exec.Node.Reduce do
 
   def connect(%Reduce{} = node, parent, workflow), do: Lifecycle.connect(node, parent, workflow, :reduce)
 
-  def source(%Reduce{} = node) do
-    quote do
-      Jido.Exec.Node.Reduce.new(
-        id: unquote(Macro.escape(node.id)),
-        name: unquote(node.name),
-        definition: unquote(Macro.escape(node.definition)),
-        target_versions: unquote(Macro.escape(node.target_versions)),
-        child_workflow: unquote(Macro.escape(node.child_workflow)),
-        location: unquote(Macro.escape(node.location)),
-        node_path: unquote(Macro.escape(node.node_path))
-      )
-    end
-  end
+  defdelegate source(node), to: Jido.Exec.Node.FlowTarget
 
   def hash(%Reduce{hash: hash}), do: hash
   def inputs(_node), do: [bindings: [type: :any, doc: "Reduce bindings"]]

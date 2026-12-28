@@ -39,7 +39,7 @@ defmodule Jido.Plugin.InferenceRecording do
   @errors ~w(timeout rate_limit rate_limited overload overloaded unavailable closed provider_error invalid_object_response)a
   @error_codes Map.new(@errors, &{Atom.to_string(&1), &1})
   @token_counts ~w(input output input_tokens output_tokens prompt_tokens completion_tokens total_tokens
-                   totalTokenCount tool_use_input_tokens toolUsePromptTokenCount)
+                   totalTokenCount promptTokenCount candidatesTokenCount tool_use_input_tokens toolUsePromptTokenCount)
   @usage @token_counts ++ ~w(
             cache_read_tokens cache_write_tokens cached_tokens cache_creation_tokens
             cache_read_input_tokens cache_creation_input_tokens cached_input cache_creation
@@ -47,6 +47,8 @@ defmodule Jido.Plugin.InferenceRecording do
             cache_write_input_tokens reasoning reasoning_output_tokens num_sources_used
             reasoning_tokens compute_units input_cost output_cost reasoning_cost total_cost)
   @details %{
+    "cache_write_tokens_by_ttl" => :all,
+    "cache_creation" => :all,
     "prompt_tokens_details" => ~w(cached_tokens cache_write_tokens),
     "input_tokens_details" => ~w(cached_tokens cache_write_tokens),
     "output_tokens_details" => ~w(reasoning_tokens thinking_tokens),
@@ -106,31 +108,28 @@ defmodule Jido.Plugin.InferenceRecording do
   end
 
   defp with_session(mode, entries, fun) do
-    state = %{mode: mode, entries: entries, seen: MapSet.new(), error: nil}
-    {:ok, owner} = Agent.start_link(fn -> state end)
+    state = %{mode: mode, entries: entries, error: nil}
 
-    try do
+    InferenceAttempt.with_owner(fn -> state end, fn owner ->
       result = fun.(owner)
       finish(Agent.get(owner, & &1), result)
-    after
-      Process.unlink(owner)
-      Agent.stop(owner)
-    end
+    end)
   end
 
   defp finish(%{error: error}, _) when not is_nil(error), do: {:error, error}
 
-  defp finish(%{mode: :record, entries: entries, seen: seen}, result) do
-    if map_size(entries) == MapSet.size(seen) do
-      ordered = entries |> Map.values() |> Enum.sort_by(& &1["id"])
-      {:ok, result, %{"version" => 1, "entries" => ordered}}
-    else
+  defp finish(%{mode: :record, entries: entries}, result) do
+    recorded = Map.values(entries)
+
+    if :claimed in recorded do
       {:error, :unfinished_recording}
+    else
+      {:ok, result, %{"version" => 1, "entries" => Enum.sort_by(recorded, & &1["id"])}}
     end
   end
 
-  defp finish(%{mode: :replay, entries: entries, seen: seen}, result) do
-    case map_size(entries) - MapSet.size(seen) do
+  defp finish(%{mode: :replay, entries: entries}, result) do
+    case Enum.count(entries, fn {_id, entry} -> entry != :claimed end) do
       0 -> {:ok, result}
       count -> {:error, {:unused_entries, count}}
     end
@@ -189,11 +188,13 @@ defmodule Jido.Plugin.InferenceRecording do
     canonical_tools(response, captured)
   end
 
+  # Claim the ID before the provider runs. Recording replaces the marker
+  # with the reply. Replay can release the consumed reply immediately.
   defp reserve(owner, id, fields) do
     Agent.get_and_update(owner, fn state ->
       case select(state, id, fields) do
         {:error, reason} = error -> {error, %{state | error: reason}}
-        selected -> {selected, %{state | seen: MapSet.put(state.seen, id)}}
+        selected -> {selected, put_in(state.entries[id], :claimed)}
       end
     end)
   catch
@@ -203,19 +204,18 @@ defmodule Jido.Plugin.InferenceRecording do
   defp select(%{error: reason}, _, _) when not is_nil(reason), do: {:error, reason}
 
   defp select(state, id, fields) do
-    cond do
-      MapSet.member?(state.seen, id) -> {:error, :duplicate_entry}
-      state.mode == :record -> :record
-      Map.has_key?(state.entries, id) -> compare(state.entries[id], fields)
-      true -> {:error, :missing_entry}
+    case {state.mode, Map.get(state.entries, id)} do
+      {:record, nil} -> :record
+      {:replay, nil} -> {:error, :missing_entry}
+      {:replay, %{} = entry} -> compare(entry, fields)
+      _ -> {:error, :duplicate_entry}
     end
   end
 
   defp compare(%{"request" => expected, "response" => response}, fields) do
-    case Enum.filter(@fields, fn key ->
-           field = Atom.to_string(key)
-           expected[field] != fields[field]
-         end) do
+    mismatches = for key <- @fields, name = Atom.to_string(key), expected[name] != fields[name], do: key
+
+    case mismatches do
       [] -> {:replay, response}
       mismatches -> {:error, {:request_mismatch, mismatches}}
     end
@@ -232,8 +232,7 @@ defmodule Jido.Plugin.InferenceRecording do
   defp capture(%{}, {:ok, %ReqLLM.Response{finish_reason: finish} = response}) when finish in [:stop, :length] do
     with [] <- ReqLLM.Response.tool_calls(response),
          text when is_binary(text) <- ReqLLM.Response.text(response),
-         {:ok, encoded} <- StructuredOutput.encode_object(response.object),
-         {:ok, object} <- Jason.decode(encoded) do
+         {:ok, object} <- StructuredOutput.json_value(response.object) do
       %{
         "text" => text,
         "finish" => Atom.to_string(finish),
@@ -247,12 +246,15 @@ defmodule Jido.Plugin.InferenceRecording do
 
   defp capture(%{}, {:ok, %ReqLLM.Response{}}), do: :unsupported
 
-  defp capture(:object, {:ok, %{object: object} = response}) when is_map(object) and not is_struct(object) do
-    with {:ok, encoded} <- StructuredOutput.encode_object(object),
-         {:ok, data} <- Jason.decode(encoded) do
-      %{"object" => data, "usage" => usage(Map.get(response, :usage))}
+  defp capture(:object, {:ok, %{} = response}) do
+    usage = usage(Map.get(response, :usage))
+
+    with %{object: object} when is_map(object) and not is_struct(object) <- response,
+         {:ok, data} <- StructuredOutput.json_value(object) do
+      %{"object" => data, "usage" => usage}
     else
-      _ -> %{"error" => "invalid_object_response"}
+      _ when is_nil(usage) -> %{"error" => "invalid_object_response"}
+      _ -> %{"error" => "invalid_object_response", "usage" => usage}
     end
   end
 
@@ -267,7 +269,18 @@ defmodule Jido.Plugin.InferenceRecording do
   defp capture(_, {:error, _}), do: %{"error" => "provider_error"}
   defp capture(_, _), do: %{"error" => "invalid_object_response"}
 
-  defp usage(value) when is_map(value), do: Enum.reduce(value, %{}, &keep_usage/2)
+  defp usage(value) when is_struct(value), do: :unsupported
+
+  defp usage(value) when is_map(value) do
+    # Preserve nested keys until the strict encoder can detect JSON name collisions.
+    with fields when is_map(fields) <- Enum.reduce(value, %{}, &keep_usage/2),
+         {:ok, portable} <- StructuredOutput.json_value(fields) do
+      portable
+    else
+      _ -> :unsupported
+    end
+  end
+
   defp usage(_), do: nil
 
   defp keep_usage(_, :unsupported), do: :unsupported
@@ -287,33 +300,18 @@ defmodule Jido.Plugin.InferenceRecording do
 
   defp keep_usage({key, value}, acc) when key in @flags and is_boolean(value), do: Map.put(acc, key, value)
 
-  defp keep_usage({key, groups}, acc) when key in ["cache_write_tokens_by_ttl", "cache_creation"] and is_map(groups) do
-    counts =
-      for {ttl, count} <- groups,
-          is_atom(ttl) or is_binary(ttl),
-          is_integer(count) and count >= 0,
-          into: %{},
-          do: {to_string(ttl), count}
-
-    Map.put(acc, key, counts)
-  end
+  defp keep_usage({key, value}, _)
+       when is_struct(value) and (is_map_key(@details, key) or key in ["tool_usage", "usage_reported"]),
+       do: :unsupported
 
   defp keep_usage({key, details}, acc) when is_map_key(@details, key) and is_map(details) do
-    counts =
-      for {name, count} <- details,
-          is_atom(name) or is_binary(name),
-          to_string(name) in @details[key],
-          is_integer(count) and count >= 0,
-          into: %{},
-          do: {to_string(name), count}
-
-    Map.put(acc, key, counts)
+    Map.put(acc, key, select_fields(details, @details[key], &(is_integer(&1) and &1 >= 0)))
   end
 
   defp keep_usage({"tool_usage", tools}, acc) when is_map(tools) do
     counts =
       for {tool, entry} <- tools,
-          is_map(entry),
+          is_map(entry) and not is_struct(entry),
           is_atom(tool) or is_binary(tool),
           count = Map.get(entry, :count, entry["count"]),
           is_number(count) and count >= 0,
@@ -322,9 +320,9 @@ defmodule Jido.Plugin.InferenceRecording do
         fields = %{"count" => count}
 
         if is_binary(unit) or (is_atom(unit) and not is_nil(unit)) do
-          {to_string(tool), Map.put(fields, "unit", to_string(unit))}
+          {tool, Map.put(fields, "unit", to_string(unit))}
         else
-          {to_string(tool), fields}
+          {tool, fields}
         end
       end
 
@@ -333,18 +331,19 @@ defmodule Jido.Plugin.InferenceRecording do
 
   # A normalized zero can mean that the provider never reported the counter.
   defp keep_usage({"usage_reported", flags}, acc) when is_map(flags) do
-    reported =
-      for {key, flag} <- flags,
-          is_boolean(flag),
-          is_atom(key) or is_binary(key),
-          to_string(key) in @reported,
-          into: %{},
-          do: {to_string(key), flag}
-
-    Map.put(acc, "usage_reported", reported)
+    Map.put(acc, "usage_reported", select_fields(flags, @reported, &is_boolean/1))
   end
 
   defp keep_usage(_field, acc), do: acc
+
+  defp select_fields(fields, allowed, valid?) do
+    for {key, value} <- fields,
+        is_atom(key) or is_binary(key),
+        allowed == :all or to_string(key) in allowed,
+        valid?.(value),
+        into: %{},
+        do: {key, value}
+  end
 
   defp restore(%{"text" => text, "finish" => finish, "usage" => usage, "object" => object}, %{} = request) do
     message = ReqLLM.Context.assistant(text)
@@ -366,6 +365,10 @@ defmodule Jido.Plugin.InferenceRecording do
 
   defp restore(%{"error" => error} = data, _) when map_size(data) == 1, do: {:error, Map.fetch!(@error_codes, error)}
 
+  # Admission accounts for the response before structured validation rejects the missing object.
+  defp restore(%{"error" => "invalid_object_response", "usage" => usage}, :object),
+    do: {:ok, %{object: nil, usage: usage}}
+
   defp restore(%{"object" => object, "usage" => usage} = data, :object) when map_size(data) == 2,
     do: {:ok, %{object: object, usage: usage}}
 
@@ -385,7 +388,7 @@ defmodule Jido.Plugin.InferenceRecording do
 
   defp valid?(%{"id" => id, "request" => fields, "response" => response})
        when is_binary(id) and is_map(fields) do
-    Enum.all?(@fields, &is_binary(fields[Atom.to_string(&1)])) and valid_response?(response)
+    Enum.all?(@fields, &is_binary(Map.get(fields, Atom.to_string(&1)))) and valid_response?(response)
   end
 
   defp valid?(_), do: false
@@ -395,12 +398,18 @@ defmodule Jido.Plugin.InferenceRecording do
   defp valid_response?(%{"error" => code, "retryable" => retryable} = response) when map_size(response) == 2,
     do: is_map_key(@error_codes, code) and is_boolean(retryable)
 
+  defp valid_response?(%{"error" => "invalid_object_response", "usage" => usage} = response)
+       when map_size(response) == 2,
+       do: is_map(usage) and valid_usage?(usage)
+
   defp valid_response?(%{"object" => object, "usage" => usage} = response) when map_size(response) == 2,
-    do: is_map(object) and (is_nil(usage) or (is_map(usage) and usage(usage) == usage))
+    do: is_map(object) and valid_usage?(usage)
 
   defp valid_response?(%{"text" => text, "finish" => finish, "object" => object, "usage" => usage} = response)
        when map_size(response) == 4 and is_binary(text) and finish in ["stop", "length"],
-       do: (is_nil(object) or is_map(object)) and (is_nil(usage) or (is_map(usage) and usage(usage) == usage))
+       do: (is_nil(object) or is_map(object)) and valid_usage?(usage)
 
   defp valid_response?(_), do: false
+
+  defp valid_usage?(value), do: is_nil(value) or (is_map(value) and usage(value) == value)
 end

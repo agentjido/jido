@@ -2,9 +2,53 @@ defmodule Jido.Exec.Node.FlowTarget do
   @moduledoc false
 
   alias Jido.Error
-  alias Jido.Exec.{ActionBoundary, Compiler, Runtime}
+  alias Jido.Exec.{ActionBoundary, Compiler, Runtime, ValueResolver}
+  alias Jido.Exec.Node.Targets
   alias Jido.Instruction
   alias Runic.Workflow
+
+  # Keep construction and Runic log reconstruction on the same set of fields.
+  @node_options [:id, :name, :definition, :target_versions, :child_workflow, :location, :node_path]
+
+  @doc false
+  @spec node_attributes(atom(), keyword()) :: map()
+  def node_attributes(kind, opts) do
+    opts = Keyword.validate!(opts, @node_options)
+    id = Keyword.fetch!(opts, :id)
+    name = Keyword.fetch!(opts, :name)
+    definition = Keyword.fetch!(opts, :definition)
+    document = %{kind: kind, version: 1, id: inspect(id)}
+
+    %{
+      id: id,
+      name: name,
+      hash: Runic.Identity.digest(:component_definition, document),
+      definition: definition,
+      target_versions: Keyword.get_lazy(opts, :target_versions, fn -> Targets.versions(definition) end),
+      child_workflow: child_workflow(kind, opts),
+      location: Keyword.get(opts, :location),
+      node_path: Keyword.get(opts, :node_path, [name])
+    }
+  end
+
+  defp child_workflow(:jido_flow_subflow, opts), do: Keyword.fetch!(opts, :child_workflow)
+  defp child_workflow(_loop, opts), do: Keyword.get(opts, :child_workflow)
+
+  @doc false
+  @spec source(struct()) :: Macro.t()
+  def source(%module{} = node) do
+    opts = for key <- @node_options, do: {key, Map.fetch!(node, key)}
+    quote do: unquote(module).new(unquote(Macro.escape(opts)))
+  end
+
+  @doc false
+  @spec resolve_body(struct(), map(), Runic.Workflow.SingleOutput.Context.t(), term()) ::
+          {:ok, term(), [term()]} | {:error, term()}
+  def resolve_body(node, resolver, context, index) do
+    with {:ok, params} <- ValueResolver.resolve(node.definition.call.params, resolver) do
+      call_body(node, params, context, index)
+    end
+  end
 
   @doc false
   @spec call_body(struct(), term(), Runic.Workflow.SingleOutput.Context.t(), term()) ::

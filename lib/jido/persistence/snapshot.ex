@@ -229,13 +229,9 @@ defmodule Jido.Persistence.Snapshot do
   defp flow_modules(flow, seen) do
     calls =
       Enum.flat_map(flow.components, fn {_, component} ->
-        calls =
-          Enum.flat_map(Jido.Flow.Component.calls(component), fn {_, call, _} ->
-            executable_modules(call.target, call.kind, seen)
-          end)
-
-        nested = Enum.flat_map(Jido.Flow.Component.inline_flows(component), &flow_modules(&1, seen))
-        calls ++ nested
+        Enum.flat_map(Jido.Flow.Component.executable_targets(component), fn {kind, target} ->
+          executable_modules(target, kind, seen)
+        end)
       end)
 
     calls ++ schema_modules(flow)
