@@ -1,6 +1,6 @@
 defmodule Jido.Plugin.Timer.RuntimeContractTest do
-  use Jido.Test.Case, async: true
-  use Covenant.Case, component: "jido.plugin.timer", async: true
+  use Jido.Test.Case, async: false
+  use Covenant.Case, component: "jido.plugin.timer", async: false
 
   alias Jido.AgentServer, as: Server
   alias Jido.Plugin.Context, as: PluginContext
