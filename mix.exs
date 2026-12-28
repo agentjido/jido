@@ -609,11 +609,48 @@ defmodule Jido.MixProject do
 
       local_unit_run?(args) ->
         Mix.shell().info("Running fast tests. Use mix test.slow for slow tests or mix test test for both.")
-        Mix.Task.run("test", unit_paths(:fast) ++ args)
+        run_fast_tests(args)
 
       true ->
         Mix.Task.run("test", args)
     end
+  end
+
+  # Covenant.Case reloads every component for each test module. Parse the full
+  # contract once, then let Case check tags against the same Markdown without
+  # re-parsing decision records and module ownership YAML hundreds of times.
+  defp run_fast_tests(args) do
+    Mix.Task.run("loadpaths")
+    source = Application.fetch_env!(:covenant, :contracts_dir)
+    contract = Covenant.load!()
+
+    with_results_dir(fn dir ->
+      write_unit_contracts(contract, dir)
+      Application.put_env(:covenant, :contracts_dir, dir)
+
+      try do
+        Mix.Task.run("test", unit_paths(:fast) ++ args)
+      after
+        Application.put_env(:covenant, :contracts_dir, source)
+      end
+    end)
+  end
+
+  @doc false
+  def write_unit_contracts(contract, dir) do
+    for {_, component} <- contract.components, component.form != :primitive do
+      target = Path.join(dir, Path.relative_to(component.file, contract.dir))
+      File.mkdir_p!(Path.dirname(target))
+      markdown = File.read!(component.file)
+
+      # Leave blank lines so Covenant still reports the original obligation line.
+      body = Regex.replace(~r/\A---\r?\n.*?^[ \t]*---[ \t]*\r?$/ms, markdown, &String.replace(&1, ~r/[^\n]+/, ""))
+      File.write!(target, body)
+    end
+
+    # Plumbline also reads the coverage report and its README.
+    for file <- Path.wildcard(Path.join(contract.dir, "*.{md,json}")),
+        do: File.cp!(file, Path.join(dir, Path.basename(file)))
   end
 
   defp run_slow_tests(args) do
