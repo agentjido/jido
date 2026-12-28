@@ -409,7 +409,7 @@ defmodule Jido.MixProject do
       {:telemetry, "~> 1.3"},
       {:telemetry_metrics, "~> 1.2"},
       {:yaml_elixir, "~> 2.13"},
-      {:zoi, "~> 0.19.0"},
+      {:zoi, "~> 0.20.1"},
 
       # Optional integrations
       {:ecto_sql, "~> 3.14", optional: true},
@@ -421,7 +421,7 @@ defmodule Jido.MixProject do
       # Development and test tools
       {:covenant, "~> 0.2.0", only: [:dev, :test], runtime: false},
       {:credence, "~> 0.8.1", only: [:dev, :test], runtime: false},
-      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false},
+      {:plumbline, "1.0.0-rc.3", only: plumbline_envs(), runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_dna, "~> 1.5", only: [:dev, :test], runtime: false},
@@ -454,7 +454,10 @@ defmodule Jido.MixProject do
     [
       {:lumis, "~> 0.10.9", only: envs},
       {:lumis_wasm_elixir, "~> 0.26.10", only: envs},
-      {:mdex, "~> 0.15.0", only: envs},
+      {:mdex, "~> 0.16.0", only: envs},
+      # mdex_native 0.5.0 cannot compile against the node structs in mdex_core 0.3.
+      {:mdex_core, "~> 0.2.0", only: envs},
+      {:mdex_native, "~> 0.5.0", only: envs},
       {:phoenix_playground, "~> 0.1.9", only: envs}
     ]
   end
