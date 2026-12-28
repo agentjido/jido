@@ -19,7 +19,8 @@ defmodule Jido.Flow.Codec.Paths do
   def error(%{details: details} = error, paths) do
     {source, details} = Map.pop(details, :source_path)
     path = source || translate(Map.get(details, :path, []), paths)
-    %{error | details: Map.put(details, :path, path)}
+    # A parent Flow prefixes the exception path when it decodes a nested target.
+    %{error | details: Map.put(details, :path, path)} |> Map.replace(:path, path)
   end
 
   defp segment(value) when is_binary(value) or is_integer(value), do: value

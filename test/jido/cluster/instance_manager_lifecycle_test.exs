@@ -1,25 +1,28 @@
 defmodule Jido.Cluster.InstanceManagerLifecycleTest do
-  use ExUnit.Case, async: true
   use Covenant.Case, component: "jido.instance", async: true
 
   import Jido.Test.Eventually
 
   alias Jido.Cluster.InstanceManager
   alias Jido.Persistence.ETS
+  alias Jido.Test.AgentServer.RuntimeBarrier
   alias Jido.Test.ClusterGuest
 
   @moduletag obligation: "jido.instance.I15"
 
-  defp start_park(name, keys, members) do
+  defp start_park(name, keys \\ ["guest"], members \\ [node()]) do
     instance = Module.concat(__MODULE__, name)
 
-    manager =
-      start_supervised!(
-        {InstanceManager,
-         name: instance, namespace: "test/keyed/life", keys: keys, members: members, store: {ETS, table: instance}}
-      )
+    namespace = "test/keyed/life/#{System.unique_integer([:positive])}"
+    opts = [name: instance, namespace: namespace, keys: keys, members: members, store: {ETS, table: instance}]
+    {instance, start_supervised!({InstanceManager, opts})}
+  end
 
-    {instance, manager}
+  defp start_guest(name) do
+    {instance, manager} = start_park(name)
+    start_supervised!({Jido, InstanceManager.options(manager)})
+    assert {:ok, address} = InstanceManager.create(instance, "guest", ClusterGuest)
+    {instance, manager, address}
   end
 
   defp visits(instance, key) do
@@ -28,10 +31,10 @@ defmodule Jido.Cluster.InstanceManagerLifecycleTest do
   end
 
   test "a manager is reachable by name on its node and on each participant" do
-    {name, manager} = start_park(Named, ["guest"], [node()])
+    {name, manager} = start_park(Named)
     assert InstanceManager.topology(name) == InstanceManager.topology(manager)
     assert {:error, :cluster_unavailable} = InstanceManager.topology(__MODULE__.Missing)
-    assert {:error, :cluster_unavailable} = InstanceManager.cast(__MODULE__.Missing, "guest", signal())
+    assert {:error, :cluster_unavailable} = InstanceManager.cast(__MODULE__.Missing, "guest", ClusterGuest.visit())
   end
 
   test "stats count the keys each owner holds" do
@@ -54,32 +57,56 @@ defmodule Jido.Cluster.InstanceManagerLifecycleTest do
   end
 
   test "get, whereis and stop manage the resident activation and keep the saved state" do
-    {name, manager} = start_park(Life, ["guest"], [node()])
+    {name, manager} = start_park(Life)
     start_supervised!({Jido, InstanceManager.options(manager)})
     assert {:error, :not_found} = InstanceManager.whereis(name, "guest")
     assert {:ok, _} = InstanceManager.create(name, "guest", ClusterGuest)
     assert {:ok, pid} = InstanceManager.get(name, "guest")
     assert {:ok, ^pid} = InstanceManager.whereis(name, "guest")
-    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(name, "guest", signal())
+    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(name, "guest", ClusterGuest.visit())
     assert :ok = InstanceManager.stop(name, "guest")
     refute Process.alive?(pid)
     assert {:error, :not_found} = InstanceManager.whereis(name, "guest")
     assert :ok = InstanceManager.stop(name, "guest")
-    assert {:ok, %{agent_revision: 2}} = InstanceManager.call(name, "guest", signal())
+    assert {:ok, %{agent_revision: 2}} = InstanceManager.call(name, "guest", ClusterGuest.visit())
     assert visits(name, "guest") == 2
     assert {:error, :not_found} = InstanceManager.get(name, "missing")
   end
 
   test "a cast commits on the owner and keeps the admission until its Turn ends" do
-    {name, manager} = start_park(Cast, ["guest"], [node()])
-    start_supervised!({Jido, InstanceManager.options(manager)})
-    assert {:ok, _} = InstanceManager.create(name, "guest", ClusterGuest)
-    assert :ok = InstanceManager.cast(name, "guest", signal("park.slow_visit", %{ms: 500}))
+    {name, _manager, _address} = start_guest(Cast)
+    start_supervised!(RuntimeBarrier)
+    :ok = RuntimeBarrier.arm(self())
+    assert :ok = InstanceManager.cast(name, "guest", Jido.Signal.new!("park.held_visit", %{}, source: "/gate"))
+    assert_receive :runtime_barrier_waiting, 5_000
     assert {:ok, %{active: 1}} = InstanceManager.stats(name)
-    eventually(fn -> InstanceManager.stats(name) |> elem(1) |> Map.fetch!(:active) == 0 end, timeout: 5_000)
+    :ok = RuntimeBarrier.release()
+    eventually(fn -> match?({:ok, %{active: 0}}, InstanceManager.stats(name)) end, timeout: 5_000)
     assert visits(name, "guest") == 1
-    assert {:error, :not_found} = InstanceManager.cast(name, "missing", signal())
+    assert {:error, :not_found} = InstanceManager.cast(name, "missing", ClusterGuest.visit())
   end
 
-  defp signal(type \\ "park.visit", data \\ %{}), do: Jido.Signal.new!(type, data, source: "/gate")
+  test "the owner replies once to a cast and rejects a stale grant before delivery" do
+    {name, manager, address} = start_guest(Dispatch)
+
+    dispatch = fn protocol, home, grant, op ->
+      Jido.__cluster_dispatch__(protocol, name, home, grant, address, op, [ClusterGuest.visit()])
+    end
+
+    for {protocol, home, grant, op} <- [
+          {:jido_cluster_v1, node(), manager, :cast},
+          {:jido_mesh_v1, node(), {self(), 1}, :cast},
+          {:jido_mesh_v1, :other@host, {manager, 1}, :cast},
+          {:jido_mesh_v1, node(), {manager, 1}, :unknown},
+          {:unknown, node(), {manager, 1}, :cast}
+        ] do
+      assert {:jido_cluster_v1, {:error, :cluster_unavailable}} = dispatch.(protocol, home, grant, op)
+    end
+
+    assert {:jido_cluster_v1, {:error, :cluster_not_home}} = dispatch.(:jido_mesh_v1, node(), {manager, 2}, :cast)
+    assert {:jido_cluster_v1, :ok} = dispatch.(:jido_mesh_v1, node(), {manager, 1}, :cast)
+    eventually(fn -> match?({:ok, %{active: 0}}, InstanceManager.stats(name)) end)
+    assert visits(name, "guest") == 1
+    refute_receive {_tag, {:ok, %{agent_revision: 1}}}
+  end
 end

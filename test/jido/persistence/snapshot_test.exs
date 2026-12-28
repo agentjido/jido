@@ -73,6 +73,19 @@ defmodule Jido.Persistence.SnapshotTest do
     def flow, do: Jido.Test.Agent.EvolutionFixtures.Flow.flow()
   end
 
+  defmodule NestedFlow do
+    use Jido.Flow, name: "snapshot_nested"
+    alias Jido.Flow.Builder
+
+    @round Builder.new("round") |> Builder.reduce(:speak, F.Flow.flow(), over: :items) |> Builder.build!()
+    @trial Builder.new("trial") |> Builder.iterate(:repeat, flow: @round, repeat: 2) |> Builder.build!()
+
+    flow do
+      scope "discussion", branches: [@trial], params: input()
+      output result("discussion")
+    end
+  end
+
   defmodule InlineAgent do
     use Jido.Agent, name: "snapshot_inline_agent"
 
@@ -664,15 +677,17 @@ defmodule Jido.Persistence.SnapshotTest do
 
   @tag obligation: "jido.persistence.I7"
   test "Flow snapshots retain their declared executable dependencies" do
-    agent = replace_definition(F.agent(), %{routes: [route("run", :flow, F.Flow)]})
+    for module <- [F.Flow, NestedFlow] do
+      agent = replace_definition(F.agent(), %{routes: [route("run", :flow, module)]})
 
-    assert {:ok, snapshot} = Persistence.snapshot(agent)
-    assert snapshot.references[F.Flow] == F.Flow.module_info(:md5)
-    assert snapshot.references[F.Work] == F.Work.module_info(:md5)
-    assert {:ok, ^agent} = Persistence.restore(snapshot)
+      assert {:ok, snapshot} = Persistence.snapshot(agent)
+      assert snapshot.references[module] == module.module_info(:md5)
+      assert snapshot.references[F.Work] == F.Work.module_info(:md5)
+      assert {:ok, ^agent} = Persistence.restore(snapshot)
 
-    assert {:error, %{code: :changed_reference}} =
-             Persistence.restore(put_in(snapshot.references[F.Work], <<0::128>>))
+      assert {:error, %{code: :changed_reference}} =
+               Persistence.restore(put_in(snapshot.references[F.Work], <<0::128>>))
+    end
   end
 
   @tag obligation: "jido.persistence.I7"

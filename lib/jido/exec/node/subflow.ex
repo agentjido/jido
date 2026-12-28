@@ -5,8 +5,6 @@ defmodule Jido.Exec.Node.Subflow do
 
   alias Jido.Exec.Node.{FlowTarget, Lifecycle, Targets}
   alias Jido.Exec.ValueResolver
-  alias Jido.Instruction
-  alias Runic.Identity
   alias Runic.Workflow.SingleOutput.Context
   alias Runic.Workflow.SingleOutput.Result, as: SingleOutputResult
 
@@ -18,38 +16,7 @@ defmodule Jido.Exec.Node.Subflow do
 
   @doc false
   @spec new(keyword()) :: t()
-  def new(opts) do
-    opts =
-      Keyword.validate!(opts, [
-        :id,
-        :name,
-        :definition,
-        :target_versions,
-        :child_workflow,
-        :location,
-        :node_path
-      ])
-
-    id = Keyword.fetch!(opts, :id)
-    name = Keyword.fetch!(opts, :name)
-    definition = Keyword.fetch!(opts, :definition)
-
-    %__MODULE__{
-      id: id,
-      name: name,
-      hash:
-        Identity.digest(:component_definition, %{
-          kind: :jido_flow_subflow,
-          version: 1,
-          id: inspect(id)
-        }),
-      definition: definition,
-      target_versions: Keyword.get_lazy(opts, :target_versions, fn -> Targets.versions(definition) end),
-      child_workflow: Keyword.fetch!(opts, :child_workflow),
-      location: Keyword.get(opts, :location),
-      node_path: Keyword.get(opts, :node_path, [name])
-    }
-  end
+  def new(opts), do: struct!(__MODULE__, FlowTarget.node_attributes(:jido_flow_subflow, opts))
 
   @impl Runic.Workflow.SingleOutput
   @doc false
@@ -57,12 +24,9 @@ defmodule Jido.Exec.Node.Subflow do
   def run(%__MODULE__{} = node, input, %Context{} = context) do
     Lifecycle.run(node, input, context, fn bindings ->
       state = ValueResolver.resolver_state(bindings, context.runtime)
-      call = node.definition.call
 
-      with :ok <- Targets.compatible(node.target_versions),
-           {:ok, params} <- ValueResolver.resolve(call.params, state),
-           {:ok, instruction} <- Instruction.resolve(call.target, params) do
-        FlowTarget.run(instruction, context.runtime, node, node.child_workflow)
+      with :ok <- Targets.compatible(node.target_versions) do
+        FlowTarget.resolve_body(node, state, context, nil)
       end
     end)
   end
@@ -81,19 +45,7 @@ defimpl Runic.Component, for: Jido.Exec.Node.Subflow do
 
   def connect(%Subflow{} = node, parent, workflow), do: Lifecycle.connect(node, parent, workflow, :call)
 
-  def source(%Subflow{} = node) do
-    quote do
-      Jido.Exec.Node.Subflow.new(
-        id: unquote(Macro.escape(node.id)),
-        name: unquote(node.name),
-        definition: unquote(Macro.escape(node.definition)),
-        target_versions: unquote(Macro.escape(node.target_versions)),
-        child_workflow: unquote(Macro.escape(node.child_workflow)),
-        location: unquote(Macro.escape(node.location)),
-        node_path: unquote(Macro.escape(node.node_path))
-      )
-    end
-  end
+  defdelegate source(node), to: Jido.Exec.Node.FlowTarget
 
   def hash(%Subflow{hash: hash}), do: hash
   def inputs(_node), do: [bindings: [type: :any, doc: "Subflow bindings"]]

@@ -1,5 +1,4 @@
 defmodule Jido.Cluster.InstanceManagerRebalanceTest do
-  use ExUnit.Case, async: true
   use Covenant.Case, component: "jido.instance", async: true
 
   alias Jido.Cluster.InstanceManager
@@ -25,7 +24,17 @@ defmodule Jido.Cluster.InstanceManagerRebalanceTest do
   test "rebalance options are validated at authority start", c do
     Process.flag(:trap_exit, true)
 
-    for bad <- [:yes, [candidates: "ghost"], [candidates: [@ghost], cooldown: 0], [cooldown: 10], [{:candidates}]] do
+    for bad <- [
+          :yes,
+          [candidates: "ghost"],
+          [candidates: [nil]],
+          [candidates: [true]],
+          [candidates: [@ghost, false]],
+          [candidates: [@ghost | :bad]],
+          [candidates: [@ghost], cooldown: 0],
+          [cooldown: 10],
+          [{:candidates}]
+        ] do
       assert {:error, {:invalid_option, :rebalance}} = InstanceManager.start_link(spec(c, Bad, bad))
     end
   end
@@ -37,22 +46,22 @@ defmodule Jido.Cluster.InstanceManagerRebalanceTest do
     assert {:ok, _} = InstanceManager.create(manager, "guest", ClusterGuest)
     assert {:ok, %{joining: []}} = InstanceManager.stats(manager)
 
+    :erlang.trace(manager, true, [:procs, :monotonic_timestamp])
     send(manager, {:nodeup, @stranger, []})
+    send(manager, {:nodeup, @ghost, []})
     send(manager, {:nodeup, @ghost, []})
     send(manager, {:nodeup, node(), []})
     assert {:ok, %{joining: [@ghost]}} = InstanceManager.stats(manager)
 
-    # The ghost never runs the instance, so every attempt is refused and
-    # retried, one attempt per cooldown.
-    :erlang.trace(manager, true, [:procs])
-    Process.sleep(320)
+    # Observe the actual retry interval. Allow two milliseconds for timer rounding.
+    assert_receive {:trace_ts, ^manager, :spawn, _, _, first}, 2_000
+    assert_receive {:trace_ts, ^manager, :spawn, _, _, second}, 2_000
     :erlang.trace(manager, false, [:procs])
-    attempts = Enum.count(Stream.repeatedly(fn -> receive_spawn() end) |> Enum.take_while(& &1))
-    assert attempts in 2..8
+    assert System.convert_time_unit(second - first, :native, :millisecond) >= 48
     assert {:ok, 1, [only]} = InstanceManager.topology(manager)
     assert only == node()
     assert {:ok, %{joining: [@ghost], pending: false}} = InstanceManager.stats(manager)
-    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(manager, "guest", visit())
+    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(manager, "guest", ClusterGuest.visit())
 
     send(manager, {:nodedown, @ghost, []})
     assert {:ok, %{joining: []}} = InstanceManager.stats(manager)
@@ -72,16 +81,4 @@ defmodule Jido.Cluster.InstanceManagerRebalanceTest do
     send(plain, {:nodeup, @ghost, []})
     assert {:ok, %{joining: []}} = InstanceManager.stats(plain)
   end
-
-  defp receive_spawn do
-    receive do
-      {:trace, _, :spawn, _, _} -> true
-      {:trace, _, _, _} -> receive_spawn()
-      {:trace, _, _, _, _} -> receive_spawn()
-    after
-      0 -> false
-    end
-  end
-
-  defp visit, do: Jido.Signal.new!("park.visit", %{}, source: "/gate")
 end

@@ -25,7 +25,11 @@ defmodule Jido.AI.Usage do
   @doc "Normalizes provider usage and preserves reported numeric cost facts."
   @spec normalize(map() | term()) :: map()
   def normalize(usage) do
-    normalized = ReqLLM.Usage.normalize(usage)
+    normalized =
+      usage
+      |> copy_counter(:promptTokenCount, :input_tokens)
+      |> copy_counter(:candidatesTokenCount, :output_tokens)
+      |> ReqLLM.Usage.normalize()
 
     Enum.reduce(@cost_keys, normalized, fn key, acc ->
       case field(usage, key) do
@@ -35,19 +39,37 @@ defmodule Jido.AI.Usage do
     end)
   end
 
+  # ReqLLM recognizes the reporting flags for these aliases but can leave the
+  # corresponding normalized counts at zero when given raw provider data.
+  defp copy_counter(usage, from, to) do
+    case field(usage, from) do
+      nil -> usage
+      count -> if is_nil(field(usage, to)), do: Map.put(usage, to, count), else: usage
+    end
+  end
+
   @doc false
   @spec reported?(term(), map()) :: boolean()
   def reported?(raw, normalized) do
-    case field(raw, :usage_reported) do
-      nil ->
-        reported_total?(raw) or
-          match?(%{input: true}, normalized[:usage_reported]) or
-          match?(%{output: true}, normalized[:usage_reported])
-
-      flags ->
-        field(flags, :input) == true or field(flags, :output) == true
-    end
+    flags = measurements(raw, normalized)
+    flags.input or flags.output or flags.total
   end
+
+  # An explicit reporting flag cannot turn an absent counter into a measured zero.
+  @doc false
+  @spec measurements(term(), map()) :: %{input: boolean(), output: boolean(), total: boolean()}
+  def measurements(raw, normalized) do
+    flags = Map.get(normalized, :usage_reported, %{})
+
+    %{
+      input: flags[:input] == true and present?(raw, [:input, :prompt_tokens, :input_tokens, :promptTokenCount]),
+      output:
+        flags[:output] == true and present?(raw, [:output, :completion_tokens, :output_tokens, :candidatesTokenCount]),
+      total: reported_total?(raw)
+    }
+  end
+
+  defp present?(raw, keys), do: Enum.any?(keys, &(not is_nil(field(raw, &1))))
 
   # A normalized total can be derived from partial counters. Check the
   # provider field before treating a total by itself as a measurement.
@@ -76,9 +98,11 @@ defmodule Jido.AI.Usage do
 
   @doc "Adds one provider usage value to request totals."
   @spec add(map(), map()) :: map()
-  def add(total, usage) when is_map(total) and is_map(usage) do
-    normalized = normalize(usage)
+  def add(total, usage) when is_map(total) and is_map(usage), do: add_normalized(total, normalize(usage))
 
+  @doc false
+  @spec add_normalized(map(), map()) :: map()
+  def add_normalized(total, normalized) do
     totals =
       Enum.reduce(@counter_keys, total, fn key, acc ->
         Map.put(acc, key, number(acc[key]) + number(normalized[key]))
@@ -103,7 +127,12 @@ defmodule Jido.AI.Usage do
   @spec cache_observation(map(), map(), integer()) :: map()
   def cache_observation(config, usage, observed_at_ms)
       when is_map(config) and is_map(usage) and is_integer(observed_at_ms) do
-    normalized = normalize(usage)
+    normalized_cache_observation(config, normalize(usage), observed_at_ms)
+  end
+
+  @doc false
+  @spec normalized_cache_observation(map(), map(), integer()) :: map()
+  def normalized_cache_observation(config, normalized, observed_at_ms) do
     requested_ttl = field(config, :ttl)
 
     %{

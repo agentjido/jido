@@ -69,70 +69,44 @@ defmodule Jido.Flow.Validation do
           (term(), list(), map() -> {:ok, map()} | {:error, Exception.t()})
         ) :: {:ok, map()} | {:error, Exception.t()}
   def validate_component_targets(components, module_stack, children, prepare_child) do
-    components
-    |> Enum.reduce_while({:ok, children}, fn {name, component}, {:ok, children} ->
-      case validate_component_target(
-             name,
-             component,
-             module_stack,
-             children,
-             prepare_child
-           ) do
-        {:ok, children} -> {:cont, {:ok, children}}
-        {:error, error} -> {:halt, {:error, error}}
+    validate_each(components, children, fn {name, component}, acc ->
+      validate_component_target(component, name, module_stack, acc, prepare_child)
+    end)
+  end
+
+  defp validate_each(entries, children, validate) do
+    Enum.reduce_while(entries, {:ok, children}, fn entry, {:ok, acc} ->
+      case validate.(entry, acc) do
+        {:ok, _} = result -> {:cont, result}
+        {:error, _} = error -> {:halt, error}
       end
     end)
   end
 
-  defp validate_component_target(
-         name,
-         %{kind: kind, call: %{kind: :flow} = call},
-         module_stack,
-         children,
-         prepare_child
-       )
+  defp validate_component_target(%{kind: kind, call: %{kind: :flow} = call}, name, stack, children, prepare)
        when kind in [:call, :iterate, :reduce] do
     with {:ok, instruction} <- resolve_target(call, :flow, name),
-         :ok <- reject_recursive_flow(instruction.target, module_stack),
-         {:ok, children} <- prepare_child.(instruction.target, module_stack, children) do
+         :ok <- reject_recursive_flow(instruction.target, stack),
+         {:ok, children} <- prepare.(instruction.target, stack, children) do
       {:ok, children}
     else
       {:error, error} -> {:error, target_error(error, name, :flow)}
     end
   end
 
-  defp validate_component_target(
-         name,
-         %{kind: :scope} = component,
-         module_stack,
-         children,
-         prepare_child
-       ) do
-    component
-    |> Component.flow_targets()
-    |> Enum.reduce_while({:ok, children}, fn target, {:ok, acc} ->
-      case prepare_child.(target, module_stack, acc) do
-        {:ok, prepared} -> {:cont, {:ok, prepared}}
-        {:error, error} -> {:halt, {:error, target_error(error, name, :scope)}}
+  defp validate_component_target(%{kind: :scope} = component, name, stack, children, prepare) do
+    validate_each(Component.flow_targets(component), children, fn target, acc ->
+      with {:error, error} <- prepare.(target, stack, acc) do
+        {:error, target_error(error, name, :scope)}
       end
     end)
   end
 
-  defp validate_component_target(
-         name,
-         component,
-         _module_stack,
-         children,
-         _prepare_child
-       ) do
-    component
-    |> Component.calls()
-    |> Enum.reduce_while({:ok, children}, fn {role, call, _params}, {:ok, children} ->
-      field = validation_field(component, role)
-
+  defp validate_component_target(component, name, _stack, children, _prepare) do
+    validate_each(Component.calls(component), children, fn {role, call, _params}, acc ->
       case resolve_target(call, :action, name) do
-        {:ok, _instruction} -> {:cont, {:ok, children}}
-        {:error, error} -> {:halt, {:error, target_error(error, name, field)}}
+        {:ok, _instruction} -> {:ok, acc}
+        {:error, error} -> {:error, target_error(error, name, validation_field(component, role))}
       end
     end)
   end

@@ -12,13 +12,9 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
   @key "private-juror-id"
 
   test "replay after a JSON round trip still runs context, strict parsing and usage accounting" do
-    assert {:ok, result, recording} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
-    assert {:ok, %{object: %{vote: "yes"}, usage: %{total_tokens: 5}}} = result
+    {result, recording} = record_vote()
     encoded = Jason.encode!(recording)
-    refute encoded =~ @prompt
-    refute encoded =~ @model
-    refute encoded =~ @key
-    refute encoded =~ "provider-secret"
+    for secret <- [@prompt, @model, @key, "provider-secret"], do: refute(encoded =~ secret)
     assert {:ok, ^result} = Recording.replay(Jason.decode!(encoded), &vote(&1, @key))
 
     [entry] = recording["entries"]
@@ -38,18 +34,19 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
 
     # Some adapters return normalized zeroes even when they never saw an input count.
     for usage <- [
-          %{input_tokens: 0, output_tokens: 3, usage_reported: %{input: false, output: true}},
+          %{
+            input_tokens: 0,
+            output_tokens: 3,
+            usage_reported: %{"provider-secret" => true, input: false, output: true}
+          },
           %{prompt_tokens: 7, completion_tokens: 2, input_includes_cached: false, billing_usage_complete: false}
         ] do
-      client = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "defer"}, usage: usage}} end
-      {:ok, result, tape} = Recording.record(&vote(&1, @key, client))
-      saved = tape |> Jason.encode!() |> Jason.decode!()
-      assert {:ok, ^result} = Recording.replay(saved, &vote(&1, @key))
+      assert {:ok, _} = round_trip_usage(usage, "defer")
     end
   end
 
   test "offline object replay does not need a configured client" do
-    {:ok, answer, tape} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+    {answer, tape} = record_vote()
 
     assert {:ok, ^answer} =
              Recording.replay(tape, fn session ->
@@ -108,50 +105,62 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
             tool_usage: %{"search" => %{"count" => 2, "unit" => "call"}}
           }
         ] do
-      client = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "yes"}, usage: usage}} end
-      {:ok, result, tape} = Recording.record(&vote(&1, @key, client))
-      assert {:ok, %{usage: %{cache_read_tokens: count}}} = result
+      assert {:ok, %{usage: %{cache_read_tokens: count}}} = round_trip_usage(usage, "yes")
       assert count > 0
-      refute Jason.encode!(tape) =~ "provider-secret"
-      saved = tape |> Jason.encode!() |> Jason.decode!()
-      assert {:ok, ^result} = Recording.replay(saved, &vote(&1, @key))
     end
   end
 
   test "replay charges the same token totals for provider aliases and integer strings" do
     for usage <- [
           %{"prompt_tokens" => "5", "completion_tokens" => "3"},
+          %{"promptTokenCount" => "5", "candidatesTokenCount" => 3},
+          %{promptTokenCount: 6, candidatesTokenCount: 2, totalTokenCount: 8},
           %{input_tokens: 3, output_tokens: 2, toolUsePromptTokenCount: 3},
           %{totalTokenCount: "8"}
         ] do
-      run = fn session, generate ->
-        {answer, report} =
-          Jido.Plugin.InferenceBudget.with_run([total_tokens: 8], fn context ->
-            context = Recording.bind(context, session, @key)
-            result = AI.generate_object(@model, @prompt, @schema, context: context, generate_object: generate)
-
-            assert {:error, {:budget, :total_tokens}} =
-                     AI.generate_object(@model, @prompt, @schema, context: context, generate_object: &never/4)
-
-            result
-          end)
-
-        assert report.usage.total_tokens == 8
-        answer
-      end
-
-      operation = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "yes"}, usage: usage}} end
-      assert {:ok, answer, tape} = Recording.record(&run.(&1, operation))
-
-      assert {:ok, ^answer} =
-               Recording.replay(Jason.decode!(Jason.encode!(tape)), fn session -> run.(session, &never/4) end)
+      assert {:ok, _} = replay_with_budget(%{"vote" => "yes"}, usage)
     end
+  end
+
+  test "a malformed reply still consumes its reported usage on replay" do
+    for object <- [%{private: self()}, "private response"] do
+      assert {:error, :invalid_object_response} = replay_with_budget(object, %{total_tokens: 8})
+    end
+  end
+
+  defp replay_with_budget(object, usage) do
+    run = fn session, generate ->
+      {answer, report} =
+        Jido.Plugin.InferenceBudget.with_run([total_tokens: 8], fn context ->
+          context = Recording.bind(context, session, @key)
+          result = AI.generate_object(@model, @prompt, @schema, context: context, generate_object: generate)
+
+          assert {:error, {:budget, :total_tokens}} =
+                   AI.generate_object(@model, @prompt, @schema, context: context, generate_object: &never/4)
+
+          result
+        end)
+
+      assert report.usage.total_tokens == 8
+      answer
+    end
+
+    operation = fn _, _, _, _ -> {:ok, %{object: object, usage: usage}} end
+    assert {:ok, answer, tape} = Recording.record(&run.(&1, operation))
+    json = Jason.encode!(tape)
+    refute json =~ "private"
+    assert {:ok, ^answer} = Recording.replay(Jason.decode!(json), fn session -> run.(session, &never/4) end)
+    answer
   end
 
   test "malformed or ambiguous token counts cannot silently change during recording" do
     for usage <- [
           %{input_tokens: 3, output_tokens: 2, tool_use_input_tokens: "private invalid count"},
-          %{"input_tokens" => 0, input_tokens: 3, output_tokens: 2}
+          %{"input_tokens" => 0, input_tokens: 3, output_tokens: 2},
+          %{usage_reported: %{"input" => false, input: true}},
+          %{cache_write_tokens_by_ttl: %{"short" => 1, short: 3}},
+          %{tool_usage: %{"search" => %{count: 1}, search: %{count: 2}}},
+          %{tool_usage: %{<<255>> => %{count: 2}}}
         ] do
       generate = fn _, _, _, _ -> {:ok, %{object: %{"vote" => "yes"}, usage: usage}} end
       assert {:error, :unsupported_recording} = Recording.record(&vote(&1, @key, generate))
@@ -159,7 +168,7 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
   end
 
   test "changing only the prompt, model, options or schema fails without leaking the changed value" do
-    {:ok, _, recording} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+    {_, recording} = record_vote()
 
     for {field, override} <- [
           messages: [prompt: "Different private canary, same vote."],
@@ -177,36 +186,35 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
   end
 
   test "overlapping calls can finish and replay in the opposite order" do
-    parent = self()
-
     {:ok, results, recording} =
       Recording.record(fn session ->
-        slow =
-          Task.async(fn ->
-            vote(session, "a", fn model, messages, schema, options ->
-              send(parent, {:started, self()})
-              assert_receive :continue, 5_000
-              answer(model, messages, schema, options)
-            end)
-          end)
-
-        assert_receive {:started, pid}, 5_000
+        slow = pending_vote(session, "a")
         fast = vote(session, "b", fn _, _, _, _ -> {:error, :timeout} end)
-        send(pid, :continue)
+        send(slow.pid, :continue)
         [Task.await(slow), fast]
       end)
 
     assert [{:ok, _}, {:error, :timeout}] = results
 
-    assert {:ok, ^results} =
-             Recording.replay(recording, fn session ->
-               first = vote(session, "a")
-               [first, vote(session, "b")]
+    assert {:ok, ^results} = Recording.replay(recording, fn session -> [vote(session, "a"), vote(session, "b")] end)
+    assert {:error, {:unused_entries, 1}} = Recording.replay(recording, &vote(&1, "b"))
+  end
+
+  test "an interrupted or duplicate call cannot leave a usable recording" do
+    assert {:error, :unfinished_recording} =
+             Recording.record(fn session -> Task.shutdown(pending_vote(session, @key), :brutal_kill) end)
+
+    assert {:error, :duplicate_entry} =
+             Recording.record(fn session ->
+               first = pending_vote(session, @key)
+               assert {:error, :duplicate_entry} = vote(session, @key)
+               send(first.pid, :continue)
+               assert {:ok, _} = Task.await(first)
              end)
   end
 
   test "missing, unused and duplicate IDs fail even if a caller ignores the result" do
-    {:ok, _, tape} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+    {_, tape} = record_vote()
     assert {:error, :missing_entry} = Recording.replay(tape, &vote(&1, "absent"))
     assert {:error, {:unused_entries, 1}} = Recording.replay(tape, fn _ -> :ok end)
 
@@ -227,8 +235,11 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
     assert {:error, :duplicate_entry} = Recording.replay(duplicate, fn _ -> flunk("invalid recording") end)
 
     [entry] = tape["entries"]
-    malformed = %{tape | "entries" => [entry | :invalid]}
-    assert {:error, :invalid_recording} = Recording.replay(malformed, fn _ -> flunk("invalid recording") end)
+
+    for bad <- [[entry | :invalid], [%{entry | "request" => %URI{}}], [put_in(entry, ["response", "usage"], %URI{})]] do
+      assert {:error, :invalid_recording} =
+               Recording.replay(%{tape | "entries" => bad}, fn _ -> flunk("invalid recording") end)
+    end
   end
 
   test "unknown provider failures have a safe offline representation and a closed session cannot go live" do
@@ -260,12 +271,42 @@ defmodule Jido.AI.ModelExecution.RecordingTest do
              end)
   end
 
+  defp record_vote do
+    assert {:ok, result, tape} = Recording.record(fn session -> vote(session, @key, &answer/4) end)
+    assert {:ok, %{object: %{vote: "yes"}, usage: %{total_tokens: 5}}} = result
+    {result, tape}
+  end
+
   defp vote(session, id, operation \\ &never/4, opts \\ []) do
     AI.generate_object(opts[:model] || @model, opts[:prompt] || @prompt, opts[:schema] || @schema,
       recording: {session, id},
       temperature: opts[:temperature] || 0,
       generate_object: operation
     )
+  end
+
+  defp pending_vote(session, id) do
+    parent = self()
+
+    operation = fn model, messages, schema, options ->
+      send(parent, {:started, self()})
+      assert_receive :continue, 5_000
+      answer(model, messages, schema, options)
+    end
+
+    task = Task.async(fn -> vote(session, id, operation) end)
+    pid = task.pid
+    assert_receive {:started, ^pid}, 5_000
+    task
+  end
+
+  defp round_trip_usage(usage, verdict) do
+    client = fn _, _, _, _ -> {:ok, %{object: %{"vote" => verdict}, usage: usage}} end
+    assert {:ok, result, tape} = Recording.record(&vote(&1, @key, client))
+    encoded = Jason.encode!(tape)
+    refute encoded =~ "provider-secret"
+    assert {:ok, ^result} = Recording.replay(Jason.decode!(encoded), &vote(&1, @key))
+    result
   end
 
   defp never(_, _, _, _), do: flunk("replay reached the provider")

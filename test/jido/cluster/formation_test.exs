@@ -1,6 +1,5 @@
 defmodule Jido.Cluster.FormationTest do
   # Removes a library from the code path, so it cannot run beside other tests.
-  use ExUnit.Case, async: false
   use Covenant.Case, component: "jido.instance", async: false
 
   alias Jido.Cluster.Formation
@@ -13,25 +12,31 @@ defmodule Jido.Cluster.FormationTest do
     assert Process.whereis(__MODULE__.Formation) == pid
     assert [{:jido_test, _, :worker, [Cluster.Strategy.Epmd]}] = Supervisor.which_children(pid)
 
-    assert %{start: {DNSCluster, :start_link, [[query: :ignore]]}} = Formation.child_spec(query: :ignore)
+    for opts <- [[query: :ignore], [query: :ignore, name: __MODULE__.DNS, interval: 2_000]] do
+      assert %{id: {Formation, name}, start: {DNSCluster, :start_link, [^opts]}} = Formation.child_spec(opts)
+      assert name == Keyword.get(opts, :name, DNSCluster)
+    end
+
     assert start_supervised({Formation, query: :ignore}) in [{:ok, :undefined}, :ignore]
   end
 
   test "a missing library or an ambiguous option raises a clear error" do
-    assert_raise ArgumentError, ~r/exactly one of :topologies .* or :query/, fn -> Formation.child_spec([]) end
-    assert_raise ArgumentError, ~r/exactly one/, fn -> Formation.child_spec(topologies: [], query: "x") end
+    for opts <- [[], [topologies: [], query: "x"]] do
+      assert_raise ArgumentError, ~r/exactly one of :topologies .* or :query/, fn -> Formation.child_spec(opts) end
+    end
 
-    ebin = :code.which(DNSCluster) |> Path.dirname()
-    true = :code.del_path(String.to_charlist(ebin))
-    :code.purge(DNSCluster)
-    true = :code.delete(DNSCluster)
+    ebin = DNSCluster |> :code.which() |> Path.dirname() |> String.to_charlist()
+    true = :code.del_path(ebin)
 
     try do
+      :code.purge(DNSCluster)
+      true = :code.delete(DNSCluster)
+
       assert_raise ArgumentError, ~r/needs DNSCluster; add :dns_cluster to your dependencies/, fn ->
         Formation.child_spec(query: "park.internal")
       end
     after
-      true = :code.add_patha(String.to_charlist(ebin))
+      true = :code.add_patha(ebin)
       {:module, DNSCluster} = Code.ensure_loaded(DNSCluster)
     end
   end

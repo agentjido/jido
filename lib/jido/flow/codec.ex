@@ -75,17 +75,7 @@ defmodule Jido.Flow.Codec do
         {:ok, struct!(Flow, attrs)}
 
       {:error, issues} ->
-        errors =
-          Enum.map(issues, fn issue ->
-            error = %{
-              issue.error
-              | details: Map.put(issue.error.details, :path, issue.location)
-            }
-
-            Paths.error(error, paths)
-          end)
-
-        failure(errors)
+        failure(Enum.map(issues, &Paths.error(Definition.located(&1), paths)))
     end
   end
 

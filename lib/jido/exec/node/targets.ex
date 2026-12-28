@@ -4,13 +4,9 @@ defmodule Jido.Exec.Node.Targets do
   @doc false
   @spec versions(map()) :: map()
   def versions(definition) do
-    definition
-    |> Jido.Flow.Component.calls()
-    |> Enum.reduce(%{}, fn {_role, call, _params}, versions ->
-      if is_atom(call.target),
-        do: Map.put(versions, {call.kind, call.target}, version(call.target)),
-        else: versions
-    end)
+    for {kind, target} <- Jido.Flow.Component.executable_targets(definition), is_atom(target), into: %{} do
+      {{kind, target}, version(target)}
+    end
   end
 
   @doc false

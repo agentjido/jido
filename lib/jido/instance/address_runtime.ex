@@ -464,9 +464,7 @@ defmodule Jido.Instance.AddressRuntime do
         {:error, :cluster_unavailable}
 
       {owner, cluster} ->
-        with {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
-             {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
-             :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
+        with {:ok, address, args, timeout} <- prepare_cluster_request(cluster, address, operation, args) do
           route_cluster(cluster, owner, instance, address, operation, args, timeout)
         end
     end
@@ -493,14 +491,13 @@ defmodule Jido.Instance.AddressRuntime do
 
   @doc false
   @spec __cluster_dispatch__(term(), atom(), node(), term(), Address.t(), atom(), list()) :: {:jido_cluster_v1, term()}
-  def __cluster_dispatch__(:jido_mesh_v1, instance, home, {mesh, epoch}, %Address{} = address, operation, args)
+  def __cluster_dispatch__(protocol, instance, home, generation, %Address{} = address, operation, args)
       when is_atom(instance) and home == node() and operation in @cluster_operations do
     result =
-      with {owner, %{mesh: ^mesh} = cluster} <- RuntimeStore.instance_cluster(instance),
-           {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
-           {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
-           :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
-        serve_mesh_address(mesh, epoch, instance, address, operation, args, timeout, owner)
+      with {owner, cluster} <- RuntimeStore.instance_cluster(instance),
+           {:ok, target} <- dispatch_target(protocol, generation, cluster),
+           {:ok, address, args, timeout} <- prepare_cluster_request(cluster, address, operation, args) do
+        serve_owner(target, instance, address, operation, args, timeout, owner)
       else
         {:error, _} = error -> error
         _ -> {:error, :cluster_unavailable}
@@ -509,60 +506,67 @@ defmodule Jido.Instance.AddressRuntime do
     {:jido_cluster_v1, result}
   end
 
-  def __cluster_dispatch__(:jido_cluster_v1, instance, home, generation, %Address{} = address, operation, args)
-      when is_atom(instance) and not is_pid(generation) and operation in @cluster_operations do
-    result =
-      with {owner, %{home: ^home, generation: ^generation} = cluster} when home == node() <-
-             RuntimeStore.instance_cluster(instance),
-           {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
-           {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
-           :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
-        serve_cluster_address(instance, address, operation, args, timeout, owner)
-      else
-        {:error, _reason} = error -> error
-        _ -> {:error, :cluster_unavailable}
-      end
+  def __cluster_dispatch__(_, _, _, _, _, _, _), do: {:jido_cluster_v1, {:error, :cluster_unavailable}}
 
-    {:jido_cluster_v1, result}
-  end
+  defp dispatch_target(:jido_mesh_v1, {mesh, _} = grant, %{mesh: mesh}), do: {:ok, grant}
 
-  def __cluster_dispatch__(_protocol, _instance, _home, _generation, _address, _operation, _args),
-    do: {:jido_cluster_v1, {:error, :cluster_unavailable}}
+  defp dispatch_target(:jido_cluster_v1, generation, %{home: home, generation: generation})
+       when home == node() and not is_pid(generation), do: {:ok, :fixed}
+
+  defp dispatch_target(_, _, _), do: {:error, :cluster_unavailable}
+
+  defp serve_owner(:fixed, instance, address, operation, args, timeout, owner),
+    do: serve_cluster_address(instance, address, operation, args, timeout, owner)
 
   # A cast returns before its Turn ends. A supervised task on the owner holds
   # the admission grant until the Turn settles, so a planned move waits for it
   # and a revoked owner cannot commit it. The cast returns after admission.
-  defp serve_mesh_address(mesh, epoch, instance, address, :cast, [signal], timeout, owner) do
-    parent = self()
-    tag = make_ref()
+  defp serve_owner({mesh, epoch}, instance, address, :cast, [signal], timeout, owner) do
     {:ok, call_args, call_timeout} = cluster_request(:call, [signal, []], timeout)
+    reply = :erlang.alias([:reply])
 
     turn = fn ->
-      send(parent, {tag, :ok})
+      send(reply, {reply, :ok})
       serve_cluster_address(instance, address, :call, call_args, call_timeout, owner)
+      :ok
     end
 
-    case Task.Supervisor.start_child(Names.task_supervisor(instance), fn ->
-           result = Mesh.admitted(mesh, address, epoch, turn)
-           send(parent, {tag, result})
-         end) do
-      {:ok, _pid} ->
-        receive do
-          {^tag, :ok} -> :ok
-          {^tag, {:error, _} = error} -> error
-        after
-          timeout -> Cluster.transport_failure(:cast, :timeout)
-        end
+    work = fn ->
+      case Mesh.admitted(mesh, address, epoch, turn) do
+        :ok -> :ok
+        {:error, _} = error -> send(reply, {reply, error})
+      end
+    end
 
-      {:error, _reason} ->
-        {:error, :cluster_unavailable}
+    try do
+      case Task.Supervisor.start_child(Names.task_supervisor(instance), work) do
+        {:ok, _pid} ->
+          receive do
+            {^reply, result} -> result
+          after
+            timeout -> Cluster.transport_failure(:cast, :timeout)
+          end
+
+        {:error, _reason} ->
+          {:error, :cluster_unavailable}
+      end
+    after
+      :erlang.unalias(reply)
     end
   end
 
-  defp serve_mesh_address(mesh, epoch, instance, address, operation, args, timeout, owner) do
+  defp serve_owner({mesh, epoch}, instance, address, operation, args, timeout, owner) do
     Mesh.admitted(mesh, address, epoch, fn ->
       serve_cluster_address(instance, address, operation, args, timeout, owner)
     end)
+  end
+
+  defp prepare_cluster_request(cluster, address, operation, args) do
+    with {:ok, address} <- Address.validate_namespace(address, cluster.namespace),
+         {:ok, args, timeout} <- cluster_request(operation, args, cluster.rpc_timeout),
+         :ok <- Cluster.portable({address, args}, :cluster_nonportable_request) do
+      {:ok, address, args, timeout}
+    end
   end
 
   defp cluster_request(:call, [signal, opts], limit) do
@@ -636,9 +640,8 @@ defmodule Jido.Instance.AddressRuntime do
 
   # The owner must keep its admission until the write and any reactivation
   # finish. A timed-out read helper could leave this work running after release.
-  defp cluster_address_operation(:acknowledge_turn_result, instance, address, [turn_id], _timeout, _owner) do
-    local_acknowledge_turn_result(instance, address, turn_id)
-  end
+  defp cluster_address_operation(:acknowledge_turn_result, instance, address, args, _timeout, _owner),
+    do: local_address_operation(:acknowledge_turn_result, instance, address, args)
 
   defp cluster_address_operation(operation, instance, address, args, timeout, _owner) do
     Cluster.before_dispatch(timeout, fn -> local_address_operation(operation, instance, address, args) end)

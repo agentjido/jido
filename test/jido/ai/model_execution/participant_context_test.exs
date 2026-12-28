@@ -15,11 +15,19 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     assert text_sent(context) == [user: "Review"]
   end
 
+  test "invalid options stop composition before recall" do
+    recall = fn _ -> flunk("read from an ambiguous context") end
+
+    for opts <- [[history: [], history: []], [profile: nil, profile: nil], [unknown: true], [:invalid]] do
+      assert {:error, :invalid_context_options} = Context.compose("Vote", [{:recall, recall} | opts])
+    end
+  end
+
   test "two profiles share the transcript while each call selects its own granted projection" do
     history = [Messages.user("Older statement"), Messages.user("Build passed", %{private: "ballot"})]
 
     for {name, latest} <- [{"Ada", "inspect the logs"}, {"Ben", "ask for a rerun"}] do
-      profile = Messages.new([Messages.system(name)])
+      profile = Messages.new([Messages.system(name, %{private: "ballot"})])
 
       recall = fn context ->
         {:ok, updated} = Context.transform(context, "granted", &Messages.append(&1, Messages.user(latest)))
@@ -44,10 +52,12 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     assert Enum.map(seed, fn batch -> Enum.map(batch, & &1.refs.run_id) end) ==
              [["tests", "tests", "tests"], ["build", "build", "build"]]
 
-    assert [_, _, %{payload: %{"reason" => "timeout"}}] =
-             Enum.filter(Jido.Thread.to_list(audit.thread), &(&1.refs.run_id == "failure"))
+    entries = Jido.Thread.to_list(audit.thread)
 
-    assert Enum.any?(Jido.Thread.to_list(audit.thread), &(&1.payload["content"] == "Reject"))
+    assert [_, _, %{payload: %{"reason" => "timeout"}}] =
+             Enum.filter(entries, &(&1.refs.run_id == "failure"))
+
+    assert Enum.any?(entries, &(&1.payload["content"] == "Reject"))
     assert {:ok, %{decisions: decisions}} = AI.Thread.Projection.explain(audit, %{})
 
     assert [%{reason: :request_not_completed}, %{reason: :request_not_completed}] =
@@ -71,15 +81,19 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     denied = fn context -> {:ok, %{context: context, recall: %{decision: :grant_unavailable}}} end
     assert {:error, {:recall, :grant_unavailable}} = Context.compose("Vote", recall: denied)
     assert {:error, :invalid_profile} = Context.compose("Vote", profile: Messages.new([Messages.user("private")]))
-    assert {:error, :invalid_history} = Context.compose("Vote", history: [Messages.system("untrusted")])
-    assert {:error, :invalid_history} = Context.compose("Vote", history: [%{text: "ballot"}])
+    tool = %{Messages.assistant("secret") | tool_calls: [%{name: "tool"}]}
+
+    for invalid <- [Messages.system("untrusted"), %{text: "ballot"}, tool] do
+      assert {:error, :invalid_history} = Context.compose("Vote", history: [invalid])
+    end
 
     profile = %{Messages.new([]) | messages: [Messages.system("role") | :invalid]}
     history = [Messages.user("public") | :invalid]
     assert {:error, :invalid_profile} = Context.compose("Vote", profile: profile)
-    assert {:error, :invalid_history} = Context.compose("Vote", history: history)
-    assert {:error, :invalid_history} = Context.compose("Vote", history: history, history_limit: 1)
-    assert {:error, :invalid_history} = Context.compose("Vote", history: history, history_limit: 0)
+
+    for limit <- [nil, 1, 0] do
+      assert {:error, :invalid_history} = Context.compose("Vote", history: history, history_limit: limit)
+    end
 
     assert {:error, :invalid_history_limit} = Context.compose("Vote", history_limit: -1)
     assert {:ok, context} = Context.compose("Vote", history: [Messages.user("private")], history_limit: 0)
@@ -97,6 +111,20 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     end
 
     assert {:error, :invalid_recall} = Context.compose("Vote", recall: duplicate)
+  end
+
+  test "an allowed callback must still return a complete context with a valid message list" do
+    for corrupt <- [
+          &Map.delete(&1, :request),
+          &put_in(&1.request.context.messages, :invalid),
+          &put_in(&1.request.context.messages, [Messages.user("private") | :invalid])
+        ] do
+      recall = fn open ->
+        {:ok, %{context: corrupt.(open), recall: %{decision: :allowed}}}
+      end
+
+      assert {:error, :invalid_recall} = Context.compose("Vote", recall: recall)
+    end
   end
 
   test "granted evidence cannot replace the profile or forward private message metadata" do
@@ -133,11 +161,7 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     parent = self()
 
     generate = fn _, request, _, _ ->
-      send(
-        parent,
-        {:outgoing, for(message <- request.messages, do: {message.role, Enum.map_join(message.content, & &1.text)})}
-      )
-
+      send(parent, {:outgoing, request.messages})
       {:ok, %{object: %{"vote" => "defer"}}}
     end
 
@@ -147,6 +171,10 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
              )
 
     assert_received {:outgoing, messages}
-    messages
+
+    Enum.map(messages, fn %{role: role, content: [%{type: :text, text: text}], metadata: %{}} = message ->
+      assert message == Messages.text(role, text)
+      {role, text}
+    end)
   end
 end

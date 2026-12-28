@@ -50,13 +50,34 @@ defmodule Jido.Flow.BuilderTest do
 
   test "a repeated key, an omitted source and a result reference all use the updated items" do
     base = Flow.new("updates") |> Flow.map(:first, Increment, over: :numbers)
-    implicit = base |> Flow.map(:next, Echo) |> Flow.build!()
-    repeated = base |> Flow.map(:next, Echo, over: :numbers) |> Flow.build!()
-    explicit = base |> Flow.map(:next, Echo, over: Ref.result(:first)) |> Flow.build!()
+    flow = base |> Flow.map(:next, Echo) |> Flow.build!()
 
-    assert implicit === repeated
-    assert repeated === explicit
-    assert {:ok, %{next: [%{item: %{value: 3}}]}} = Jido.Exec.run(repeated, %{numbers: [2]})
+    for source <- [:numbers, Ref.result(:first)] do
+      assert flow === base |> Flow.map(:next, Echo, over: source) |> Flow.build!()
+    end
+
+    assert {:ok, %{next: [%{item: %{value: 3}}]}} = Jido.Exec.run(flow, %{numbers: [2]})
+  end
+
+  test "a Map after Parallel uses its results unless an input key selects a different list" do
+    base =
+      Flow.new("pair") |> Flow.parallel(:pair, actions: [%{name: :one, action: Double}, %{name: :two, action: Echo}])
+
+    input = %{value: 2, pair: [7]}
+    flow = base |> Flow.map(:rows, Echo) |> Flow.build!()
+    assert flow === base |> Flow.map(:rows, Echo, over: Ref.result(:pair)) |> Flow.build!()
+
+    assert {:ok, %{rows: [%{item: %{name: "one", value: %{value: 4}}}, %{item: %{name: "two", value: ^input}}]}} =
+             Jido.Exec.run(flow, input)
+
+    from_key =
+      base
+      |> Flow.map(:rows, Echo, over: :pair)
+      |> Flow.map(:again, Echo)
+      |> Flow.map(:last, Echo, over: :pair)
+      |> Flow.build!()
+
+    assert {:ok, %{last: [%{item: %{item: %{item: 7}}}]}} = Jido.Exec.run(from_key, input)
   end
 
   test "shared keeps the latest item binding and creates a dependency on its source" do
@@ -92,6 +113,15 @@ defmodule Jido.Flow.BuilderTest do
   test "a shared binding and replacement parameters are mutually exclusive" do
     assert_raise ArgumentError, ~r/use :shared .*:params/, fn ->
       Flow.map(Flow.new("ambiguous"), :row, Echo, over: :values, params: %{}, shared: false)
+    end
+  end
+
+  test "explicit shared data replaces the preceding result even when false or nil" do
+    base = Flow.new("review") |> Flow.step(:discussion, Double)
+
+    for shared <- [false, nil] do
+      flow = base |> Flow.map(:votes, Echo, over: :jurors, shared: shared) |> Flow.build!()
+      assert {:ok, %{votes: [%{item: 1, shared: ^shared}]}} = Jido.Exec.run(flow, %{value: 2, jurors: [1]})
     end
   end
 

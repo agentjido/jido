@@ -21,6 +21,7 @@ defmodule Jido.Persistence.BedrockTest do
 
   test "options require a complete repo module and a nonempty prefix" do
     assert :ok = Bedrock.validate_options(repo: BedrockRepo)
+    assert {:error, "options must be unique"} = Bedrock.validate_options(repo: BedrockRepo, prefix: "a", prefix: "b")
     assert {:error, _} = Bedrock.validate_options([])
     assert {:error, _} = Bedrock.validate_options(repo: Enum)
     assert {:error, _} = Bedrock.validate_options(repo: BedrockRepo, prefix: "")
@@ -46,6 +47,30 @@ defmodule Jido.Persistence.BedrockTest do
     assert {:error, :not_found} = Store.read(a, "k:1")
   end
 
+  test "pages with a binary prefix keep a key that extends the last cursor" do
+    opts = [repo: BedrockRepo, prefix: "p/"]
+    prefix = <<1, 255>>
+    keys = [prefix, prefix <> <<0>>, prefix <> <<0, 0>>, prefix <> <<255>>]
+    for key <- [<<2>> | keys], do: assert(:ok = Bedrock.put(key, key, opts))
+    [a, b, c, d] = keys
+    assert {:ok, [{^a, ^a}, {^b, ^b}], ^b} = Bedrock.scan(prefix, nil, 2, opts)
+    assert {:ok, [{^c, ^c}, {^d, ^d}], nil} = Bedrock.scan(prefix, b, 2, opts)
+  end
+
+  test "an aborted transaction discards repeated writes and clears" do
+    assert :ok = Bedrock.put("key", "saved", repo: BedrockRepo)
+
+    assert {:error, :abort} =
+             BedrockRepo.transact(fn ->
+               BedrockRepo.put("jido/key", "updated")
+               BedrockRepo.clear("jido/key")
+               assert BedrockRepo.get("jido/key") == nil
+               BedrockRepo.rollback(:abort)
+             end)
+
+    assert {:ok, "saved"} = Bedrock.get("key", repo: BedrockRepo)
+  end
+
   test "the largest safe value survives a rejected replacement" do
     {:ok, store} = Store.open({Bedrock, repo: BedrockRepo})
     value = :binary.copy("x", 131_071)
@@ -64,6 +89,9 @@ defmodule Jido.Persistence.BedrockTest do
       assert {:error, {:rejected, :value_too_large}} = Bedrock.put("big", big, repo: FailingRepo)
     end
 
+    oversized = :binary.copy("k", 16_384)
+    assert {:error, {:rejected, :key_too_large}} = Bedrock.put(oversized, "v", repo: FailingRepo)
+    assert {:error, {:rejected, :key_too_large}} = Store.compare_and_swap(failing, oversized, :not_found, "v")
     assert {:error, :unavailable} = Store.read(failing, "k")
     assert {:error, {:indeterminate, :unavailable}} = Store.compare_and_swap(failing, "k", :not_found, "v")
   end
@@ -73,18 +101,19 @@ defmodule Jido.Persistence.BedrockTest do
     name = __MODULE__.Park
     spec = [name: name, namespace: "test/bedrock", keys: :dynamic, members: [node()], store: store]
 
-    start_supervised!({InstanceManager, spec}, id: :manager)
-    start_supervised!({Jido, InstanceManager.options(name)}, id: :jido)
+    start_park(spec)
     assert {:ok, _} = InstanceManager.create(name, "guest", ClusterGuest)
-    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(name, "guest", visit())
+    assert {:ok, %{agent_revision: 1}} = InstanceManager.call(name, "guest", ClusterGuest.visit())
 
     :ok = stop_supervised(:jido)
     :ok = stop_supervised(:manager)
-    start_supervised!({InstanceManager, spec}, id: :manager2)
-    start_supervised!({Jido, InstanceManager.options(name)}, id: :jido2)
+    start_park(spec)
     assert {:ok, %{addresses: 1}} = InstanceManager.stats(name)
-    assert {:ok, %{agent_revision: 2}} = InstanceManager.call(name, "guest", visit())
+    assert {:ok, %{agent_revision: 2}} = InstanceManager.call(name, "guest", ClusterGuest.visit())
   end
 
-  defp visit, do: Jido.Signal.new!("park.visit", %{}, source: "/gate")
+  defp start_park(spec) do
+    manager = start_supervised!({InstanceManager, spec}, id: :manager)
+    start_supervised!({Jido, InstanceManager.options(manager)}, id: :jido)
+  end
 end

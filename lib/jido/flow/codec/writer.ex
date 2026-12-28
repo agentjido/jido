@@ -46,13 +46,9 @@ defmodule Jido.Flow.Codec.Writer do
   end
 
   defp encode_component({name, node}, registry) do
-    record = Map.put(node, :name, name)
+    fields = Component.common_fields() ++ Component.fields(node.kind)
 
-    case record(
-           record,
-           Component.common_fields() ++ Component.fields(node.kind),
-           registry
-         ) do
+    case record(Map.put(node, :name, name), fields, registry) do
       {:ok, values} -> {:ok, Map.put(values, "kind", Atom.to_string(node.kind))}
       {:error, error} -> {:error, Error.prefix_path(error, [:components, name])}
     end
@@ -81,9 +77,7 @@ defmodule Jido.Flow.Codec.Writer do
 
   defp field(:meta, value, registry), do: Value.encode_data(value, registry, 0)
 
-  defp field(:schema, value, registry) do
-    reference(registry, value)
-  end
+  defp field(:schema, value, registry), do: reference(registry, value)
 
   defp field({:call, _, _}, call, registry) do
     with {:ok, target} <- target(call, registry),
@@ -94,14 +88,10 @@ defmodule Jido.Flow.Codec.Writer do
 
   defp field({:target, _}, target, registry), do: target(target, registry)
 
-  defp field(:wait_options, options, registry),
-    do: sequence(options, &record(&1, Component.wait_option_fields(), registry))
-
-  defp field(:options, options, registry),
-    do: sequence(options, &record(&1, Component.option_fields(), registry))
-
-  defp field(:parallel_actions, actions, registry),
-    do: sequence(actions, &record(&1, Component.parallel_action_fields(), registry))
+  defp field(type, values, registry) when type in [:wait_options, :options, :parallel_actions] do
+    fields = Component.entry_fields(type)
+    sequence(values, &record(&1, fields, registry))
+  end
 
   defp field(:scope_branches, branches, registry), do: sequence(branches, &Codec.encode(&1, registry))
   defp field(:optional_flow, nil, _registry), do: {:ok, nil}
@@ -117,17 +107,14 @@ defmodule Jido.Flow.Codec.Writer do
     end
   end
 
-  defp target(%{kind: :flow, target: flow}, registry) when is_struct(flow, Jido.Flow) do
-    with {:ok, document} <- Codec.encode(flow, registry) do
-      {:ok, %{"kind" => "flow", "target" => document}}
+  defp target(%{kind: kind, target: target}, registry) do
+    with {:ok, encoded} <- encode_target(kind, target, registry) do
+      {:ok, %{"kind" => Atom.to_string(kind), "target" => encoded}}
     end
   end
 
-  defp target(target, registry) do
-    with {:ok, reference} <- reference(registry, target.target) do
-      {:ok, %{"kind" => Atom.to_string(target.kind), "target" => reference}}
-    end
-  end
+  defp encode_target(:flow, %Jido.Flow{} = flow, registry), do: Codec.encode(flow, registry)
+  defp encode_target(_kind, target, registry), do: reference(registry, target)
 
   defp reference(registry, target) do
     with {:error, %CatalogError{} = error} <- Reference.encode(registry, target) do

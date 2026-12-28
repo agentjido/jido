@@ -7,7 +7,7 @@ defmodule Jido.Plugin.InferenceBudget do
   use Jido.Plugin, id: "jido.plugin/inference-budget"
   @behaviour Jido.AI.InferenceAttempt
 
-  alias Jido.AI.{Budget, Usage}
+  alias Jido.AI.{Budget, InferenceAttempt, Usage}
 
   @impl Jido.Plugin
   def prepare(_turn, _options), do: {:ok, :required}
@@ -46,15 +46,11 @@ defmodule Jido.Plugin.InferenceBudget do
   @spec with_run(keyword(), (map() -> result)) :: {result, map()} when result: term()
   def with_run(limits, fun) when is_function(fun, 1) do
     limits = validate!(limits)
-    {:ok, owner} = Agent.start_link(fn -> initial(limits) end)
 
-    try do
+    InferenceAttempt.with_owner(fn -> initial(limits) end, fn owner ->
       result = fun.(%{jido_ai_budget: owner})
       {result, Agent.get(owner, &report/1)}
-    after
-      Process.unlink(owner)
-      Agent.stop(owner)
-    end
+    end)
   end
 
   @impl Jido.AI.InferenceAttempt
@@ -138,21 +134,13 @@ defmodule Jido.Plugin.InferenceBudget do
 
   defp complete(owner, raw) do
     normalized = Usage.normalize(raw)
-    priced = counter?(normalized[:total_cost])
-
+    charged = nonnegative(normalized)
     caller = self()
 
     Agent.update(owner, fn state ->
-      metered = metered?(state, raw, normalized)
-
-      %{
-        state
-        | callers: List.delete(state.callers, caller),
-          usage: Usage.add(state.usage, nonnegative(normalized)),
-          unpriced_calls: state.unpriced_calls + if(priced, do: 0, else: 1),
-          unmetered_calls: state.unmetered_calls + if(metered, do: 0, else: 1),
-          stop_reason: state.stop_reason || missing(state, priced, metered)
-      }
+      callers = List.delete(state.callers, caller)
+      next = %{state | callers: callers, usage: Usage.add_normalized(state.usage, charged)}
+      account_missing(next, counter?(normalized[:total_cost]), metered?(state, raw, normalized), 1)
     end)
   catch
     :exit, _ -> :ok
@@ -161,18 +149,19 @@ defmodule Jido.Plugin.InferenceBudget do
   # Malformed counters must never reduce the amount already spent.
   defp nonnegative(usage) do
     Map.new(usage, fn
+      {:cache_write_tokens_by_ttl, groups} when is_map(groups) -> {:cache_write_tokens_by_ttl, nonnegative(groups)}
       {key, value} when is_number(value) and value < 0 -> {key, 0}
       field -> field
     end)
   end
 
   defp metered?(state, raw, usage) do
-    flags = Map.get(usage, :usage_reported, %{})
-    input = flags[:input] == true and tokens?(usage.input_tokens)
-    output = flags[:output] == true and tokens?(usage.output_tokens)
-    total = ((input and output) or Usage.reported_total?(raw)) and consistent_total?(usage)
+    flags = Usage.measurements(raw, usage)
+    input = flags.input and tokens?(usage.input_tokens)
+    output = flags.output and tokens?(usage.output_tokens)
+    total = ((input and output) or flags.total) and consistent_total?(usage)
 
-    Usage.reported?(raw, usage) and
+    Enum.any?([flags.input, flags.output, flags.total]) and
       measured?(state, :max_input_tokens, input) and
       measured?(state, :max_output_tokens, output) and
       measured?(state, :max_total_tokens, total)
@@ -189,6 +178,17 @@ defmodule Jido.Plugin.InferenceBudget do
   defp tokens?(value), do: is_integer(value) and value >= 0
   defp counter?(value), do: is_number(value) and value >= 0
 
+  defp account_missing(state, true, true, _count), do: state
+
+  defp account_missing(state, priced?, metered?, count) do
+    %{
+      state
+      | unpriced_calls: state.unpriced_calls + if(priced?, do: 0, else: count),
+        unmetered_calls: state.unmetered_calls + if(metered?, do: 0, else: count),
+        stop_reason: state.stop_reason || missing(state, priced?, metered?)
+    }
+  end
+
   defp missing(%{max_total_cost: _}, false, _), do: :cost_unavailable
 
   defp missing(state, _, false) do
@@ -200,20 +200,12 @@ defmodule Jido.Plugin.InferenceBudget do
 
   # A killed local task cannot run the completion handler. Count each
   # abandoned attempt before granting more work or returning the totals.
-  defp settle_exits(state) do
-    live = Enum.filter(state.callers, &Process.alive?/1)
-    lost = length(state.callers) - length(live)
+  defp settle_exits(%{callers: []} = state), do: state
 
-    if lost > 0 do
-      %{
-        state
-        | callers: live,
-          unmetered_calls: state.unmetered_calls + lost,
-          unpriced_calls: state.unpriced_calls + lost,
-          stop_reason: state.stop_reason || missing(state, false, false)
-      }
-    else
-      state
+  defp settle_exits(state) do
+    case Enum.split_with(state.callers, &Process.alive?/1) do
+      {_, []} -> state
+      {live, lost} -> account_missing(%{state | callers: live}, false, false, length(lost))
     end
   end
 

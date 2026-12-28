@@ -54,9 +54,9 @@ defmodule Jido.Flow.Identity do
 
   # Needs keep their authored order as data, but they form a set of control
   # dependencies, so their order does not change semantic identity.
-  defp component_identity(named_component) do
-    named_component
-    |> then(fn {name, node} -> Map.put(node, :name, name) end)
+  defp component_identity({name, node}) do
+    node
+    |> Map.put(:name, name)
     |> Map.delete(:meta)
     |> sort_needs()
     |> scoped_identity()
@@ -110,12 +110,7 @@ defmodule Jido.Flow.Identity do
 
   defp executable_versions({:flow, %Jido.Flow{} = flow}, acc) do
     Enum.reduce(flow.components, acc, fn {_name, node}, acc ->
-      acc =
-        Enum.reduce(Component.calls(node), acc, fn {_, call, _}, acc ->
-          executable_versions({call.kind, call.target}, acc)
-        end)
-
-      Enum.reduce(Component.inline_flows(node), acc, &executable_versions({:flow, &1}, &2))
+      Enum.reduce(Component.executable_targets(node), acc, &executable_versions/2)
     end)
   end
 

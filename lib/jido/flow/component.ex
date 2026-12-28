@@ -63,7 +63,8 @@ defmodule Jido.Flow.Component do
     errors =
       Enum.map(errors, fn error ->
         path = Map.get(error.details, :path, [])
-        %{error | details: error.details |> Map.put(:source_path, path) |> Map.put(:path, [])}
+        details = Map.merge(error.details, %{source_path: path, path: []})
+        %{error | details: details} |> Map.replace(:path, [])
       end)
 
     field_error(errors)
@@ -104,22 +105,26 @@ defmodule Jido.Flow.Component do
   def wait_option_fields, do: @wait_option
 
   @doc false
+  @spec entry_fields(:wait_options | :options | :parallel_actions) :: keyword()
+  def entry_fields(:wait_options), do: wait_option_fields()
+  def entry_fields(:options), do: option_fields()
+  def entry_fields(:parallel_actions), do: parallel_action_fields()
+
+  @doc false
   @spec state_fields() :: keyword()
   def state_fields, do: @state
 
   @doc false
-  @spec calls(component_node()) :: [{atom() | String.t(), target(), Value.t() | nil}]
+  @spec calls(component_node()) :: [{atom() | String.t(), target() | call(), Value.t() | nil}]
   def calls(%{kind: :wait}), do: []
   def calls(%{kind: :scope}), do: []
-
-  def calls(%{kind: :call, call: call}), do: [{:call, call, call.params}]
 
   def calls(%{kind: :choice, options: options, fallback: fallback}) do
     Enum.map(options, &{&1.name, &1.call, &1.call.params}) ++
       [{:fallback, fallback, fallback.params}]
   end
 
-  def calls(%{kind: kind, call: call}) when kind in [:map, :reduce, :iterate],
+  def calls(%{kind: kind, call: call}) when kind in [:call, :map, :reduce, :iterate],
     do: [{kind, call, call.params}]
 
   def calls(%{kind: :parallel, actions: actions}),
@@ -130,6 +135,11 @@ defmodule Jido.Flow.Component do
 
   def calls(%{kind: :handoff, selector: selector}),
     do: [{:selector, selector, selector.params}]
+
+  @doc false
+  @spec executable_targets(component_node()) :: [{Jido.Instruction.kind(), module() | Jido.Flow.t()}]
+  def executable_targets(%{kind: :scope} = node), do: Enum.map(inline_flows(node), &{:flow, &1})
+  def executable_targets(node), do: for({_, call, _} <- calls(node), do: {call.kind, call.target})
 
   @doc false
   @spec values(component_node()) :: [Value.t()]

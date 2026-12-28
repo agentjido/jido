@@ -47,27 +47,19 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
     with {:ok, tools} <- model_tools(turn, Map.get(params, :tools, true)),
          {:ok, model_context} <- apply_react_context(model_context, turn),
-         {:ok, prepared_context, request} <-
+         {:ok, prepared_context} <-
            prepare_context(model_context, turn, attempt.model, tools, started_at, correlation) do
       :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
 
       {result, req_llm_request_id} =
-        with_request_id(request, &call_attempt(&1, turn, correlation, context, params))
+        with_request_id(prepared_context.request, &call_attempt(&1, turn, correlation, context, params))
 
       case result do
         {:error, {:budget, reason}} ->
           budget_outcome(turn, model_context, reason, "shared run limit: #{reason}")
 
         _ ->
-          normalize(
-            result,
-            turn,
-            attempt,
-            started_at,
-            System.system_time(:millisecond),
-            prepared_context,
-            req_llm_request_id
-          )
+          normalize(result, turn, attempt, started_at, prepared_context, req_llm_request_id)
       end
     end
   end
@@ -75,12 +67,12 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp call_attempt(request, turn, correlation, context, params) do
     operation = if turn.stream, do: :stream, else: :text
 
-    # Bind replay to the same saved reference used by infer/4, including
+    # Bind replay to the same saved reference used by infer/3, including
     # after a resume. Keep this reference out of the provider options.
     attempt = Map.put(request, :inference_binding, inference_binding(turn, context))
 
     InferenceAttempt.call(context, {operation, turn.model_calls + 1}, attempt, fn options ->
-      call_with_telemetry(%{request | options: options}, turn, correlation, context, params)
+      call_with_telemetry(%{attempt | options: options}, turn, correlation, context, params)
     end)
   end
 
@@ -89,7 +81,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       if turn.stream do
         stream(request, turn, correlation, context)
       else
-        infer(:generate_text, request, turn, context)
+        infer(:generate_text, request, context)
       end
     end
 
@@ -127,14 +119,8 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
            |> apply_prompt_cache_options(model, turn.prompt_cache, correlation.session_id)
            |> put_model_telemetry(correlation)
            |> put_budget_timeout(turn, started_at),
-         {:ok, transformed} <-
-           AIContext.transform(context, operation_id, &%{&1 | tools: tools}),
-         {:ok, prepared} <-
-           AIContext.prepare(transformed,
-             model: model,
-             options: req_llm_options(options, turn, tools)
-           ) do
-      {:ok, prepared, prepared.request}
+         {:ok, transformed} <- AIContext.transform(context, operation_id, &%{&1 | tools: tools}) do
+      AIContext.prepare(transformed, model: model, options: req_llm_options(options, turn, tools))
     end
   end
 
@@ -190,11 +176,11 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   defp inference_binding(_turn, %{jido_ai_inference_binding: _}), do: :missing
   defp inference_binding(_turn, _context), do: :unbound
 
-  defp infer(operation, request, turn, context) do
+  defp infer(operation, request, context) do
     with {:ok, client} <- selected_client(context) do
       args = [request.model, request.context, request.options]
 
-      case inference_binding(turn, context) do
+      case request.inference_binding do
         {:ok, ref} ->
           infer_with_binding(client, operation, args, ref)
 
@@ -287,7 +273,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
       end
 
     result =
-      with {:ok, response} <- infer(:stream_text, request_data, turn, context) do
+      with {:ok, response} <- infer(:stream_text, request_data, context) do
         ReqLLM.StreamResponse.process_stream(response, on_chunk: on_chunk)
       end
 
@@ -369,88 +355,62 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     Map.merge(correlation, %{sequence: sequence, timestamp_ms: System.system_time(:millisecond)})
   end
 
-  defp normalize(
-         {:ok, response},
-         turn,
-         attempt,
-         started_at,
-         completed_at,
-         context,
-         observed_request_id
-       ) do
-    classified =
-      response
-      |> ReqLLM.Response.classify()
-      |> normalize_structured_output(response, turn)
+  defp normalize(result, turn, attempt, started_at, context, request_id) do
+    completed_at = System.system_time(:millisecond)
+    outcome = outcome(result, turn, request_id)
 
-    call_metadata = ReqLLM.Response.call_metadata(response)
-    raw_usage = ReqLLM.Response.usage(response)
-    usage = Usage.normalize(raw_usage)
-    next_turn = record_call(turn, usage)
+    outcome =
+      Map.merge(outcome, %{
+        model: attempt.model,
+        model_attempt_id: attempt.model_attempt_id,
+        prompt_cache: Usage.normalized_cache_observation(turn.prompt_cache, outcome.usage, completed_at),
+        started_at_ms: started_at,
+        completed_at_ms: completed_at
+      })
 
-    outcome = %{
+    with {:ok, completed} <- AIContext.complete(context, result, req_llm_request_id: outcome.req_llm_request_id) do
+      {:ok, %{turn: record_call(turn, outcome.usage), outcome: outcome, context: completed}}
+    end
+  end
+
+  defp outcome({:ok, response}, turn, request_id) do
+    classified = response |> ReqLLM.Response.classify() |> normalize_structured_output(response, turn)
+    raw = ReqLLM.Response.usage(response)
+    usage = Usage.normalize(raw)
+
+    %{
       status: :ok,
       kind: classified.type,
       finish_reason: classified.finish_reason,
       text: classified.text,
       output: Map.get(response, :object),
       tool_calls: Enum.map(classified.tool_calls, &Map.take(&1, [:id, :name, :arguments])),
-      req_llm_request_id: call_metadata[:request_id] || observed_request_id,
+      req_llm_request_id: ReqLLM.Response.call_metadata(response)[:request_id] || request_id,
       response_id: response.id,
-      model: attempt.model,
-      model_attempt_id: attempt.model_attempt_id,
-      usage_available: Usage.reported?(raw_usage, usage),
-      usage: usage,
-      prompt_cache: Usage.cache_observation(turn.prompt_cache, usage, completed_at),
-      started_at_ms: started_at,
-      completed_at_ms: completed_at
+      usage_available: Usage.reported?(raw, usage),
+      usage: usage
     }
-
-    with {:ok, completed_context} <-
-           AIContext.complete(context, {:ok, response}, req_llm_request_id: outcome.req_llm_request_id) do
-      {:ok, %{turn: next_turn, outcome: outcome, context: completed_context}}
-    end
   end
 
-  defp normalize(
-         {:error, reason},
-         turn,
-         attempt,
-         started_at,
-         completed_at,
-         context,
-         observed_request_id
-       ) do
+  defp outcome({:error, reason}, _turn, request_id) do
     {category, retryable} = InferenceAttempt.failure(reason)
-    usage = ReqLLM.Usage.normalize(nil)
-    next_turn = record_call(turn, usage)
 
-    outcome = %{
+    %{
       status: :error,
       category: category,
       retryable: retryable,
       reason: error_message(reason),
-      req_llm_request_id: observed_request_id,
-      model: attempt.model,
-      model_attempt_id: attempt.model_attempt_id,
+      req_llm_request_id: request_id,
       usage_available: false,
-      usage: usage,
-      prompt_cache: Usage.cache_observation(turn.prompt_cache, usage, completed_at),
-      started_at_ms: started_at,
-      completed_at_ms: completed_at
+      usage: ReqLLM.Usage.normalize(nil)
     }
-
-    with {:ok, completed_context} <-
-           AIContext.complete(context, {:error, reason}, req_llm_request_id: outcome.req_llm_request_id) do
-      {:ok, %{turn: next_turn, outcome: outcome, context: completed_context}}
-    end
   end
 
   defp record_call(turn, usage) do
     turn
     |> Map.update!(:model_calls, &(&1 + 1))
     |> Map.update!(:model_attempt, &(&1 + 1))
-    |> Map.update!(:usage, &Usage.add(&1, usage))
+    |> Map.update!(:usage, &Usage.add_normalized(&1, usage))
   end
 
   defp normalize_structured_output(classified, response, turn) do

@@ -186,27 +186,11 @@ defmodule Jido.Exec.Compiler do
   defp runtime_component(%{kind: :map} = definition, opts, _terminal?, _children),
     do: MapNode.new(opts ++ [definition: definition])
 
-  defp runtime_component(
-         %{kind: :reduce, call: %{kind: :flow, target: target}} = definition,
-         opts,
-         _terminal?,
-         children
-       ),
-       do: Reduce.new(opts ++ [definition: definition, child_workflow: Map.fetch!(children, target)])
+  defp runtime_component(%{kind: :reduce} = definition, opts, _terminal?, children),
+    do: Reduce.new(opts ++ body_options(definition, children))
 
-  defp runtime_component(%{kind: :reduce} = definition, opts, _terminal?, _children),
-    do: Reduce.new(opts ++ [definition: definition])
-
-  defp runtime_component(
-         %{kind: :iterate, call: %{kind: :flow, target: target}} = definition,
-         opts,
-         _terminal?,
-         children
-       ),
-       do: Iterate.new(opts ++ [definition: definition, child_workflow: Map.fetch!(children, target)])
-
-  defp runtime_component(%{kind: :iterate} = definition, opts, _terminal?, _children),
-    do: Iterate.new(opts ++ [definition: definition])
+  defp runtime_component(%{kind: :iterate} = definition, opts, _terminal?, children),
+    do: Iterate.new(opts ++ body_options(definition, children))
 
   defp runtime_component(%{kind: :invoke} = definition, opts, terminal?, _children),
     do: Invoke.new(opts ++ [definition: definition, terminal?: terminal?])
@@ -214,20 +198,8 @@ defmodule Jido.Exec.Compiler do
   defp runtime_component(%{kind: :handoff} = definition, opts, _terminal?, _children),
     do: Handoff.new(opts ++ [definition: definition])
 
-  defp runtime_component(
-         %{kind: :call, call: %{kind: :flow, target: target}} = definition,
-         opts,
-         _terminal?,
-         children
-       ) do
-    Subflow.new(
-      opts ++
-        [
-          definition: definition,
-          child_workflow: Map.fetch!(children, target)
-        ]
-    )
-  end
+  defp runtime_component(%{kind: :call, call: %{kind: :flow}} = definition, opts, _terminal?, children),
+    do: Subflow.new(opts ++ body_options(definition, children))
 
   defp runtime_component(definition, opts, _terminal?, _children) do
     raise Error.config_error("Flow component is not supported by Exec", %{
@@ -236,6 +208,11 @@ defmodule Jido.Exec.Compiler do
             reason: :unsupported_component
           })
   end
+
+  defp body_options(%{call: %{kind: :flow, target: target}} = definition, children),
+    do: [definition: definition, child_workflow: Map.fetch!(children, target)]
+
+  defp body_options(definition, _children), do: [definition: definition]
 
   defp compile_children(analysis, prepared, compiled) do
     for {_name, component} <- analysis.ordered,

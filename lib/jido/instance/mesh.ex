@@ -117,14 +117,19 @@ defmodule Jido.Instance.Mesh do
   def rank(manager, key, nodes) do
     nodes
     |> Enum.uniq()
-    |> Enum.sort()
-    |> Enum.sort_by(
-      fn candidate ->
-        <<score::64, _::binary>> = :crypto.hash(:sha256, :erlang.term_to_binary({manager, key, candidate}))
-        score
-      end,
-      :desc
-    )
+    |> Enum.sort_by(&{-score(manager, key, &1), &1})
+  end
+
+  defp score(manager, key, candidate) do
+    <<score::64, _::binary>> = :crypto.hash(:sha256, :erlang.term_to_binary({manager, key, candidate}))
+    score
+  end
+
+  # Validated members are sorted and unique. The first maximum wins ties,
+  # just as in rank/3, without sorting the membership for every Address.
+  defp primary(address, members) do
+    key = {address.partition, address.id}
+    Enum.max_by(members, &score(address.namespace, key, &1), fn -> nil end)
   end
 
   @doc """
@@ -138,7 +143,7 @@ defmodule Jido.Instance.Mesh do
 
     try do
       with {:ok, instance, moves} <- request(mesh, {:prepare, ref, version, members}),
-           :ok <- check_nodes(mesh, instance, members),
+           :ok <- check_each(members, &remote(&1, :check_member, [mesh, instance])),
            :ok <- drain(mesh, instance, ref, moves) do
         request(mesh, {:publish, ref})
       end
@@ -148,26 +153,23 @@ defmodule Jido.Instance.Mesh do
     end
   end
 
-  defp check_nodes(mesh, instance, members) do
-    Enum.reduce_while(members, :ok, fn target, _ ->
-      case remote(target, :check_member, [mesh, instance]) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
-  end
-
   defp drain(mesh, instance, ref, moves) do
-    Enum.reduce_while(moves, :ok, fn {address, old}, _ ->
-      case remote(old, :stop_local, [mesh, instance, ref, address]) do
+    check_each(moves, fn {address, old} ->
+      remote(old, :stop_local, [mesh, instance, ref, address])
+    end)
+  end
+
+  defp check_each(items, check) do
+    Enum.reduce_while(items, :ok, fn item, _ ->
+      case check.(item) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
   end
 
-  defp remote(target, op, args) do
-    :erpc.call(target, __MODULE__, op, args, 10_000)
+  defp remote(target, op, args, module \\ __MODULE__) do
+    :erpc.call(target, module, op, args, 10_000)
   catch
     _, _ -> {:error, :cluster_unavailable}
   end
@@ -218,22 +220,20 @@ defmodule Jido.Instance.Mesh do
     # A supervisor's shutdown must reach terminate/2 for a leased authority.
     if opts[:authority_lease], do: Process.flag(:trap_exit, true)
 
-    with {:ok, catalogue, namespace, addresses} <- catalogue_option(opts),
+    with {:ok, catalogue, namespace, addresses} <- catalogue_option(opts[:addresses], opts[:namespace]),
          {:ok, key_id} <- key_id_option(opts[:key_id]),
          {:ok, on_loss} <- choice(opts, :on_authority_loss, [nil, :stop]),
          {:ok, standby} <- choice(opts, :standby, [0, 1]),
          {:ok, rebalance} <- rebalance_option(opts[:rebalance]),
          {:ok, members} <- validate_members(opts[:members]),
          mode = Keyword.get(opts, :failover, :manual),
-         :ok <- watch_members(mode, members),
-         :ok <- watch_joins(mode, rebalance),
+         :ok <- watch_nodes(mode, members, rebalance),
          {:ok, %Config{} = config} <- Config.open(opts[:store]),
          true <- config.codec == Jido.Persistence.Codec.Term,
          :ok <- NamespaceManifest.open(config, namespace),
          {:ok, lease} <- acquire_lease(config, namespace, opts[:authority_lease]),
-         {:ok, addresses} <- load_catalogue(catalogue, addresses, namespace, config) do
-      owners = Map.new(addresses, &{&1, {primary(&1, members), 1}})
-      keys = Map.new(addresses, &{Jido.Persistence.agent_key(&1), &1})
+         {:ok, keys} <- load_catalogue(catalogue, addresses, namespace, config) do
+      owners = Map.new(keys, fn {_, address} -> {address, {primary(address, members), 1}} end)
 
       s = %{
         instance: opts[:instance],
@@ -283,24 +283,21 @@ defmodule Jido.Instance.Mesh do
   defp clean_stop?({:shutdown, reason}), do: reason != :authority_lease_lost
   defp clean_stop?(reason), do: reason in [:normal, :shutdown]
 
-  defp catalogue_option(opts) do
-    case opts[:addresses] do
-      :dynamic ->
-        case Address.new(namespace: opts[:namespace], id: "catalogue") do
-          {:ok, %Address{namespace: namespace}} -> {:ok, :dynamic, namespace, []}
-          _ -> {:error, :invalid_namespace}
-        end
-
-      [%Address{namespace: namespace} | _] = addresses ->
-        if length(addresses) == length(Enum.uniq(addresses)) and
-             Enum.all?(addresses, &match?({:ok, _}, Address.validate_namespace(&1, namespace))),
-           do: {:ok, :fixed, namespace, addresses},
-           else: {:error, :invalid_mesh}
-
-      _ ->
-        {:error, :invalid_mesh}
+  defp catalogue_option(:dynamic, namespace) do
+    case Address.new(namespace: namespace, id: "catalogue") do
+      {:ok, address} -> {:ok, :dynamic, address.namespace, []}
+      _ -> {:error, :invalid_namespace}
     end
   end
+
+  defp catalogue_option([%Address{namespace: ns} | _] = addresses, _) do
+    if not List.improper?(addresses) and Enum.uniq(addresses) == addresses and
+         Enum.all?(addresses, &match?({:ok, _}, Address.validate_namespace(&1, ns))),
+       do: {:ok, :fixed, ns, addresses},
+       else: {:error, :invalid_mesh}
+  end
+
+  defp catalogue_option(_, _), do: {:error, :invalid_mesh}
 
   defp choice(opts, key, allowed) do
     value = Keyword.get(opts, key, hd(allowed))
@@ -313,43 +310,42 @@ defmodule Jido.Instance.Mesh do
 
   # The Store is the durable catalogue of a dynamic namespace. Every created
   # Agent has a record, so a new authority recovers its Addresses by scanning.
-  defp load_catalogue(:fixed, addresses, _namespace, _config), do: {:ok, addresses}
-  defp load_catalogue(:dynamic, [], namespace, config), do: scan_catalogue(config, namespace, nil, [])
+  defp load_catalogue(:fixed, addresses, _namespace, _config),
+    do: {:ok, Map.new(addresses, &{Jido.Persistence.agent_key(&1), &1})}
 
-  defp scan_catalogue(config, namespace, cursor, acc) do
-    with {:ok, entries, next} <- Jido.Persistence.Store.scan(config.store, @agent_prefix, cursor: cursor, limit: 500) do
-      acc = for({key, _} <- entries, %Address{namespace: ^namespace} = a <- [stored_address(key)], do: a) ++ acc
-      if next, do: scan_catalogue(config, namespace, next, acc), else: {:ok, Enum.uniq(acc)}
+  defp load_catalogue(:dynamic, [], namespace, config), do: scan_catalogue(config.store, namespace, nil, %{})
+
+  defp scan_catalogue(store, namespace, cursor, acc) do
+    with {:ok, entries, next} <- Store.scan(store, @agent_prefix, cursor: cursor, limit: 500) do
+      acc = for {key, _} <- entries, address = stored_address(key, namespace), into: acc, do: {key, address}
+      if next, do: scan_catalogue(store, namespace, next, acc), else: {:ok, acc}
     end
   end
 
-  defp stored_address(@agent_prefix <> encoded) do
+  defp stored_address(@agent_prefix <> encoded = key, namespace) do
     with {:ok, bytes} <- Base.url_decode64(encoded, padding: false),
-         {namespace, partition, id} <- :erlang.binary_to_term(bytes, [:safe]),
-         {:ok, address} <- Address.new(namespace: namespace, partition: partition, id: id) do
+         {^namespace, partition, id} <- :erlang.binary_to_term(bytes, [:safe]),
+         {:ok, address} <- Address.new(namespace: namespace, partition: partition, id: id),
+         ^key <- Jido.Persistence.agent_key(address) do
       address
+    else
+      _ -> nil
     end
   rescue
     ArgumentError -> nil
   end
 
-  defp primary(address, members), do: List.first(rank(address.namespace, {address.partition, address.id}, members))
+  defp watch_nodes(:manual, _, nil), do: :ok
+  defp watch_nodes(:manual, _, _rebalance), do: :net_kernel.monitor_nodes(true, node_type: :all)
 
-  defp watch_members(:manual, _), do: :ok
-
-  defp watch_members(:automatic, members) do
-    # Subscribe before taking the initial snapshot so a disconnect cannot be missed.
+  defp watch_nodes(:automatic, members, _) do
+    # Subscribe once, before the initial snapshot, even when also watching joins.
     with :ok <- :net_kernel.monitor_nodes(true, node_type: :all) do
       connected(members)
     end
   end
 
-  defp watch_members(_, _), do: {:error, :invalid_failover}
-
-  # Automatic failover already subscribes. A second subscription would deliver
-  # every node event twice.
-  defp watch_joins(:manual, %{}), do: :net_kernel.monitor_nodes(true, node_type: :all)
-  defp watch_joins(_, _), do: :ok
+  defp watch_nodes(_, _, _), do: {:error, :invalid_failover}
 
   # The lease record names one authority per namespace and Store. Its expiry
   # uses wall-clock time because a later authority may run on another node.
@@ -439,24 +435,27 @@ defmodule Jido.Instance.Mesh do
 
   defp rebalance_option(nil), do: {:ok, nil}
 
-  defp rebalance_option(opts) when is_list(opts) do
-    candidates = if Keyword.keyword?(opts), do: opts[:candidates]
-    cooldown = if Keyword.keyword?(opts), do: Keyword.get(opts, :cooldown, 5_000)
-
-    if (is_function(candidates, 1) or (is_list(candidates) and Enum.all?(candidates, &is_atom/1))) and
-         is_integer(cooldown) and cooldown > 0,
-       do: {:ok, %{candidates: candidates, cooldown: cooldown, queue: [], task: nil, last: nil, timer: nil}},
-       else: {:error, {:invalid_option, :rebalance}}
+  defp rebalance_option(opts) do
+    with true <- Keyword.keyword?(opts),
+         candidates = opts[:candidates],
+         true <- is_function(candidates, 1) or node_list?(candidates),
+         cooldown when is_integer(cooldown) and cooldown > 0 <- Keyword.get(opts, :cooldown, 5_000) do
+      {:ok, %{candidates: candidates, cooldown: cooldown, queue: [], task: nil, last: nil, timer: nil}}
+    else
+      _ -> {:error, {:invalid_option, :rebalance}}
+    end
   end
-
-  defp rebalance_option(_), do: {:error, {:invalid_option, :rebalance}}
 
   defp connected(members) do
     if members -- [node() | Node.list(:connected)] == [], do: :ok, else: {:error, :cluster_unavailable}
   end
 
-  defp validate_members([_ | _] = nodes) when is_list(nodes) do
-    if Enum.all?(nodes, &(is_atom(&1) and &1 not in [nil, false, true])) and length(nodes) == length(Enum.uniq(nodes)),
+  defp node_list?(nodes) do
+    is_list(nodes) and not List.improper?(nodes) and Enum.all?(nodes, &(is_atom(&1) and &1 not in [nil, false, true]))
+  end
+
+  defp validate_members([_ | _] = nodes) do
+    if node_list?(nodes) and Enum.uniq(nodes) == nodes,
       do: {:ok, Enum.sort(nodes)},
       else: {:error, :invalid_members}
   end
@@ -478,18 +477,27 @@ defmodule Jido.Instance.Mesh do
 
   def handle_call(:topology, _, s), do: {:reply, {:ok, s.version, s.members}, s}
 
-  def handle_call(:catalogue, _, s) do
-    {:reply, {:ok, %{instance: s.instance, namespace: s.namespace, catalogue: s.catalogue, key_id: s.key_id}}, s}
-  end
+  def handle_call(:catalogue, _, s), do: {:reply, {:ok, Map.take(s, [:instance, :namespace, :catalogue, :key_id])}, s}
 
   def handle_call({:register, address}, _, s) do
     cond do
-      Map.has_key?(s.owners, address) -> {:reply, grant(s, address), s}
-      s.catalogue == :fixed -> {:reply, {:error, :not_found}, s}
-      not match?(%Address{namespace: ns} when ns == s.namespace, address) -> {:reply, {:error, :invalid_address}, s}
-      s.pending != nil -> {:reply, {:error, :cluster_busy}, s}
-      s.members == [] -> {:reply, {:error, :cluster_unavailable}, s}
-      true -> add_address(s, address)
+      Map.has_key?(s.owners, address) ->
+        {:reply, grant(s, address), s}
+
+      s.catalogue == :fixed ->
+        {:reply, {:error, :not_found}, s}
+
+      not match?({:ok, ^address}, Address.validate_namespace(address, s.namespace)) ->
+        {:reply, {:error, :invalid_address}, s}
+
+      s.pending != nil ->
+        {:reply, {:error, :cluster_busy}, s}
+
+      s.members == [] ->
+        {:reply, {:error, :cluster_unavailable}, s}
+
+      true ->
+        add_address(s, address)
     end
   end
 
@@ -532,9 +540,7 @@ defmodule Jido.Instance.Mesh do
          nil <- s.pending,
          {:ok, nodes} <- validate_members(members),
          :ok <- check_eligible(s, nodes) do
-      changes = for {address, {old, _}} <- s.owners, old != primary(address, nodes), into: %{}, do: {address, old}
-
-      prepare_changes(s, pid, ref, nodes, changes)
+      prepare_changes(s, pid, ref, nodes)
     else
       false -> {:reply, {:error, :conflict}, s}
       {:error, _} = error -> {:reply, error, s}
@@ -543,7 +549,8 @@ defmodule Jido.Instance.Mesh do
   end
 
   def handle_call({:draining, ref, address}, {pid, _}, %{pending: %{ref: ref, moves: moves}} = s) do
-    reply = if moves[address] == node(pid), do: :ok, else: {:error, :cluster_not_home}
+    home? = is_map_key(moves, address) and match?({host, _} when host == node(pid), s.owners[address])
+    reply = if home?, do: :ok, else: {:error, :cluster_not_home}
     {:reply, reply, s}
   end
 
@@ -578,16 +585,36 @@ defmodule Jido.Instance.Mesh do
 
   def handle_call(_, _, s), do: {:reply, {:error, :conflict}, s}
 
-  defp prepare_changes(s, pid, ref, nodes, changes) do
+  defp plan_moves(%{members: members}, members), do: %{}
+
+  # Removing members cannot displace a surviving rendezvous winner.
+  # A new member can win any key. Losing the last member leaves a nil host.
+  defp plan_moves(s, members) do
+    retained = if members -- s.members == [], do: Map.from_keys(members, true), else: %{}
+
+    for {address, {old, _}} <- s.owners, not is_map_key(retained, old), reduce: %{} do
+      moves ->
+        case primary(address, members) do
+          ^old -> moves
+          host -> Map.put(moves, address, {host, s.version + 1})
+        end
+    end
+  end
+
+  defp prepare_changes(s, pid, ref, nodes) do
+    changes = plan_moves(s, nodes)
+
     if Enum.any?(s.active, fn {_, address} -> Map.has_key?(changes, address) end) do
       {:reply, {:error, :cluster_busy}, s}
     else
+      remaining = for {address, _} <- changes, {old, _} = s.owners[address], old != nil, into: %{}, do: {address, old}
+
       pending = %{
         ref: ref,
         monitor: Process.monitor(pid),
         moves: changes,
         members: nodes,
-        remaining: Map.reject(changes, fn {_, host} -> is_nil(host) end),
+        remaining: remaining,
         caller: pid
       }
 
@@ -618,50 +645,40 @@ defmodule Jido.Instance.Mesh do
   # The next-ranked member takes over a lost member's Addresses. With a warm
   # standby it restores them at once from the Store instead of on first call.
   # Activation runs outside this mailbox and needs a grant like any other.
-  defp warm(instance, grants) do
+  defp warm_standby(%{standby: 1, instance: instance}, moves) when map_size(moves) > 0 do
     Task.start(fn ->
-      for {{host, _epoch}, address} <- grants, host != nil do
-        try do
-          :erpc.call(host, Jido, :activate_agent, [instance, address], 10_000)
-        catch
-          _, _ -> {:error, :cluster_unavailable}
-        end
-      end
+      Enum.each(moves, fn
+        {_, {nil, _}} -> :ok
+        {address, {host, _}} -> remote(host, :activate_agent, [instance, address], Jido)
+      end)
     end)
   end
 
-  defp warm_standby(%{standby: 1} = s, addresses), do: warm(s.instance, for(a <- addresses, do: {s.owners[a], a}))
-  defp warm_standby(_s, _addresses), do: :ok
+  defp warm_standby(_s, _moves), do: :ok
 
   # Store operations and placement changes run in this same mailbox. No old
   # owner can pass a write check between revocation and the new grant.
   defp publish(s, members, moves) do
     if s.pending, do: Process.demonitor(s.pending.monitor, [:flush])
-    version = s.version + 1
-
-    owners =
-      Enum.reduce(moves, s.owners, fn {address, _}, acc ->
-        Map.put(acc, address, {primary(address, members), version})
-      end)
-
-    %{s | owners: owners, members: members, version: version, pending: nil}
+    %{s | owners: Map.merge(s.owners, moves), members: members, version: s.version + 1, pending: nil}
   end
 
   @impl true
-  def handle_info({:nodedown, lost, _}, %{failover: :automatic} = s) do
-    if lost in s.members do
+  def handle_info({:nodedown, lost, _}, s) do
+    s = forget(s, lost)
+
+    if s.failover == :automatic and lost in s.members do
       # A failed owner cannot acknowledge a drain. Invalidate any competing
       # planned change and keep every surviving Address at its current epoch.
-      moves = for {address, {^lost, _}} <- s.owners, into: %{}, do: {address, lost}
-      s = publish(%{s | evicted: MapSet.put(s.evicted, lost)}, List.delete(s.members, lost), moves)
-      warm_standby(s, Map.keys(moves))
-      {:noreply, forget(s, lost)}
+      members = List.delete(s.members, lost)
+      moves = plan_moves(s, members)
+      s = publish(%{s | evicted: MapSet.put(s.evicted, lost)}, members, moves)
+      warm_standby(s, moves)
+      {:noreply, s}
     else
-      {:noreply, forget(s, lost)}
+      {:noreply, s}
     end
   end
-
-  def handle_info({:nodedown, lost, _}, s), do: {:noreply, forget(s, lost)}
 
   # A taken lease stops the authority at once. After a failed renewal it keeps
   # serving only while another attempt can still finish before its deadline.
@@ -752,20 +769,17 @@ defmodule Jido.Instance.Mesh do
   defp schedule(s), do: s
 
   @doc false
-  def grant(s, address, operation \\ :admit) do
-    cond do
-      operation != :read and s.pending != nil and Map.has_key?(s.pending.moves, address) ->
-        {:error, :cluster_busy}
+  def grant(s, address, operation \\ :admit)
 
-      s.members == [] ->
-        {:error, :cluster_unavailable}
+  def grant(%{pending: %{moves: moves}}, address, operation) when operation != :read and is_map_key(moves, address),
+    do: {:error, :cluster_busy}
 
-      Map.has_key?(s.owners, address) ->
-        {host, epoch} = s.owners[address]
-        {:ok, host, epoch}
+  def grant(%{members: []}, _, _), do: {:error, :cluster_unavailable}
 
-      true ->
-        {:error, :not_found}
+  def grant(s, address, _) do
+    case Map.fetch(s.owners, address) do
+      {:ok, {host, epoch}} -> {:ok, host, epoch}
+      :error -> {:error, :not_found}
     end
   end
 end

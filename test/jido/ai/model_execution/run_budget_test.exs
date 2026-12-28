@@ -9,58 +9,47 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
   @vote Joi.object(%{vote: Joi.enum(["approve", "defer"])})
   @usage %{input_tokens: 3, output_tokens: 2, total_tokens: 5, total_cost: 0.01}
 
-  test "a killed participant leaves unknown spend and releases its permit" do
-    parent = self()
-
+  test "abandoned calls release every permit and retain unknown spend" do
     for {limit, reason} <- [{:total_tokens, :usage_unavailable}, {:total_cost, :cost_unavailable}],
-        next_call? <- [true, false] do
+        {count, next_call?} <- [{1, true}, {1, false}, {2, true}, {2, false}] do
       {_, report} =
         Budget.with_run([{limit, 10}], fn context ->
-          task =
-            Task.async(fn ->
-              vote(context, fn _ ->
-                send(parent, :started)
-                Process.sleep(:infinity)
-              end)
-            end)
-
-          assert_receive :started, 5000
-          Task.shutdown(task, :brutal_kill)
+          tasks = for _ <- 1..count, do: pending_vote(context)
+          Enum.each(tasks, &Task.shutdown(&1, :brutal_kill))
           if next_call?, do: assert({:error, {:budget, ^reason}} = vote(context, &blocked/1))
         end)
 
       assert report.stop_reason == reason
       assert report.in_flight == 0
-      assert report.model_calls == 1
-      assert report.unpriced_calls == 1
-      assert report.unmetered_calls == 1
+      assert report.model_calls == count
+      assert report.unpriced_calls == count
+      assert report.unmetered_calls == count
     end
   end
 
   test "closing a scope does not send an EXIT to a trapping host" do
     Process.flag(:trap_exit, true)
     {owner, _} = Budget.with_run([], & &1.jido_ai_budget)
-    refute_receive {:EXIT, ^owner, _}
+
+    {budget, recording} =
+      catch_throw(
+        Budget.with_run([], fn context ->
+          Jido.Plugin.InferenceRecording.record(&throw({context.jido_ai_budget, &1}))
+        end)
+      )
+
+    for pid <- [owner, budget, recording] do
+      refute Process.alive?(pid)
+      refute_received {:EXIT, ^pid, _}
+    end
   end
 
   test "one concurrent caller can claim the last attempt and no client runs under the lock" do
-    parent = self()
-
     {first, report} =
       Budget.with_run([model_calls: 1], fn context ->
-        task =
-          Task.async(fn ->
-            vote(context, fn opts ->
-              assert opts[:max_retries] == 0
-              send(parent, {:started, self()})
-              assert_receive :finish, 5_000
-              success()
-            end)
-          end)
-
-        assert_receive {:started, caller}, 5_000
+        task = pending_vote(context)
         assert {:error, {:budget, :model_calls}} = vote(context, &blocked/1)
-        send(caller, :finish)
+        send(task.pid, :finish)
         Task.await(task)
       end)
 
@@ -79,6 +68,18 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
     assert %{model_calls: 2, usage: %{total_cost: 0.01}} = report
   end
 
+  test "a client exception, throw or exit releases its permit and counts exactly once" do
+    {_, report} =
+      Budget.with_run([model_calls: 3], fn context ->
+        assert_raise RuntimeError, "failed", fn -> vote(context, fn _ -> raise "failed" end) end
+        assert catch_throw(vote(context, fn _ -> throw(:cancelled) end)) == :cancelled
+        assert catch_exit(vote(context, fn _ -> exit(:closed) end)) == :closed
+        assert {:error, {:budget, :model_calls}} = vote(context, &blocked/1)
+      end)
+
+    assert %{model_calls: 3, in_flight: 0, unmetered_calls: 3, unpriced_calls: 3} = report
+  end
+
   test "token and cost limits use the sum of completed calls and identify the limit" do
     for {key, maximum} <- [input_tokens: 6, output_tokens: 4, total_tokens: 10, total_cost: 0.02] do
       {_, report} =
@@ -95,34 +96,42 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
   end
 
   test "unknown cost stops paid work but a reported zero is valid" do
-    {_, report} =
-      Budget.with_run([total_cost: 0.25], fn context ->
-        assert {:ok, _} = vote(context, fn _ -> success(%{@usage | total_cost: 0}) end)
-        assert {:ok, _} = vote(context, fn _ -> success(Map.delete(@usage, :total_cost)) end)
-        assert {:error, {:budget, :cost_unavailable}} = vote(context, &blocked/1)
-      end)
+    for {initial, invalid} <- [
+          {0, Map.delete(@usage, :total_cost)},
+          {0.01, %{@usage | total_cost: -1}},
+          {0.01, %{@usage | total_cost: "free"}}
+        ] do
+      {_, report} =
+        Budget.with_run([total_cost: 0.25], fn context ->
+          assert {:ok, _} = vote(context, fn _ -> success(%{@usage | total_cost: initial}) end)
+          assert {:ok, _} = vote(context, fn _ -> success(invalid) end)
+          assert {:error, {:budget, :cost_unavailable}} = vote(context, &blocked/1)
+        end)
 
-    assert report.model_calls == 2
-    assert report.unpriced_calls == 1
-
-    {_, report} =
-      Budget.with_run([total_cost: 0.25], fn context ->
-        assert {:ok, _} = vote(context)
-        assert {:ok, _} = vote(context, fn _ -> success(%{@usage | total_cost: -1}) end)
-        assert {:error, {:budget, :cost_unavailable}} = vote(context, &blocked/1)
-      end)
-
-    assert report.usage.total_cost == 0.01
+      assert report.model_calls == 2
+      assert report.unpriced_calls == 1
+      assert report.usage.total_cost == initial
+    end
   end
 
-  test "unreported input tokens cannot be treated as a zero charge" do
-    {_, report} =
-      Budget.with_run([input_tokens: 10], fn context ->
-        assert {:ok, _} = vote(context, fn _ -> success(%{output_tokens: 2}) end)
-        assert {:error, {:budget, :usage_unavailable}} = vote(context, &blocked/1)
-      end)
+  test "reporting flags cannot replace a missing counter, but measured zero is valid" do
+    flags = %{usage_reported: %{input: true, output: true}}
 
-    assert report.unmetered_calls == 1
+    for {limit, missing} <- [
+          input_tokens: %{output_tokens: 2},
+          input_tokens: flags,
+          output_tokens: flags,
+          total_tokens: flags
+        ] do
+      {_, report} =
+        Budget.with_run([{limit, 10}], fn context ->
+          assert {:ok, _} = vote(context, fn _ -> success(%{input_tokens: 0, output_tokens: 0}) end)
+          assert {:ok, _} = vote(context, fn _ -> success(missing) end)
+          assert {:error, {:budget, :usage_unavailable}} = vote(context, &blocked/1)
+        end)
+
+      assert report.unmetered_calls == 1
+    end
   end
 
   test "invalid totals cannot refund earlier work or admit another call" do
@@ -144,6 +153,18 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
     end
   end
 
+  test "invalid cache groups cannot subtract a previous write" do
+    {_, report} =
+      Budget.with_run([], fn context ->
+        for count <- [4, -3] do
+          usage = Map.put(@usage, :cache_write_tokens_by_ttl, %{"5m" => count})
+          assert {:ok, _} = vote(context, fn _ -> success(usage) end)
+        end
+      end)
+
+    assert report.usage.cache_write_tokens_by_ttl == %{"5m" => 4}
+  end
+
   test "a total alone can be reported as an integer string but a partial count is insufficient" do
     for {usage, reason} <- [
           {%{"total_tokens" => "5"}, :total_tokens},
@@ -159,22 +180,9 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
   end
 
   test "in-flight calls can cross a token limit and both charges remain visible" do
-    parent = self()
-
     {_, report} =
       Budget.with_run([total_tokens: 5], fn context ->
-        tasks =
-          for _ <- 1..2 do
-            Task.async(fn ->
-              vote(context, fn _ ->
-                send(parent, {:ready, self()})
-                assert_receive :finish, 5_000
-                success()
-              end)
-            end)
-          end
-
-        for %{pid: pid} <- tasks, do: assert_receive({:ready, ^pid}, 5_000)
+        tasks = for _ <- 1..2, do: pending_vote(context)
         Enum.each(tasks, &send(&1.pid, :finish))
         assert [{:ok, _}, {:ok, _}] = Task.await_many(tasks)
         assert {:error, {:budget, :total_tokens}} = vote(context, &blocked/1)
@@ -204,14 +212,34 @@ defmodule Jido.AI.ModelExecution.RunBudgetTest do
   test "an escaped handle fails closed, invalid settings fail early, and ordinary calls keep their options" do
     {context, _} = Budget.with_run([model_calls: 2], & &1)
     assert {:error, {:budget, :closed}} = vote(context, &blocked/1)
-    assert_raise ArgumentError, fn -> Budget.with_run([model_calls: -1], & &1) end
-    assert_raise ArgumentError, fn -> Budget.with_run([calls: 1], & &1) end
+
+    for invalid <- [[model_calls: -1], [calls: 1], [elapsed_ms: 0], [model_calls: 1, model_calls: 2]] do
+      assert_raise ArgumentError, fn -> Budget.with_run(invalid, fn _ -> flunk("accepted invalid limits") end) end
+    end
 
     assert {:ok, _} =
              vote(%{}, fn opts ->
                assert opts[:max_retries] == 2
                success()
              end)
+  end
+
+  defp pending_vote(context) do
+    parent = self()
+
+    task =
+      Task.async(fn ->
+        vote(context, fn opts ->
+          assert opts[:max_retries] == 0
+          send(parent, {:started, self()})
+          assert_receive :finish, 5_000
+          success()
+        end)
+      end)
+
+    pid = task.pid
+    assert_receive {:started, ^pid}, 5_000
+    task
   end
 
   defp vote(context, answer \\ fn _ -> success() end) do

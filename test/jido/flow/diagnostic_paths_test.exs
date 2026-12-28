@@ -3,6 +3,7 @@ defmodule Jido.Flow.DiagnosticPathsTest do
 
   alias Jido.Catalog
   alias Jido.Flow
+  alias Jido.Flow.Builder
   alias Jido.Test.Action.Fixtures.Actions.EchoParamsAction
   alias Jido.Test.Flow.Codec, as: Codec
 
@@ -40,7 +41,8 @@ defmodule Jido.Flow.DiagnosticPathsTest do
                output: %{}
              })
 
-    assert error.details.path == [:components, 1, :name]
+    assert error.path == error.details.path
+    assert error.path == [:components, 1, :name]
 
     assert {:error, error} =
              Flow.new(%{
@@ -49,7 +51,8 @@ defmodule Jido.Flow.DiagnosticPathsTest do
                output: %{}
              })
 
-    assert error.details.path == [:components, 0, :name]
+    assert error.path == error.details.path
+    assert error.path == [:components, 0, :name]
   end
 
   test "Codec diagnostics keep a missing output and field paths for component rules" do
@@ -128,6 +131,20 @@ defmodule Jido.Flow.DiagnosticPathsTest do
 
     assert {:error, errors} = Codec.diagnose(invalid, registry())
     assert [["components", 0, "call", "target", "vsn"]] = paths(errors)
+  end
+
+  test "a bad reference in a nested Reduce and Iterate points to the innermost target" do
+    step = Builder.new("step") |> Builder.step(:echo, EchoParamsAction) |> Builder.build!()
+    round = Builder.new("round") |> Builder.reduce(:row, step, over: :items) |> Builder.build!()
+    loop = Builder.new("loop") |> Builder.iterate(:rounds, flow: round, repeat: 2) |> Builder.build!()
+    assert {:ok, document, catalog} = Codec.encode(loop)
+
+    target = ["components", Access.at(0), "call", "target"]
+    invalid = update_in(document, target ++ target ++ target, &Map.delete(&1, "vsn"))
+    assert {:error, errors} = Codec.diagnose(invalid, catalog)
+    path = ["components", 0, "call", "target"]
+    expected = path ++ path ++ path ++ ["vsn"]
+    assert [%{path: ^expected, details: %{path: ^expected}}] = errors.errors
   end
 
   defp registry do

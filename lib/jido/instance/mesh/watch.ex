@@ -10,10 +10,6 @@ defmodule Jido.Instance.Mesh.Watch do
 
   @retry_ms 1_000
 
-  def child_spec(opts) do
-    %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}}
-  end
-
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
   @impl true
@@ -39,10 +35,9 @@ defmodule Jido.Instance.Mesh.Watch do
   defp stop_activations(instance) do
     supervisor = Names.agent_supervisor(instance)
 
-    for {_, pid, _, _} <- DynamicSupervisor.which_children(supervisor), is_pid(pid) do
-      DynamicSupervisor.terminate_child(supervisor, pid)
-    end
-
-    :ok
+    Enum.each(DynamicSupervisor.which_children(supervisor), fn
+      {_, pid, _, _} when is_pid(pid) -> DynamicSupervisor.terminate_child(supervisor, pid)
+      _ -> :ok
+    end)
   end
 end

@@ -28,6 +28,7 @@ defmodule Jido.Cluster.InstanceManager do
   @type key :: term()
 
   @owner_timeout 10_000
+  @mesh_options [:failover, :standby, :on_authority_loss, :rebalance, :authority_lease]
 
   @doc "Supervise the authority without silently replacing its identity."
   @spec child_spec(keyword()) :: Supervisor.child_spec()
@@ -51,6 +52,7 @@ defmodule Jido.Cluster.InstanceManager do
   Store must support `scan`. Keys are strings by default. Pass
   `key_id: {module, function}` to encode other application keys: the
   function receives the key and returns a stable, nonempty string ID.
+  If it raises or returns an invalid ID, the manager returns `{:error, :invalid_key}`.
 
   Pass `rebalance: [candidates: nodes_or_fun, cooldown: ms]` to add a
   candidate node as a member once it connects and runs this instance. Only
@@ -74,32 +76,31 @@ defmodule Jido.Cluster.InstanceManager do
     key_id = Keyword.get(opts, :key_id)
 
     with {:ok, addresses} <- addresses(Keyword.fetch!(opts, :keys), namespace, key_id) do
-      Mesh.start_link(
+      required = [
         instance: Keyword.fetch!(opts, :name),
         namespace: namespace,
         addresses: addresses,
         key_id: key_id,
         members: Keyword.fetch!(opts, :members),
-        failover: Keyword.get(opts, :failover, :manual),
-        standby: Keyword.get(opts, :standby, 0),
-        on_authority_loss: Keyword.get(opts, :on_authority_loss),
-        rebalance: Keyword.get(opts, :rebalance),
-        authority_lease: Keyword.get(opts, :authority_lease),
         store: Keyword.fetch!(opts, :store)
-      )
+      ]
+
+      Mesh.start_link(required ++ Keyword.take(opts, @mesh_options))
     end
   end
 
   defp addresses(:dynamic, _namespace, _key_id), do: {:ok, :dynamic}
 
-  defp addresses(keys, namespace, key_id) when is_list(keys) do
-    Enum.reduce_while(Enum.reverse(keys), {:ok, []}, fn key, {:ok, acc} ->
-      case encode(key_id, key) do
-        {:ok, id} -> {:cont, {:ok, [Address.new!(namespace: namespace, id: id) | acc]}}
-        error -> {:halt, error}
-      end
-    end)
+  defp addresses(keys, namespace, key_id), do: addresses(keys, namespace, key_id, [])
+
+  defp addresses([], _, _, acc), do: {:ok, acc}
+
+  defp addresses([key | rest], namespace, key_id, acc) do
+    with {:ok, address} <- key_address(namespace, key_id, key),
+         do: addresses(rest, namespace, key_id, [address | acc])
   end
+
+  defp addresses(_, _, _, _), do: {:error, :invalid_key}
 
   @doc "Get the Jido instance options for a participant."
   @spec options(manager()) :: keyword() | {:error, term()}
@@ -189,11 +190,8 @@ defmodule Jido.Cluster.InstanceManager do
   @doc "Send one Signal from a participant. Returns the v3 TurnResult."
   @spec call(manager(), key(), Jido.Signal.t(), timeout() | keyword()) ::
           {:ok, Jido.AgentServer.TurnResult.t()} | {:error, term()}
-  def call(manager, key, signal, opts \\ 5_000) do
-    with {:ok, mesh, instance, address} <- resolve(manager, key),
-         :ok <- Mesh.check_member(mesh, instance),
-         do: Jido.call(instance, address, signal, opts)
-  end
+  def call(manager, key, signal, opts \\ 5_000),
+    do: on_participant(manager, key, &Jido.call(&1, &2, signal, opts))
 
   @doc """
   Send one Signal from a participant without waiting for its Turn.
@@ -202,10 +200,12 @@ defmodule Jido.Cluster.InstanceManager do
   admission until the Turn settles, so a planned move waits for it.
   """
   @spec cast(manager(), key(), Jido.Signal.t()) :: :ok | {:error, term()}
-  def cast(manager, key, signal) do
+  def cast(manager, key, signal), do: on_participant(manager, key, &Jido.cast(&1, &2, signal))
+
+  defp on_participant(manager, key, send_signal) do
     with {:ok, mesh, instance, address} <- resolve(manager, key),
          :ok <- Mesh.check_member(mesh, instance),
-         do: Jido.cast(instance, address, signal)
+         do: send_signal.(instance, address)
   end
 
   @doc """
@@ -225,23 +225,21 @@ defmodule Jido.Cluster.InstanceManager do
     end
   end
 
+  defp warm(_mesh, []), do: :ok
+
   defp warm(mesh, addresses) do
-    with {:ok, %{instance: instance}} <- Mesh.catalogue(mesh) do
-      for address <- addresses, {:ok, owner, _} <- [Mesh.owner(mesh, address)] do
-        try do
-          :erpc.call(owner, __MODULE__, :local, [:get, mesh, instance, address, []], @owner_timeout)
-        catch
-          _, _ -> {:error, :cluster_unavailable}
-        end
-      end
-    end
+    with {:ok, %{instance: instance}} <- Mesh.catalogue(mesh),
+         do: Enum.each(addresses, &dispatch(mesh, instance, &1, :get, []))
   end
 
   defp on_owner(manager, key, op, args) do
     with {:ok, mesh, instance, address} <- resolve(manager, key),
-         {:ok, owner, _} <- owner(op, mesh, address) do
-      :erpc.call(owner, __MODULE__, :local, [op, mesh, instance, address, args], @owner_timeout)
-    end
+         do: dispatch(mesh, instance, address, op, args)
+  end
+
+  defp dispatch(mesh, instance, address, op, args) do
+    with {:ok, owner, _} <- owner(op, mesh, address),
+         do: :erpc.call(owner, __MODULE__, :local, [op, mesh, instance, address, args], @owner_timeout)
   catch
     _, _ -> {:error, {:cluster_outcome_unknown, op}}
   end
@@ -272,19 +270,24 @@ defmodule Jido.Cluster.InstanceManager do
   defp resolve(manager, key) do
     with {:ok, mesh} <- authority(manager),
          {:ok, catalogue} <- Mesh.catalogue(mesh),
-         {:ok, id} <- encode(catalogue.key_id, key),
-         {:ok, address} <- Address.new(namespace: catalogue.namespace, id: id) do
+         {:ok, address} <- key_address(catalogue.namespace, catalogue.key_id, key) do
       {:ok, mesh, catalogue.instance, address}
     end
   end
 
-  defp encode(nil, key) when is_binary(key), do: {:ok, key}
-  defp encode(nil, _key), do: {:error, :invalid_key}
+  defp key_address(namespace, {module, function}, key) when is_atom(module) and is_atom(function),
+    do: key_address(namespace, nil, encoded_id(module, function, key))
 
-  defp encode({module, function}, key) do
-    case apply(module, function, [key]) do
-      id when is_binary(id) and id != "" -> {:ok, id}
-      _ -> {:error, :invalid_key}
-    end
+  defp key_address(namespace, nil, id) when is_binary(id) and id != "",
+    do: Address.new(namespace: namespace, id: id)
+
+  defp key_address(_, nil, _), do: {:error, :invalid_key}
+  defp key_address(_, _, _), do: {:error, :invalid_key_id}
+
+  # Only the application callback is fallible here. No owner request has started.
+  defp encoded_id(module, function, key) do
+    apply(module, function, [key])
+  catch
+    :error, _ -> nil
   end
 end

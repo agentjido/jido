@@ -101,7 +101,14 @@ defmodule Jido.AI.Agent.AuthoringValidationContractTest do
 
     override = %{"type" => "object", "properties" => %{"decision" => %{"type" => "boolean"}}}
     assert {:ok, %{params: %{output_schema: ^override}}} = module.preflight(%{input: "Check", output_schema: override})
-    assert {:error, _} = module.preflight(%{input: "Bad", output_schema: %{"type" => "bogus"}})
+
+    for invalid <- [
+          %{"type" => "bogus"},
+          Map.put(override, "required", "decision"),
+          Map.put(override, "required", [42])
+        ] do
+      assert {:error, _} = module.preflight(%{input: "Bad", output_schema: invalid})
+    end
   end
 
   @tag obligation: "jido.ai.agent_authoring.I2"
@@ -118,6 +125,7 @@ defmodule Jido.AI.Agent.AuthoringValidationContractTest do
           "fn -> :secret end",
           "%{type: :bogus}",
           "%{type: :object, properties: 42}",
+          "%{type: :object, required: [:x, :x]}",
           "%{type: :object, properties: %{answer: %{type: :invented}}}"
         ] do
       assert_compile_error(~r/output_schema/, """

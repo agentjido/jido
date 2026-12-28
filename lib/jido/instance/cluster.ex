@@ -38,16 +38,14 @@ defmodule Jido.Instance.Cluster do
 
   def validate(opts, namespace, persistence) do
     with true <- Keyword.keyword?(opts),
-         keys = Keyword.keys(opts),
-         true <- keys == Enum.uniq(keys) and keys -- [:home, :generation, :rpc_timeout] == [],
+         {:ok, opts} <- Keyword.validate(opts, [:home, :generation, rpc_timeout: @default_timeout]),
          true <- is_binary(namespace),
          true <- Node.alive?(),
          home when is_atom(home) and home not in [nil, false, true, :nonode@nohost] <- opts[:home],
          true <- valid_home?(home),
          generation = opts[:generation],
          true <- valid_generation?(generation, persistence),
-         timeout when is_integer(timeout) and timeout in 1..@max_timeout <-
-           Keyword.get(opts, :rpc_timeout, @default_timeout) do
+         timeout when is_integer(timeout) and timeout in 1..@max_timeout <- opts[:rpc_timeout] do
       {:ok, %{home: home, namespace: namespace, generation: generation, rpc_timeout: timeout}}
     else
       _ ->
