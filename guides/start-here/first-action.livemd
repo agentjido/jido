@@ -6,7 +6,7 @@ This tutorial builds an Action that totals an invoice, then adds a schema, an ou
 
 ```elixir
 Mix.install([
-  {:jido, github: "agentjido/jido", branch: "main"}
+  {:jido, "== 3.0.0-beta.3"}
 ])
 ```
 
