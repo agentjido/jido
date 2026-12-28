@@ -11,7 +11,7 @@ defmodule Jido.TestCiTest do
     set -e
     case "$1" in
       test)
-        if test "$2" != --seed; then exit 0; fi
+        if test "$2" != test; then exit 0; fi
         test -d "$COVENANT_RESULTS_DIR"
         test ! -e "$COVENANT_RESULTS_DIR/jido.json"
         echo "$COVENANT_RESULTS_DIR" > unit-dir
@@ -74,7 +74,7 @@ defmodule Jido.TestCiTest do
     assert output =~ "[test] progress\nResult: 1 passed\n"
 
     assert output =~
-             ~r/mix test --seed 0 --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter passed in \d+ ms/
+             ~r/mix test test --seed 0 --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter passed in \d+ ms/
 
     assert output =~ "[test.authoring] diagnostic without newline\n"
     assert output =~ ~r/mix test.authoring failed with status 37 after \d+ ms/

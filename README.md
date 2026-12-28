@@ -60,13 +60,15 @@ security fixes. To report a vulnerability privately, follow the
 
 ```sh
 mix deps.get
-mix test
+mix test                 # Fast local tests
+mix test.slow            # Release builds, leases and recovery
+mix test test            # All unit tests
 mix test.ci
 mix test.all
 mix test.contracts
 mix test.authoring
 mix test.examples        # Fast local examples
-mix test.examples.slow   # Long-running agent and distributed examples
+mix test.examples.slow   # Peer, fleet, swarm and long-running examples
 mix test.examples.all    # All examples
 mix test.property
 mix test.fuzz

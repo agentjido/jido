@@ -10,8 +10,15 @@ defmodule Jido.Plumbline.CovenantContracts do
   @impl true
   def command do
     case System.get_env("JIDO_PLUMBLINE_RESULTS") do
-      nil -> Command.mix(~w(test.contracts), :test)
-      dir -> Command.mix(["covenant.check", "--no-run", "--results-dir", dir], :test)
+      nil ->
+        Command.mix(~w(test.contracts), :test)
+
+      dir ->
+        # Plumbline also runs the offline property cases. Covenant writes its
+        # coverage report beside the contracts, so keep this variant local.
+        contracts = Path.join(dir, "contracts")
+        File.cp_r!(Covenant.contracts_dir(), contracts)
+        Command.mix(["covenant.check", "--no-run", "--results-dir", dir, "--contracts", contracts], :test)
     end
   end
 end

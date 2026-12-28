@@ -84,11 +84,11 @@ with Ctrl+C twice.
 
 ## Check the examples
 
-Run `mix test.examples` for a quick local check. It omits the
-[long-running agent](20_context_and_memory_flows/20_05_long_running_agent/README.md)
-and [distributed agents](26_distributed_agents/README.md). Use
-`mix test.examples.slow` to run those lessons. A chapter, lesson or file path
-always selects that path, including slow lessons. CI runs the full suite.
+Run `mix test.examples` for a quick local check. Use `mix test.examples.slow`
+for the shared blackboard swarm, saved Agent and VM restart tests, Waterpark,
+the [long-running agent](20_context_and_memory_flows/20_05_long_running_agent/README.md)
+and [distributed agents](26_distributed_agents/README.md). A chapter, lesson or
+file path always selects that path. CI runs the full suite.
 
 ```sh
 mix test.examples examples/00_start_here --warnings-as-errors

@@ -72,7 +72,7 @@ jobs:
               mix jido.covenant.align
               COVENANT_RESULTS_DIR="$(mktemp -d)"
               export COVENANT_RESULTS_DIR
-              mix test --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
+              mix test test --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
               test -s "$COVENANT_RESULTS_DIR/jido.json"
               mix covenant.check --no-run
           - name: Public API
@@ -100,7 +100,7 @@ jobs:
             elixir_version: "1.18.4"
             command: >-
               mix compile --warnings-as-errors &&
-              mix test --seed 0 --warnings-as-errors
+              mix test test --seed 0 --warnings-as-errors
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1

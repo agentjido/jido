@@ -43,7 +43,7 @@ defmodule Mix.Tasks.Test.SelectTest do
 
   test "compile-time code adds the full suites after the tests that name it", %{tmp_dir: root} do
     assert Select.select(["lib/jido/widget/dsl.ex"], root: root).commands ==
-             [{"test", ["test/jido/widget/dsl_test.exs"]}, {"test", []}, {"test.examples.all", []}]
+             [{"test", ["test/jido/widget/dsl_test.exs"]}, {"test", ["test"]}, {"test.examples.all", []}]
   end
 
   test "test edits and named failures use the alias that includes their tags", %{tmp_dir: root} do
@@ -62,7 +62,7 @@ defmodule Mix.Tasks.Test.SelectTest do
 
   test "shared support selects the whole suite it supports after narrower runs", %{tmp_dir: root} do
     assert Select.select(["test/support/fixture.ex", "test/jido/caller_test.exs"], root: root).commands ==
-             [{"test", ["test/jido/caller_test.exs"]}, {"test.peer", ["test/jido/caller_test.exs"]}, {"test", []}]
+             [{"test", ["test/jido/caller_test.exs"]}, {"test.peer", ["test/jido/caller_test.exs"]}, {"test", ["test"]}]
 
     assert Select.select(["examples/support/shared.ex", "examples/01_a/01_01_uses/uses.ex"], root: root).commands ==
              [{"test.examples", ["examples/01_a/01_01_uses"]}, {"test.examples.all", []}]
@@ -73,7 +73,7 @@ defmodule Mix.Tasks.Test.SelectTest do
       assert Select.select([path], root: root).commands == [{"test.ci", []}], path
     end
 
-    assert Select.select(["lib/jido/orphan.ex"], root: root).commands == [{"test", []}]
+    assert Select.select(["lib/jido/orphan.ex"], root: root).commands == [{"test", ["test"]}]
 
     assert Select.select(["examples/01_a/01_09_deleted/gone.ex"], root: root).commands ==
              [{"test.examples", ["examples/01_a", "examples/support/lesson_links_test.exs"]}]

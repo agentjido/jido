@@ -17,7 +17,7 @@ defmodule Mix.Tasks.Test.Select do
   verification: `mix test.ci` remains the pre-merge check.
 
   Paths without a clear mapping select the full relevant suite. Shared test
-  support selects `mix test`, shared example support selects
+  support selects `mix test test`, shared example support selects
   `mix test.examples.all`, and unknown, deleted or configuration paths select
   `mix test.ci`.
   """
@@ -138,10 +138,10 @@ defmodule Mix.Tasks.Test.Select do
   end
 
   defp classify_existing("test/support/" <> _rest, _ctx),
-    do: {[{"test", []}], "shared test support; full default suite"}
+    do: {[{"test", ["test"]}], "shared test support; full unit suite"}
 
   defp classify_existing("test/test_helper.exs", _ctx),
-    do: {[{"test", []}], "test helper; full default suite"}
+    do: {[{"test", ["test"]}], "test helper; full unit suite"}
 
   defp classify_existing("test/" <> _rest = path, ctx) do
     case String.ends_with?(path, "_test.exs") and pick(ctx, path, path) do
@@ -164,19 +164,19 @@ defmodule Mix.Tasks.Test.Select do
 
     cond do
       modules == [] ->
-        {[{"test", []}], "implementation without a named module; full default suite"}
+        {[{"test", ["test"]}], "implementation without a named module; full unit suite"}
 
       picks == [] ->
-        {[{"test", []}], "no test names #{hd(modules)}; full default suite"}
+        {[{"test", ["test"]}], "no test names #{hd(modules)}; full unit suite"}
 
       length(files) > @broad_limit ->
-        {[{"test", []}, {"test.examples.all", []}],
-         "#{length(files)} tests name #{hd(modules)}; full default and example suites"}
+        {[{"test", ["test"]}, {"test.examples.all", []}],
+         "#{length(files)} tests name #{hd(modules)}; full unit and example suites"}
 
       # Macros and quoted code expand into callers that never name the module.
       Regex.match?(~r/^\s*(?:defmacro|quote\b)/m, source) ->
-        {picks ++ [{"test", []}, {"test.examples.all", []}],
-         "compile-time code; #{length(files)} test file(s) name #{hd(modules)}, then full default and example suites"}
+        {picks ++ [{"test", ["test"]}, {"test.examples.all", []}],
+         "compile-time code; #{length(files)} test file(s) name #{hd(modules)}, then full unit and example suites"}
 
       true ->
         {picks, "implementation; #{length(files)} test file(s) name #{Enum.join(modules, ", ")}"}
@@ -287,7 +287,11 @@ defmodule Mix.Tasks.Test.Select do
   # relevant failure appears before any full suite starts. Full suites stay,
   # because they are the answer for ambiguous paths.
   defp merge(picks) do
-    {full, narrow} = Enum.split_with(picks, fn {_task, args} -> args == [] end)
+    {full, narrow} =
+      Enum.split_with(picks, fn
+        {"test", ["test"]} -> true
+        {_task, args} -> args == []
+      end)
 
     narrow =
       Enum.reduce(narrow, [], fn {task, args}, acc ->

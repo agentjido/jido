@@ -59,7 +59,7 @@ It does not select live provider or external-service tests.
 
 | Change type | Required focused command |
 |---|---|
-| Unit behavior | The narrow `mix test path/to/test.exs`, then `mix test` |
+| Unit behavior | The narrow `mix test path/to/test.exs`, then `mix test` for fast tests or `mix test test` for the full unit suite |
 | Public DSL, JSON, codec, or authoring | `mix test.authoring` |
 | Supported numbered example | `mix test.examples` with the lesson path, then `mix test.examples.all` for the full suite |
 | Generated invariant or public API fuzz surface | `mix test.property` and `mix test.fuzz` |

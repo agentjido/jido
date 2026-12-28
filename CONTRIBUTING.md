@@ -71,6 +71,12 @@ On Elixir 1.20, `mix plumbline` runs the Plumbline standard in `.plumbline.exs`,
 as CI does. A change to a public module's functions, specs, types or struct
 fields also needs a matching change to its contract under `test/plumbline/`.
 
+For local work, `mix test` and `mix test.examples` run the fast tests.
+Use `mix test.slow` for the consumer build, real lease deadlines, durable
+activation and ReAct recovery. Use `mix test.examples.slow` for the expensive
+examples. Explicit paths still work. `mix test test` and `mix test.examples.all`
+run both sets, as CI does. Tag filters and coverage use the full inventory.
+
 For a fast first check after a narrow edit, `mix test.select` reads your
 changes against `origin/main` and prints the affected tests, examples and
 reasons. Pass paths or a failing `test/file_test.exs:LINE` to choose them

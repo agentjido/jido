@@ -62,7 +62,8 @@ defmodule Jido.MixProject do
         "test.peer": :test,
         "test.property": :test,
         "test.select": :test,
-        "test.services": :test
+        "test.services": :test,
+        "test.slow": :test
       ]
     ]
   end
@@ -461,16 +462,9 @@ defmodule Jido.MixProject do
   defp playground?, do: System.get_env("JIDO_PLAYGROUND") == "1"
 
   defp aliases do
-    # Only the child VM that Plumbline starts needs the additional formatter.
-    if System.get_env("JIDO_PLUMBLINE_RESULTS") do
-      [test: &record_contracts/1] ++ project_aliases()
-    else
-      project_aliases()
-    end
-  end
-
-  defp project_aliases do
     [
+      test: &run_tests/1,
+      "test.slow": &run_slow_tests/1,
       plumbline: &run_assessment("plumbline", &1),
       "plumbline.climb": &run_assessment("plumbline.climb", &1),
       bench: "run test/perf/jido_ai/react_memory.exs",
@@ -554,16 +548,65 @@ defmodule Jido.MixProject do
     end
   end
 
-  defp record_contracts(args) do
-    dir = System.fetch_env!("JIDO_PLUMBLINE_RESULTS")
-    System.delete_env("JIDO_PLUMBLINE_RESULTS")
-    System.put_env("COVENANT_RESULTS_DIR", dir)
-    Mix.Task.run("test", ["--formatter", "Covenant.Formatter" | args])
+  # Keep real release builds, real lease expiry, and long recovery runs
+  # intact. An explicit path (including "test") always wins over this list.
+  @slow_units ~w(
+    test/jido/action/inline_host_build_test.exs
+    test/jido/agent_server/durable_activation_contract_test.exs
+    test/jido/ai/reasoning/react/runtime_contract_test.exs
+    test/jido/ai/reasoning/react/runtime_recovery_contract_test.exs
+    test/jido/cluster/instance_manager_lease_test.exs
+  )
+
+  @doc false
+  def unit_paths(:slow), do: @slow_units
+  def unit_paths(:fast), do: Path.wildcard("test/**/*_test.exs") -- @slow_units
+
+  # Leave selectors, coverage, stale runs, and unknown flags to Mix. Only
+  # options that affect reporting or scheduling can use the local default.
+  @doc false
+  def local_unit_run?(args) do
+    options = [
+      warnings_as_errors: :boolean,
+      seed: :integer,
+      formatter: :keep,
+      trace: :boolean,
+      max_cases: :integer,
+      max_failures: :integer,
+      slowest: :integer
+    ]
+
+    match?({_, [], []}, OptionParser.parse(args, strict: options))
+  end
+
+  defp run_tests(args) do
+    cond do
+      dir = System.get_env("JIDO_PLUMBLINE_RESULTS") ->
+        System.delete_env("JIDO_PLUMBLINE_RESULTS")
+        System.put_env("COVENANT_RESULTS_DIR", dir)
+        Mix.Task.run("test", ["--formatter", "Covenant.Formatter" | args])
+
+      local_unit_run?(args) ->
+        Mix.shell().info("Running fast tests. Use mix test.slow for slow tests or mix test test for both.")
+        Mix.Task.run("test", unit_paths(:fast) ++ args)
+
+      true ->
+        Mix.Task.run("test", args)
+    end
+  end
+
+  defp run_slow_tests(args) do
+    paths = if Enum.any?(args, &test_path?/1), do: [], else: unit_paths(:slow)
+    Mix.Task.run("test", paths ++ args)
   end
 
   # Select files before ExUnit loads them. --only integration would include
   # the peer tests even if we added another exclusion to test_helper.exs.
   @slow_examples [
+    "examples/11_built_in_capabilities/11_11_shared_blackboard/swarm_test.exs",
+    "examples/13_durable_execution/13_01_saved_agent/saved_agent_test.exs",
+    "examples/13_durable_execution/13_03_vm_recovery/vm_recovery_test.exs",
+    "examples/13_durable_execution/13_08_waterpark/waterpark_test.exs",
     "examples/20_context_and_memory_flows/20_05_long_running_agent/",
     "examples/26_distributed_agents/"
   ]
@@ -619,7 +662,7 @@ defmodule Jido.MixProject do
   defp run_test_ci([]) do
     with_results_dir(fn dir ->
       run_mix_task!(
-        ~w(test --seed 0 --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter),
+        ~w(test test --seed 0 --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter),
         [{~c"COVENANT_RESULTS_DIR", String.to_charlist(dir)}]
       )
 

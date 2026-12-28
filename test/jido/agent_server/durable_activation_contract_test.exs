@@ -295,7 +295,7 @@ defmodule Jido.AgentServer.DurableActivationContractTest do
     path =
       Path.join(
         System.tmp_dir!(),
-        "jido_durable_activation_#{System.unique_integer([:positive])}"
+        "jido_durable_activation_#{System.pid()}_#{System.unique_integer([:positive])}"
       )
 
     File.mkdir_p!(path)
