@@ -5,10 +5,15 @@ defmodule Jido.Plumbline.CovenantContracts do
 
   # Every active obligation has a passing tagged test and no dangling reference.
   @impl true
-  def check, do: Check.new!(:required, "covenant.contracts", equals: 0)
+  def check, do: Check.new!(:required, "covenant.contracts", equals: 0, requires: ["test"])
 
   @impl true
-  def command, do: Command.mix(~w(test.contracts), :test)
+  def command do
+    case System.get_env("JIDO_PLUMBLINE_RESULTS") do
+      nil -> Command.mix(~w(test.contracts), :test)
+      dir -> Command.mix(["covenant.check", "--no-run", "--results-dir", dir], :test)
+    end
+  end
 end
 
 defmodule Jido.Plumbline.CovenantAlignment do

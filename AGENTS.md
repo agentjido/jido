@@ -48,7 +48,7 @@ enforces this alignment in `mix quality` and CI.
 - Update `docs/architecture/module-dependency-map.md` when ownership or dependency direction changes.
 - Record a lasting architecture decision in `docs/adr/` and update its index.
 - Run focused tests and `mix format --check-formatted` before handoff. For architecture changes, also run `mix reach.check --arch --smells` and the Covenant checks for the changed component.
-- Run `mix test.authoring` for public authoring compatibility and `mix test.contracts` for all Covenant contracts. Both commands run in `mix test.ci`.
+- Run `mix test.authoring` for public authoring compatibility and `mix test.contracts` for all Covenant contracts. `mix test.ci` runs authoring and checks the Covenant results from its unit run.
 - Do not edit generated files in `_build/`, `cover/`, or `deps/`.
 
 ## Change verification matrix

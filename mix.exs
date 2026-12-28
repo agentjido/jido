@@ -461,7 +461,18 @@ defmodule Jido.MixProject do
   defp playground?, do: System.get_env("JIDO_PLAYGROUND") == "1"
 
   defp aliases do
+    # Only the child VM that Plumbline starts needs the additional formatter.
+    if System.get_env("JIDO_PLUMBLINE_RESULTS") do
+      [test: &record_contracts/1] ++ project_aliases()
+    else
+      project_aliases()
+    end
+  end
+
+  defp project_aliases do
     [
+      plumbline: &run_assessment("plumbline", &1),
+      "plumbline.climb": &run_assessment("plumbline.climb", &1),
       bench: "run test/perf/jido_ai/react_memory.exs",
       "bench.ai.fresh_workflow": "run test/perf/jido_ai/react_fresh_workflow.exs",
       "bench.ai.state_growth": "run test/perf/jido_ai/react_state_growth.exs",
@@ -512,6 +523,44 @@ defmodule Jido.MixProject do
     ]
   end
 
+  defp run_assessment(task, args) do
+    with_plumbline_results(fn -> Mix.Task.run(task, args) end)
+  end
+
+  # Keep the directory private to one assessment. A failed suite must never
+  # leave a passing report for the next run or a concurrent checkout.
+  @doc false
+  def with_plumbline_results(run) do
+    with_results_dir(fn dir ->
+      old = System.get_env("JIDO_PLUMBLINE_RESULTS")
+      System.put_env("JIDO_PLUMBLINE_RESULTS", dir)
+
+      try do
+        run.()
+      after
+        if old, do: System.put_env("JIDO_PLUMBLINE_RESULTS", old), else: System.delete_env("JIDO_PLUMBLINE_RESULTS")
+      end
+    end)
+  end
+
+  defp with_results_dir(run) do
+    dir = Path.join(System.tmp_dir!(), "jido-contracts-#{System.pid()}-#{System.unique_integer([:positive])}")
+    File.mkdir!(dir)
+
+    try do
+      run.(dir)
+    after
+      File.rm_rf!(dir)
+    end
+  end
+
+  defp record_contracts(args) do
+    dir = System.fetch_env!("JIDO_PLUMBLINE_RESULTS")
+    System.delete_env("JIDO_PLUMBLINE_RESULTS")
+    System.put_env("COVENANT_RESULTS_DIR", dir)
+    Mix.Task.run("test", ["--formatter", "Covenant.Formatter" | args])
+  end
+
   # Select files before ExUnit loads them. --only integration would include
   # the peer tests even if we added another exclusion to test_helper.exs.
   @slow_examples [
@@ -559,8 +608,8 @@ defmodule Jido.MixProject do
     end
   end
 
-  # Closing a port closes stdin but does not stop its OS process. Watch that
-  # pipe in each child Mix VM, including the one started by covenant.check.
+  # Closing a port closes stdin but does not stop its OS process.
+  # Watch that pipe in each child Mix VM.
   if System.get_env("JIDO_TEST_CI_CHILD") == "1" do
     spawn(fn ->
       if IO.read(:stdio, :eof) == :eof, do: System.halt(1)
@@ -568,10 +617,18 @@ defmodule Jido.MixProject do
   end
 
   defp run_test_ci([]) do
+    with_results_dir(fn dir ->
+      run_mix_task!(
+        ~w(test --seed 0 --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter),
+        [{~c"COVENANT_RESULTS_DIR", String.to_charlist(dir)}]
+      )
+
+      run_mix_task!(["test.authoring"])
+      unless File.regular?(Path.join(dir, "jido.json")), do: Mix.raise("Missing Covenant results from mix test")
+      run_mix_task!(["covenant.check", "--no-run", "--results-dir", dir])
+    end)
+
     [
-      ["test", "--seed", "0"],
-      ["test.authoring"],
-      ["test.contracts"],
       ["test.integration"],
       ["run", "examples/support/migration_guides.exs"],
       ["test.property"],
@@ -586,7 +643,7 @@ defmodule Jido.MixProject do
 
   defp run_test_ci(args), do: Mix.raise("mix test.ci does not accept arguments: #{inspect(args)}")
 
-  defp run_mix_task!([task | _] = args) do
+  defp run_mix_task!([task | _] = args, env \\ []) do
     mix = System.find_executable("mix") || Mix.raise("mix executable is not available")
     command = "mix #{Enum.join(args, " ")}"
     Mix.shell().info("test.ci: #{command}")
@@ -598,7 +655,7 @@ defmodule Jido.MixProject do
         :exit_status,
         :stderr_to_stdout,
         args: args,
-        env: [{~c"MIX_ENV", ~c"test"}, {~c"JIDO_TEST_CI_CHILD", ~c"1"}]
+        env: [{~c"MIX_ENV", ~c"test"}, {~c"JIDO_TEST_CI_CHILD", ~c"1"} | env]
       ])
 
     step = if "scxml_conformance" in args, do: "scxml_conformance", else: task

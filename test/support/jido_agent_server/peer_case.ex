@@ -72,9 +72,7 @@ defmodule Jido.Test.AgentServer.PeerCase do
 
     on_exit(fn ->
       try do
-        Enum.each(peers, fn {peer, _peer_node} ->
-          if coverage_files != [] and Process.alive?(peer), do: collect_coverage(peer)
-        end)
+        if coverage_files != [], do: collect_coverage(peers)
       after
         peers
         |> Task.async_stream(fn {peer, _peer_node} -> stop_peer(peer) end,
@@ -170,15 +168,28 @@ defmodule Jido.Test.AgentServer.PeerCase do
     end
   end
 
-  defp collect_coverage(peer) do
-    path =
-      Path.join(System.tmp_dir!(), "jido-peer-#{System.unique_integer([:positive])}.coverdata")
+  # Peers export independently. Import each file in the parent, even when
+  # another test VM is also collecting coverage on this machine.
+  defp collect_coverage(peers) do
+    dir = Path.join(System.tmp_dir!(), "jido-peers-#{System.pid()}-#{System.unique_integer([:positive])}")
+    File.mkdir!(dir)
 
     try do
-      :ok = :peer.call(peer, :cover, :export, [String.to_charlist(path)], 60_000)
-      :ok = :cover.import(String.to_charlist(path))
+      peers
+      |> Enum.filter(fn {peer, _} -> Process.alive?(peer) end)
+      |> Task.async_stream(
+        fn {peer, _} ->
+          path = Path.join(dir, "#{System.unique_integer([:positive])}.coverdata") |> String.to_charlist()
+          :ok = :peer.call(peer, :cover, :export, [path], 60_000)
+          path
+        end,
+        max_concurrency: 2,
+        ordered: false,
+        timeout: 65_000
+      )
+      |> Enum.each(fn {:ok, path} -> :ok = :cover.import(path) end)
     after
-      File.rm(path)
+      File.rm_rf!(dir)
     end
   end
 end
