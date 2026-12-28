@@ -65,7 +65,9 @@ mix test.ci
 mix test.all
 mix test.contracts
 mix test.authoring
-mix test.examples
+mix test.examples        # Fast local examples
+mix test.examples.slow   # Long-running agent and distributed examples
+mix test.examples.all    # All examples
 mix test.property
 mix test.fuzz
 mix test.load

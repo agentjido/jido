@@ -61,7 +61,7 @@ It does not select live provider or external-service tests.
 |---|---|
 | Unit behavior | The narrow `mix test path/to/test.exs`, then `mix test` |
 | Public DSL, JSON, codec, or authoring | `mix test.authoring` |
-| Supported numbered example | `mix test.examples` |
+| Supported numbered example | `mix test.examples` with the lesson path, then `mix test.examples.all` for the full suite |
 | Generated invariant or public API fuzz surface | `mix test.property` and `mix test.fuzz` |
 | Runtime, persistence, recovery, or process cleanup | The focused runtime tests and, when applicable, `mix test.peer` |
 | Concurrency, ownership, or sustained execution | `mix test.load` |

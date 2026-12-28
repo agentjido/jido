@@ -291,7 +291,7 @@ Run the full offline example suite after shared support, example discovery, or
 more than one section changes:
 
 ```sh
-mix test.examples --warnings-as-errors
+mix test.examples.all --warnings-as-errors
 ```
 
 ## Executable runners
@@ -315,7 +315,7 @@ The folder tree is the source of truth for example inventory. Verify:
 - Section and example IDs and order.
 - Required README, source, and test files.
 - README links and exact commands.
-- Every supported example is included in `mix test.examples`.
+- Every supported example is included in `mix test.examples.all`.
 - No stable example test is skipped.
 - Every runner named in a README exists and runs.
 

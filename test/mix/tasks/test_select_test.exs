@@ -43,7 +43,7 @@ defmodule Mix.Tasks.Test.SelectTest do
 
   test "compile-time code adds the full suites after the tests that name it", %{tmp_dir: root} do
     assert Select.select(["lib/jido/widget/dsl.ex"], root: root).commands ==
-             [{"test", ["test/jido/widget/dsl_test.exs"]}, {"test", []}, {"test.examples", []}]
+             [{"test", ["test/jido/widget/dsl_test.exs"]}, {"test", []}, {"test.examples.all", []}]
   end
 
   test "test edits and named failures use the alias that includes their tags", %{tmp_dir: root} do
@@ -65,7 +65,7 @@ defmodule Mix.Tasks.Test.SelectTest do
              [{"test", ["test/jido/caller_test.exs"]}, {"test.peer", ["test/jido/caller_test.exs"]}, {"test", []}]
 
     assert Select.select(["examples/support/shared.ex", "examples/01_a/01_01_uses/uses.ex"], root: root).commands ==
-             [{"test.examples", ["examples/01_a/01_01_uses"]}, {"test.examples", []}]
+             [{"test.examples", ["examples/01_a/01_01_uses"]}, {"test.examples.all", []}]
   end
 
   test "unknown, deleted and unreferenced paths fall back to full suites", %{tmp_dir: root} do

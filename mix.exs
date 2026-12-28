@@ -53,6 +53,8 @@ defmodule Jido.MixProject do
         "test.ci": :test,
         "test.contracts": :test,
         "test.examples": :test,
+        "test.examples.all": :test,
+        "test.examples.slow": :test,
         "test.fuzz": :test,
         "test.integration": :test,
         "test.live": :test,
@@ -491,7 +493,9 @@ defmodule Jido.MixProject do
       "test.bench": test_alias("test/perf", :bench),
       "test.ci": &run_test_ci/1,
       "test.contracts": "covenant.check",
-      "test.examples": test_alias("examples", :integration),
+      "test.examples": &run_examples(:fast, &1),
+      "test.examples.all": test_alias("examples", :integration),
+      "test.examples.slow": &run_examples(:slow, &1),
       "test.fuzz": fn args ->
         run_tagged_tests("test/property", :fuzz, args)
         check_property_report!(args, :fuzz)
@@ -506,6 +510,37 @@ defmodule Jido.MixProject do
       end,
       "test.services": test_alias("test/external", :service)
     ]
+  end
+
+  # Select files before ExUnit loads them. --only integration would include
+  # the peer tests even if we added another exclusion to test_helper.exs.
+  @slow_examples [
+    "examples/20_context_and_memory_flows/20_05_long_running_agent/",
+    "examples/26_distributed_agents/"
+  ]
+
+  @doc false
+  def example_paths(scope) when scope in [:fast, :slow] do
+    for path <- Path.wildcard("examples/**/*_test.exs"),
+        String.starts_with?(path, @slow_examples) == (scope == :slow),
+        do: path
+  end
+
+  defp run_examples(scope, args) do
+    if Enum.any?(args, &test_path?/1) do
+      run_tagged_tests([], :integration, args)
+    else
+      paths = example_paths(scope)
+      if paths == [], do: Mix.raise("No #{scope} example tests found")
+
+      if scope == :fast do
+        Mix.shell().info(
+          "Running fast examples. Use mix test.examples.slow for slow examples or mix test.examples.all for both."
+        )
+      end
+
+      run_tagged_tests(paths, :integration, args)
+    end
   end
 
   defp test_alias(default_paths, tag) do
@@ -618,7 +653,7 @@ defmodule Jido.MixProject do
   end
 
   defp test_path?(argument) do
-    not String.starts_with?(argument, "-") and File.exists?(argument)
+    not String.starts_with?(argument, "-") and File.exists?(String.replace(argument, ~r/(:\d+)+$/, ""))
   end
 
   defp check_property_report!(args, suite) do

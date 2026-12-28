@@ -18,7 +18,7 @@ defmodule Mix.Tasks.Test.Select do
 
   Paths without a clear mapping select the full relevant suite. Shared test
   support selects `mix test`, shared example support selects
-  `mix test.examples`, and unknown, deleted or configuration paths select
+  `mix test.examples.all`, and unknown, deleted or configuration paths select
   `mix test.ci`.
   """
 
@@ -119,7 +119,7 @@ defmodule Mix.Tasks.Test.Select do
   defp classify_existing("examples/" <> rest, %{root: root}) do
     case Path.split(rest) do
       ["support" | _] ->
-        {[{"test.examples", []}], "shared example support; full example suite"}
+        {[{"test.examples.all", []}], "shared example support; full example suite"}
 
       [section, "support" | _] ->
         {[{"test.examples", ["examples/" <> section]}], "section support; section examples"}
@@ -170,12 +170,12 @@ defmodule Mix.Tasks.Test.Select do
         {[{"test", []}], "no test names #{hd(modules)}; full default suite"}
 
       length(files) > @broad_limit ->
-        {[{"test", []}, {"test.examples", []}],
+        {[{"test", []}, {"test.examples.all", []}],
          "#{length(files)} tests name #{hd(modules)}; full default and example suites"}
 
       # Macros and quoted code expand into callers that never name the module.
       Regex.match?(~r/^\s*(?:defmacro|quote\b)/m, source) ->
-        {picks ++ [{"test", []}, {"test.examples", []}],
+        {picks ++ [{"test", []}, {"test.examples.all", []}],
          "compile-time code; #{length(files)} test file(s) name #{hd(modules)}, then full default and example suites"}
 
       true ->
@@ -192,7 +192,7 @@ defmodule Mix.Tasks.Test.Select do
       {[{"test.examples", ["examples/" <> section]}, lesson_links()],
        "deleted example file; section examples and lesson links"}
     else
-      {[{"test.examples", []}], "deleted example path; full example suite"}
+      {[{"test.examples.all", []}], "deleted example path; full example suite"}
     end
   end
 
