@@ -2697,7 +2697,7 @@
         "jido.ai.observability.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 26,
+          "passing": 27,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2705,6 +2705,7 @@
             "test a failed ReqLLM bridge setup removes all partially attached handlers",
             "test a kill detaches handlers before the supervised store can restart",
             "test a request blocked by a limit or the output guard logs a warning",
+            "test a writer holding the old table cannot register a span during cleanup or after restart",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",
@@ -2776,7 +2777,7 @@
         "jido.ai.observability.I4": {
           "failing": 0,
           "kind": "functional",
-          "passing": 23,
+          "passing": 24,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2784,6 +2785,7 @@
             "test a failed ReqLLM bridge setup removes all partially attached handlers",
             "test a kill detaches handlers before the supervised store can restart",
             "test a request blocked by a limit or the output guard logs a warning",
+            "test a writer holding the old table cannot register a span during cleanup or after restart",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",
@@ -2808,13 +2810,14 @@
         "jido.ai.observability.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 25,
+          "passing": 26,
           "status": "active",
           "testable": true,
           "tests": [
             "test a failed ReqLLM bridge setup removes all partially attached handlers",
             "test a kill detaches handlers before the supervised store can restart",
             "test a request blocked by a limit or the output guard logs a warning",
+            "test a writer holding the old table cannot register a span during cleanup or after restart",
             "test an AgentServer request over a budget names the limit in its warning",
             "test an output limit reports a warning without the model output",
             "test cleanup failures do not affect the runtime",

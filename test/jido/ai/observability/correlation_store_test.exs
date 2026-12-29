@@ -17,6 +17,11 @@ defmodule Jido.AI.Observability.CorrelationStoreTest do
       :ok
     end
 
+    def try_late_write(key, {owner, table}) do
+      writer = Task.async(fn -> CorrelationStore.put_new(table, {:late, key}, :span, []) end)
+      send(owner, {:late_write, key, Task.await(writer)})
+    end
+
     def fail(_key, _value), do: raise("cleanup failed")
   end
 
@@ -33,6 +38,20 @@ defmodule Jido.AI.Observability.CorrelationStoreTest do
     refute Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
     assert {:ok, _pid} = Supervisor.restart_child(Jido.Test.Host, ai)
     assert Enum.any?(:telemetry.list_handlers([]), &(&1.id == handler))
+  end
+
+  test "a writer holding the old table cannot register a span during cleanup or after restart" do
+    key = unique_key(:shutdown)
+    table = CorrelationStore.table()
+    assert CorrelationStore.put_new(key, {self(), table}, on_expire: {CleanupProbe, :try_late_write})
+
+    assert :ok = Supervisor.terminate_child(Jido.Test.Host, Jido.Telemetry.AI)
+    assert {:ok, _pid} = Supervisor.restart_child(Jido.Test.Host, Jido.Telemetry.AI)
+
+    assert_received {:late_write, ^key, false}
+    refute CorrelationStore.put_new(table, key, :stale, [])
+    assert CorrelationStore.put_new(key, :fresh)
+    assert :fresh = CorrelationStore.take(key)
   end
 
   test "a kill detaches handlers before the supervised store can restart" do

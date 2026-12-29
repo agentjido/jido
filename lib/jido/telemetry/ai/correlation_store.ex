@@ -51,7 +51,12 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
 
   @spec put_new(:ets.tid() | :undefined, term(), term(), [put_option()]) :: boolean()
   def put_new(table, key, value, opts) do
-    :ets.insert_new(table, entry(key, value, opts))
+    generation = {:guard, :atomics.new(1, [])}
+
+    # A captured table id stays writable after rename. If shutdown raced the
+    # insert, the caller must close the span unless take or expiry claimed it.
+    :ets.insert_new(table, entry(key, value, opts, generation)) and
+      (table == table() or not claim(generation))
   rescue
     ArgumentError -> false
   end
@@ -69,7 +74,7 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   @spec take(term()) :: term() | nil
   def take(key) do
     case :ets.take(@table, key) do
-      [{^key, _generation, value, _inserted_at_ms, _on_expire}] -> value
+      [{^key, generation, value, _inserted_at_ms, _on_expire}] -> if claim(generation), do: value
       [] -> nil
     end
   rescue
@@ -173,8 +178,6 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   def terminate(_reason, %{handler_owner: owner}), do: GenServer.stop(owner)
 
   def terminate(_reason, %{watch: _ref}) do
-    # Close admission before draining spans. This also runs after a store kill.
-    :ets.setopts(@table, {:protection, :protected})
     table = :ets.rename(@table, @closing_table)
     AI.detach_default_handlers()
     Enum.each(:ets.tab2list(table), &expire(table, &1))
@@ -196,9 +199,12 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
     end
   end
 
-  defp entry(key, value, opts) do
-    {key, make_ref(), value, System.monotonic_time(:millisecond), cleanup_callback(opts)}
+  defp entry(key, value, opts, generation \\ make_ref()) do
+    {key, generation, value, System.monotonic_time(:millisecond), cleanup_callback(opts)}
   end
+
+  defp claim({:guard, guard}), do: :atomics.compare_exchange(guard, 1, 0, 1) == :ok
+  defp claim(_generation), do: true
 
   defp cleanup_callback(opts) do
     case Keyword.get(opts, :on_expire) do
@@ -208,15 +214,13 @@ defmodule Jido.Telemetry.AI.CorrelationStore do
   end
 
   defp expire(table, {key, generation, value, _inserted_at_ms, on_expire}) do
-    case :ets.select_delete(table, [
-           {{key, generation, :_, :_, :_}, [], [true]}
-         ]) do
-      1 ->
-        run_cleanup(on_expire, key, value)
-        true
+    match = [{{key, generation, :_, :_, :_}, [], [true]}]
 
-      0 ->
-        false
+    if :ets.select_delete(table, match) == 1 and claim(generation) do
+      run_cleanup(on_expire, key, value)
+      true
+    else
+      false
     end
   end
 

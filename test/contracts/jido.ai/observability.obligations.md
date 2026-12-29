@@ -37,8 +37,8 @@ sampling, export, or the work that it observes.
 
 ### jido.ai.observability.I4 — OpenTelemetry remains optional
 
-- **scope:** `Jido.Telemetry.AI.open_telemetry?/0`, `attach_open_telemetry/1`
-- **must:** Work without the optional API or an active host tracer, never start an SDK, and contain bridge setup or callback failure without changing Agent work. With an active tracer, public attach requires a running correlation child. AI events are available without that child.
+- **scope:** `Jido.Telemetry.AI.open_telemetry?/0`, `attach_open_telemetry/1`, and correlation child shutdown
+- **must:** Work without the optional API or an active host tracer, never start an SDK, and contain bridge setup or callback failure without changing Agent work. With an active tracer, public attach requires a running correlation child. AI events are available without that child. End each in-flight span once on shutdown, including spans that race with cleanup. Never register an old span with a restarted child.
 - **kind:** functional
 - **status:** active
 
