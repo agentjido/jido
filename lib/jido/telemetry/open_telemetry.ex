@@ -356,8 +356,6 @@ defmodule Jido.Telemetry.OpenTelemetry do
 
   defp trace_carrier(_trace), do: []
 
-  defp maybe_add_carrier(carrier, _key, nil), do: carrier
-
   defp maybe_add_carrier(carrier, key, value) when is_binary(value),
     do: [{key, value} | carrier]
 

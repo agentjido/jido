@@ -170,7 +170,7 @@ defmodule Jido.Test.Flow.Builder do
     if Keyword.keyword?(attrs) do
       attrs |> Map.new() |> Jido.Flow.new()
     else
-      Jido.Flow.new(attrs)
+      raise ArgumentError, "expected Flow attributes to be a map or keyword list"
     end
   end
 

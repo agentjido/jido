@@ -273,8 +273,6 @@ defmodule Jido.Test.Exec.RunnerHarness do
     end
   end
 
-  defp map_item_index(_fact), do: 0
-
   defp quiet_failure_log(worker_opts) do
     hooks = Keyword.get(worker_opts, :hooks, [])
     failed = hooks[:on_failed]

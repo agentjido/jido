@@ -10,7 +10,6 @@ defmodule Jido.Exec.ErrorPathsTest do
   alias Jido.Test.Action.Fixtures.Actions.{
     Add,
     AtomValidationAction,
-    InvalidValidationResultAction,
     TupleErrorAction
   }
 
@@ -18,6 +17,14 @@ defmodule Jido.Exec.ErrorPathsTest do
     @moduledoc false
     @behaviour Jido.Action
     def validate_params(_params), do: throw(:validator_thrown)
+    def validate_output(output), do: {:ok, output}
+    def run(params, _context), do: {:ok, params}
+  end
+
+  defmodule InvalidValidationResultAction do
+    @moduledoc false
+    @behaviour Jido.Action
+    def validate_params(_params), do: :ok
     def validate_output(output), do: {:ok, output}
     def run(params, _context), do: {:ok, params}
   end
