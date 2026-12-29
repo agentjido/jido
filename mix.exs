@@ -409,7 +409,7 @@ defmodule Jido.MixProject do
       {:telemetry, "~> 1.3"},
       {:telemetry_metrics, "~> 1.2"},
       {:yaml_elixir, "~> 2.13"},
-      {:zoi, "~> 0.20.1"},
+      {:zoi, "0.20.1"},
 
       # Optional integrations
       {:ecto_sql, "~> 3.14", optional: true},
