@@ -206,7 +206,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [suite, dialyzer, covenant, static]
+        include:
+          - group: suite
+            command: mix plumbline --from test
+          - group: dialyzer
+            command: mix plumbline --from dialyzer
+          - group: covenant
+            command: mix plumbline --from covenant.align
+          - group: static
+            command: mix plumbline --except test --except dialyzer --except covenant.align
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -228,7 +236,7 @@ jobs:
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
       - name: Assess with Plumbline
-        run: mix run --no-start checks/plumbline_ci.exs ${{ matrix.group }}
+        run: ${{ matrix.command }}
 
   # Keep the required check and fail if any group failed or was skipped.
   plumbline:

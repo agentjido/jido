@@ -3,7 +3,7 @@ defmodule Jido.PlumblineTest do
   use ExUnit.Case, async: false
 
   if Code.ensure_loaded?(Plumbline.Plugin) do
-    Code.require_file("checks/covenant.exs")
+    Plumbline.Config.load!()
 
     test "a combined assessment can write coverage without overwriting the unit report" do
       source = Covenant.contracts_dir()
