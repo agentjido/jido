@@ -5,7 +5,7 @@ Build reliable multi-agent systems by keeping decision logic pure and runtime ef
 <!-- package.jido.pure_cmd package.jido.runtime_separation -->
 
 ## Core Contracts
-- Treat `cmd/2` as the core agent contract: `{:ok, agent, directives}` or `{:error, reason}`.
+- Handle all three `cmd/2` results: `{:ok, agent, directives}`, `{:handoff, candidate, instruction, directives}`, or `{:error, reason}`. For a terminal Flow Handoff, `cmd/2` validates the successor without running it.
 - Keep agent logic pure; directives describe external effects only.
 - Use `Jido.Joi` schemas (built on Zoi) for agent state, Actions, Plugins, and Signals.
 - Preserve tagged tuple and structured error contracts at public boundaries.
