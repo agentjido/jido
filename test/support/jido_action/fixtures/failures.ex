@@ -6,14 +6,6 @@ defmodule Jido.Test.Action.Fixtures.Actions.AtomValidationAction do
   def run(params, _context), do: {:ok, params}
 end
 
-defmodule Jido.Test.Action.Fixtures.Actions.InvalidValidationResultAction do
-  @moduledoc false
-  @behaviour Jido.Action
-  def validate_params(_params), do: :ok
-  def validate_output(output), do: {:ok, output}
-  def run(params, _context), do: {:ok, params}
-end
-
 defmodule Jido.Test.Action.Fixtures.Actions.StacktraceValidationAction do
   @moduledoc false
   @behaviour Jido.Action
@@ -60,51 +52,11 @@ defmodule Jido.Test.Action.Fixtures.Actions.InvalidOutput do
   def run(%{value: value}, _context), do: {:ok, %{value: Integer.to_string(value)}}
 end
 
-defmodule Jido.Test.Action.Fixtures.Actions.UnsupportedResult do
-  @moduledoc false
-  use Jido.Action,
-    name: "unsupported_result",
-    description: "Returns an unsupported action result shape"
-
-  def run(_params, _context), do: :not_a_result_tuple
-end
-
-defmodule Jido.Test.Action.Fixtures.Actions.StacktraceAction do
-  @moduledoc false
-  @behaviour Jido.Action
-
-  def validate_params(params), do: {:ok, params}
-  def validate_output(output), do: {:ok, output}
-
-  def run(%{mode: :raise}, _context), do: raise_from_action()
-  def run(%{mode: :throw}, _context), do: throw_from_action()
-  def run(%{mode: :exit}, _context), do: exit_from_action()
-
-  def raise_from_action, do: raise("stacktrace probe raised")
-  def throw_from_action, do: throw(:stacktrace_probe_thrown)
-  def exit_from_action, do: exit(:stacktrace_probe_exited)
-end
-
-defmodule Jido.Test.Action.Fixtures.Actions.ErrorWithExtrasAction do
-  @moduledoc false
-  use Jido.Action, name: "error_with_extras_action"
-
-  def run(%{reason: reason}, _context), do: {:error, reason, %{ignored: true}}
-  def run(_params, _context), do: {:error, :bad_with_extras, %{ignored: true}}
-end
-
 defmodule Jido.Test.Action.Fixtures.Actions.TupleErrorAction do
   @moduledoc false
   use Jido.Action, name: "tuple_error_action"
 
   def run(_params, _context), do: {:error, {:bad, :tuple}}
-end
-
-defmodule Jido.Test.Action.Fixtures.Actions.KillingAction do
-  @moduledoc false
-  use Jido.Action, name: "killing_action"
-
-  def run(_params, _context), do: Process.exit(self(), :kill)
 end
 
 defmodule Jido.Test.Action.Fixtures.InvalidOutput do
