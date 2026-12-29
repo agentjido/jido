@@ -1,13 +1,8 @@
 defmodule Jido.Instance.SupervisionTest do
-  use Jido.Test.Case, async: false
-  use Covenant.Case, component: "jido.instance", async: false
+  use Jido.Test.Case, async: true
+  use Covenant.Case, component: "jido.instance", async: true
 
   describe "Jido supervisor" do
-    @tag obligation: "jido.instance.I2"
-    test "starts a Jido instance supervisor", %{jido: jido} do
-      assert is_pid(Process.whereis(jido))
-    end
-
     @tag obligation: "jido.instance.I1"
     test "requires :name option" do
       assert {:error, %Jido.Error.ValidationError{}} = Jido.start_link([])
@@ -23,32 +18,18 @@ defmodule Jido.Instance.SupervisionTest do
     end
 
     @tag obligation: "jido.instance.I2"
-    test "starts TaskSupervisor as child", %{jido: jido} do
-      task_sup = Jido.Instance.Names.task_supervisor(jido)
-      assert Process.whereis(task_sup) != nil
+    test "starts the instance with task and agent supervisors and a registry", %{jido: jido} = context do
+      assert is_pid(Process.whereis(jido))
 
-      {:ok, task} = Task.Supervisor.start_child(task_sup, fn -> :ok end)
+      {:ok, task} = Task.Supervisor.start_child(test_task_supervisor(context), fn -> :ok end)
       assert is_pid(task)
-    end
 
-    @tag obligation: "jido.instance.I2"
-    test "starts Registry as child", %{jido: jido} do
-      reg = Jido.Instance.Names.registry(jido)
-      assert Process.whereis(reg) != nil
-
+      reg = test_registry(context)
       {:ok, _} = Registry.register(reg, "test_key", :test_value)
-      assert [{registered_pid, :test_value}] = Registry.lookup(reg, "test_key")
-      assert registered_pid == self()
-
+      assert Registry.lookup(reg, "test_key") == [{self(), :test_value}]
       Registry.unregister(reg, "test_key")
-    end
 
-    @tag obligation: "jido.instance.I2"
-    test "starts AgentSupervisor (DynamicSupervisor) as child", %{jido: jido} do
-      agent_sup = Jido.Instance.Names.agent_supervisor(jido)
-      assert Process.whereis(agent_sup) != nil
-
-      assert DynamicSupervisor.count_children(agent_sup) == %{
+      assert DynamicSupervisor.count_children(test_agent_supervisor(context)) == %{
                active: 0,
                specs: 0,
                supervisors: 0,

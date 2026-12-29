@@ -535,17 +535,5 @@ defmodule Jido.AgentServer.Composition.DurableTopologyHandoffTest do
 
   defp kill_dependency(pid, _name, _instance, :registry), do: Process.exit(pid, :kill)
 
-  defp eventually(fun, attempts \\ 200)
-  defp eventually(fun, 0), do: flunk("Condition did not become true: #{inspect(fun.())}")
-
-  defp eventually(fun, attempts) do
-    case fun.() do
-      false ->
-        Process.sleep(20)
-        eventually(fun, attempts - 1)
-
-      result ->
-        result
-    end
-  end
+  defp eventually(fun), do: Jido.Test.Eventually.eventually(fun, timeout: 4_000)
 end

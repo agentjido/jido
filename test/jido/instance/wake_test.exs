@@ -92,7 +92,7 @@ defmodule Jido.Instance.WakeTest do
       fn ->
         match?({:ok, _result}, Jido.turn_result(instance, address, "two-wakes"))
       end,
-      160
+      4_000
     )
 
     assert {:ok, %{status: :committed, agent_revision: 1}} = Jido.turn_result(instance, address, "two-wakes")
@@ -325,16 +325,5 @@ defmodule Jido.Instance.WakeTest do
   defp shard(address, turn_id, wait_id),
     do: :erlang.phash2({Jido.Agent.Address.to_map!(address), turn_id, wait_id}, 64)
 
-  defp assert_eventually(fun, attempts \\ 40)
-
-  defp assert_eventually(fun, attempts) when attempts > 0 do
-    if fun.() do
-      :ok
-    else
-      Process.sleep(25)
-      assert_eventually(fun, attempts - 1)
-    end
-  end
-
-  defp assert_eventually(_fun, 0), do: flunk("condition did not become true")
+  defp assert_eventually(fun, timeout \\ 1_000), do: Jido.Test.Eventually.eventually(fun, timeout: timeout)
 end

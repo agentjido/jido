@@ -418,21 +418,24 @@ defmodule Jido.Instance.ContractTest do
   end
 
   @tag obligation: "jido.instance.I5"
-  test "a worker exit during the ownership check is distinct from an already dead PID" do
+  test "stop_agent distinguishes a status timeout, a worker failure and an already dead PID" do
     start_supervised!(TestInstance)
 
-    {pid, ref} =
-      spawn_monitor(fn ->
-        receive do
-          {:"$gen_call", _from, :status} -> exit({:shutdown, :execution_lifecycle_failed})
-        after
-          5_000 -> exit(:no_status_request)
-        end
-      end)
+    # gen_statem.call wraps a :timeout exit like a caller deadline, without waiting five seconds.
+    for {reason, expected} <- [{:timeout, :timeout}, {{:shutdown, :execution_lifecycle_failed}, :unavailable}] do
+      {pid, ref} =
+        spawn_monitor(fn ->
+          receive do
+            {:"$gen_call", _from, :status} -> exit(reason)
+          after
+            5_000 -> exit(:no_status_request)
+          end
+        end)
 
-    assert {:error, :unavailable} = Jido.stop_agent(TestInstance, pid)
-    assert_receive {:DOWN, ^ref, :process, ^pid, {:shutdown, :execution_lifecycle_failed}}
-    assert {:error, :not_found} = Jido.stop_agent(TestInstance, pid)
+      assert {:error, ^expected} = Jido.stop_agent(TestInstance, pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, ^reason}
+      assert {:error, :not_found} = Jido.stop_agent(TestInstance, pid)
+    end
   end
 
   @tag obligation: "jido.instance.I5"

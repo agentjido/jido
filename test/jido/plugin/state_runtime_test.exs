@@ -1,5 +1,5 @@
 defmodule Jido.Plugin.StateRuntimeTest do
-  use Jido.Test.Case, async: false
+  use Jido.Test.Case, async: true
 
   alias Jido.AgentServer, as: Server
   alias Jido.Signal

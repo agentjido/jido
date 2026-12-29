@@ -175,13 +175,9 @@ defmodule Jido.AI.Reasoning.Strategies.ChainOfThoughtTest do
     assert after_context["shape"]["message_count"] == 2
     assert before_context["request"]["context"]["tools"] == []
 
-    events = receive_events([])
-    {_, _, agent_start} = find_event(events, [:jido, :ai, :agent, :start])
-
-    {_, reasoning_measurements, reasoning_stop} =
-      find_event(events, [:jido, :ai, :reasoning, :stop])
-
-    {_, agent_measurements, agent_stop} = find_event(events, [:jido, :ai, :agent, :stop])
+    assert_receive {:telemetry, [:jido, :ai, :agent, :start], _, agent_start}
+    assert_receive {:telemetry, [:jido, :ai, :reasoning, :stop], reasoning_measurements, reasoning_stop}
+    assert_receive {:telemetry, [:jido, :ai, :agent, :stop], agent_measurements, agent_stop}
 
     assert reasoning_stop.reasoning_method == :chain_of_thought
     assert reasoning_stop.turn_id == agent_start.turn_id
@@ -204,17 +200,6 @@ defmodule Jido.AI.Reasoning.Strategies.ChainOfThoughtTest do
     assert reply.data.reason_code == :model
     assert reply.data.reasoning.steps == []
   end
-
-  defp receive_events(events) do
-    receive do
-      {:telemetry, event, measurements, metadata} ->
-        receive_events([{event, measurements, metadata} | events])
-    after
-      20 -> Enum.reverse(events)
-    end
-  end
-
-  defp find_event(events, name), do: Enum.find(events, &(elem(&1, 0) == name))
 
   defp direct_request(input) do
     agent = ChainOfThoughtAgent.instantiate!(id: "cot-direct-#{System.unique_integer([:positive])}")

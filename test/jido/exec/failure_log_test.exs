@@ -175,19 +175,7 @@ defmodule Jido.Exec.FailureLogTest do
     runner = :"failure_log_runner_#{System.unique_integer([:positive])}"
     start_supervised!({Runic.Runner, name: runner})
 
-    assert {:ok, _pid} = Jido.Test.Exec.RunnerHarness.start(runner, "run", target, params, @context)
-    assert {:error, _error} = await_result(runner, "run", 200)
-  end
-
-  defp await_result(runner, id, attempts) do
-    case Jido.Test.Exec.RunnerHarness.result(runner, id) do
-      {:error, %{details: %{reason: :execution_active}}} when attempts > 0 ->
-        Process.sleep(10)
-        await_result(runner, id, attempts - 1)
-
-      result ->
-        result
-    end
+    assert {:error, _error} = Jido.Test.Exec.RunnerHarness.run(runner, "run", target, params, @context)
   end
 
   test "direct Runic failure logs omit bound input parameters" do
@@ -318,13 +306,12 @@ defmodule Jido.Exec.FailureLogTest do
 
     log =
       logged(fn ->
-        assert {:ok, _pid} =
-                 Jido.Test.Exec.RunnerHarness.start(runner, "run", Boom, input(), %{},
-                   hooks: [on_failed: fn _runnable, _error, _state -> send(test_pid, :on_failed) end]
+        assert {:error, _} =
+                 Jido.Test.Exec.RunnerHarness.run(runner, "run", Boom, input(), %{},
+                   on_failed: fn _runnable, _error, _state -> send(test_pid, :on_failed) end
                  )
 
-        assert_receive :on_failed, 2_000
-        assert {:error, _} = await_result(runner, "run", 200)
+        assert_received :on_failed
       end)
 
     assert_no_sentinel(log)

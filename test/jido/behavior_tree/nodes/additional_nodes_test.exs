@@ -22,40 +22,25 @@ defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest do
   end
 
   describe "Wait" do
-    test "returns running initially" do
-      wait = Wait.new(100)
-      tick = Tick.new(Blackboard.new())
-
-      {status, updated} = Wait.tick(wait, tick)
-      assert status == :running
-      assert updated.start_time != nil
+    test "runs until the duration elapses, then resets" do
+      tick = Tick.new()
+      assert {:running, waiting} = Wait.tick(Wait.new(60_000), tick)
+      assert is_integer(waiting.start_time)
+      assert {:running, ^waiting} = Wait.tick(waiting, tick)
+      elapsed = %{waiting | start_time: waiting.start_time - waiting.duration_ms}
+      assert {:success, %Wait{start_time: nil}} = Wait.tick(elapsed, tick)
     end
 
-    test "returns success after duration" do
-      wait = Wait.new(0)
-      tick = Tick.new(Blackboard.new())
-
-      {_status1, updated1} = Wait.tick(wait, tick)
-      Process.sleep(1)
-      {status2, _updated2} = Wait.tick(updated1, tick)
-      assert status2 == :success
+    test "zero duration succeeds on the next tick" do
+      tick = Tick.new()
+      assert {:running, waiting} = Wait.tick(Wait.new(0), tick)
+      assert {:success, _} = Wait.tick(waiting, tick)
     end
 
     test "halt resets start time" do
       wait = %Wait{duration_ms: 100, start_time: 12_345}
       halted = Wait.halt(wait)
       assert halted.start_time == nil
-    end
-
-    test "stays running while waiting" do
-      wait = Wait.new(50)
-      tick = Tick.new(Blackboard.new())
-
-      {status1, updated1} = Wait.tick(wait, tick)
-      assert status1 == :running
-
-      {status2, _updated2} = Wait.tick(updated1, tick)
-      assert status2 == :running
     end
   end
 
@@ -97,109 +82,24 @@ defmodule Jido.BehaviorTree.Nodes.AdditionalNodesTest do
     end
   end
 
-  describe "Succeeder" do
-    test "converts success to success" do
-      succeeder = Succeeder.new(SimpleNode.new())
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Succeeder.tick(succeeder, tick)
-      assert status == :success
+  for {decorator, terminal} <- [{Succeeder, :success}, {Failer, :failure}] do
+    @tag decorator: decorator, terminal: terminal
+    test "#{inspect(decorator)} maps only terminal statuses and propagates halt", %{decorator: node, terminal: terminal} do
+      tick = Tick.new()
+      assert {^terminal, _} = node.tick(node.new(SimpleNode.new()), tick)
+      assert {^terminal, _} = node.tick(node.new(FailureNode.new()), tick)
+      assert {{:error, "test error"}, _} = node.tick(node.new(ErrorNode.new("test error")), tick)
+      assert {:running, running} = node.tick(node.new(RunningNode.new(3)), tick)
+      assert running.child.tick_count == 1
+      assert node.halt(running).child.tick_count == 0
     end
 
-    test "converts failure to success" do
-      succeeder = Succeeder.new(FailureNode.new())
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Succeeder.tick(succeeder, tick)
-      assert status == :success
-    end
-
-    test "passes through running" do
-      succeeder = Succeeder.new(RunningNode.new(3))
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Succeeder.tick(succeeder, tick)
-      assert status == :running
-    end
-
-    test "passes through errors" do
-      succeeder = Succeeder.new(ErrorNode.new("test error"))
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Succeeder.tick(succeeder, tick)
-      assert status == {:error, "test error"}
-    end
-
-    test "halt propagates to child" do
-      succeeder = Succeeder.new(RunningNode.new(3))
-      tick = Tick.new(Blackboard.new())
-
-      {_status, updated} = Succeeder.tick(succeeder, tick)
-      halted = Succeeder.halt(updated)
-      assert halted.child.tick_count == 0
-    end
-
-    test "tick_with_context preserves child tick blackboard updates" do
-      succeeder = Succeeder.new(SetBlackboard.new(:decorator_key, "value"))
+    @tag decorator: decorator, terminal: terminal
+    test "#{inspect(decorator)} preserves child blackboard updates", %{decorator: node, terminal: terminal} do
+      root = node.new(SetBlackboard.new(:decorator_key, "value"))
       tick = Tick.new_with_context(Blackboard.new(), nil, [], %{})
-
-      {status, _updated, updated_tick} = Succeeder.tick_with_context(succeeder, tick)
-
-      assert status == :success
+      assert {^terminal, _, updated_tick} = node.tick_with_context(root, tick)
       assert Tick.get(updated_tick, :decorator_key) == "value"
-    end
-  end
-
-  describe "Failer" do
-    test "converts success to failure" do
-      failer = Failer.new(SimpleNode.new())
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Failer.tick(failer, tick)
-      assert status == :failure
-    end
-
-    test "keeps failure as failure" do
-      failer = Failer.new(FailureNode.new())
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Failer.tick(failer, tick)
-      assert status == :failure
-    end
-
-    test "passes through running" do
-      failer = Failer.new(RunningNode.new(3))
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Failer.tick(failer, tick)
-      assert status == :running
-    end
-
-    test "passes through errors" do
-      failer = Failer.new(ErrorNode.new("test error"))
-      tick = Tick.new(Blackboard.new())
-
-      {status, _updated} = Failer.tick(failer, tick)
-      assert status == {:error, "test error"}
-    end
-
-    test "halt propagates to child" do
-      failer = Failer.new(RunningNode.new(3))
-      tick = Tick.new(Blackboard.new())
-
-      {_status, updated} = Failer.tick(failer, tick)
-      halted = Failer.halt(updated)
-      assert halted.child.tick_count == 0
-    end
-
-    test "tick_with_context preserves child tick blackboard updates" do
-      failer = Failer.new(SetBlackboard.new(:failer_key, "value"))
-      tick = Tick.new_with_context(Blackboard.new(), nil, [], %{})
-
-      {status, _updated, updated_tick} = Failer.tick_with_context(failer, tick)
-
-      assert status == :failure
-      assert Tick.get(updated_tick, :failer_key) == "value"
     end
   end
 

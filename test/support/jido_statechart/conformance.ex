@@ -301,24 +301,23 @@ defmodule Jido.Statechart.Conformance do
   defp committed({:error, _reason} = error), do: error
 
   defp await(server, expected) do
-    await(server, expected, System.monotonic_time(:millisecond) + @timeout)
-  end
+    Jido.Test.Eventually.eventually(
+      fn ->
+        session = Statechart.session(server)
+        actual = Map.take(session, Map.keys(expected))
 
-  defp await(server, expected, deadline) do
-    session = Statechart.session(server)
-    actual = Map.take(session, Map.keys(expected))
-
-    cond do
-      actual == expected ->
-        :ok
-
-      session.status == :completed or System.monotonic_time(:millisecond) >= deadline ->
-        {:fail, %{expected: expected, actual: actual}}
-
-      true ->
-        Process.sleep(10)
-        await(server, expected, deadline)
-    end
+        cond do
+          actual == expected -> :ok
+          session.status == :completed -> {:fail, %{expected: expected, actual: actual}}
+          true -> false
+        end
+      end,
+      timeout: @timeout
+    )
+  rescue
+    ExUnit.AssertionError ->
+      actual = Map.take(Statechart.session(server), Map.keys(expected))
+      {:fail, %{expected: expected, actual: actual}}
   end
 
   defp check_session(server, expected) do

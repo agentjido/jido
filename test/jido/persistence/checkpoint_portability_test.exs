@@ -1,5 +1,4 @@
 defmodule Jido.Persistence.CheckpointPortabilityTest do
-  use Jido.Test.Case, async: true
   use Covenant.Case, component: "jido.persistence", async: true
 
   alias Jido.Persistence
@@ -7,7 +6,7 @@ defmodule Jido.Persistence.CheckpointPortabilityTest do
   alias Jido.Test.Persistence.ProbeStore, as: Store
 
   setup do
-    {:ok, store: {Store, store: start_supervised!(Store)}, id: unique_id("checkpoint-portability")}
+    {:ok, store: {Store, store: start_supervised!(Store)}, id: "checkpoint-portability"}
   end
 
   @tag obligation: ["jido.persistence.I6", "jido.persistence.I9", "jido.persistence.I12"]
@@ -26,31 +25,18 @@ defmodule Jido.Persistence.CheckpointPortabilityTest do
   end
 
   @tag obligation: "jido.persistence.I9"
-  test "default persistence rejects a process handle accepted by live state", c do
-    agent = Probe.instantiate!(id: c.id, state: %{payload: %{job: %{worker: self()}}})
-
-    assert {:error,
-            %Jido.Error.ValidationError{
-              code: :non_portable_term,
-              path: [:snapshot, :agent, :state, :payload, :job, :worker]
-            }} = Persistence.save_agent(c.store, agent, namespace: "persistence-probe")
-
+  test "a process handle or improper list in live state fails before writing a checkpoint", c do
     key = Persistence.agent_key(Jido.Agent.Address.new!(namespace: "persistence-probe", id: c.id))
-    assert {:error, :not_found} = Store.get(key, elem(c.store, 1))
-  end
 
-  @tag obligation: "jido.persistence.I9"
-  test "default persistence rejects a nested improper list without raising", c do
-    agent = Probe.instantiate!(id: c.id, state: %{payload: %{job: %{values: [1 | self()]}}})
+    for {job, suffix} <- [{%{worker: self()}, [:worker]}, {%{values: [1 | self()]}, [:values, 1]}] do
+      agent = Probe.instantiate!(id: c.id, state: %{payload: %{job: job}})
+      path = [:snapshot, :agent, :state, :payload, :job | suffix]
 
-    assert {:error,
-            %Jido.Error.ValidationError{
-              code: :non_portable_term,
-              path: [:snapshot, :agent, :state, :payload, :job, :values, 1]
-            }} = Persistence.save_agent(c.store, agent, namespace: "persistence-probe")
+      assert {:error, %Jido.Error.ValidationError{code: :non_portable_term, path: ^path}} =
+               Persistence.save_agent(c.store, agent, namespace: "persistence-probe")
 
-    key = Persistence.agent_key(Jido.Agent.Address.new!(namespace: "persistence-probe", id: c.id))
-    assert {:error, :not_found} = Store.get(key, elem(c.store, 1))
+      assert {:error, :not_found} = Store.get(key, elem(c.store, 1))
+    end
   end
 
   @tag obligation: ["jido.persistence.I5", "jido.persistence.I9"]

@@ -1,6 +1,6 @@
 defmodule Jido.Plugin.Bus.ContractTest do
-  use Jido.Test.Case, async: false
-  use Covenant.Case, component: "jido.plugin.bus", async: false
+  use Jido.Test.Case, async: true
+  use Covenant.Case, component: "jido.plugin.bus", async: true
 
   alias Jido.AgentServer, as: Server
   alias Jido.Error.ValidationError, as: Error
@@ -245,9 +245,7 @@ defmodule Jido.Plugin.Bus.ContractTest do
     assert :ok = Client.Server.await_ready(client, [])
 
     state = :sys.get_state(client)
-    old_bus = spawn(fn -> Process.sleep(:infinity) end)
-    on_exit(fn -> if Process.alive?(old_bus), do: Process.exit(old_bus, :kill) end)
-    old_connection = %{bus: old_bus, id: "old", ref: make_ref()}
+    old_connection = %{bus: self(), id: "old", ref: make_ref()}
 
     assert {:reply, :ok, refreshed} =
              Runtime.handle_call(:await_ready, self(), %{state | connection: old_connection})
@@ -315,10 +313,8 @@ defmodule Jido.Plugin.Bus.ContractTest do
     client = start_supervised!({Runtime, plugin_init(jido, bus: :message_filter_bus)})
     state = :sys.get_state(client)
     connection = state.connection
-    other = spawn(fn -> Process.sleep(:infinity) end)
-    worker = spawn(fn -> Process.sleep(:infinity) end)
-    on_exit(fn -> if Process.alive?(other), do: Process.exit(other, :kill) end)
-    on_exit(fn -> if Process.alive?(worker), do: Process.exit(worker, :kill) end)
+    other = self()
+    worker = client
 
     wrong_ref = {:DOWN, make_ref(), :process, bus, :shutdown}
     wrong_bus = {:DOWN, connection.ref, :process, other, :shutdown}
@@ -428,10 +424,6 @@ defmodule Jido.Plugin.Bus.ContractTest do
   test "durable acknowledgement retries and stale retry work stays inert" do
     ack_bus = start_supervised!({F.AckBus, {self(), [{:error, :store_down}, :ok]}})
     record = recorded_signal()
-
-    worker = spawn(fn -> Process.sleep(:infinity) end)
-    worker_ref = Process.monitor(worker)
-    on_exit(fn -> if Process.alive?(worker), do: Process.exit(worker, :kill) end)
     token = make_ref()
 
     committed =
@@ -452,8 +444,7 @@ defmodule Jido.Plugin.Bus.ContractTest do
         record: record,
         stage: :deliver,
         token: token,
-        worker: worker,
-        worker_ref: worker_ref
+        worker: self()
       },
       retry_timer: nil
     }

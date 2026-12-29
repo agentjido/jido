@@ -311,7 +311,7 @@ defmodule Jido.Durable.PackedCheckpointTest do
     Repo.intercept_insert(1, fn insert ->
       {1, _} = insert.()
       send(parent, :metadata_saved)
-      Process.sleep(:infinity)
+      Jido.Test.Case.await_cancellation(parent)
     end)
 
     {owner, monitor} = spawn_monitor(fn -> Durable.start(instance, OneAction, input) end)

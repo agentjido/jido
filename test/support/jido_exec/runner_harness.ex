@@ -6,6 +6,19 @@ defmodule Jido.Test.Exec.RunnerHarness do
   alias Runic.Runner
   alias Runic.Workflow
 
+  def run(runner, id, target, params, context, hooks \\ []) do
+    owner = self()
+    ref = make_ref()
+    hooks = Keyword.put(hooks, :on_idle, fn _ -> send(owner, ref) end)
+    {:ok, _worker} = start(runner, id, target, params, context, hooks: hooks)
+
+    receive do
+      ^ref -> result(runner, id)
+    after
+      2_000 -> raise ExUnit.AssertionError, message: "Runner did not finish #{inspect(id)}"
+    end
+  end
+
   def start(runner, id, target, params \\ %{}, context \\ %{}, opts \\ []) do
     with {:ok, instruction} <- Instruction.resolve(target, params, context),
          {:ok, instruction} <- Runtime.flow_instruction(instruction),

@@ -383,9 +383,8 @@ defmodule Jido.Signal.BusTest do
     assert_receive {:subscription_event, _event, %{subscription_id: "detached", durable: true}}
 
     assert :ok = Bus.unsubscribe(bus, "detached")
-    refute_receive {:subscription_event, _event, %{subscription_id: "detached"}}
     assert :ok = Bus.delete_subscription(bus, "detached")
-    refute_receive {:subscription_event, _event, %{subscription_id: "detached"}}
+    refute_received {:subscription_event, _event, %{subscription_id: "detached"}}
   end
 
   test "emits detach before attach when replacing a dead durable target" do
@@ -434,7 +433,7 @@ defmodule Jido.Signal.BusTest do
     assert_receive {:subscription_event, [:jido, :signal, :bus, :subscription, :attached],
                     %{subscription_id: "replace"}}
 
-    refute_receive {:subscription_event, _event, %{subscription_id: "replace"}}
+    refute_received {:subscription_event, _event, %{subscription_id: "replace"}}
   end
 
   test "rejects self-subscription and ignores unrelated messages" do

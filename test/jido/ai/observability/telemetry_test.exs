@@ -88,9 +88,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
                SimpleAgent.request_signal!(%{input: "Add 2 and 3."})
              )
 
-    events = receive_events([])
-
-    assert {_, _, agent_start} = find_event(events, [:jido, :ai, :agent, :start])
+    assert_receive {:telemetry, [:jido, :ai, :agent, :start], _, agent_start}
     assert agent_start.agent_module == SimpleAgent
     assert agent_start.agent_definition_id == "jido.ai/agents/simple"
     assert agent_start.agent_description == "Answer one request with guardrails and multiple tools"
@@ -99,8 +97,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert agent_start.request_id
     assert agent_start.turn_id
 
-    assert {_, tool_measurements, tool_stop} =
-             find_event(events, [:jido, :ai, :tool, :stop])
+    assert_receive {:telemetry, [:jido, :ai, :tool, :stop], tool_measurements, tool_stop}
 
     assert tool_stop.tool_name == "add"
     assert tool_stop.tool_call_id == tool_call_id
@@ -112,8 +109,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert tool_stop.status == :ok
     assert is_integer(tool_measurements.duration)
 
-    assert {_, %{duration_ms: duration, effects_count: 0}, outcome} =
-             find_event(events, [:jido, :ai, :tool, :result])
+    assert_receive {:telemetry, [:jido, :ai, :tool, :result], %{duration_ms: duration, effects_count: 0}, outcome}
 
     assert is_integer(duration)
 
@@ -130,8 +126,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
              tool_round: 1
            }
 
-    assert {_, agent_measurements, agent_stop} =
-             find_event(events, [:jido, :ai, :agent, :stop])
+    assert_receive {:telemetry, [:jido, :ai, :agent, :stop], agent_measurements, agent_stop}
 
     assert agent_stop.status == :completed
     assert agent_stop.thread_id == "session:telemetry-agent:thread"
@@ -297,8 +292,6 @@ defmodule Jido.AI.Observability.TelemetryTest do
 
         assert reply.data.status == :blocked
         assert reply.data.reason_code == :limits
-
-        Process.sleep(50)
       end)
 
     assert log =~ "event=ai.agent.stop"
@@ -363,17 +356,6 @@ defmodule Jido.AI.Observability.TelemetryTest do
              :telemetry.execute([:req_llm, :token_usage], %{input_tokens: 10}, %{})
            end) == ""
   end
-
-  defp receive_events(events) do
-    receive do
-      {:telemetry, event, measurements, metadata} ->
-        receive_events([{event, measurements, metadata} | events])
-    after
-      20 -> Enum.reverse(events)
-    end
-  end
-
-  defp find_event(events, name), do: Enum.find(events, &(elem(&1, 0) == name))
 
   defp emit_agent_stop(status) do
     :telemetry.execute(

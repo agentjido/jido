@@ -2,7 +2,8 @@ defmodule Jido.Test.Eventually do
   @moduledoc """
   Polling-based assertions for async tests.
 
-  Replaces flaky Process.sleep-based assertions with reliable polling.
+  Prefer a completion message when one is available. For state-only APIs,
+  retry quickly at first and back off to the configured interval.
 
   ## Examples
 
@@ -22,7 +23,7 @@ defmodule Jido.Test.Eventually do
   ## Options
 
     * `:timeout` - Maximum time to wait in milliseconds (default: #{@default_timeout})
-    * `:interval` - Time between polls in milliseconds (default: #{@default_interval})
+    * `:interval` - Fixed time between polls in milliseconds (default: back off from 1 to #{@default_interval})
 
   ## Examples
 
@@ -37,34 +38,40 @@ defmodule Jido.Test.Eventually do
     previous_deadline = Process.put({__MODULE__, :deadline}, deadline)
 
     try do
-      do_eventually(fun, deadline, interval, nil)
+      do_eventually(fun, deadline, interval, Keyword.get(opts, :interval, 1), nil)
     after
       restore_deadline(previous_deadline)
     end
   end
 
-  defp do_eventually(fun, deadline, interval, last_result) do
+  defp do_eventually(fun, deadline, interval, delay, last_result) do
     remaining = deadline - System.monotonic_time(:millisecond)
 
-    if remaining < 0 do
-      raise ExUnit.AssertionError,
-        message: "Condition not met within timeout. Last result: #{inspect(last_result)}"
-    end
-
+    if remaining < 0, do: timed_out(last_result)
     result = if is_function(fun, 1), do: fun.(remaining), else: fun.()
+    remaining = deadline - System.monotonic_time(:millisecond)
 
-    case {result, System.monotonic_time(:millisecond) <= deadline} do
-      {truthy, true} when truthy not in [nil, false] ->
-        truthy
+    cond do
+      remaining < 0 ->
+        timed_out(result)
 
-      {result, true} ->
-        Process.sleep(min(interval, max(deadline - System.monotonic_time(:millisecond), 0)))
-        do_eventually(fun, deadline, interval, result)
+      result ->
+        result
 
-      {result, false} ->
-        raise ExUnit.AssertionError,
-          message: "Condition not met within timeout. Last result: #{inspect(result)}"
+      remaining == 0 ->
+        timed_out(result)
+
+      true ->
+        receive do
+        after
+          min(delay, remaining) -> do_eventually(fun, deadline, interval, min(2 * delay, interval), result)
+        end
     end
+  end
+
+  defp timed_out(result) do
+    raise ExUnit.AssertionError,
+      message: "Condition not met within timeout. Last result: #{inspect(result)}"
   end
 
   @doc false
