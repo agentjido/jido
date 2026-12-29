@@ -300,8 +300,6 @@ defmodule Jido.Plugin.Statechart.Effects do
   end
 
   defp completion_delivery_failed(parent, signal, reason) do
-    # The host application selects which structured metadata to show.
-    # credo:disable-for-next-line Credo.Check.Warning.MissedMetadataKeyInLoggerConfig
     Logger.warning("Statechart child completion delivery failed",
       parent: parent,
       child: signal.data.child,

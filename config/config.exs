@@ -5,10 +5,12 @@ if config_env() in [:dev, :test] do
     metadata: [
       :agent_id,
       :attempt,
+      :child,
       :duration_μs,
       :error,
       :instance,
       :node,
+      :parent,
       :plugin,
       :reason,
       :retry_ms,
