@@ -447,7 +447,8 @@ defmodule Jido.AgentServer.Lifecycle do
         ]
 
     handoffs = Keyword.get(opts, :topology_handoffs, :preserve)
-    collected = collected_execution_ids(data.activation_state)
+    # Hibernation must reproduce the stored record. Retire collected IDs only on a new revision.
+    collected = if revision == expected_revision, do: [], else: collected_execution_ids(data.activation_state)
 
     checkpoint = fn ->
       Jido.Persistence.save_agent_runtime(data.persistence, agent, persistence_opts, handoffs, collected)
