@@ -128,6 +128,7 @@
       "Jido.Plugin.EctoState.*",
       "Jido.Plugin.FSM",
       "Jido.Plugin.FSM.*",
+      "Jido.Plugin.Membership",
       "Jido.Plugin.Timer*",
       "Jido.Regulator",
       "Jido.Regulator.*",

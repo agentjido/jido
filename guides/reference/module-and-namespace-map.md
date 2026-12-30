@@ -29,6 +29,7 @@ The "API Reference group" column gives the module group in the generated API Ref
 | Add a reusable capability to an Agent | `Jido.Plugin` | Plugins | [Plugin Design](../plugins/plugin-design.md) |
 | Use a bundled timer, sensor, or Bus Plugin | `Jido.Plugin.Timer`, `Jido.Plugin.SensorManager`, `Jido.Plugin.Bus.Client` | Plugins | [Timers](../built-in-plugins/timers.livemd), [Managed Sensors](../built-in-plugins/managed-sensors.livemd), [Signal Bus Plugin](../built-in-plugins/signal-bus-plugin.livemd) |
 | Use a bundled decision model | `Jido.BehaviorTree`, `Jido.Statechart`, `Jido.Plugin.FSM` | Plugins | [Behavior Trees](../built-in-plugins/behavior-trees.md), [Statecharts](../built-in-plugins/statecharts.md) |
+| Track replies from expected senders | `Jido.Plugin.Membership` | Plugins | [Membership](public-api-reference.md#jido-plugin-membership) |
 | Share state between Agents | `Jido.Blackboard` | Plugins | [Shared Blackboard](../built-in-plugins/shared-blackboard.md) |
 | Add model reasoning to an Agent | `Jido.AI.Agent` | AI Agents | [Graph-First AI Agents](../ai/graph-first-ai-agents.livemd) |
 | Give a model tools | `Jido.AI` | AI Agents | [Tools and Toolsets](../ai/tools-skills-and-toolsets.livemd) |
