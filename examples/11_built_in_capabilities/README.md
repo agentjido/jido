@@ -23,6 +23,8 @@ same Agent, Plugin, Signal, and AgentServer contracts as an application Plugin.
 10. [Route a ticket with Open Workflow](11_12_open_workflow_route/README.md) imports a document and mounts its Flow on an Agent.
 11. [Fold a batch with Open Workflow](11_13_open_workflow_batch/README.md) runs a native Reduce and reads its result.
 12. [Regulate queue concurrency](11_14_regulator/README.md) checks and repairs a local queue limit.
+13. [Collect worker bids with Membership](11_15_membership/README.md) restores a partial round and waits for every valid bid.
+14. [Use Membership as a release barrier](11_16_barrier/README.md) waits for build and test reports before the host records a decision.
 
 ```sh
 mix test.examples examples/11_built_in_capabilities --warnings-as-errors
