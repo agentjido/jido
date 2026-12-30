@@ -312,6 +312,7 @@ defmodule Jido.Catalog.DiscoveryTest do
       Jido.Plugin.Bus.Client,
       Jido.Plugin.Audit,
       Jido.Plugin.FSM,
+      Jido.Plugin.Membership,
       Jido.Plugin.BehaviorTree,
       Jido.Plugin.Blackboard.Server,
       Jido.Plugin.Blackboard.Client

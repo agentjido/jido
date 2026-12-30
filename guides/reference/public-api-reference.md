@@ -672,6 +672,35 @@ Action or Flow succeeds. The Catalog reference is `{"id": "jido.fsm", "vsn": 1}`
 
 See [Upgrade the beta FSM Plugin](v2-to-v3-migration.md#upgrade-the-beta-fsm-plugin).
 
+### `Jido.Plugin.Membership`
+
+Use this Plugin when one Agent must receive a reply from each assigned
+sender before it starts another round. The Catalog ID is `jido.membership`,
+version 1. Choose two distinct Signal types that match your routes.
+
+```elixir
+use Jido.Agent,
+  name: "job",
+  plugins: [{Jido.Plugin.Membership, %{share_type: "job.open", receipt_type: "worker.reply"}}]
+```
+
+Set the initial `:membership` field to
+`%{swarm_id: "build", expected: MapSet.new(["a", "b"])}`. To change
+senders between rounds, supply `schedule: [MapSet.new(["a"]), MapSet.new(["b"])]`
+in place of `expected`. A schedule takes precedence and ends after its last set.
+
+1. Send `job.open` with `%{swarm_id: "build", round: 1}`.
+2. Send one `worker.reply` per expected sender. Add `from: "a"` or
+   `from: "b"` to the same data. The Action validates any additional data.
+3. Check `Jido.Plugin.Membership.complete?(agent.state.membership, 1)`
+   after the Turn commits. An empty set completes on share. A failed Action
+   leaves its sender available for retry. A successful share for round 2
+   clears the set of prior receipts and keeps the cumulative counts.
+
+The Plugin checks the claimed sender ID. The application must authenticate
+that ID and deliver the Signals. A local completion gives no information
+about the state of other Agents.
+
 ## Persistence
 
 Guides: [Storage Model](../storage/persistence-storage-model.md), [Inspect and export records](../storage/persistence-storage-model.md#inspect-and-export-records).

@@ -63,6 +63,7 @@ tests with its obligation tags.
 | `jido.plugin.bus` | Bundled Bus Plugin behavior | `test/contracts/jido.plugin/bus.*` |
 | `jido.plugin.blackboard` | Shared board ownership, revisions, and Plugin effects | `test/contracts/jido.plugin/blackboard.*` |
 | `jido.plugin.fsm` | Bundled FSM authoring, route control, and state | `test/contracts/jido.plugin/fsm.*` |
+| `jido.plugin.membership` | Local round order and sender checks | `test/contracts/jido.plugin/membership.*` |
 | `jido.plugin.regulator` | Control packs, trusted repairs and recurring verification | `test/contracts/jido.plugin/regulator.*` |
 | `jido.plugin.open_workflow` | OWS compilation and Agent Flow routes | `test/contracts/jido.plugin/open_workflow.*` |
 | `jido.plugin.statechart` | SCXML compilation and Agent chart sessions | `test/contracts/jido.plugin/statechart.*` |

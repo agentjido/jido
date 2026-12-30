@@ -752,6 +752,7 @@ Disposition terms:
 | `Jido.Plugin.Error` | Removed | Callback policy now belongs to `Jido.Plugin`; failures use `Jido.Error` values |
 | `Jido.Plugin.Heartbeat` | Removed | Use `Jido.Plugin.Timer` with static interval options for periodic Signals |
 | `Jido.Plugin.FSM` | Moved | Bundled route control in the capabilities layer. Owns `state_machine` authoring, transition selection, and the `:fsm` state. |
+| `Jido.Plugin.Membership` | Added | Bundled capability that owns `:membership` on one Agent. Checks round order and expected senders. Uses the existing Plugin callbacks and Joi. |
 | `Jido.Plugin.Init` | Keep | Runtime child initialization value |
 | `Jido.Plugin.Input` | Keep | Separate portable prepared and transient runtime inputs |
 | `Jido.Plugin.Manifest` | Keep | Static callback ownership and option assignment metadata in the definitions layer |

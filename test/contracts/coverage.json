@@ -56,9 +56,9 @@
       "covered": 5
     },
     "jido.plugin": {
-      "active": 58,
+      "active": 61,
       "coverage": 1.0,
-      "covered": 58
+      "covered": 61
     },
     "jido.signal": {
       "active": 8,
@@ -6898,6 +6898,50 @@
         }
       }
     },
+    "jido.plugin.membership": {
+      "active": 3,
+      "app": "jido.plugin",
+      "coverage": 1.0,
+      "covered": 3,
+      "form": "light",
+      "obligations": {
+        "jido.plugin.membership.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test rejects state that cannot describe a valid round",
+            "test requires distinct Signal types, an assignment and nonblank IDs",
+            "test the Agent definition preserves the configured Signal types in JSON"
+          ]
+        },
+        "jido.plugin.membership.I2": {
+          "failing": 0,
+          "kind": "ordering",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test changes the sender set on share and stops at the end of the schedule",
+            "test counts each sender once, rejects early advances and keeps totals across rounds",
+            "test rejects malformed and foreign Signals and ignores unrelated routes"
+          ]
+        },
+        "jido.plugin.membership.I3": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 2,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a failed Action on a live Agent leaves the sender available for a retry",
+            "test a restored Agent rejects a replay and can finish a partial round"
+          ]
+        }
+      }
+    },
     "jido.plugin.open_workflow": {
       "active": 3,
       "app": "jido.plugin",
@@ -8238,8 +8282,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 340,
+    "active": 343,
     "coverage": 1.0,
-    "covered": 340
+    "covered": 343
   }
 }

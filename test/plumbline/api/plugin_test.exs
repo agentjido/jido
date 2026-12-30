@@ -353,6 +353,21 @@ defmodule Jido.PublicAPI.PluginTest do
     @type transition() :: %{name: atom(), from: machine_state(), route: atom(), to: machine_state()}
   end
 
+  public_api Jido.Plugin.Membership do
+    @spec complete?(map(), non_neg_integer()) :: boolean()
+    @spec decode_authoring_data(term(), Jido.Catalog.source()) :: {:error, term()} | {:ok, term()}
+    @spec derive_routes(map()) :: [map()]
+    @spec encode_authoring_data(map(), Jido.Catalog.source()) :: {:error, term()} | {:ok, term()}
+    @spec endpoint_kinds() :: [atom()]
+    @spec endpoints(map()) :: [map()]
+    @spec id() :: String.t()
+    @spec lower(map(), map()) :: {:error, term()} | {:ok, map()}
+    @spec normalize(map()) :: {:error, term()} | {:ok, map()}
+    @spec verify(map(), map()) :: :ok | {:error, term()}
+    @spec verify_connection(map(), map()) :: :ok | {:error, term()}
+    @spec vsn() :: pos_integer()
+  end
+
   public_api Jido.Plugin.InferenceBudget do
     @spec decode_authoring_data(term(), Jido.Catalog.source()) :: {:error, term()} | {:ok, term()}
     @spec derive_routes(map()) :: [map()]
