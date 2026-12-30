@@ -847,7 +847,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
   end
 
   @tag :tmp_dir
-  test "restart collects an earlier committed execution after a second commit", c do
+  test "restart retries cleanup and idle hibernation preserves the committed record", c do
     start_supervised!({Probe, self()})
 
     {instance, server, {Storage, opts} = persistence, address} =
@@ -857,7 +857,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     payload = String.duplicate("A saved result. ", 512)
     expect(Tools.LargeOutput, :run, fn %{}, _context -> {:ok, %{content: payload}} end)
 
-    expect(ReqLLM, :generate_text, 4, fn model, llm_context, _options ->
+    expect(ReqLLM, :generate_text, 5, fn model, llm_context, _options ->
       cond do
         roles(llm_context) == [:system, :user, :assistant, :tool] ->
           {:ok, response(model, llm_context, "Result saved.", "first-answer")}
@@ -893,9 +893,38 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     assert restored_turn_id == result.turn_id
     assert_cleanup_finishes(retry, file)
 
-    third = Server.submit(restored, LargeOutputAgent.request_signal!(%{input: "Keep going"}))
-    assert {:ok, %{status: :committed}} = Server.await(third, 10_000)
+    {next, third_id} = hibernate_and_continue(instance, restored, address, file, [first_id, result.turn_id])
+    {_last, _fourth_id} = hibernate_and_continue(instance, next, address, file, [third_id])
+  end
+
+  defp hibernate_and_continue(instance, server, address, file, collected) do
+    assert {:idle, %{activation_state: state, idle_timer: {_, token}}} = :sys.get_state(server)
+    await_collection(state, collected)
+    record = stored_agent_record(file, address)
+
+    # Deliver the armed idle timeout without waiting for the residency period.
+    monitor = Process.monitor(server)
+    send(server, {:idle_timeout, token})
+    assert_receive {:DOWN, ^monitor, :process, ^server, {:shutdown, :hibernate}}, 5_000
+    assert stored_agent_record(file, address) === record
+
+    assert {:ok, restored} = Jido.activate_agent(instance, address)
+    assert :ok = Server.await_ready(restored)
+    assert {:idle, %{activation_state: restored_state}} = :sys.get_state(restored)
+    await_collection(restored_state, collected)
+    assert {:ok, [], nil} = Jido.Persistence.Store.scan(file, "jido:execution:", limit: 256)
+
+    pending = Server.submit(restored, LargeOutputAgent.request_signal!(%{input: "Keep going"}))
+    assert {:ok, %{status: :committed, turn_id: id}} = Server.await(pending, 10_000)
     refute Map.has_key?(stored_agent_record(file, address), :pending_execution_cleanup)
+    {restored, id}
+  end
+
+  defp await_collection(state, ids) do
+    Jido.Test.Eventually.eventually(
+      fn -> Enum.all?(ids, &:ets.member(state, {:execution_collected, &1})) end,
+      timeout: 5_000
+    )
   end
 
   @tag :tmp_dir
