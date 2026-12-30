@@ -33,4 +33,4 @@ This example uses an Elixir Agent for the queue setting. It needs no
 credentials. It tests local conditional writes only. A remote service must
 provide its own concurrency control. The test stops both processes.
 
-[Previous example](../11_13_open_workflow_batch/README.md)
+[Previous example](../11_13_open_workflow_batch/README.md) · [Next example](../11_15_membership/README.md)
