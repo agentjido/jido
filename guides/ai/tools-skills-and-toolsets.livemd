@@ -132,6 +132,7 @@ defmodule ToolsGuide.LocalModel do
   end
 
   defp arguments_for("load_skill"), do: ~s({"name":"refund-policy"})
+  defp arguments_for("retail_rate"), do: ~s({"target":"EUR"})
   defp arguments_for("exchange_rate"), do: ~s({"currency":"EUR"})
   defp arguments_for(_order_tool), do: ~s({"order_id":"ORD-5"})
 
@@ -225,45 +226,70 @@ The cell returns `{:completed, 1, :auto}`. The last value is the tool choice on 
 
 Implement `Jido.AI.ToolSource` to load tools from something the Agent definition cannot name, such as a tenant's connector. A trusted host adds the source to the Action context under `:jido_ai_tool_sources`. Request data cannot add a source. Source tools come after the Agent's own tools, and `tool_policy` can narrow them.
 
+A voice application can give one MCP operation two local names. Each name has its own schema and permission. This example uses fixed rates in place of a remote service. The host uses an opaque call reference to find the permitted bindings.
+
 ```elixir
 defmodule ToolsGuide.RatesSource do
   @behaviour Jido.AI.ToolSource
 
+  defp grants("call-42") do
+    %{
+      "exchange_rate" => {"currency", :wholesale},
+      "retail_rate" => {"target", :retail}
+    }
+  end
+
+  defp grants(_), do: %{}
+
   @impl true
-  def list_tools(_config, _context) do
-    {:ok,
-     [
-       %{
-         name: "exchange_rate",
-         description: "Return one exchange rate",
-         parameter_schema: %{
-           "type" => "object",
-           "properties" => %{"currency" => %{"type" => "string"}},
-           "required" => ["currency"],
-           "additionalProperties" => false
-         }
-       }
-     ]}
+  def list_tools(ref, _context) do
+    tools =
+      for {name, {field, _route}} <- grants(ref) do
+        %{
+          name: name,
+          description: "Get the #{name} for one currency",
+          parameter_schema: %{
+            "type" => "object",
+            "properties" => %{field => %{"type" => "string"}},
+            "required" => [field],
+            "additionalProperties" => false
+          }
+        }
+      end
+
+    {:ok, tools}
   end
 
   @impl true
-  def run_tool(%{name: "exchange_rate", arguments: arguments}, %{base: base}, _context) do
-    {:ok, %{base: base, currency: arguments["currency"], rate: 0.92}}
+  def run_tool(%{name: name, arguments: args}, ref, _context) do
+    with {:ok, {field, route}} <- Map.fetch(grants(ref), name),
+         %{^field => currency} when is_binary(currency) and map_size(args) == 1 <- args do
+      rate(route, currency)
+    else
+      _ -> {:error, :invalid_rate_request}
+    end
   end
+
+  defp rate(:wholesale, "EUR"), do: {:ok, %{rate: 0.92}}
+  defp rate(:retail, "EUR"), do: {:ok, %{rate: 0.90}}
+  defp rate(_, _), do: {:error, :unsupported_currency}
 end
 
-source_reply =
-  run_orders.(
-    %{input: "What is the rate?", tool_policy: %{visible: ["exchange_rate"]}},
-    %{jido_ai_tool_sources: [{ToolsGuide.RatesSource, %{base: "USD"}}]}
-  )
+host = %{jido_ai_tool_sources: [{ToolsGuide.RatesSource, "call-42"}]}
 
-{source_reply.output, hd(source_reply.tool_attempts).tool}
+for name <- ["exchange_rate", "retail_rate"] do
+  reply = run_orders.(%{input: "What is the rate?", tool_policy: %{visible: [name]}}, host)
+  {hd(reply.tool_attempts).tool.name, reply.output}
+end
 ```
 
-The output holds the rate, and the attempt records `%{kind: :source, name: "exchange_rate", source: "Elixir.ToolsGuide.RatesSource"}`.
+The first call uses `currency` and returns 0.92. The second uses `target` and returns 0.90. Each request hides the other alias. Keep names as strings. Do not create atoms or modules from remote names.
 
-The source specification and each definition must be portable data, because a durable Turn can store them. A source with a PID or function in its config fails to load, and the request returns an error.
+A durable Turn can store the source configuration and definitions. Keep credentials, routes and worker handles in the host. Use the reference to check current permissions again before dispatch. A PID or function in the configuration prevents the source from loading. With ReqLLM 1.33.0, a raw JSON Schema describes the tool to the model. The host must validate the arguments before it calls MCP.
+
+For background work, submit the job under a host supervisor. Return the tool call ID in the acknowledgement. If the caller stops, deliver the result to the host with the same ID. The host must prevent duplicate submissions on retry and send a new Signal to continue the conversation. Jido does not automatically resume a cancelled caller.
+
+Run the offline test with `mix test test/jido/ai/reasoning/react/tool_source_alias_test.exs`. It checks both aliases alongside a static Action, rejected calls, private data and a worker that finishes after the streaming caller stops.
 
 ## Load skills
 
