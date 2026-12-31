@@ -13,8 +13,9 @@ defmodule Mix.Tasks.Test.Select do
   The task prints each selected command, the reason for each path and the
   command for full verification. By default it runs nothing and says so.
   `--run` runs the selection in order with `--max-failures 1`, stops at the
-  first failure and fails when a selected command reports no tests. A passing selection is not full
-  verification: `mix test.ci` remains the pre-merge check.
+  first failure and fails when a selected command reports no tests.
+  CI uses `--ci` for a reviewed narrow selection. It refuses to start a
+  benchmark or a full run from that selection. The workflow handles expansion.
 
   Paths without a clear mapping select the full relevant suite. Shared test
   support selects `mix test test`, shared example support selects
@@ -26,7 +27,7 @@ defmodule Mix.Tasks.Test.Select do
 
   @shortdoc "Select affected tests and examples for changed paths"
 
-  @switches [base: :string, run: :boolean]
+  @switches [base: :string, run: :boolean, ci: :boolean]
   @full_verification "mix test.ci"
   @broad_limit 30
 
@@ -58,6 +59,11 @@ defmodule Mix.Tasks.Test.Select do
     end
 
     selection = select(inputs)
+
+    if opts[:ci] && !focused?(selection) do
+      Mix.raise("The selected checks changed. Run the correctness matrix.")
+    end
+
     Mix.shell().info(format(selection))
 
     if opts[:run] do
@@ -65,6 +71,15 @@ defmodule Mix.Tasks.Test.Select do
     else
       Mix.shell().info("DRY RUN: no tests ran. Add --run to run the selection.")
     end
+  end
+
+  @doc false
+  def focused?(%{commands: commands}) do
+    commands != [] and
+      Enum.all?(commands, fn {task, paths} ->
+        paths not in [[], ["test"]] and task not in ["test.ci", "test.bench"] and
+          Enum.all?(paths, &Regex.match?(~r{\A(?:test|examples)/[a-zA-Z0-9_./-]+\z}, &1))
+      end)
   end
 
   @doc """
@@ -210,8 +225,8 @@ defmodule Mix.Tasks.Test.Select do
   defp pick(ctx, arg, file) do
     source = File.read!(Path.join(ctx.root, file))
     used = captures(~r/^\s*use\s+([A-Z][\w.]*)/m, source)
-    module_tags = captures(~r/@moduletag\s+:(\w+)/, source) ++ Enum.flat_map(used, &Map.get(ctx.cases, &1, []))
-    test_tags = captures(~r/@(?:tag|describetag)\s+:(\w+)/, source)
+    module_tags = captures(~r/^\s*@moduletag\s+:(\w+)/m, source) ++ Enum.flat_map(used, &Map.get(ctx.cases, &1, []))
+    test_tags = captures(~r/^\s*@(?:tag|describetag)\s+:(\w+)/m, source)
 
     cond do
       Enum.any?(module_tags, &(&1 in @external_tags)) or String.starts_with?(file, "test/external/") ->
@@ -260,7 +275,7 @@ defmodule Mix.Tasks.Test.Select do
     for file <- Path.wildcard(Path.join(root, "test/support/**/*.ex")),
         source = File.read!(file),
         [module | _] <- [defined_modules(source)],
-        tags = captures(~r/@moduletag\s+:(\w+)/, source),
+        tags = captures(~r/^\s*@moduletag\s+:(\w+)/m, source),
         tags != [],
         into: %{},
         do: {module, tags}

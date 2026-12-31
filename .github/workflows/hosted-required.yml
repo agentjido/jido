@@ -1,79 +1,38 @@
 name: Hosted required checks
 on:
   workflow_call:
+    inputs:
+      checks:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
 permissions:
-  actions: read
   contents: read
 jobs:
   required:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    name: ${{ matrix.role }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      MIX_ENV: ${{ matrix.mix_env || 'test' }}
+      MIX_ENV: ${{ matrix.env }}
+      REVISION: ${{ inputs.revision }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Quality
-            # Separate Mix processes run both the blocking and advisory Credo checks.
-            command: |
-              mix format --check-formatted
-              mix compile --warnings-as-errors
-              mix credo --strict --min-priority higher
-              mix credo --strict --mute-exit-status
-              mix dialyzer --list-unused-filters
-              mix ex_dna --max-clones 0
-              mix reach.check --arch --smells
-          - name: Unit and Covenant
-            # Keep results outside the cached _build directory. Use only this run.
-            command: |
-              mix jido.covenant.align
-              COVENANT_RESULTS_DIR="$(mktemp -d)"
-              export COVENANT_RESULTS_DIR
-              mix test test --cover --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
-              test -s "$COVENANT_RESULTS_DIR/jido.json"
-              mix covenant.check --no-run
-          - name: Public API
-            command: |
-              mix test.authoring --warnings-as-errors
-              mix test.examples.all --warnings-as-errors
-              mix run examples/support/migration_guides.exs
-          - name: Properties and fuzz
-            command: |
-              mix test test/property/jido_expr/expression_contract_test.exs test/property/jido_joi/adapter_parity_test.exs --only offline_proof --warnings-as-errors
-              mix test.property --warnings-as-errors
-              mix test.fuzz --warnings-as-errors
-              mix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors
-          - name: Runtime
-            command: |
-              # Exercise the explicit EPMD startup without the child VM's automatic fallback.
-              ERL_AFLAGS="${ERL_AFLAGS:-} -start_epmd false" mix test.peer --warnings-as-errors
-              mix test.load --warnings-as-errors
-          - name: Docs
-            mix_env: dev
-            command: |
-              mix compile --warnings-as-errors
-              mix docs --no-open -f html --warnings-as-errors
-          - name: Benchmark smoke
-            command: mix test.bench --warnings-as-errors
-          - name: Minimum supported BEAM (OTP 27.3 / Elixir 1.18.4)
-            otp_version: "27.3"
-            elixir_version: "1.18.4"
-            command: >-
-              mix compile --warnings-as-errors &&
-              mix test test --seed 0 --warnings-as-errors
+        include: ${{ fromJSON(inputs.checks) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          otp-version: ${{ matrix.otp_version || '29' }}
-          elixir-version: ${{ matrix.elixir_version || '1.20' }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Confirm exact checkout
+        run: test "$(git rev-parse HEAD)" = "$REVISION"
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
         with:
-          path: |
-            deps
-            _build
-          key: mix-${{ runner.os }}-${{ matrix.mix_env || 'test' }}-otp${{ matrix.otp_version || '29' }}-elixir${{ matrix.elixir_version || '1.20' }}-${{ hashFiles('mix.lock') }}
-      - run: mix deps.get
-      - run: ${{ matrix.command }}
+          otp-version: ${{ matrix.otp }}
+          elixir-version: ${{ matrix.elixir }}
+      - run: mix deps.get --check-locked
+      - name: Run repository checks
+        run: ${{ matrix.command }}

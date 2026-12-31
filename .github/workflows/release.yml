@@ -59,25 +59,26 @@ jobs:
                 && inputs.tag_name != '' && format('refs/tags/{0}', inputs.tag_name) || github.sha }}
           persist-credentials: false
 
-      - name: Set up BEAM
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
-        with:
-          otp-version: "29"
-          elixir-version: "1.20"
-
-      - name: Install Hex and Rebar
+      - name: Confirm the release candidate
+        env:
+          REVISION: ${{ steps.checkout.outputs.commit }}
         run: |
-          mix local.hex --if-missing --force
-          mix local.rebar --if-missing --force
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$REVISION"
 
-      - name: Get test dependencies
-        run: mix deps.get
-
-      - name: Run offline tests and Covenants
-        run: mix test.all
+  full:
+    needs: release_tests
+    permissions:
+      actions: read
+      contents: read
+      statuses: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      release_sha: ${{ needs.release_tests.outputs.commit }}
 
   release:
-    needs: release_tests
+    needs: [release_tests, full]
+    if: needs.full.result == 'success' && needs.full.outputs.tested_sha != '' && needs.full.outputs.tested_sha == needs.release_tests.outputs.commit
     name: Release
     uses: agentjido/github-actions/.github/workflows/jido-release.yml@v5
     with:
@@ -88,8 +89,7 @@ jobs:
       elixir_version: "1.20"
       preflight_command: >-
         test "$(git rev-parse HEAD)" = "${{ needs.release_tests.outputs.commit }}" &&
-        MIX_ENV=test mix quality &&
-        mix docs --no-open -f html --warnings-as-errors &&
+        test "$(git rev-parse HEAD)" = "${{ needs.full.outputs.tested_sha }}" &&
         mix hex.audit
       dry_run: ${{ inputs.dry_run || false }}
       hex_dry_run: ${{ inputs.hex_dry_run || false }}
@@ -129,6 +129,8 @@ jobs:
       - name: Summarize dry run
         if: always()
         run: |
-          echo "## Jido Hex dry run" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "- No tag, Git push, GitHub release, or Hex upload is performed by this job." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Jido Hex dry run"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- No tag, Git push, GitHub release, or Hex upload is performed by this job."
+          } >> "$GITHUB_STEP_SUMMARY"

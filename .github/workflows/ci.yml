@@ -9,10 +9,19 @@ on:
       - "**"
   schedule:
     - cron: "23 4 * * 1"
+    - cron: "23 4 * * 0,2-6"
+  workflow_call:
+    inputs:
+      release_sha:
+        required: true
+        type: string
+    outputs:
+      tested_sha:
+        value: ${{ jobs.summary.outputs.tested_sha }}
   workflow_dispatch:
     inputs:
       run_extended:
-        description: Run extended fuzz, burn-in, and benchmark checks
+        description: Run extended burn-in and benchmark checks
         required: false
         type: boolean
         default: false
@@ -32,7 +41,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.run_id || 0 }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -40,8 +49,101 @@ env:
   HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.matrix.outputs.mode }}
+      checks: ${{ steps.matrix.outputs.checks }}
+      note: ${{ steps.matrix.outputs.note }}
+      revision: ${{ steps.matrix.outputs.revision }}
+    env:
+      ROUTINE: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: env.ROUTINE == 'true'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+        if: env.ROUTINE == 'true'
+        with:
+          otp-version: "29"
+          elixir-version: "1.20"
+      - name: Read the diff without loading the project
+        if: env.ROUTINE == 'true'
+        id: select
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if sha256sum --check --status <<'PINS'
+          3b40ac6a43e54721bf56c0d61a1690070139fd4bec23fc3fa4102a45c6c39536  .github/ci/plan.exs
+          0e3217e46c2d9a2398bf480b36a6f98a6602a4da8b828eaf8675d972158a7443  test/support/mix/tasks/test.select.ex
+          PINS
+          then
+            elixir -r test/support/mix/tasks/test.select.ex -r .github/ci/plan.exs -e 'Jido.CI.Plan.main()'
+          else
+            echo 'mode=correctness' >> "$GITHUB_OUTPUT"
+            echo 'note="Selector changed. Run all correctness checks."' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set the job list
+        id: matrix
+        env:
+          REVISION: ${{ inputs.release_sha || github.sha }}
+          MODE: ${{ steps.select.outputs.mode }}
+          SELECTED: ${{ steps.select.outputs.command }}
+          NOTE: ${{ steps.select.outputs.note }}
+          FULL: |-
+            [
+            {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix format --check-formatted\nmix compile --warnings-as-errors\nmix credo --strict --min-priority higher\nmix credo --strict --mute-exit-status\nmix dialyzer --list-unused-filters\nmix ex_dna --max-clones 0\nmix reach.check --arch --smells\n"},
+            {"role": "unit-covenant", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix jido.covenant.align\nCOVENANT_RESULTS_DIR=\"$(mktemp -d)\"\nexport COVENANT_RESULTS_DIR\nmix test test --cover --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter\ntest -s \"$COVENANT_RESULTS_DIR/jido.json\"\nmix covenant.check --no-run\n"},
+            {"role": "public-api", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test.authoring --warnings-as-errors\nmix test.integration --warnings-as-errors\nmix run examples/support/migration_guides.exs\n"},
+            {"role": "properties", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test test/property/jido_expr/expression_contract_test.exs test/property/jido_joi/adapter_parity_test.exs --only offline_proof --warnings-as-errors\nmix test.property --warnings-as-errors\nmix test.fuzz --warnings-as-errors\nmix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors\n"},
+            {"role": "runtime", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "# Exercise the explicit EPMD startup without the child VM's automatic fallback.\nERL_AFLAGS=\"${ERL_AFLAGS:-} -start_epmd false\" mix test.peer --warnings-as-errors\nmix test.load --warnings-as-errors\n"},
+            {"role": "docs", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix compile --warnings-as-errors\nmix docs --no-open -f html --warnings-as-errors\n"},
+            {"role": "benchmark", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test.bench --warnings-as-errors"},
+            {"role": "minimum", "otp": "27.3.4.21", "elixir": "1.18.4-otp-27", "env": "test", "command": "mix compile --warnings-as-errors && mix test test --seed 0 --warnings-as-errors"}
+            ]
+        run: |
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          if [[ "$ROUTINE" == true ]]; then
+            [[ "$REVISION" == "$GITHUB_SHA" && -n "$NOTE" ]] || exit 1
+          else
+            MODE=full
+            NOTE='"Full offline suite for this revision."'
+          fi
+          case "$MODE" in
+            selected)
+              checks=$(jq -ce --argjson cmd "$SELECTED" '[.[0] | .role="selected" | .command=$cmd]' <<<"$FULL") ;;
+            docs)
+              checks=$(jq -ce '[.[] | select(.role=="docs")]' <<<"$FULL") ;;
+            correctness)
+              checks=$(jq -ce '[.[] | select(.role!="benchmark")]' <<<"$FULL") ;;
+            full)
+              checks=$(jq -ce . <<<"$FULL") ;;
+            *) exit 1 ;;
+          esac
+          jq -e 'length>0 and all(.[]; .command|length>0)' <<<"$checks" >/dev/null
+          printf 'revision=%s\nmode=%s\nchecks=%s\nnote=%s\n' "$REVISION" "$MODE" "$checks" "$NOTE" >> "$GITHUB_OUTPUT"
+      # The controller reads the successful step on this exact attempt.
+      - name: Approve selected
+        if: steps.matrix.outputs.mode == 'selected'
+        run: test -n "$GITHUB_SHA"
+      - name: Approve docs
+        if: steps.matrix.outputs.mode == 'docs'
+        run: test -n "$GITHUB_SHA"
+      - name: Approve correctness
+        if: steps.matrix.outputs.mode == 'correctness'
+        run: test -n "$GITHUB_SHA"
+
   wake:
     name: Wake
+    needs: plan
     permissions:
       statuses: read
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'pull_request'
@@ -58,86 +160,118 @@ jobs:
           route=hosted
           key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT ready $GITHUB_SHA"
           target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          for i in {1..16}; do
+          for _ in {1..16}; do
             state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
               jq -r --arg key "$key" --arg target "$target" '
                 [.[] | select(.creator.id == 84222 and .context == "kiln/jido/ready" and
-                  .description == $key and .target_url == $target)][0].state // "wait"') || state=wait
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
             if [[ "$state" == success ]]; then route=kiln; break; fi
             sleep 2
           done
           echo "route=$route" >> "$GITHUB_OUTPUT"
   kiln:
     name: Kiln
-    needs: wake
+    needs: [plan, wake]
     if: needs.wake.outputs.route == 'kiln' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: agentjido/github-actions/.github/workflows/kiln-matrix.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
     with:
-      checks: &checks |-
-        [
-        {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix format --check-formatted\nmix compile --warnings-as-errors\nmix credo --strict --min-priority higher\nmix credo --strict --mute-exit-status\nmix dialyzer --list-unused-filters\nmix ex_dna --max-clones 0\nmix reach.check --arch --smells\n"},
-        {"role": "unit-covenant", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix jido.covenant.align\nCOVENANT_RESULTS_DIR=\"$(mktemp -d)\"\nexport COVENANT_RESULTS_DIR\nmix test test --cover --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter\ntest -s \"$COVENANT_RESULTS_DIR/jido.json\"\nmix covenant.check --no-run\n"},
-        {"role": "public-api", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test.authoring --warnings-as-errors\nmix test.examples.all --warnings-as-errors\nmix run examples/support/migration_guides.exs\n"},
-        {"role": "properties", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test test/property/jido_expr/expression_contract_test.exs test/property/jido_joi/adapter_parity_test.exs --only offline_proof --warnings-as-errors\nmix test.property --warnings-as-errors\nmix test.fuzz --warnings-as-errors\nmix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors\n"},
-        {"role": "runtime", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "# Exercise the explicit EPMD startup without the child VM's automatic fallback.\nERL_AFLAGS=\"${ERL_AFLAGS:-} -start_epmd false\" mix test.peer --warnings-as-errors\nmix test.load --warnings-as-errors\n"},
-        {"role": "docs", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix compile --warnings-as-errors\nmix docs --no-open -f html --warnings-as-errors\n"},
-        {"role": "benchmark", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test.bench --warnings-as-errors"},
-        {"role": "minimum", "otp": "27.3.4.21", "elixir": "1.18.4-otp-27", "env": "test", "command": "mix compile --warnings-as-errors && mix test test --seed 0 --warnings-as-errors"}
-        ]
+      checks: ${{ needs.plan.outputs.checks }}
 
   sandbox:
     name: Sandbox
-    needs: wake
+    needs: [plan, wake]
     if: needs.wake.outputs.route == 'kiln' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
     permissions:
       contents: read
     uses: agentjido/github-actions/.github/workflows/kiln-matrix-sandbox.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
     with:
-      checks: *checks
+      checks: ${{ needs.plan.outputs.checks }}
 
   ci:
     name: CI
-    needs: wake
-    if: "!cancelled() && needs.wake.outputs.route != 'kiln'"
+    needs: [plan, wake]
+    if: "!cancelled() && needs.plan.result == 'success' && needs.wake.outputs.route != 'kiln'"
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/hosted-required.yml
+    with:
+      checks: ${{ needs.plan.outputs.checks }}
+      revision: ${{ needs.plan.outputs.revision }}
 
   summary:
     name: Summary
     permissions:
       statuses: read
     if: always()
-    needs: [wake, kiln, sandbox, ci]
+    needs: [plan, wake, kiln, sandbox, ci]
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 8
+    outputs:
+      tested_sha: ${{ steps.outcome.outputs.tested_sha }}
     steps:
+      - name: Report the range, checks and reasons
+        if: needs.plan.result == 'success'
+        env:
+          NOTE: ${{ needs.plan.outputs.note }}
+          CHECKS: ${{ needs.plan.outputs.checks }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          {
+            printf '### %s at %s\n\n' "$MODE" "$REVISION"
+            jq -r '. | split("\n")[] | "    " + .' <<<"$NOTE"
+            jq -r '.[] | "    " + .role + " - " + (.command | split("\n") | join(" "))' <<<"$CHECKS"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Require one successful route and verified cleanup
+        id: outcome
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.result }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+          EXPECTED: ${{ inputs.release_sha || github.sha }}
+          WAKE: ${{ needs.wake.result }}
           ROUTE: ${{ needs.wake.outputs.route }}
           MANAGED: ${{ needs.kiln.result }}
           SANDBOX: ${{ needs.sandbox.result }}
           HOSTED: ${{ needs.ci.result }}
         run: |
+          set -euo pipefail
+          [[ "$PLAN" == success && "$REVISION" == "$EXPECTED" ]] || exit 1
+          full_gate() {
+            [[ "$1" == success && "$2" == full && "$3" == "$EXPECTED" && "$3" =~ ^[0-9a-f]{40}$ ]]
+          }
           if [[ "$ROUTE" != kiln ]]; then
-            [[ "$HOSTED" == success && "$MANAGED" == skipped && "$SANDBOX" == skipped ]] || exit 1
-            echo 'Hosted CI passed' >> "$GITHUB_STEP_SUMMARY"
+            [[ "$HOSTED" == success && "$MANAGED/$SANDBOX" == skipped/skipped ]] || exit 1
+            if [[ "$MODE" == full ]]; then
+              if full_gate failure full "$REVISION" || full_gate success full wrong || full_gate success selected "$REVISION"; then
+                exit 1
+              fi
+              full_gate "$HOSTED" "$MODE" "$REVISION" || exit 1
+              echo "tested_sha=$REVISION" >> "$GITHUB_OUTPUT"
+              echo 'Full gate rejected failure, wrong revision and partial coverage.' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo 'Hosted CI passed.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          [[ "$HOSTED" == skipped ]] || exit 1
+          [[ "$WAKE" == success && "$HOSTED" == skipped && "$MODE" != full ]] || exit 1
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            [[ "$MANAGED/$SANDBOX" == success/skipped ]] || exit 1
+          else
+            [[ "$MANAGED/$SANDBOX" == skipped/success ]] || exit 1
+          fi
           key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT cleanup $GITHUB_SHA"
           target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          for i in {1..40}; do
+          for _ in {1..80}; do
             state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
               jq -r --arg key "$key" --arg target "$target" '
                 [.[] | select(.creator.id == 84222 and .context == "kiln/jido/cleanup" and
-                  .description == $key and .target_url == $target)][0].state // "wait"') || state=wait
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
             case "$state" in
-              success) [[ "$MANAGED/$SANDBOX" == success/skipped || "$MANAGED/$SANDBOX" == skipped/success ]] || exit 1; echo 'All eight Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              success) echo 'All planned Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
               failure) exit 1 ;;
             esac
             sleep 3
@@ -146,15 +280,13 @@ jobs:
 
   extended:
     name: ${{ matrix.name }}
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_extended) }}
+    if: ${{ github.event.schedule == '23 4 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.run_extended) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Extended fuzz
-            command: mix test.fuzz --warnings-as-errors
           - name: Load burn-in
             command: sh test/perf/jido_exec/burn_in.sh 10
           - name: Extended benchmarks
