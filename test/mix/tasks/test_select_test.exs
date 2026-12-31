@@ -95,6 +95,7 @@ defmodule Mix.Tasks.Test.SelectTest do
 
   test "count_tests counts only tests that ran" do
     assert Select.count_tests("Result: 0 tests, 1 excluded\n") == 0
+    assert Select.count_tests("Result: 10 passed\n") == 10
     assert Select.count_tests("Result: 6/8 passed\nFailed: 2 tests\n") == 8
     assert Select.count_tests("Result: 38 passed (3 properties, 35 tests), 1 skipped, 15 excluded\n") == 38
     assert Select.count_tests("1 property, 10 tests, 2 failures\n") == 11
