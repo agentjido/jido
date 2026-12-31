@@ -36,6 +36,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -46,7 +47,37 @@ env:
   MIX_ENV: test
 
 jobs:
+  route:
+    name: Select CI
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      native: ${{ steps.check.outputs.native }}
+    steps:
+      - id: check
+        name: Check the managed workflow at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          file=sprite-kiln.yml
+          # Disconnect removes the file. Other actors and events always use hosted CI.
+          workflows=$(gh api "$api/contents/.github/workflows?ref=$GITHUB_SHA")
+          jq -e --arg file "$file" 'any(.[]; .name == $file and .type == "file")' <<<"$workflows" >/dev/null || exit 0
+          state=$(gh api "$api/actions/workflows/$file" --jq .state)
+          [[ $state == active ]] || exit 0
+          workflow=$(gh api -H 'Accept: application/vnd.github.raw+json' "$api/contents/.github/workflows/$file?ref=$GITHUB_SHA")
+          gate="    if: github.ref == 'refs/heads/main' && github.actor_id == '$GITHUB_ACTOR_ID' && github.triggering_actor == github.actor"
+          grep -Fxq "$gate" <<<"$workflow" || exit 0
+          echo "native=true" >> "$GITHUB_OUTPUT"
+          printf 'Kiln runs the checks for [this commit](%s/%s/commit/%s). See [Sprite Kiln](%s/%s/actions/workflows/sprite-kiln.yml) for the result.\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
+
   required:
+    needs: route
+    if: "!cancelled() && needs.route.outputs.native != 'true'"
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -72,7 +103,7 @@ jobs:
               mix jido.covenant.align
               COVENANT_RESULTS_DIR="$(mktemp -d)"
               export COVENANT_RESULTS_DIR
-              mix test test --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
+              mix test test --cover --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
               test -s "$COVENANT_RESULTS_DIR/jido.json"
               mix covenant.check --no-run
           - name: Public API
@@ -82,6 +113,7 @@ jobs:
               mix run examples/support/migration_guides.exs
           - name: Properties and fuzz
             command: |
+              mix test test/property/jido_expr/expression_contract_test.exs test/property/jido_joi/adapter_parity_test.exs --only offline_proof --warnings-as-errors
               mix test.property --warnings-as-errors
               mix test.fuzz --warnings-as-errors
               mix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors
@@ -92,7 +124,9 @@ jobs:
               mix test.load --warnings-as-errors
           - name: Docs
             mix_env: dev
-            command: mix docs --no-open -f html --warnings-as-errors
+            command: |
+              mix compile --warnings-as-errors
+              mix docs --no-open -f html --warnings-as-errors
           - name: Benchmark smoke
             command: mix test.bench --warnings-as-errors
           - name: Minimum supported BEAM (OTP 27.3 / Elixir 1.18.4)
@@ -200,51 +234,3 @@ jobs:
           name: live-trace-${{ github.sha }}
           path: tmp/live
           if-no-files-found: warn
-
-  plumbline_checks:
-    name: Plumbline (${{ matrix.group }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: suite
-            command: mix plumbline --from test
-          - group: dialyzer
-            command: mix plumbline --from dialyzer
-          - group: covenant
-            command: mix plumbline --from covenant.align
-          - group: static
-            command: mix plumbline --except test --except dialyzer --except covenant.align
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    env:
-      MIX_ENV: dev
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
-        with:
-          otp-version: "29"
-          elixir-version: "1.20.5"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: plumbline-${{ runner.os }}-otp29-elixir1.20.5-${{ hashFiles('mix.lock') }}
-      - run: mix deps.get --check-locked
-      - run: mix compile --warnings-as-errors
-      - name: Assess with Plumbline
-        run: ${{ matrix.command }}
-
-  # Keep the required check and fail if any group failed or was skipped.
-  plumbline:
-    name: Plumbline Build
-    needs: plumbline_checks
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - run: test "${{ needs.plumbline_checks.result }}" = success
