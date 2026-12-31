@@ -105,7 +105,7 @@ defmodule Jido.MixProject do
       "Agents and Agent Servers": ~r/^Jido\.(?:Agent|AgentOwnership|AgentServer)(?:\.|$)/,
       "Actions and Flows": ~r/^Jido\.(?:Action|Exec|Flow|Instruction)(?:\.|$)/,
       Signals: ~r/^Jido\.Signal(?:\.|$)/,
-      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|OpenWorkflow|Plugin|Regulator|Statechart)(?:\.|$)/,
+      Plugins: ~r/^Jido\.(?:BehaviorTree|Blackboard|Character|OpenWorkflow|Plugin|Regulator|Statechart)(?:\.|$)/,
       "AI Agents": ~r/^Jido\.AI(?:\.|$)/,
       "Persistence and Durability": ~r/^Jido\.(?:Durable|Persistence)(?:\.|$)/,
       "Data and Contracts": ~r/^Jido\.(?:Catalog|Codec|Error|Expr|Id|Joi|Session|Thread)(?:\.|$)/,
@@ -258,6 +258,7 @@ defmodule Jido.MixProject do
        ]},
       {:"Built-In Plugins",
        [
+         {"Character", "guides/built-in-plugins/character.md"},
          {"Behavior Trees", "guides/built-in-plugins/behavior-trees.md"},
          {"Audit Records", "guides/built-in-plugins/audit-records.md"},
          {"Shared Blackboard", "guides/built-in-plugins/shared-blackboard.md"},

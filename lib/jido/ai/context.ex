@@ -58,10 +58,18 @@ defmodule Jido.AI.Context do
   @doc """
   Compose one task from a fresh profile, an optional granted projection and public text.
 
-  Pass the system-only ReqLLM context from a profile in `:profile`. Select
+  Pass the approved text from `Jido.Character.Plugin.profile/1` in
+  `:character` or a system-only ReqLLM context in `:profile`. Supplying
+  both returns `{:error, :conflicting_profiles}` before recall. Select
   public user and assistant messages with `:history`. Set `:history_limit`
-  to keep only the last N. The task always comes last. No previous conversation,
+  to keep only the last N. Pass task text or a nonempty list of ReqLLM
+  content parts for text, images, video URLs or files. Jido checks these
+  parts before recall. The task always comes last. No previous conversation,
   private record or tool definition enters the request by default.
+
+  For caller-owned Sessions, publish only reviewed user and assistant
+  messages. Mark each with `refs.audience` set to `:public` before using
+  it as Character history. Returned Session entries have no automatic grant.
 
   An optional `:recall` function receives the fresh open context. It must
   return `{:ok, %{context: updated, recall: %{decision: :allowed}}}` from
@@ -69,7 +77,7 @@ defmodule Jido.AI.Context do
   intact. It can append user or assistant text. Composition removes message
   metadata and rejects new system messages or tools. A denied read stops composition.
   """
-  @spec compose(String.t(), keyword()) :: {:ok, t()} | {:error, term()}
+  @spec compose(String.t() | [ReqLLM.Message.ContentPart.t()], keyword()) :: {:ok, t()} | {:error, term()}
   defdelegate compose(task, options \\ []), to: Jido.AI.Context.Composition
 
   @doc "Builds an open lifecycle around an existing ReqLLM context."

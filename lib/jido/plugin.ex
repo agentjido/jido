@@ -73,6 +73,15 @@ defmodule Jido.Plugin do
   """
   @callback state_spec(keyword()) :: state_spec() | {:error, term()}
 
+  @doc """
+  Builds the initial value of a missing owned field when an Agent is created.
+
+  Runs after the Agent's initialize/2 callback and before Joi checks the full
+  state. Explicit state, validation and checkpoint recovery skip this callback.
+  Use a static Joi default when each instance can share the same value.
+  """
+  @callback init_state(keyword()) :: {:ok, term()} | {:error, term()}
+
   @callback directives(keyword()) :: [module()] | {:error, term()}
 
   @doc """
@@ -160,7 +169,7 @@ defmodule Jido.Plugin do
               {:ok, term()} | {:error, term()}
 
   @owner_callbacks [
-    agent: [prepare: 2, prepare_route_input: 4, select_route: 2, state_spec: 1, directives: 1, reduce: 2],
+    agent: [prepare: 2, prepare_route_input: 4, select_route: 2, state_spec: 1, init_state: 1, directives: 1, reduce: 2],
     agent_server: [
       validate_options: 1,
       admit: 3,

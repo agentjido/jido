@@ -10,7 +10,13 @@ A Plugin can own one field in the complete Agent state. This guide gives the rul
 - `:none` to own nothing.
 - `{:error, reason}` to reject the declaration. When the second element is a Joi schema, the tuple declares the field `:error`.
 
-Jido merges the field into the Agent's schema, so domain fields and Plugin fields share one Map and one validation pass. Give the schema a default so that the Agent can instantiate without a value.
+Jido merges the field into the Agent's schema, so domain fields and Plugin fields share one Map and one validation pass. Use a Joi default for a shared initial value.
+
+If a missing field needs a new value for each instance, implement
+`init_state(options)`. Return `{:ok, value}` or `{:error, reason}`.
+Jido calls it after the Agent's `initialize/2` and before Joi checks the
+complete state. Supplied values, validation and restore skip this callback.
+See [Character](../built-in-plugins/character.md).
 
 ```elixir
 defmodule PluginStateGuide.ReplyLog do

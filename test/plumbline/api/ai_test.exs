@@ -89,7 +89,7 @@ defmodule Jido.PublicAPI.AiTest do
     @function compose: 1
     @function new: 1
     @spec complete(t(), result(), keyword() | map()) :: {:error, term()} | {:ok, t()}
-    @spec compose(String.t(), keyword()) :: {:error, term()} | {:ok, t()}
+    @spec compose(String.t() | [ReqLLM.Message.ContentPart.t()], keyword()) :: {:error, term()} | {:ok, t()}
     @spec new(ReqLLM.Context.t(), keyword() | map()) :: {:error, term()} | {:ok, t()}
     @spec prepare(t(), keyword()) :: {:error, term()} | {:ok, t()}
     @spec schema() :: Jido.Joi.schema()

@@ -16,9 +16,9 @@
       "covered": 17
     },
     "jido.ai": {
-      "active": 55,
+      "active": 56,
       "coverage": 1.0,
-      "covered": 55
+      "covered": 56
     },
     "jido.catalog": {
       "active": 1,
@@ -56,9 +56,9 @@
       "covered": 5
     },
     "jido.plugin": {
-      "active": 61,
+      "active": 65,
       "coverage": 1.0,
-      "covered": 61
+      "covered": 65
     },
     "jido.signal": {
       "active": 8,
@@ -789,10 +789,11 @@
         "jido.agent.I8": {
           "failing": 0,
           "kind": "functional",
-          "passing": 16,
+          "passing": 17,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Plugin defaults run once for missing fields, before the full schema check",
             "test a Map definition can provide reusable initial state",
             "test a successful refinement cannot change initialized state",
             "test container defaults are checked during creation and never filled in stored state",
@@ -3500,7 +3501,7 @@
         "jido.ai.structured_calls.I3": {
           "failing": 0,
           "kind": "security",
-          "passing": 8,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3511,7 +3512,10 @@
             "test denied reads stop the call and a profile cannot smuggle in a private transcript",
             "test granted evidence cannot replace the profile or forward private message metadata",
             "test invalid options stop composition before recall",
-            "test two profiles share the transcript while each call selects its own granted projection"
+            "test invalid or model-only task parts stop composition before recall",
+            "test rejects two profile sources before recall",
+            "test two profiles share the transcript while each call selects its own granted projection",
+            "test valid task parts retain attachments and file references"
           ]
         },
         "jido.ai.structured_calls.I4": {
@@ -3681,10 +3685,10 @@
       }
     },
     "jido.ai.turn": {
-      "active": 7,
+      "active": 8,
       "app": "jido.ai",
       "coverage": 1.0,
-      "covered": 7,
+      "covered": 8,
       "form": "light",
       "obligations": {
         "jido.ai.turn.I1": {
@@ -3774,6 +3778,18 @@
             "test request start admits portable Sessions that Runic canonical encoding cannot hash",
             "test request start preserves a conversation beyond the canonical item limit for either owner",
             "test request start requires a valid open Session from either owner"
+          ]
+        },
+        "jido.ai.turn.I8": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 3,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a caller can publish a completed exchange without exposing unmarked entries",
+            "test a fresh profile and public history appear once, including after Session replacement",
+            "test a tool round keeps the current multimodal task and its exchange intact"
           ]
         }
       }
@@ -5565,15 +5581,12 @@
         "jido.instance.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 24,
+          "passing": 21,
           "status": "active",
           "testable": true,
           "tests": [
             "test Jido supervisor can be used as a child spec",
-            "test Jido supervisor starts AgentSupervisor (DynamicSupervisor) as child",
-            "test Jido supervisor starts Registry as child",
-            "test Jido supervisor starts TaskSupervisor as child",
-            "test Jido supervisor starts a Jido instance supervisor",
+            "test Jido supervisor starts the instance with task and agent supervisors and a registry",
             "test RuntimeStore hives are literal terms even when they contain ETS pattern markers",
             "test RuntimeStore keeps hives isolated",
             "test RuntimeStore retains entries when the RuntimeStore process restarts",
@@ -5658,7 +5671,6 @@
             "test Jido does not expose default-instance or AgentServer forwarding shortcuts",
             "test Jido starts, finds, lists, counts, and stops Agents in one instance",
             "test PID stop requires the exact explicit partition",
-            "test a worker exit during the ownership check is distinct from an already dead PID",
             "test an Agent can opt out of checkpoints in a persistent instance",
             "test an externally supervised Agent can opt out of checkpoints",
             "test checkpoint opt-out rejects restore mode",
@@ -5668,7 +5680,8 @@
             "test runtime operations use an explicit default instance identity",
             "test start_agent accepts a module and options with the default instance",
             "test stop and thaw use the explicit default instance identity",
-            "test stop and thaw use the selected instance"
+            "test stop and thaw use the selected instance",
+            "test stop_agent distinguishes a status timeout, a worker failure and an already dead PID"
           ]
         },
         "jido.instance.I6": {
@@ -6241,13 +6254,12 @@
         "jido.persistence.I9": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 8,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
             "test JSON saves remain readable at the logical depth limit",
-            "test default persistence rejects a nested improper list without raising",
-            "test default persistence rejects a process handle accepted by live state",
+            "test a process handle or improper list in live state fails before writing a checkpoint",
             "test dump callback faults and invalid values cannot write a record",
             "test load rejects a nested process handle supplied by storage",
             "test load rejects every prohibited term class supplied by storage",
@@ -6796,6 +6808,159 @@
             "test Client ignores foreign lifecycle and durable delivery messages",
             "test Client runtime death stops its pending delivery worker",
             "test delivery-worker failure retries without stopping the Client runtime"
+          ]
+        }
+      }
+    },
+    "jido.plugin.character": {
+      "active": 4,
+      "app": "jido.plugin",
+      "coverage": 1.0,
+      "covered": 4,
+      "form": "light",
+      "obligations": {
+        "jido.plugin.character.I1": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 4,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test a nested authoring error points to the offending line",
+            "test all declarations store portable attributes and create separate instances",
+            "test rejects invalid map and block declarations at authoring time",
+            "test repeated fields retain their source order within each section"
+          ]
+        },
+        "jido.plugin.character.I2": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 7,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test Agent state and checkpoints reject process-local extension values",
+            "test a wildcard route cannot take the place of the authorized change Action",
+            "test an older Signal cannot move the update time backwards",
+            "test bad versions and unsafe day counts are invalid changes",
+            "test each accepted evolution consumes its version even without a visible change",
+            "test live Turns and direct commands agree across a checkpoint",
+            "test versioned changes use supplied time and reject failed or repeated Turns"
+          ]
+        },
+        "jido.plugin.character.I3": {
+          "failing": 0,
+          "kind": "functional",
+          "passing": 96,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test IRIs in RDF exports keeps the standalone Turtle, N-Triples, JSON-LD and OWL output",
+            "test accessors report the module's configuration and the defaults",
+            "test add_knowledge/2,3 accepts a string, a map or a mixed list, with options for strings",
+            "test add_memory/2,3 accepts a string, a map or a mixed list, with options for strings",
+            "test add_memory/2,3 keeps only the newest entries within capacity",
+            "test add_trait/2,3 applies intensity to strings but keeps maps as given",
+            "test character/0 accepts every tone and vocabulary",
+            "test character/0 accepts integer and descriptive ages",
+            "test character/0 fills section defaults",
+            "test character/0 parses complete character with all fields",
+            "test character/0 parses minimal character with only id and fills defaults",
+            "test character/0 rejects invalid input",
+            "test classes/0, object_properties/0 and datatype_properties/0 describe the ontology",
+            "test component modules each schema accessor validates its own component",
+            "test component modules new!/0 builds the defaults",
+            "test component modules new/1 and new!/1 build each component and new!/1 raises on invalid data",
+            "test component modules trait/0 accepts a plain string or a trait map",
+            "test core settings override the legacy key and never change the Agent profile",
+            "test defaults and overrides (#55, #57, #58) new!/1 still raises ArgumentError on invalid data",
+            "test defaults and overrides (#55, #57, #58) new/1 deep merges nested overrides, replaces lists and accepts string keys",
+            "test defaults and overrides (#55, #57, #58) raising variants and accessors go through the module's overridable functions",
+            "test defines the behaviour and defaults to the Markdown renderer",
+            "test delete/2 removes a character and succeeds when none exists",
+            "test direct API: create, update and render a character",
+            "test evolve!/2 module-based evolve/2 and evolve!/2 delegate to Character",
+            "test evolve!/2 raises when the evolved character is invalid",
+            "test evolve/2 with age accepts an older identity without the age_days key",
+            "test evolve/2 with age ages integer ages by whole years of elapsed time",
+            "test evolve/2 with age carries partial years only when age_days is set",
+            "test evolve/2 with age does not count paused days or advance descriptive ages",
+            "test evolve/2 with age keeps the remainder across updates and resets it at a birthday",
+            "test evolve/2 with age leaves a character without identity or memories unchanged",
+            "test evolve/2 with age rejects remainders outside a year",
+            "test evolve/2 with memory decay an entry without importance or decay uses the schema defaults (#60)",
+            "test evolve/2 with memory decay compounds decay per day and keeps the entry's other fields",
+            "test evolve/2 with memory decay multiple smaller evolutions equal one big evolution",
+            "test evolve/2 with memory decay prunes entries below memory_prune_below, which nil disables",
+            "test evolve/2 with memory decay skips memory when memory? is false or nothing decays",
+            "test first use an old table remains readable until its original owner exits",
+            "test first use clear_all/0 creates a fresh table after the dedicated owner exits",
+            "test first use concurrent first saves survive the exit of every caller",
+            "test get/2 returns not_found for an unknown id",
+            "test helpers treat a nil section as empty",
+            "test literal encoding N-Triples escapes strings and types numbers",
+            "test literal encoding Turtle writes bare numbers and escaped strings",
+            "test module API: defaults apply and creation overrides them",
+            "test module API: renders every section to a prompt and a valid context",
+            "test module API: update, save and retrieve through the adapter",
+            "test module renderer options (#54, #58) a per-call renderer does not receive the module's renderer_opts",
+            "test module renderer options (#54, #58) per-call renderer_opts merge over the module's",
+            "test module renderer options (#54, #58) renderer/0 reports the renderer the module uses",
+            "test module renderer outranks the global renderer",
+            "test module without a renderer uses the global renderer",
+            "test new!/0,1 raises ArgumentError on invalid data",
+            "test new!/0,1 returns the character on success",
+            "test new!/1 returns the struct or raises",
+            "test new/0,1 accepts custom attrs, explicit ids, string keys and nested sections",
+            "test new/0,1 creates character with generated id, timestamps and version 1",
+            "test new/0,1 merges overrides over the defaults and generates an id",
+            "test new/1 fills defaults, keeps custom values and requires module",
+            "test per-call renderer outranks the global renderer",
+            "test rendering uses the module's renderer unless the call overrides it",
+            "test save/1 on a character module uses its configured adapter",
+            "test save/2 keeps partial years across a save and reload",
+            "test save/2 overwrites a character with the same id",
+            "test save/2 saves a map with a string id under that id",
+            "test save/2 stores a character that get/2 returns",
+            "test schema/0 returns the Zoi schema",
+            "test string list helpers append one or many items and bump the version",
+            "test struct requires module and fills defaults",
+            "test the first call uses the optional context callback of an unloaded renderer",
+            "test the table is owned by a dedicated process, not the caller",
+            "test to_context/2 renders a full character to a valid context",
+            "test to_context/2 uses the default or the given renderer",
+            "test to_context/2 wraps the rendered prompt in one system message",
+            "test to_context/2 wraps the system prompt when the renderer has no to_context/2",
+            "test to_jsonld/2 renders context, id, type and nested sections",
+            "test to_jsonld/2 with every section omits sections the character does not have",
+            "test to_jsonld/2 with every section renders identity, personality, voice, memory and knowledge",
+            "test to_owl/1 generates OWL/RDF-XML with every class and property",
+            "test to_owl/1 respects custom namespace",
+            "test to_rdf/2 generates N-Triples for every section by default",
+            "test to_rdf/2 generates Turtle format when requested",
+            "test to_rdf/2 handles minimal character",
+            "test to_system_prompt/2 renders each section",
+            "test to_system_prompt/2 uses the default or the given renderer with its options",
+            "test update!/2 raises ArgumentError on invalid data",
+            "test update!/2 returns the updated character",
+            "test update/2 and the add_* helpers delegate to Jido.Character",
+            "test update/2 applies fields, keeps identity and bumps version and updated_at",
+            "test update/2 applies nested string keys to struct sections",
+            "test update/2 deep merges nested maps and replaces lists",
+            "test update/2 ignores id, created_at and version in the attributes",
+            "test update/2 starts version at 1 when the character has none",
+            "test validate/1 missing id fails",
+            "test validate/1 passes attrs with an id and applies defaults"
+          ]
+        },
+        "jido.plugin.character.I4": {
+          "failing": 0,
+          "kind": "security",
+          "passing": 1,
+          "status": "active",
+          "testable": true,
+          "tests": [
+            "test the prepared profile omits private data"
           ]
         }
       }
@@ -8292,8 +8457,8 @@
   },
   "covenant": "0.2.0",
   "totals": {
-    "active": 343,
+    "active": 348,
     "coverage": 1.0,
-    "covered": 343
+    "covered": 348
   }
 }

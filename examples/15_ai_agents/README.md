@@ -21,6 +21,7 @@ has an optional local Ollama command.
 14. [Offline testing](15_14_offline_testing/README.md)
 15. [Read a release note with an AI Agent](15_15_browser_release_notes/README.md)
 16. [Local model Actions](15_16_local_model_actions/README.md).
+17. [Send an approved Character profile](15_17_character/README.md)
 
 To run a request offline in your own code, start with the client in
 [Basic Agent](15_01_basic_agent/README.md). Tests 15_02 through 15_07

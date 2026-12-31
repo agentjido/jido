@@ -1,8 +1,7 @@
 # Run from the Jido checkout with elixir test/consumers/participant_context.exs.
-# Keep the optional packages out of the library and its default test suite.
+# Keep the optional Memory package out of the library and its default test suite.
 Mix.install([
   {:jido, path: Path.expand("../..", __DIR__), override: true},
-  {:jido_character, "~> 1.0"},
   {:jido_memory, github: "agentjido/jido_memory", ref: "20afd79d21545a5eb6901c79038bafd3587ae367"}
 ])
 
@@ -18,7 +17,7 @@ defmodule ReleaseReview.Vote do
 
   @impl true
   def run(%{task: task}, context) do
-    profile = Character.to_context(context.agent_state.character)
+    profile = Character.Plugin.profile(context)
 
     recall = fn open ->
       Jido.Exec.run(
@@ -30,7 +29,7 @@ defmodule ReleaseReview.Vote do
 
     with {:ok, prompt} <-
            AI.Context.compose(task,
-             profile: profile,
+             character: profile,
              recall: recall,
              history: ReleaseReview.ParticipantHistory.messages(context.panel_session),
              history_limit: 8
@@ -60,13 +59,9 @@ defmodule ReleaseReview.VoteFlow do
 end
 
 defmodule ReleaseReview.Participant do
-  use Jido.Agent, name: "release_participant", plugins: [Jido.Memory.Plugin]
+  use Jido.Agent, name: "release_participant", plugins: [Jido.Memory.Plugin, Jido.Character.Plugin]
 
   alias Jido.Joi
-
-  state do
-    schema(Joi.object(%{character: Joi.map()}))
-  end
 
   memory ReleaseReview.VoteFlow do
     collection :beliefs, max_entries: 3, put: true do
@@ -102,7 +97,7 @@ defmodule ReleaseReview.Consumer do
     assert History.messages(fresh) == History.messages(reused)
 
     for {name, position, other} <- [{"Ada", "check logs", "Ben"}, {"Ben", "rerun tests", "Ada"}] do
-      profile = Character.new!(%{id: name, name: name})
+      profile = Character.new!(%{id: name, name: name, knowledge: [%{content: "hidden fact"}]})
       agent = Participant.instantiate!(id: name, state: %{character: profile})
       agent = remember(agent, "old", "stale")
       agent = remember(agent, "new", position)
@@ -131,6 +126,7 @@ defmodule ReleaseReview.Consumer do
       assert Jason.decode!(json) == [%{"key" => "new", "value" => %{"position" => position}}]
 
       refute String.contains?(Jason.encode!(messages), [
+               "hidden fact",
                "ballot",
                "withdrawn",
                "timeout",

@@ -24,6 +24,12 @@ defmodule Jido.Plugin.BoundaryTest do
     use Jido.Plugin
   end
 
+  defmodule StatelessInitializer do
+    use Jido.Plugin
+    @impl true
+    def init_state(_opts), do: {:ok, 1}
+  end
+
   defmodule StatelessReducer do
     use Jido.Plugin
     def reduce(_reduction, _opts), do: {:ok, 1}
@@ -91,6 +97,9 @@ defmodule Jido.Plugin.BoundaryTest do
 
     assert {:error, %{message: "Plugin must use Jido.Plugin"}} =
              Jido.Plugin.Normalizer.normalize_all([Empty])
+
+    assert {:error, %{message: "Agent Plugin init_state/1 requires state_spec/1"}} =
+             Jido.Plugin.Normalizer.normalize_all([StatelessInitializer])
 
     assert {:error, %{message: "Agent Plugin reduce/2 requires state_spec/1"}} =
              Jido.Plugin.Normalizer.normalize_all([StatelessReducer])

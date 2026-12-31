@@ -295,13 +295,28 @@ defmodule Jido.Agent.Validation do
          :ok <- Error.prefix_result_path(nonempty(opts[:id]), :id),
          state = Map.get(opts, :state, %{}),
          :ok <- Error.prefix_result_path(plain_map(state), :state),
-         {:ok, schema} <- state_schema(definition),
+         {:ok, specs, schema} <- dependencies(definition),
          context = Map.put(parent_context, :id, opts.id),
          state = Map.merge(definition.initial_state, state),
          {:ok, state} <- initialize(definition, state, context),
+         {:ok, state} <- initialize_plugins(Plugin.specs(specs), state),
          {:ok, state} <- Error.prefix_result_path(initialize(schema, state), :state),
          {:ok, _} <- Topology.bind(definition, state, &__MODULE__.resolve/2),
          do: {:ok, %{definition | id: opts.id, state: state}}
+  end
+
+  defp initialize_plugins([], state), do: {:ok, state}
+
+  defp initialize_plugins([%{state_key: key, module: module} = spec | rest], state) do
+    if Map.has_key?(state, key) or not function_exported?(module, :init_state, 1) do
+      initialize_plugins(rest, state)
+    else
+      case Jido.Plugin.invoke(spec.package, module, :init_state, [spec.options], "Agent Plugin init_state/1 failed") do
+        {:ok, value} -> initialize_plugins(rest, Map.put(state, key, value))
+        {:error, _} = error -> error
+        other -> Jido.Plugin.invalid_callback("Invalid initial state result", spec.package, module, %{result: other})
+      end
+    end
   end
 
   defp initialize(%{module: module}, state, context) do

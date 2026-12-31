@@ -48,3 +48,5 @@ telemetry handler and stops the Bus and Jido instance. The checkpoint and
 Bus store stay in memory. A VM restart loses both.
 
 [Previous example](../11_16_barrier/README.md)
+
+[Next lesson](../11_18_character/README.md)

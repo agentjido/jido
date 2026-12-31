@@ -21,7 +21,7 @@ above, rather than as a standalone project.
 ## Participant context with optional packages
 
 Run `elixir test/consumers/participant_context.exs` from the Jido root.
-The [consumer](participant_context.exs) installs Character and a pinned
+The [consumer](participant_context.exs) uses the built-in Character Plugin with a pinned
 Memory V3 revision in a separate Mix environment. The first run needs
 access to Hex and GitHub. The tests use a local response fixture. No API
 key or model server is necessary.
@@ -38,7 +38,7 @@ The two Session paths must send the same authorized messages exactly once.
 A read outside the granted Flow must yield no records.
 
 Run `mix test test/jido/ai/model_execution/participant_context_test.exs`
-for the path without either dependency.
+for the path without the Memory dependency.
 
 ## What `inline_consumer` checks
 
@@ -91,3 +91,12 @@ normally kills that child and reports its captured output first. The guard's
 45-second limit runs later so it does not hide the parent's timeout diagnostic.
 The enclosing ExUnit test has a 180-second timeout because it can run several
 child commands.
+
+## Character migration
+
+Run `elixir test/consumers/character_migration.exs` with access to Hex.
+The [migration test](character_migration.exs) creates a temporary Mix project.
+It runs one template against the released standalone package, replaces the
+dependency with this checkout and repeats the same calls in a fresh VM.
+It checks every Character BEAM file for a single owner and removes the
+temporary project. See the [migration guide](../../guides/built-in-plugins/character.md).

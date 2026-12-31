@@ -76,6 +76,7 @@ defmodule Jido.Plugin.ApiTest do
         {:directives, 1},
         {:dispatch, 4},
         {:dump, 3},
+        {:init_state, 1},
         {:load, 3},
         {:prepare, 2},
         {:prepare_outbound, 4},

@@ -114,6 +114,8 @@
     capabilities: [
       "Jido.AI",
       "Jido.AI.*",
+      "Jido.Character",
+      "Jido.Character.*",
       "Jido.BehaviorTree",
       "Jido.BehaviorTree.*",
       "Jido.Blackboard",
