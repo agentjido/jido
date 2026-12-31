@@ -3,7 +3,10 @@ defmodule Jido.Agent.Plugin.Reduction do
   Read-only input for one pure Agent Plugin state reduction.
 
   A reducer can inspect the complete state before the Turn, the current
-  candidate state, its pure prepared input, and all validated Directives. It
+  candidate state, its pure prepared input, and all validated Directives.
+  `admission_token` is the portable revalidation token supplied by this
+  Plugin at live admission, or `nil` for a direct or unversioned Turn.
+  Transient runtime input stays outside the reducer. The reducer
   returns only the next value for its declared Plugin state field.
   """
 
@@ -18,7 +21,7 @@ defmodule Jido.Agent.Plugin.Reduction do
     :prepared_input,
     :directives
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [admission_token: nil]
 
   @type t :: %__MODULE__{
           plugin: module(),
@@ -29,6 +32,7 @@ defmodule Jido.Agent.Plugin.Reduction do
           candidate_state: map(),
           plugin_state: term(),
           prepared_input: term(),
+          admission_token: term(),
           directives: [struct()]
         }
 end

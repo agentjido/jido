@@ -13,7 +13,7 @@ defmodule Jido.Plugin.Bus.ApiTest do
 
   @tag obligation: ["jido.plugin.bus.I1", "jido.plugin.bus.I3", "jido.plugin.bus.I4"]
   test "Bus exposes only its Plugins, DSL, and Client option types" do
-    for module <- [DSL, Manager, Client] do
+    for module <- [DSL, Manager, Client, Jido.Plugin.Bus.ReceiptClient] do
       assert public_module?(module)
       assert documented_api(module) == []
     end

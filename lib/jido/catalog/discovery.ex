@@ -47,6 +47,7 @@ defmodule Jido.Catalog.Discovery do
     Jido.Plugin.OpenWorkflow,
     Jido.Plugin.Bus.Manager,
     Jido.Plugin.Bus.Client,
+    Jido.Plugin.Bus.ReceiptClient,
     Jido.Plugin.Audit,
     Jido.Plugin.FSM,
     Jido.Plugin.Membership,

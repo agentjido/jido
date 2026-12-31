@@ -72,8 +72,8 @@ Plugin declarations that `jido.agent` produces.
 
 ### jido.agent_evaluation.I8 — Owned Plugin reduction
 
-- **scope:** `Jido.Agent.Plugin.Pipeline.run/6`
-- **must:** Reduce Agent Plugins in declaration order and let each reducer replace only its owned state value. Reject executable writes to Plugin-owned state and invalid reducer results.
+- **scope:** `Jido.Agent.Plugin.Pipeline.run/5`
+- **must:** Reduce Agent Plugins in declaration order and let each reducer replace only its owned state value. Supply only the owning Plugin’s revalidation token as admission evidence, with nil for direct commands. Reject executable writes to Plugin-owned state and invalid reducer results.
 - **kind:** ordering
 - **status:** active
 

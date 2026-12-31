@@ -198,6 +198,7 @@ defmodule Jido.Agent.Plugin.Pipeline do
         candidate_state: state,
         plugin_state: Map.get(state, spec.state_key),
         prepared_input: package_input.prepared,
+        admission_token: package_input.revalidate,
         directives: directives
       }
 

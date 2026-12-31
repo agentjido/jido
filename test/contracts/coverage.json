@@ -6719,13 +6719,14 @@
         "jido.plugin.bus.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test Bus exposes only its Plugins, DSL, and Client option types",
             "test Client applies defaults and rejects each invalid owned option",
-            "test initial subscription fails when the selected Bus is absent"
+            "test initial subscription fails when the selected Bus is absent",
+            "test invalid options fail before subscription"
           ]
         },
         "jido.plugin.bus.I4": {
@@ -6755,24 +6756,33 @@
         "jido.plugin.bus.I6": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 2,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
             "test Client ignores foreign lifecycle and durable delivery messages",
-            "test durable delivery waits for each committed Turn before it advances"
+            "test a caller timeout during a running Action does not enqueue it again",
+            "test direct calls cannot fabricate a receipt or consume a live attempt",
+            "test durable delivery waits for each committed Turn before it advances",
+            "test failed Turns leave no receipt and Actions never have to copy delivery data",
+            "test neither Signal ID nor a cursor alone proves a delivery",
+            "test restore after commit and before acknowledgement skips only that record"
           ]
         },
         "jido.plugin.bus.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a caller timeout during a running Action does not enqueue it again",
             "test durable acknowledgement retries and stale retry work stays inert",
             "test durable delivery retries a failed Agent Turn",
-            "test durable subscription reattaches after Client runtime replacement"
+            "test durable subscription reattaches after Client runtime replacement",
+            "test failed Turns leave no receipt and Actions never have to copy delivery data",
+            "test neither Signal ID nor a cursor alone proves a delivery",
+            "test restore after commit and before acknowledgement skips only that record"
           ]
         },
         "jido.plugin.bus.I8": {
