@@ -77,7 +77,9 @@ end
 ```
 
 To reuse the template, replace the entire block with `character Ada`.
-The declaration takes the template defaults only. A map declaration
+The declaration reads `Ada.defaults/0` at compile time. Convert string
+keys to known atom keys and remove `:extensions` from template defaults
+before you use the template with the Plugin. A map declaration
 such as `plugins: [{Jido.Character.Plugin, %{name: "Ada"}}]` uses the same
 validation. Use atom keys. Keep instance IDs, times and versions out of
 definitions. Supply a complete Character under `state: %{character: ada}`
@@ -97,17 +99,30 @@ signal = Researcher.character_update_signal!(
 %{version: 2, identity: %{role: "Reviewer", age: 28}} = next.state.character
 ```
 
+Reserve the two change Signals for the Character Plugin. If you use a
+wildcard route, narrow its pattern so it cannot match either Signal.
+Jido rejects overlapping handlers when it checks the Agent definition.
+
 Authorize changes in trusted host code only. Never copy that permission
 from a Signal. Send `jido.character.update` with `:changes` or
 `jido.character.evolve` with positive `:days`. Use the current version.
-Changes that increment the version make a replay stale. An update merges
-nested maps and replaces lists. Evolution uses the supplied interval for
-age and memory decay. Set `age_days` to zero to carry partial years.
-Supply Signal time to update `updated_at`. Without a time, the previous
-timestamp stays in place. A failed Turn leaves the last commit intact.
+Each accepted Signal advances the version once, even if evolution has no
+visible effect. A replay fails with `:character_version_mismatch`. A missing
+or malformed version returns `:invalid_character_change`. Use atom keys.
+An update merges nested maps and replaces lists. Evolution uses the supplied
+interval for age and memory decay. Set `age_days` to zero to carry partial
+years. The Plugin rejects intervals above 9,007,199,254,740,626 days to keep
+whole days within the precision of its calculations.
 
-Agent checkpoints include the Character. Only standalone calls to
-`Ada.save/1` use the template's persistence adapter.
+Supply Signal time to advance `updated_at`. An older or missing time keeps
+the previous timestamp. A failed Turn leaves the last commit intact.
+
+Agent checkpoints include the Character. Use portable data in extensions.
+Jido rejects process IDs, references and functions in Character state.
+Only standalone calls to `Ada.save/1` use the template's persistence adapter.
+If you add this Plugin to an existing Agent, migrate its checkpoints first.
+Supply a complete `:character` value in the restored state. Restore skips
+`init_state/1`, so it cannot create a missing Character.
 
 ## Control what reaches a model
 
@@ -119,7 +134,15 @@ and excludes background, facts, memories, knowledge and extensions.
 
 The Agent's own Session supplies its conversation. For a replacement
 Session from the caller, mark public messages with `refs.audience` set to
-`:public`. Private records and prior tool exchanges stay out of the history.
+`:public`. Use one audience key per message. Private records, ambiguous
+labels and prior tool exchanges stay out of the history. History keeps
+the text from a multimodal message and omits attachments.
+
+When you reuse `response.session_entries`, decode them with
+`Jido.Thread.Entry.decode/1`. Review the user and assistant messages and
+mark only those you want to share. Append the entries to the Session and
+pass it back in `jido_ai_session`. Unmarked messages remain private.
+
 A custom Action can call `Jido.AI.Context.compose/2` with
 `character: Jido.Character.Plugin.profile(context)`. Use only one of
 `:character` and `:profile`. A [granted recall](../ai/inference-clients.md)

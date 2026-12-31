@@ -52,10 +52,48 @@ defmodule Jido.Character.PluginTest do
     use Jido.Agent, name: "from_map", plugins: [{Jido.Character.Plugin, %{name: "Ada"}}]
   end
 
+  defmodule FromOverride do
+    use Jido.Agent, name: "from_override"
+    use Jido.Character.DSL
+    character Jido.Character.Test.OverridingCharacter
+  end
+
+  defmodule Ordered do
+    use Jido.Agent, name: "ordered"
+    use Jido.Character.DSL
+
+    character do
+      instruction "First"
+      instruction "Second"
+
+      personality do
+        value "A"
+        trait "careful"
+        value "B"
+        trait "helpful"
+      end
+    end
+  end
+
   @trusted [context: %{allow_character_change: true}]
+
+  defmodule Fallback do
+    use Jido.Action, name: "fallback", schema: Jido.Joi.map()
+
+    @impl true
+    def run(_params, context), do: {:ok, context.agent_state}
+  end
 
   defp signal(type, data),
     do: Signal.new!("jido.character." <> type, data, source: "/test", time: "2026-12-31T12:00:00Z")
+
+  @tag obligation: "jido.plugin.character.I1"
+  test "repeated fields retain their source order within each section" do
+    character = Ordered.instantiate!(id: "ordered").state.character
+    assert character.instructions == ["First", "Second"]
+    assert character.personality.values == ["A", "B"]
+    assert character.personality.traits == ["careful", "helpful"]
+  end
 
   @tag obligation: "jido.plugin.character.I1"
   test "all declarations store portable attributes and create separate instances" do
@@ -64,6 +102,7 @@ defmodule Jido.Character.PluginTest do
     assert [%{provider: Plugin, data: attrs}] = definition.plugins
     assert attrs == Ada.defaults()
     assert FromMap.instantiate!(id: "third").state.character.name == "Ada"
+    assert FromOverride.instantiate!(id: "fourth").state.character.name == "Overridden"
     catalog = Registry.for(definition)
     assert {:ok, json} = Registry.encode_json(definition, catalog)
     assert {:ok, ^definition} = Registry.decode_json(json, catalog)
@@ -97,8 +136,38 @@ defmodule Jido.Character.PluginTest do
     assert Character.to_system_prompt(character) =~ "private"
   end
 
+  @tag obligation: "jido.plugin.character.I2"
+  test "a wildcard route cannot take the place of the authorized change Action" do
+    definition = FromMap.definition()
+    fallback = %{path: "jido.character.*", handler: %{kind: :action, target: Fallback}}
+
+    for path <- ["jido.character.*", "jido.**", "**"] do
+      routes = [%{fallback | path: path} | definition.routes]
+      assert {:error, error} = Agent.define(%{definition | routes: routes})
+      assert error.message =~ "Character"
+      assert error.message =~ path
+    end
+
+    assert {:ok, _} = Agent.define(%{definition | routes: [%{fallback | path: "other.*"} | definition.routes]})
+  end
+
+  @tag obligation: "jido.plugin.character.I2"
+  test "Agent state and checkpoints reject process-local extension values" do
+    for value <- [self(), make_ref(), fn -> :ok end] do
+      state = Ada.new!(%{extensions: %{nested: [value]}})
+      assert {:error, _} = Scientist.instantiate(id: "invalid", state: %{character: state})
+      assert {:error, _} = Plugin.dump(state, %{}, [])
+      assert {:error, _} = Plugin.load(state, %{}, [])
+    end
+  end
+
   @tag obligation: "jido.plugin.character.I1"
   test "rejects invalid map and block declarations at authoring time" do
+    assert {:error, %Jido.Error.ValidationError{path: [:name]}} = Plugin.init_state(name: 42)
+
+    assert {:error, %{path: [:personality, :traits, 1, :typo]}} =
+             Plugin.normalize(%{personality: %{traits: ["one", %{name: "two", typo: true}]}})
+
     for attrs <- [%{identity: %{rol: "typo"}}, %{name: 1}, %{id: "fixed"}, %{voice: %{tone: :unknown}}] do
       assert {:error, _} = Plugin.normalize(attrs)
     end
@@ -148,12 +217,52 @@ defmodule Jido.Character.PluginTest do
   end
 
   @tag obligation: "jido.plugin.character.I2"
+  test "each accepted evolution consumes its version even without a visible change" do
+    agent = FromMap.instantiate!(id: "timeless")
+    state = agent.state.character
+    event = signal("evolve", %{version: 1, days: 30})
+
+    assert {:ok, ^state} = Character.evolve(state, days: 30)
+    assert {:ok, next, []} = Agent.cmd(agent, event, @trusted)
+    assert next.state.character.version == 2
+    assert {:error, :character_version_mismatch} = Agent.cmd(next, event, @trusted)
+    assert {:ok, nil} = Plugin.prepare(%{signal: event, plugin_state: state}, [])
+  end
+
+  @tag obligation: "jido.plugin.character.I2"
+  test "bad versions and unsafe day counts are invalid changes" do
+    agent = Scientist.instantiate!(id: "invalid")
+
+    for data <- [
+          %{days: 1},
+          %{"version" => 1, "days" => 1},
+          %{version: "1", days: 2},
+          %{version: 1, days: 1, extra: true},
+          %{version: 1, days: Integer.pow(10, 400)},
+          %{version: 1, days: 1.0e300}
+        ] do
+      assert {:error, :invalid_character_change} = Agent.cmd(agent, signal("evolve", data), @trusted)
+    end
+  end
+
+  @tag obligation: "jido.plugin.character.I2"
+  test "an older Signal cannot move the update time backwards" do
+    agent = FromMap.instantiate!(id: "older")
+    edit = signal("update", %{version: 1, changes: %{name: "Grace"}})
+    assert {:ok, next, []} = Agent.cmd(agent, %{edit | time: "2000-01-01T00:00:00Z"}, @trusted)
+    assert next.state.character.updated_at == agent.state.character.updated_at
+    assert next.state.character.name == "Grace"
+  end
+
+  @tag obligation: "jido.plugin.character.I2"
   test "versioned changes use supplied time and reject failed or repeated Turns" do
     agent = Scientist.instantiate!(id: "direct")
+    at = DateTime.add(agent.state.character.updated_at, 60, :second)
     edit = signal("update", %{version: 1, changes: %{identity: %{role: "Engineer"}}})
+    edit = %{edit | time: DateTime.to_iso8601(at)}
     assert {:error, _} = Agent.cmd(agent, edit)
     assert {:ok, updated, []} = Agent.cmd(agent, edit, @trusted)
-    assert updated.state.character.updated_at == ~U[2026-12-31 12:00:00Z]
+    assert updated.state.character.updated_at == at
     assert updated.state.character.identity.role == "Engineer"
     assert {:error, :character_version_mismatch} = Agent.cmd(updated, edit, @trusted)
     assert {:error, _} = Agent.cmd(updated, signal("update", %{version: 2, changes: %{name: 9}}), @trusted)

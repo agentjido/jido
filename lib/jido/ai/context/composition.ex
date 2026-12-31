@@ -27,12 +27,26 @@ defmodule Jido.AI.Context.Composition do
   defp validate_task(task) when is_binary(task) and task != "", do: :ok
 
   defp validate_task([_ | _] = parts) do
-    if not List.improper?(parts) and Enum.all?(parts, &is_struct(&1, ContentPart)),
+    if not List.improper?(parts) and Enum.all?(parts, &valid_task_part?/1),
       do: :ok,
       else: {:error, :invalid_task}
   end
 
   defp validate_task(_), do: {:error, :invalid_task}
+
+  # Check the task before the recall callback can read private records.
+  # Reasoning and provider replay blocks belong to model responses.
+  defp valid_task_part?(%ContentPart{} = part) do
+    match?({:ok, ^part}, Jido.Joi.parse(ContentPart.schema(), part)) and user_content?(part)
+  end
+
+  defp valid_task_part?(_), do: false
+
+  defp user_content?(%{type: :text, text: text}), do: is_binary(text) and text != ""
+  defp user_content?(%{type: type, url: url}) when type in [:image_url, :video_url], do: is_binary(url) and url != ""
+  defp user_content?(%{type: :file, file_id: id}) when is_binary(id) and id != "", do: true
+  defp user_content?(%{type: type, data: data}) when type in [:image, :file], do: is_binary(data) and data != ""
+  defp user_content?(_), do: false
 
   defp options(opts) do
     with true <- Keyword.keyword?(opts),

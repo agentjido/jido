@@ -101,7 +101,7 @@ defmodule Jido.Character.Renderer do
   def to_context(character, opts \\ []) do
     {renderer, renderer_opts} = resolve_renderer(opts)
 
-    if function_exported?(renderer, :to_context, 2) do
+    if Code.ensure_loaded?(renderer) and function_exported?(renderer, :to_context, 2) do
       renderer.to_context(character, renderer_opts)
     else
       prompt = renderer.to_system_prompt(character, renderer_opts)

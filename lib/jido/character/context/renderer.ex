@@ -83,9 +83,9 @@ defmodule Jido.Character.Context.Renderer do
     section(
       "Personality",
       [
-        if(traits != [], do: "Traits: " <> Enum.map_join(traits, ", ", &format_trait/1)),
-        if(values != [], do: "Values: " <> Enum.join(values, ", ")),
-        if(quirks != [], do: "Quirks:\n" <> Enum.map_join(quirks, "\n", &"- #{&1}"))
+        if(traits != [], do: ["Traits: ", Enum.map_intersperse(traits, ", ", &format_trait/1)]),
+        if(values != [], do: ["Values: ", Enum.intersperse(values, ", ")]),
+        if(quirks != [], do: ["Quirks:\n- ", Enum.intersperse(quirks, "\n- ")])
       ],
       "\n\n"
     )
@@ -117,7 +117,7 @@ defmodule Jido.Character.Context.Renderer do
       if(tone = Map.get(voice, :tone), do: "Tone: #{String.capitalize(to_string(tone))}"),
       if(style = Map.get(voice, :style), do: "Style: #{style}"),
       if(vocab = Map.get(voice, :vocabulary), do: "Vocabulary: #{String.capitalize(to_string(vocab))}"),
-      if(expressions != [], do: "Expressions: " <> Enum.join(expressions, ", "))
+      if(expressions != [], do: ["Expressions: ", Enum.intersperse(expressions, ", ")])
     ])
   end
 

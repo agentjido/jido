@@ -129,6 +129,17 @@ defmodule Jido.Character.Test.OverridingCharacter do
   def defaults, do: %{name: "Overridden"}
 end
 
+defmodule Jido.Character.Test.ColdRenderer do
+  @moduledoc false
+  @behaviour Jido.Character.Renderer
+
+  @impl true
+  def to_system_prompt(_char, _opts), do: "fallback"
+
+  @impl true
+  def to_context(_char, _opts), do: ReqLLM.Context.new([ReqLLM.Context.system("custom context")])
+end
+
 defmodule Jido.Character.Test.OptsRenderer do
   @moduledoc false
   @behaviour Jido.Character.Renderer

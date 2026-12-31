@@ -63,8 +63,13 @@ defmodule Jido.AI.Context do
   both returns `{:error, :conflicting_profiles}` before recall. Select
   public user and assistant messages with `:history`. Set `:history_limit`
   to keep only the last N. Pass task text or a nonempty list of ReqLLM
-  content parts. The task always comes last. No previous conversation,
+  content parts for text, images, video URLs or files. Jido checks these
+  parts before recall. The task always comes last. No previous conversation,
   private record or tool definition enters the request by default.
+
+  For caller-owned Sessions, publish only reviewed user and assistant
+  messages. Mark each with `refs.audience` set to `:public` before using
+  it as Character history. Returned Session entries have no automatic grant.
 
   An optional `:recall` function receives the fresh open context. It must
   return `{:ok, %{context: updated, recall: %{decision: :allowed}}}` from

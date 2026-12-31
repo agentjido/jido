@@ -9,6 +9,7 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
   alias Jido.Joi
   alias ReleaseReview.ParticipantHistory, as: History
   alias ReqLLM.Context, as: Messages
+  alias ReqLLM.Message.ContentPart
 
   test "a task alone never reads an Agent or imports an earlier ballot" do
     assert {:ok, context} = Context.compose("Review")
@@ -32,6 +33,26 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     for opts <- [[history: [], history: []], [profile: nil, profile: nil], [unknown: true], [:invalid]] do
       assert {:error, :invalid_context_options} = Context.compose("Vote", [{:recall, recall} | opts])
     end
+  end
+
+  test "invalid or model-only task parts stop composition before recall" do
+    for part <- [
+          %ContentPart{type: :invalid},
+          %ContentPart{type: :text},
+          %ContentPart{type: :image_url},
+          %ContentPart{type: :file},
+          ContentPart.thinking("internal"),
+          ContentPart.provider_block(:provider, %{}, %{})
+        ] do
+      assert {:error, :invalid_task} =
+               Context.compose([ContentPart.text("Task"), part], recall: fn _ -> flunk("unexpected recall") end)
+    end
+  end
+
+  test "valid task parts retain attachments and file references" do
+    parts = [ContentPart.text("Task"), ContentPart.image(<<1, 2>>), ContentPart.file_id("file-1")]
+    assert {:ok, context} = Context.compose(parts, character: "Ada")
+    assert [%{role: :system}, %{role: :user, content: ^parts}] = context.request.context.messages
   end
 
   test "two profiles share the transcript while each call selects its own granted projection" do

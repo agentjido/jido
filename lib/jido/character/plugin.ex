@@ -19,6 +19,10 @@ defmodule Jido.Character.Plugin do
 
   @update "jido.character.update"
   @evolve "jido.character.evolve"
+  @change_handler %{kind: :action, target: Jido.Character.Change}
+  # Keep elapsed days plus a partial year within the exact integer range
+  # of the floating-point arithmetic used for age and decay.
+  @max_days 9_007_199_254_740_991 - 365
   @fields [:name, :description, :identity, :personality, :voice, :instructions, :memory, :knowledge]
 
   @impl Jido.Agent.Extension
@@ -32,15 +36,12 @@ defmodule Jido.Character.Plugin do
   end
 
   # Validate without allocating an instance or storing structs in the definition.
-  defp validate_attrs(attrs) do
-    case Character.validate(Map.put(attrs, :id, "template")) do
-      {:ok, _} = ok ->
-        ok
+  defp validate_attrs(attrs), do: attrs |> Map.put(:id, "template") |> Character.validate() |> validation_result()
 
-      {:error, [first | _] = errors} ->
-        Jido.Error.validation_result(:invalid_character, first.path, Joi.prettify_errors(errors))
-    end
-  end
+  defp validation_result({:ok, _} = ok), do: ok
+
+  defp validation_result({:error, [first | _] = errors}),
+    do: Jido.Error.validation_result(:invalid_character, first.path, Joi.prettify_errors(errors))
 
   # The standalone schemas accept extra fields. Authoring must catch typos.
   defp check_keys(input, parsed, path) when is_map(input) and is_map(parsed) and not is_struct(input) do
@@ -58,7 +59,8 @@ defmodule Jido.Character.Plugin do
 
   defp check_keys(input, parsed, path) when is_list(input) and is_list(parsed) do
     Enum.zip(input, parsed)
-    |> Enum.reduce_while(:ok, fn {value, child}, :ok -> check_child(value, child, path) end)
+    |> Enum.with_index()
+    |> Enum.reduce_while(:ok, fn {{value, child}, index}, :ok -> check_child(value, child, [index | path]) end)
   end
 
   defp check_keys(_, _, _), do: :ok
@@ -73,27 +75,48 @@ defmodule Jido.Character.Plugin do
   @impl Jido.Agent.Extension
   def derive_routes(_data) do
     for {path, name} <- [{@update, :character_update}, {@evolve, :character_evolve}] do
-      %{path: path, as: name, handler: %{kind: :action, target: Jido.Character.Change}, state: :unchanged}
+      %{path: path, as: name, handler: @change_handler, state: :unchanged}
     end
   end
+
+  # All successful routes run reducers. A wildcard must never bypass the
+  # Action that checks permission to change the Character.
+  @doc "Checks that only the Character change Action handles the two change Signals."
+  @impl Jido.Agent.Extension
+  def verify(_data, %{routes: routes}) do
+    case Enum.find(routes, &overlaps_change?/1) do
+      nil ->
+        :ok
+
+      route ->
+        Jido.Error.validation_result(:character_route_conflict, [], "Route #{route.path} overlaps a Character change")
+    end
+  end
+
+  defp overlaps_change?(%{handler: @change_handler}), do: false
+  defp overlaps_change?(%{path: path}), do: Schema.matches?(@update, path) or Schema.matches?(@evolve, path)
 
   @impl true
   def state_spec(_opts), do: {:character, Joi.map() |> Joi.refine({__MODULE__, :check_state, []})}
 
   @impl true
-  def init_state(opts), do: Character.new(Map.new(opts))
+  def init_state(opts), do: opts |> Map.new() |> Character.new() |> validation_result()
 
   @doc false
   def check_state(%{created_at: %DateTime{}, updated_at: %DateTime{}} = state, _opts) do
-    case Character.validate(state) do
-      {:ok, ^state} -> :ok
-      _ -> {:error, "Expected a complete validated Character"}
+    with true <- Jido.Codec.Term.valid?(state),
+         {:ok, ^state} <- Character.validate(state) do
+      :ok
+    else
+      _ -> {:error, "Expected a complete portable Character"}
     end
   end
 
   def check_state(_, _), do: {:error, "Expected Character timestamps"}
 
   @impl true
+  def prepare(%{signal: %{type: type}}, _opts) when type in [@update, @evolve], do: {:ok, nil}
+
   def prepare(%{plugin_state: character}, _opts) do
     profile =
       character
@@ -113,37 +136,52 @@ defmodule Jido.Character.Plugin do
 
   @impl true
   def reduce(%{signal: %{type: type} = signal, plugin_state: state}, _opts) when type in [@update, @evolve] do
-    with %{version: version} when version === state.version <- signal.data,
+    with {:ok, version, change} <- validate_change(type, signal.data),
+         :ok <- current_version(version, state.version),
          {:ok, time} <- event_time(signal.time, state.updated_at) do
-      change(type, signal.data, state, time)
-    else
-      {:error, _} = error -> error
-      _ -> {:error, :character_version_mismatch}
+      apply_change(change, state, time)
     end
   end
 
   def reduce(%{plugin_state: state}, _opts), do: {:ok, state}
 
+  defp validate_change(@update, %{version: version, changes: attrs} = data)
+       when map_size(data) == 2 and is_integer(version) and version >= 0 and map_size(attrs) > 0,
+       do: {:ok, version, {:update, attrs}}
+
+  defp validate_change(@evolve, %{version: version, days: days} = data)
+       when map_size(data) == 2 and is_integer(version) and version >= 0 and is_number(days) and days > 0 and
+              days <= @max_days,
+       do: {:ok, version, {:evolve, days}}
+
+  defp validate_change(_, _), do: {:error, :invalid_character_change}
+
+  defp current_version(version, version), do: :ok
+  defp current_version(_, _), do: {:error, :character_version_mismatch}
+
   defp event_time(nil, previous), do: {:ok, previous}
 
-  defp event_time(time, _) do
+  defp event_time(time, previous) when is_binary(time) do
     case DateTime.from_iso8601(time) do
-      {:ok, at, _} -> {:ok, at}
+      {:ok, at, _} -> {:ok, if(DateTime.compare(at, previous) == :lt, do: previous, else: at)}
       _ -> {:error, :invalid_character_time}
     end
   end
 
-  defp change(@update, %{changes: changes} = data, state, time)
-       when map_size(data) == 2 and is_map(changes) and map_size(changes) > 0 do
+  defp event_time(_, _), do: {:error, :invalid_character_time}
+
+  defp apply_change({:update, changes}, state, time) do
     with {:ok, attrs} <- normalize(changes), do: Character.update_at(state, attrs, time)
   end
 
-  defp change(@evolve, %{days: days} = data, state, time)
-       when map_size(data) == 2 and is_number(days) and days > 0 do
-    Character.evolve_at(state, [days: days], time)
+  defp apply_change({:evolve, days}, state, time) do
+    # Standalone evolution may be a no-op. Each committed Signal must
+    # consume its version so that replay cannot apply the same interval.
+    case Character.evolve_at(state, [days: days], time) do
+      {:ok, ^state} -> Character.update_at(state, %{}, time)
+      result -> result
+    end
   end
-
-  defp change(_, _, _, _), do: {:error, :invalid_character_change}
 
   @impl true
   def dump(state, _context, _opts) do

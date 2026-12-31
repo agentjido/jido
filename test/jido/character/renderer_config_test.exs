@@ -54,6 +54,15 @@ defmodule Jido.Character.RendererConfigTest do
     assert CustomRendererCharacter.to_system_prompt(char) == "Module: CustomRendered"
   end
 
+  test "the first call uses the optional context callback of an unloaded renderer" do
+    renderer = Jido.Character.Test.ColdRenderer
+    :code.delete(renderer)
+    :code.purge(renderer)
+    refute function_exported?(renderer, :to_context, 2)
+    context = SimpleCharacter.to_context(SimpleCharacter.new!(), renderer: renderer)
+    assert [%{content: [%{text: "custom context"}]}] = context.messages
+  end
+
   test "per-call renderer outranks the global renderer" do
     {:ok, char} = SimpleCharacter.new()
 

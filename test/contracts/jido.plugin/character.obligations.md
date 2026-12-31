@@ -37,8 +37,8 @@ opted-in Agent its own persona and prepare a limited profile for each Turn.
 
 ### jido.plugin.character.I2 — Versioned changes
 
-- **scope:** `Jido.Character.Plugin.reduce/2`, `dump/3`, `load/3`
-- **must:** Apply only authorized changes at the expected version. Use supplied days. A failed or repeated change must preserve committed state, including after checkpoint recovery.
+- **scope:** `Jido.Character.Plugin.verify/2`, `reduce/2`, `dump/3`, `load/3`
+- **must:** Keep the change routes exclusive to the authorized Action. Each accepted change consumes the expected version once, including evolution with no visible change. Use supplied days and never move the timestamp backwards. Reject process-local state. A failed or repeated change must preserve committed state, including after checkpoint recovery.
 - **kind:** functional
 - **status:** active
 

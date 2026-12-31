@@ -30,7 +30,7 @@ defmodule Jido.AI.Reasoning.Actions.ProjectConversation do
       |> Enum.zip(projection.context.messages)
       |> Enum.split_while(fn {entry, _} -> entry.seq < turn.session_entry_count end)
 
-    history = for {entry, message} <- prior, public?(entry, turn), text?(message), do: message
+    history = for {entry, message} <- prior, public?(entry, turn), text = history_text(message), do: text
 
     with [{%{seq: seq}, %{role: :user, content: task}} | exchange] when seq == turn.session_entry_count <- current,
          {:ok, composed} <- Context.compose(task, character: profile, history: history) do
@@ -55,16 +55,25 @@ defmodule Jido.AI.Reasoning.Actions.ProjectConversation do
   end
 
   defp public?(%{refs: refs}, turn) do
-    case Map.get(refs, :audience, Map.get(refs, "audience")) do
-      nil -> turn.session_owner == :agent
-      audience -> audience in [:public, "public"]
+    # Only an absent label can inherit the Agent's audience. Ambiguous
+    # labels must never expose a private message.
+    case {Map.fetch(refs, :audience), Map.fetch(refs, "audience")} do
+      {:error, :error} -> turn.session_owner == :agent
+      {{:ok, value}, :error} -> value in [:public, "public"]
+      {:error, {:ok, value}} -> value in [:public, "public"]
+      _ -> false
     end
   end
 
-  defp text?(%{role: role, content: [%{type: :text}], tool_calls: calls}),
-    do: role in [:user, :assistant] and calls in [nil, []]
+  # Preserve the question after a multimodal Turn without replaying
+  # attachments, model reasoning, tool calls or private metadata.
+  defp history_text(%{role: role, content: parts, tool_calls: calls})
+       when role in [:user, :assistant] and calls in [nil, []] do
+    texts = for %{type: :text, text: text} <- parts, is_binary(text) and text != "", do: text
+    if texts != [], do: ReqLLM.Context.text(role, Enum.join(texts, "\n"))
+  end
 
-  defp text?(_), do: false
+  defp history_text(_), do: nil
 
   defp instruction_messages(nil), do: []
   defp instruction_messages(""), do: []

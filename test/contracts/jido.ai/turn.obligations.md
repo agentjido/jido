@@ -73,6 +73,6 @@ model attempt. It does not own strategy-specific routing.
 ### jido.ai.turn.I8 — Character projection
 
 - **scope:** `Jido.AI.Reasoning.Actions.StartRequest`, `Jido.AI.Reasoning.Actions.ProjectConversation`
-- **must:** Use the committed Character profile once per request. Rebuild public history and the current task without storing the profile in the Session. Keep tool exchanges intact.
+- **must:** Use the committed Character profile once per request. Rebuild public history and the current task without storing the profile in the Session. Exclude ambiguous audience labels. Keep tool exchanges intact.
 - **kind:** security
 - **status:** active

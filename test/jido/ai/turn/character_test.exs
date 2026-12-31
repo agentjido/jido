@@ -54,7 +54,52 @@ defmodule Jido.AI.Turn.CharacterTest do
       %{type: :image_url, url: "data:image/png;base64,iVBORw0KGgo=", media_type: "image/png"}
     ]
 
-    assert {:ok, %{output: "Five", tool_calls: 1}, _} = run_as(Researcher, agent, %{input: input})
+    assert {:ok, %{output: "Five", tool_calls: 1}, next} = run_as(Researcher, agent, %{input: input})
+
+    expect(ReqLLM, :generate_text, fn model, context, _options ->
+      [_, _, question, answer, task] = context.messages
+      assert [%{type: :text, text: "Count"}] = question.content
+      assert message_text(answer) == "Five"
+      assert message_text(task) == "Again"
+      {:ok, response(model, context, "Five", "repeat")}
+    end)
+
+    assert {:ok, _, _} = run_as(Researcher, next, %{input: "Again"})
+  end
+
+  test "a caller can publish a completed exchange without exposing unmarked entries" do
+    parent = self()
+
+    expect(ReqLLM, :generate_text, 3, fn model, context, _options ->
+      send(parent, {:history, Enum.map(Enum.drop(context.messages, 2), &message_text/1)})
+      {:ok, response(model, context, "Ready", "reply")}
+    end)
+
+    agent = Researcher.instantiate!(id: "caller")
+    session = Session.new(id: "caller-session")
+    opts = fn session -> [context: %{jido_ai_session: Session.encode(session)}] end
+    assert {:ok, reply, _} = run_as(Researcher, agent, %{input: "First"}, opts.(session))
+    assert_received {:history, ["First"]}
+
+    entries =
+      Enum.map(reply.session_entries, fn encoded ->
+        assert {:ok, entry} = Jido.Thread.Entry.decode(encoded)
+        entry
+      end)
+
+    private = Session.append(session, entries)
+    assert {:ok, _, _} = run_as(Researcher, agent, %{input: "Next"}, opts.(private))
+    assert_received {:history, ["Next"]}
+
+    reviewed =
+      Enum.map(entries, fn
+        %{kind: :ai_message} = entry -> %{entry | refs: Map.put(entry.refs, :audience, :public)}
+        entry -> entry
+      end)
+
+    public = Session.append(session, reviewed)
+    assert {:ok, _, _} = run_as(Researcher, agent, %{input: "Last"}, opts.(public))
+    assert_received {:history, ["First", "Ready", "Last"]}
   end
 
   test "a fresh profile and public history appear once, including after Session replacement" do
@@ -88,6 +133,11 @@ defmodule Jido.AI.Turn.CharacterTest do
 
     session = Session.new(id: "replacement")
     {:ok, session} = Projection.append(session, %{role: :user, content: "hidden"}, %{audience: :private})
+    {:ok, session} = Projection.append(session, %{role: :user, content: "unmarked"}, %{})
+
+    {:ok, session} =
+      Projection.append(session, %{role: :user, content: "conflict"}, %{"audience" => "private", audience: :public})
+
     {:ok, session} = Projection.append(session, %{role: :user, content: "shared"}, %{audience: :public})
     opts = [context: %{jido_ai_session: Session.encode(session)}]
     assert {:ok, _, _} = run_as(Researcher, changed, %{input: "Last"}, opts)

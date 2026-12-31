@@ -3501,7 +3501,7 @@
         "jido.ai.structured_calls.I3": {
           "failing": 0,
           "kind": "security",
-          "passing": 9,
+          "passing": 11,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3512,8 +3512,10 @@
             "test denied reads stop the call and a profile cannot smuggle in a private transcript",
             "test granted evidence cannot replace the profile or forward private message metadata",
             "test invalid options stop composition before recall",
+            "test invalid or model-only task parts stop composition before recall",
             "test rejects two profile sources before recall",
-            "test two profiles share the transcript while each call selects its own granted projection"
+            "test two profiles share the transcript while each call selects its own granted projection",
+            "test valid task parts retain attachments and file references"
           ]
         },
         "jido.ai.structured_calls.I4": {
@@ -3781,10 +3783,11 @@
         "jido.ai.turn.I8": {
           "failing": 0,
           "kind": "security",
-          "passing": 2,
+          "passing": 3,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a caller can publish a completed exchange without exposing unmarked entries",
             "test a fresh profile and public history appear once, including after Session replacement",
             "test a tool round keeps the current multimodal task and its exchange intact"
           ]
@@ -6819,22 +6822,28 @@
         "jido.plugin.character.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 4,
           "status": "active",
           "testable": true,
           "tests": [
             "test a nested authoring error points to the offending line",
             "test all declarations store portable attributes and create separate instances",
-            "test rejects invalid map and block declarations at authoring time"
+            "test rejects invalid map and block declarations at authoring time",
+            "test repeated fields retain their source order within each section"
           ]
         },
         "jido.plugin.character.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 2,
+          "passing": 7,
           "status": "active",
           "testable": true,
           "tests": [
+            "test Agent state and checkpoints reject process-local extension values",
+            "test a wildcard route cannot take the place of the authorized change Action",
+            "test an older Signal cannot move the update time backwards",
+            "test bad versions and unsafe day counts are invalid changes",
+            "test each accepted evolution consumes its version even without a visible change",
             "test live Turns and direct commands agree across a checkpoint",
             "test versioned changes use supplied time and reject failed or repeated Turns"
           ]
@@ -6842,7 +6851,7 @@
         "jido.plugin.character.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 95,
+          "passing": 96,
           "status": "active",
           "testable": true,
           "tests": [
@@ -6916,6 +6925,7 @@
             "test schema/0 returns the Zoi schema",
             "test string list helpers append one or many items and bump the version",
             "test struct requires module and fills defaults",
+            "test the first call uses the optional context callback of an unloaded renderer",
             "test the table is owned by a dedicated process, not the caller",
             "test to_context/2 renders a full character to a valid context",
             "test to_context/2 uses the default or the given renderer",
