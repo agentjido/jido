@@ -55,6 +55,15 @@ defmodule Mix.Tasks.Test.SelectTest do
              ]
   end
 
+  test "a tag in fixture text does not exclude the edited test", %{tmp_dir: root} do
+    path = "test/jido/fixture_text_test.exs"
+    write(root, path, ~S|write("example_test.exs", "@moduletag :integration")|)
+
+    selection = Select.select([path], root: root)
+    assert selection.commands == [{"test", [path]}]
+    assert Select.focused?(selection)
+  end
+
   test "an example change selects its colocated test", %{tmp_dir: root} do
     assert Select.select(["examples/01_a/01_01_uses/uses.ex"], root: root).commands ==
              [{"test.examples", ["examples/01_a/01_01_uses"]}]
