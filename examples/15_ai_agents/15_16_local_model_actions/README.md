@@ -87,3 +87,5 @@ handles the transport. Changing the client leaves the Flow, Action
 and Joi definition in place.
 
 Previous lesson [Browser release notes](../15_15_browser_release_notes/README.md)
+
+[Next lesson](../15_17_character/README.md)

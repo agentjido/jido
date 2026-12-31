@@ -28,6 +28,41 @@ defmodule Jido.Agent.StateTest do
          |> Map.put(:initialized_for, id)}
   end
 
+  defmodule InstanceDefault do
+    use Jido.Plugin
+
+    @impl true
+    def state_spec(_opts), do: {:owned, Jido.Joi.integer()}
+
+    @impl true
+    def init_state(opts) do
+      send(self(), :initialized)
+      opts[:result]
+    end
+  end
+
+  @tag obligation: "jido.agent.I8"
+  test "Plugin defaults run once for missing fields, before the full schema check" do
+    define = fn result ->
+      Agent.define!(%{
+        name: "instance_default",
+        plugins: [%{provider: InstanceDefault, id: InstanceDefault.id(), vsn: 1, data: %{result: result}}]
+      })
+    end
+
+    definition = define.({:ok, 42})
+    refute_received :initialized
+    assert {:ok, %{state: %{owned: 42}} = agent} = Agent.instantiate(definition, id: "default")
+    assert_received :initialized
+    assert {:ok, _} = Agent.validate(agent)
+    assert {:ok, %{state: %{owned: 0}}} = Agent.instantiate(definition, id: "given", state: %{owned: 0})
+    refute_received :initialized
+
+    for invalid <- [{:ok, false}, {:error, :denied}, :bad] do
+      assert {:error, _} = Agent.instantiate(define.(invalid), id: "invalid")
+    end
+  end
+
   def observe(value, _opts) do
     send(self(), {:validated, value})
     :ok

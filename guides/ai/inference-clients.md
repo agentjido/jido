@@ -59,7 +59,8 @@ history = [ReqLLM.Context.user("The build passed")]
 
 This works with Jido alone. For a profile and a private record, keep
 the same call and add the two optional inputs. In this example the
-trusted Action receives `context` from its root Flow.
+trusted Action receives `context` from its root Flow. Enable the Character
+Plugin on the Agent. Use either `:character` or `:profile` for one request.
 
 ```elixir
 alias Jido.Memory.Actions.RecallForModel
@@ -74,7 +75,7 @@ end
 
 {:ok, prompt} =
   Context.compose("Cast a vote",
-    profile: Jido.Character.to_context(context.agent_state.character),
+    character: Jido.Character.Plugin.profile(context),
     recall: recall,
     history: history,
     history_limit: 6

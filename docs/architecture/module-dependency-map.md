@@ -752,6 +752,7 @@ Disposition terms:
 | `Jido.Plugin.Error` | Removed | Callback policy now belongs to `Jido.Plugin`; failures use `Jido.Error` values |
 | `Jido.Plugin.Heartbeat` | Removed | Use `Jido.Plugin.Timer` with static interval options for periodic Signals |
 | `Jido.Plugin.FSM` | Moved | Bundled route control in the capabilities layer. Owns `state_machine` authoring, transition selection, and the `:fsm` state. |
+| `Jido.Character`, `Jido.Character.*` | Added | The capabilities layer owns the standalone API, DSL and Plugin. The Plugin supplies one missing field through `init_state/1` and prepares approved profile text. AI reads the text at Turn start. Only standalone saves use the adapter. See [ADR 0045](../adr/0045-character.md). |
 | `Jido.Plugin.Membership` | Added | Bundled capability that owns `:membership` on one Agent. Checks round order and expected senders. Uses the existing Plugin callbacks and Joi. |
 | `Jido.Plugin.Init` | Keep | Runtime child initialization value |
 | `Jido.Plugin.Input` | Keep | Separate portable prepared and transient runtime inputs |

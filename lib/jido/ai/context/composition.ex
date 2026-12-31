@@ -9,9 +9,10 @@ defmodule Jido.AI.Context.Composition do
   @task_operation "public-history-and-task"
 
   @spec compose(term(), term()) :: {:ok, Context.t()} | {:error, term()}
-  def compose(task, options) when is_binary(task) and task != "" and is_list(options) do
-    with {:ok, opts} <- options(options),
-         {:ok, profile} <- profile(opts[:profile]),
+  def compose(task, options) when is_list(options) do
+    with :ok <- validate_task(task),
+         {:ok, opts} <- options(options),
+         {:ok, profile} <- profile(opts[:profile], opts[:character]),
          {:ok, history} <- history(opts[:history], opts[:history_limit]),
          {:ok, context} <- Context.new(Messages.new(profile)),
          {:ok, enriched, evidence} <- recall(context, opts[:recall]) do
@@ -23,14 +24,30 @@ defmodule Jido.AI.Context.Composition do
 
   def compose(_, _), do: {:error, :invalid_task}
 
+  defp validate_task(task) when is_binary(task) and task != "", do: :ok
+
+  defp validate_task([_ | _] = parts) do
+    if not List.improper?(parts) and Enum.all?(parts, &is_struct(&1, ContentPart)),
+      do: :ok,
+      else: {:error, :invalid_task}
+  end
+
+  defp validate_task(_), do: {:error, :invalid_task}
+
   defp options(opts) do
     with true <- Keyword.keyword?(opts),
-         {:ok, valid} <- Keyword.validate(opts, [:profile, :recall, :history_limit, history: []]) do
+         {:ok, valid} <- Keyword.validate(opts, [:profile, :character, :recall, :history_limit, history: []]) do
       {:ok, valid}
     else
       _ -> {:error, :invalid_context_options}
     end
   end
+
+  defp profile(profile, nil), do: profile(profile)
+
+  defp profile(nil, text) when is_binary(text) and text != "", do: {:ok, [Messages.system(text)]}
+  defp profile(nil, _), do: {:error, :invalid_profile}
+  defp profile(_, _), do: {:error, :conflicting_profiles}
 
   defp profile(nil), do: {:ok, []}
 

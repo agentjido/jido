@@ -15,6 +15,17 @@ defmodule Jido.AI.ModelExecution.ParticipantContextTest do
     assert text_sent(context) == [user: "Review"]
   end
 
+  test "rejects two profile sources before recall" do
+    assert {:error, :conflicting_profiles} =
+             Context.compose("Vote",
+               character: "Ada",
+               profile: Messages.new([Messages.system("Ben")]),
+               recall: fn _ -> flunk("read from an ambiguous context") end
+             )
+
+    assert {:error, :invalid_profile} = Context.compose("Vote", character: %{name: "Ada"})
+  end
+
   test "invalid options stop composition before recall" do
     recall = fn _ -> flunk("read from an ambiguous context") end
 

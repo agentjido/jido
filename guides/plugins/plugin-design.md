@@ -68,6 +68,7 @@ Each callback has one owner. The owner sets where the callback runs and what it 
 | Agent | `prepare/2` | Derive portable input for this Turn. | [Plugin Routing](plugin-input-and-routes.md) |
 | Agent | `select_route/2` | Choose one route from the routes that match. | [Plugin Routing](plugin-input-and-routes.md) |
 | Agent | `prepare_route_input/4` | Prepare parameters for the selected Action or Flow. | [Plugin Routing](plugin-input-and-routes.md) |
+| Agent | `init_state/1` | Supply a missing owned field at instance creation. | [Plugin State](plugin-state-and-directives.md) |
 | Agent | `state_spec/1` | Declare one owned state field and its schema. | [Write a Stateful Plugin](write-a-stateful-plugin.livemd) |
 | Agent | `directives/1` | Declare owned Directive types. | [Custom Directives](plugin-custom-directives.livemd) |
 | Agent | `reduce/2` | Calculate the next value of the owned field. | [Write a Stateful Plugin](write-a-stateful-plugin.livemd) |
@@ -184,7 +185,7 @@ A data-defined Agent declares a Plugin in the map form above. If you use `use Ji
 
 | Rule | Reason |
 |---|---|
-| `reduce/2` requires `state_spec/1`. | A reducer needs a field to own. |
+| `init_state/1` and `reduce/2` require `state_spec/1`. | Both act on one owned field. |
 | `dump/3` and `load/3` come as a pair and require `state_spec/1`. | Conversion applies only to an owned value. |
 | `await_ready/2` requires `child_spec/1`. | A readiness check needs a runtime root. |
 | `dispatch/4` requires `directives/1` with at least one type. | Dispatch handles only owned types. |

@@ -780,6 +780,9 @@ defmodule Jido.Plugin.Normalizer do
           directive: invalid_directive
         })
 
+      is_nil(state_key) and function_exported?(facet, :init_state, 1) ->
+        PluginBoundary.validation_error("Agent Plugin init_state/1 requires state_spec/1", %{plugin: package})
+
       reducer? and is_nil(state_key) ->
         PluginBoundary.validation_error("Agent Plugin reduce/2 requires state_spec/1", %{
           plugin: package

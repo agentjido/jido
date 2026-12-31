@@ -69,3 +69,10 @@ model attempt. It does not own strategy-specific routing.
 - **must:** Require a valid open Session for either owner. Return a tagged error when a Session in the Turn cannot cross a storage boundary.
 - **kind:** functional
 - **status:** active
+
+### jido.ai.turn.I8 — Character projection
+
+- **scope:** `Jido.AI.Reasoning.Actions.StartRequest`, `Jido.AI.Reasoning.Actions.ProjectConversation`
+- **must:** Use the committed Character profile once per request. Rebuild public history and the current task without storing the profile in the Session. Keep tool exchanges intact.
+- **kind:** security
+- **status:** active

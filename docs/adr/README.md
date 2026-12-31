@@ -49,6 +49,7 @@ This directory records decisions that constrain the Jido V3 architecture. The [m
 | [0042](0042-agent-lookup-and-operation-results.md) | Proposed | Keep local PID lookup and preserve AgentServer operation results |
 | [0043](0043-plugin-checkpoint-transactions.md) | Proposed | Commit a Plugin change and a terminal checkpoint together |
 | [0044](0044-local-round-membership.md) | Proposed | Keep round membership in one Agent |
+| [0045](0045-character.md) | Proposed | Keep Character data and Agent state in Jido |
 
 ## Backlog
 

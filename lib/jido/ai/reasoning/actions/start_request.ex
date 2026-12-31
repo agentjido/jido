@@ -93,6 +93,8 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
 
       turn = if binding_ref, do: Map.put(turn, :inference_binding, binding_ref), else: turn
       turn = capture_react_context(turn, context)
+      profile = Jido.Character.Plugin.profile(context)
+      turn = if profile, do: Map.put(turn, :character_profile, profile), else: turn
       {:ok, if(map_size(guards) == 0, do: turn, else: Map.put(turn, :react_guards, guards))}
     end
   end

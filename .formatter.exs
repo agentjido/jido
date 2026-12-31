@@ -171,7 +171,29 @@ behavior_tree_locals = [
   node: 2
 ]
 
-locals_without_parens = Enum.uniq(action_locals ++ agent_locals ++ ai_locals ++ behavior_tree_locals)
+character_locals = [
+  character: 1,
+  identity: 1,
+  personality: 1,
+  voice: 1,
+  name: 1,
+  age: 1,
+  age_days: 1,
+  role: 1,
+  trait: 1,
+  trait: 2,
+  value: 1,
+  fact: 1,
+  quirk: 1,
+  tone: 1,
+  style: 1,
+  vocabulary: 1,
+  expression: 1,
+  instruction: 1
+]
+
+locals_without_parens =
+  Enum.uniq(action_locals ++ agent_locals ++ ai_locals ++ behavior_tree_locals ++ character_locals)
 
 [
   line_length: 120,

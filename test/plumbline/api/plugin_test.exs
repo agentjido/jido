@@ -16,6 +16,7 @@ defmodule Jido.PublicAPI.PluginTest do
                 :ok | {:error, term()}
     @callback dump(term(), Jido.Plugin.Context.Persistence.t(), keyword()) ::
                 {:error, term()} | {:ok, term()}
+    @callback init_state(keyword()) :: {:error, term()} | {:ok, term()}
     @callback load(term(), Jido.Plugin.Context.Persistence.t(), keyword()) ::
                 {:error, term()} | {:ok, term()}
     @callback prepare(Jido.Agent.Plugin.Preparation.t(), keyword()) ::
@@ -41,6 +42,7 @@ defmodule Jido.PublicAPI.PluginTest do
     @optional_callbacks directives: 1
     @optional_callbacks dispatch: 4
     @optional_callbacks dump: 3
+    @optional_callbacks init_state: 1
     @optional_callbacks load: 3
     @optional_callbacks prepare: 2
     @optional_callbacks prepare_outbound: 4

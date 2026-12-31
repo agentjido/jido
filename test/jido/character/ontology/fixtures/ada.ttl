@@ -1,0 +1,40 @@
+@prefix : <http://jido.ai/character#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1>
+  rdf:type :Character ;
+  :name "Ada" ;
+  :hasIdentity <http://jido.ai/character#character/ada%20lovelace%2F1/identity> ;
+  :hasPersonality <http://jido.ai/character#character/ada%20lovelace%2F1/personality> ;
+  :hasMemory <http://jido.ai/character#character/ada%20lovelace%2F1/memory> ;
+  :hasKnowledge <http://jido.ai/character#character/ada%20lovelace%2F1/knowledge/0> .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1/identity>
+  rdf:type :Identity ;
+  :role "Mentor" .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1/knowledge/0>
+  rdf:type :KnowledgeItem ;
+  :knowledgeContent "Elixir" ;
+  :knowledgeImportance 0.5 .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1/memory>
+  rdf:type :Memory ;
+  :capacity 100 ;
+  :hasEntry <http://jido.ai/character#character/ada%20lovelace%2F1/memory/entry/0> .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1/memory/entry/0>
+  rdf:type :MemoryEntry ;
+  :content "Met Sam" ;
+  :importance 0.5 ;
+  :decayRate 0.1 .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1/personality>
+  rdf:type :Personality ;
+  :hasTrait <http://jido.ai/character#character/ada%20lovelace%2F1/personality/trait/0> .
+
+<http://jido.ai/character#character/ada%20lovelace%2F1/personality/trait/0>
+  :traitName "curious" ;
+  rdf:type :Trait .

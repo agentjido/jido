@@ -31,7 +31,7 @@ existing model execution component owns the configured provider client.
 ### jido.ai.structured_calls.I3 — Authorized task context
 
 - **scope:** Jido.AI.Context.compose/2
-- **must:** Start a fresh context with a system profile, an authorized projection, selected public text and one task. Reject denied reads, stale projections, profile replacement and invalid message types. Keep private metadata out of the prepared request, including metadata on recalled messages.
+- **must:** Start a fresh context with a system profile, an authorized projection, selected public text and one task. Reject conflicting profile sources before recall. Reject denied reads, stale projections, profile replacement and invalid message types. Keep private metadata out of the prepared request, including metadata on recalled messages.
 - **kind:** security
 - **status:** active
 
