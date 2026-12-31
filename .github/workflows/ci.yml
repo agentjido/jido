@@ -69,34 +69,39 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+      - name: Check for direct ExUnit edits
+        id: direct
         if: env.ROUTINE == 'true'
-        with:
-          otp-version: "29"
-          elixir-version: "1.20"
-      - name: Read the diff without loading the project
-        if: env.ROUTINE == 'true'
-        id: select
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if sha256sum --check --status <<'PINS'
           3b40ac6a43e54721bf56c0d61a1690070139fd4bec23fc3fa4102a45c6c39536  .github/ci/plan.exs
           0e3217e46c2d9a2398bf480b36a6f98a6602a4da8b828eaf8675d972158a7443  test/support/mix/tasks/test.select.ex
+          8cc9b037b1cff32f8cd6fd8b45e7a932d8e1906b1d9fe8089e93857f9f9d311d  .github/ci/direct_tests.py
           PINS
           then
-            elixir -r test/support/mix/tasks/test.select.ex -r .github/ci/plan.exs -e 'Jido.CI.Plan.main()'
+            python3 -IS .github/ci/direct_tests.py
           else
             echo 'mode=correctness' >> "$GITHUB_OUTPUT"
             echo 'note="Selector changed. Run all correctness checks."' >> "$GITHUB_OUTPUT"
           fi
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+        if: env.ROUTINE == 'true' && !steps.direct.outputs.mode
+        with:
+          otp-version: "29"
+          elixir-version: "1.20"
+      - name: Read the diff without loading the project
+        if: env.ROUTINE == 'true' && !steps.direct.outputs.mode
+        id: select
+        run: elixir -r test/support/mix/tasks/test.select.ex -r .github/ci/plan.exs -e 'Jido.CI.Plan.main()'
       - name: Set the job list
         id: matrix
         env:
           REVISION: ${{ inputs.release_sha || github.sha }}
-          MODE: ${{ steps.select.outputs.mode }}
-          SELECTED: ${{ steps.select.outputs.command }}
-          NOTE: ${{ steps.select.outputs.note }}
+          MODE: ${{ steps.direct.outputs.mode || steps.select.outputs.mode }}
+          SELECTED: ${{ steps.direct.outputs.command || steps.select.outputs.command }}
+          NOTE: ${{ steps.direct.outputs.note || steps.select.outputs.note }}
           FULL: |-
             [
             {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix format --check-formatted\nmix compile --warnings-as-errors\nmix credo --strict --min-priority higher\nmix credo --strict --mute-exit-status\nmix dialyzer --list-unused-filters\nmix ex_dna --max-clones 0\nmix reach.check --arch --smells\n"},
@@ -143,7 +148,7 @@ jobs:
 
   wake:
     name: Wake
-    needs: plan
+    # Wait for a verified Plan in parallel. Both jobs gate each route.
     permissions:
       statuses: read
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'pull_request'
@@ -160,13 +165,13 @@ jobs:
           route=hosted
           key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT ready $GITHUB_SHA"
           target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          for _ in {1..16}; do
+          for i in {1..42}; do
             state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
               jq -r --arg key "$key" --arg target "$target" '
                 [.[] | select(.creator.id == 84222 and .context == "kiln/jido/ready" and
                   .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
             if [[ "$state" == success ]]; then route=kiln; break; fi
-            sleep 2
+            if (( i < 22 )); then sleep 0.4; else sleep 2; fi
           done
           echo "route=$route" >> "$GITHUB_OUTPUT"
   kiln:
@@ -265,7 +270,7 @@ jobs:
           fi
           key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT cleanup $GITHUB_SHA"
           target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
-          for _ in {1..80}; do
+          for i in {1..92}; do
             state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
               jq -r --arg key "$key" --arg target "$target" '
                 [.[] | select(.creator.id == 84222 and .context == "kiln/jido/cleanup" and
@@ -274,7 +279,7 @@ jobs:
               success) echo 'All planned Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
               failure) exit 1 ;;
             esac
-            sleep 3
+            if (( i < 14 )); then sleep 0.4; else sleep 3; fi
           done
           exit 1
 
