@@ -1,18 +1,10 @@
-# Deliberate custom CI workflow (not a `jido-ci.yml` caller):
-# jido owns the multi-tier required/extended/services/live test matrix
-# and minimum-supported BEAM compatibility gates directly here.
 name: CI
 
 on:
-  # PRs cover feature branches, including PRs that target another feature branch.
   pull_request:
   merge_group:
   push:
-    branches:
-      - main
-      - v1.x
-      - v2.x
-      - "release/**"
+    branches: ["**"]
     tags:
       - "**"
   schedule:
@@ -40,115 +32,117 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MIX_ENV: test
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
-  route:
-    name: Select CI
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.triggering_actor == github.actor
+  wake:
+    name: Wake
+    permissions:
+      statuses: read
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
-      native: ${{ steps.check.outputs.native }}
+      route: ${{ steps.route.outputs.route }}
     steps:
-      - id: check
-        name: Check the managed workflow at this commit
+      - id: route
+        name: Select a runner before starting work
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY"
-          file=sprite-kiln.yml
-          # Disconnect removes the file. Other actors and events always use hosted CI.
-          workflows=$(gh api "$api/contents/.github/workflows?ref=$GITHUB_SHA")
-          jq -e --arg file "$file" 'any(.[]; .name == $file and .type == "file")' <<<"$workflows" >/dev/null || exit 0
-          state=$(gh api "$api/actions/workflows/$file" --jq .state)
-          [[ $state == active ]] || exit 0
-          workflow=$(gh api -H 'Accept: application/vnd.github.raw+json' "$api/contents/.github/workflows/$file?ref=$GITHUB_SHA")
-          gate="    if: github.ref == 'refs/heads/main' && github.actor_id == '$GITHUB_ACTOR_ID' && github.triggering_actor == github.actor"
-          grep -Fxq "$gate" <<<"$workflow" || exit 0
-          echo "native=true" >> "$GITHUB_OUTPUT"
-          printf 'Kiln runs the checks for [this commit](%s/%s/commit/%s). See [Sprite Kiln](%s/%s/actions/workflows/sprite-kiln.yml) for the result.\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
+          route=hosted
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT ready $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for i in {1..16}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/jido/ready" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state=wait
+            if [[ "$state" == success ]]; then route=kiln; break; fi
+            sleep 2
+          done
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+  kiln:
+    name: Kiln
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: &checks |-
+        [
+        {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix format --check-formatted\nmix compile --warnings-as-errors\nmix credo --strict --min-priority higher\nmix credo --strict --mute-exit-status\nmix dialyzer --list-unused-filters\nmix ex_dna --max-clones 0\nmix reach.check --arch --smells\n"},
+        {"role": "unit-covenant", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix jido.covenant.align\nCOVENANT_RESULTS_DIR=\"$(mktemp -d)\"\nexport COVENANT_RESULTS_DIR\nmix test test --cover --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter\ntest -s \"$COVENANT_RESULTS_DIR/jido.json\"\nmix covenant.check --no-run\n"},
+        {"role": "public-api", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test.authoring --warnings-as-errors\nmix test.examples.all --warnings-as-errors\nmix run examples/support/migration_guides.exs\n"},
+        {"role": "properties", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test test/property/jido_expr/expression_contract_test.exs test/property/jido_joi/adapter_parity_test.exs --only offline_proof --warnings-as-errors\nmix test.property --warnings-as-errors\nmix test.fuzz --warnings-as-errors\nmix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors\n"},
+        {"role": "runtime", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "# Exercise the explicit EPMD startup without the child VM's automatic fallback.\nERL_AFLAGS=\"${ERL_AFLAGS:-} -start_epmd false\" mix test.peer --warnings-as-errors\nmix test.load --warnings-as-errors\n"},
+        {"role": "docs", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix compile --warnings-as-errors\nmix docs --no-open -f html --warnings-as-errors\n"},
+        {"role": "benchmark", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix test.bench --warnings-as-errors"},
+        {"role": "minimum", "otp": "27.3.4.21", "elixir": "1.18.4-otp-27", "env": "test", "command": "mix compile --warnings-as-errors && mix test test --seed 0 --warnings-as-errors"}
+        ]
 
-  required:
-    needs: route
-    if: "!cancelled() && needs.route.outputs.native != 'true'"
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      MIX_ENV: ${{ matrix.mix_env || 'test' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Quality
-            # Separate Mix processes run both the blocking and advisory Credo checks.
-            command: |
-              mix format --check-formatted
-              mix compile --warnings-as-errors
-              mix credo --strict --min-priority higher
-              mix credo --strict --mute-exit-status
-              mix dialyzer --list-unused-filters
-              mix ex_dna --max-clones 0
-              mix reach.check --arch --smells
-          - name: Unit and Covenant
-            # Keep results outside the cached _build directory. Use only this run.
-            command: |
-              mix jido.covenant.align
-              COVENANT_RESULTS_DIR="$(mktemp -d)"
-              export COVENANT_RESULTS_DIR
-              mix test test --cover --seed 0 --warnings-as-errors --formatter ExUnit.CLIFormatter --formatter Covenant.Formatter
-              test -s "$COVENANT_RESULTS_DIR/jido.json"
-              mix covenant.check --no-run
-          - name: Public API
-            command: |
-              mix test.authoring --warnings-as-errors
-              mix test.examples.all --warnings-as-errors
-              mix run examples/support/migration_guides.exs
-          - name: Properties and fuzz
-            command: |
-              mix test test/property/jido_expr/expression_contract_test.exs test/property/jido_joi/adapter_parity_test.exs --only offline_proof --warnings-as-errors
-              mix test.property --warnings-as-errors
-              mix test.fuzz --warnings-as-errors
-              mix test test/jido/plugin/statechart/w3c_test.exs --only scxml_conformance --warnings-as-errors
-          - name: Runtime
-            command: |
-              # Exercise the explicit EPMD startup without the child VM's automatic fallback.
-              ERL_AFLAGS="${ERL_AFLAGS:-} -start_epmd false" mix test.peer --warnings-as-errors
-              mix test.load --warnings-as-errors
-          - name: Docs
-            mix_env: dev
-            command: |
-              mix compile --warnings-as-errors
-              mix docs --no-open -f html --warnings-as-errors
-          - name: Benchmark smoke
-            command: mix test.bench --warnings-as-errors
-          - name: Minimum supported BEAM (OTP 27.3 / Elixir 1.18.4)
-            otp_version: "27.3"
-            elixir_version: "1.18.4"
-            command: >-
-              mix compile --warnings-as-errors &&
-              mix test test --seed 0 --warnings-as-errors
+  sandbox:
+    name: Sandbox
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix-sandbox.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: *checks
+
+  ci:
+    name: CI
+    needs: wake
+    if: "!cancelled() && needs.wake.outputs.route != 'kiln'"
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/hosted-required.yml
+
+  summary:
+    name: Summary
+    permissions:
+      statuses: read
+    if: always()
+    needs: [wake, kiln, sandbox, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
-        with:
-          otp-version: ${{ matrix.otp_version || '29' }}
-          elixir-version: ${{ matrix.elixir_version || '1.20' }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: mix-${{ runner.os }}-${{ matrix.mix_env || 'test' }}-otp${{ matrix.otp_version || '29' }}-elixir${{ matrix.elixir_version || '1.20' }}-${{ hashFiles('mix.lock') }}
-      - run: mix deps.get
-      - run: ${{ matrix.command }}
+      - name: Require one successful route and verified cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTE: ${{ needs.wake.outputs.route }}
+          MANAGED: ${{ needs.kiln.result }}
+          SANDBOX: ${{ needs.sandbox.result }}
+          HOSTED: ${{ needs.ci.result }}
+        run: |
+          if [[ "$ROUTE" != kiln ]]; then
+            [[ "$HOSTED" == success && "$MANAGED" == skipped && "$SANDBOX" == skipped ]] || exit 1
+            echo 'Hosted CI passed' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$HOSTED" == skipped ]] || exit 1
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT cleanup $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for i in {1..40}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/jido/cleanup" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state=wait
+            case "$state" in
+              success) [[ "$MANAGED/$SANDBOX" == success/skipped || "$MANAGED/$SANDBOX" == skipped/success ]] || exit 1; echo 'All eight Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              failure) exit 1 ;;
+            esac
+            sleep 3
+          done
+          exit 1
 
   extended:
     name: ${{ matrix.name }}
