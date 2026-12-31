@@ -210,6 +210,22 @@ A record that always fails blocks every later record for that subscription, beca
 :ok = Jido.stop_agent(BusGuide.Jido, payments)
 ```
 
+## Recover a lost acknowledgement
+
+For immediate Turns on one named Bus, you can replace `Jido.Plugin.Bus.Client` with
+`Jido.Plugin.Bus.ReceiptClient`. Set a stable `:durable` subscription ID. Keep one
+consumer and preserve the Plugin fields when you update Agent state.
+The Plugin saves the last record identity and full Signal in `:bus_receipt`
+when the Turn commits. If acknowledgement fails, restore that checkpoint
+and reconnect to the same subscription. The Client acknowledges an exact
+redelivery without starting another Turn. Publishing the same Signal again
+creates a new record and starts a new Turn.
+
+Protect the checkpoint and keep the Bus store available. A memory Bus loses
+records on restart. A receipt cannot confirm an external effect. See
+[Recover a lost Bus acknowledgement](https://github.com/agentjido/jido/tree/main/examples/11_built_in_capabilities/11_17_bus_receipts)
+for an offline example.
+
 ## Use a Bus that the Agent does not own
 
 Use the Client alone when another part of your application owns the Bus. Start the Bus first. The Client resolves `:bus` under the Agent's Jido instance unless you set `:jido`. Set `jido: nil` to look up a global Bus.

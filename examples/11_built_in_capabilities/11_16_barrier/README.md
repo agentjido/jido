@@ -49,4 +49,4 @@ and the host receipts stay in memory. No package is published. A real host
 must authenticate the reports, save the receipts and use the release key
 to prevent repeated external effects.
 
-[Previous example](../11_15_membership/README.md)
+[Previous example](../11_15_membership/README.md) | [Next example](../11_17_bus_receipts/README.md)
