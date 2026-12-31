@@ -152,7 +152,8 @@ defmodule Jido.PublicAPI.AgentTest do
   end
 
   public_api Jido.Agent.Plugin.Reduction do
-    @struct agent_id: :required,
+    @struct admission_token: :optional,
+            agent_id: :required,
             agent_module: :required,
             candidate_state: :required,
             directives: :required,
@@ -162,6 +163,7 @@ defmodule Jido.PublicAPI.AgentTest do
             signal: :required,
             state_before: :required
     @type t() :: %Jido.Agent.Plugin.Reduction{
+            admission_token: term(),
             agent_id: String.t(),
             agent_module: module(),
             candidate_state: map(),

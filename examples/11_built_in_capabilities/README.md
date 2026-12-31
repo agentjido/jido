@@ -25,6 +25,7 @@ same Agent, Plugin, Signal, and AgentServer contracts as an application Plugin.
 12. [Regulate queue concurrency](11_14_regulator/README.md) checks and repairs a local queue limit.
 13. [Collect worker bids with Membership](11_15_membership/README.md) restores a partial round and waits for every valid bid.
 14. [Use Membership as a release barrier](11_16_barrier/README.md) waits for build and test reports before the host records a decision.
+15. [Recover a lost Bus acknowledgement](11_17_bus_receipts/README.md) restores a stock count and acknowledges the same record without a second addition.
 
 ```sh
 mix test.examples examples/11_built_in_capabilities --warnings-as-errors

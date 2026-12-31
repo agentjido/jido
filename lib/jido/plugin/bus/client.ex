@@ -14,6 +14,9 @@ defmodule Jido.Plugin.Bus.Client do
          path: "orders.**",
          durable: "orders-agent"}
       ]
+
+  For automatic recovery from a lost acknowledgement on a named durable
+  subscription, see `Jido.Plugin.Bus.ReceiptClient`.
   """
 
   use Jido.Plugin,

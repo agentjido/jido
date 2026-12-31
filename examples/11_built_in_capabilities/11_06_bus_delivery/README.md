@@ -40,4 +40,7 @@ Both Plugin runtimes stop with the Agent owner.
 
 The example Bus and cursor use local memory. This does not prove disk durability.
 
+To protect a single committed record across a restart, see
+[Recover a lost Bus acknowledgement](../11_17_bus_receipts/README.md).
+
 Previous: [Sensor Manager](../11_05_sensor_manager/README.md) | Next: [Standalone approval chart](../11_07_statechart_approval/README.md)

@@ -310,6 +310,7 @@ defmodule Jido.Catalog.DiscoveryTest do
       Jido.Plugin.Statechart,
       Jido.Plugin.Bus.Manager,
       Jido.Plugin.Bus.Client,
+      Jido.Plugin.Bus.ReceiptClient,
       Jido.Plugin.Audit,
       Jido.Plugin.FSM,
       Jido.Plugin.Membership,

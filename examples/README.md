@@ -39,6 +39,7 @@ clients and probes you can replace.
 | Pause for approval | [Wait for a Signal](00_start_here/00_06_runtime_inspection/README.md) | [Resume a saved approval](13_durable_execution/13_06_durable_wait/README.md) |
 | Cancel a deadline | [Define the chart](11_built_in_capabilities/11_07_statechart_approval/README.md) | [Cancel on confirmation](11_built_in_capabilities/11_10_statechart_deadline/README.md) |
 | Wait for named participants | [Collect worker bids with Membership](11_built_in_capabilities/11_15_membership/README.md) | [Use Membership as a release barrier](11_built_in_capabilities/11_16_barrier/README.md) |
+| Consume durable Bus records | [Bus delivery](11_built_in_capabilities/11_06_bus_delivery/README.md) | [Recover a lost Bus acknowledgement](11_built_in_capabilities/11_17_bus_receipts/README.md) |
 | Recover after a crash | [Replace an Agent process](13_durable_execution/13_02_saved_progress/README.md) | [Restart the BEAM](13_durable_execution/13_03_vm_recovery/README.md) |
 | Retry an external write | [Recover an interrupted Flow step](13_durable_execution/13_07_external_uncertainty/README.md) | [Confirm delivery after commit](24_application_patterns/24_07_recoverable_external_delivery/README.md) |
 | Give an AI Agent tools | [Run two tools offline](17_ai_reasoning_flows/17_01_react_tool_loop/README.md) | [Read an approved release note](15_ai_agents/15_15_browser_release_notes/README.md) |

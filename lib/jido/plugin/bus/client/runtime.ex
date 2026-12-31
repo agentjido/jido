@@ -4,6 +4,7 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
   use GenServer
 
   alias Jido.AgentServer, as: Server
+  alias Jido.Plugin.Bus.ReceiptClient
   alias Jido.Plugin.Init
   alias Jido.Signal.Bus
   alias Jido.Signal.Bus.RecordedSignal
@@ -62,6 +63,20 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
     end
   end
 
+  # Bind admission to this live attempt. Never take the receipt from a Signal.
+  def handle_call(
+        {:delivery, attempt, signal},
+        _from,
+        %{
+          config: %{receipt: %Init{}},
+          pending: %{stage: :deliver, token: attempt, worker: _, record: %{signal: signal} = record}
+        } = state
+      ) do
+    {:reply, {:ok, nil, {:revalidate, key(record, state.config)}}, state}
+  end
+
+  def handle_call({:delivery, _, _}, _, state), do: {:reply, {:error, :unknown_delivery}, state}
+
   @impl true
   def handle_info({:signal, signal}, state) do
     Server.cast(state.agent_server, signal)
@@ -91,30 +106,33 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
     state = %{state | retry_timer: nil}
 
     case state.pending.stage do
-      :deliver -> deliver_record(state.pending.record, %{state | pending: nil})
       :ack -> acknowledge(state.pending.record, %{state | pending: nil})
+      stage -> deliver_record(state.pending.record, %{state | pending: nil}, stage)
     end
   end
 
   def handle_info(
         {:delivery_result, token, result},
-        %{pending: %{stage: :deliver, token: token, record: record}} = state
-      ) do
+        %{pending: %{stage: stage, token: token, record: record}} = state
+      )
+      when stage in [:deliver, :verify] do
     state = %{state | pending: nil}
 
     case result do
+      :confirmed -> acknowledge(record, state)
+      :verify -> retry(record, :verify, state)
       {:ok, %Jido.AgentServer.TurnResult{status: :committed}} -> acknowledge(record, state)
-      {:ok, %Jido.AgentServer.TurnResult{}} -> retry(record, :deliver, state)
-      {:error, _reason} -> retry(record, :deliver, state)
+      {:ok, %Jido.AgentServer.TurnResult{}} -> retry(record, stage, state)
+      {:error, _reason} -> retry(record, stage, state)
     end
   end
 
   def handle_info(
         {:EXIT, worker, _reason},
-        %{pending: %{stage: :deliver, worker: worker, record: record}} = state
-      ) do
-    {:noreply, next} = retry(record, :deliver, %{state | pending: nil})
-    {:noreply, next}
+        %{pending: %{stage: stage, worker: worker, record: record}} = state
+      )
+      when stage in [:deliver, :verify] do
+    retry(record, stage, %{state | pending: nil})
   end
 
   def handle_info({:reconnect, token}, %{reconnect_token: token} = state) do
@@ -138,15 +156,15 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
     end
   end
 
-  defp deliver_record(%RecordedSignal{} = record, state) do
+  defp deliver_record(%RecordedSignal{} = record, state, stage \\ :deliver) do
     owner = self()
-    token = make_ref()
+    token = if state.config.receipt, do: Jido.Id.uuid7(), else: make_ref()
 
     {:ok, worker} =
       Task.start_link(fn ->
         result =
           try do
-            call_agent(state.agent_server, record.signal, state.config.timeout)
+            deliver(state.agent_server, record, state.config, stage, token)
           rescue
             error -> {:error, {:delivery_failed, error}}
           catch
@@ -158,7 +176,7 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
 
     pending = %{
       record: record,
-      stage: :deliver,
+      stage: stage,
       token: token,
       worker: worker
     }
@@ -211,10 +229,51 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
     end
   end
 
-  defp call_agent(agent_server, signal, timeout) do
-    Server.call(agent_server, signal, timeout)
-  catch
-    :exit, reason -> {:error, {:agent_server_unavailable, reason}}
+  defp key(record, config) do
+    %{
+      scope: config.lookup_opts[:jido],
+      bus: config.bus,
+      path: config.path,
+      subscription: config.durable,
+      cursor: record.cursor,
+      record_id: record.id
+    }
+  end
+
+  defp deliver(server, record, %{receipt: nil, timeout: timeout}, :deliver, _token) do
+    Server.call(server, record.signal, timeout)
+  end
+
+  defp deliver(server, record, config, stage, token) do
+    receipt = Map.put(key(record, config), :signal, record.signal)
+
+    # A timed-out Turn can still be running. Pending effects belong to a
+    # Turn that has already committed, so its receipt is visible.
+    with :ok <- Server.await_ready(server, config.timeout),
+         %{queue_depth: 0} = status <- Server.status(server, config.timeout),
+         true <- status.work_state == :idle or status.effects == :pending,
+         {:ok, saved} <- Server.Plugin.state(config.receipt, config.timeout) do
+      cond do
+        saved === receipt -> :confirmed
+        stage == :verify -> :verify
+        true -> submit(server, record.signal, config, receipt, token)
+      end
+    else
+      _ -> {:error, :receipt_unavailable}
+    end
+  end
+
+  defp submit(server, signal, config, receipt, token) do
+    case Server.call(server, signal, timeout: config.timeout, context: %{bus_attempt: token}) do
+      {:ok, %{status: :committed}} ->
+        case Server.Plugin.state(config.receipt, config.timeout) do
+          {:ok, ^receipt} -> :confirmed
+          _ -> :verify
+        end
+
+      other ->
+        other
+    end
   end
 
   defp subscribe(bus, %{path: path, durable: nil}), do: Bus.subscribe(bus, path)
@@ -239,6 +298,7 @@ defmodule Jido.Plugin.Bus.Client.Runtime do
       durable: Keyword.get(opts, :durable),
       lookup_opts: if(is_nil(scope), do: [], else: [jido: scope]),
       path: Keyword.get(opts, :path, @default_path),
+      receipt: if(init.module == ReceiptClient, do: init),
       retry_delay_ms: Keyword.get(opts, :retry_delay_ms, @default_retry_delay),
       start_from: Keyword.get(opts, :start_from),
       timeout: Keyword.get(opts, :timeout, @default_timeout)
