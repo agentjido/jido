@@ -16,6 +16,27 @@ defmodule Jido.AI.Reasoning.ReAct.ToolExecutionContractTest do
   @moduletag :tmp_dir
   @moduletag obligation: ["jido.ai.react.I1", "jido.ai.react.I2", "jido.ai.react.I4", "jido.ai.react.I7"]
 
+  test "a slow sequential call cannot start the next tool past the deadline" do
+    owner = self()
+
+    stub(Tools.Add, :run, fn _, %{jido_tool_call_id: id} ->
+      send(owner, {:started, id})
+      if id == "write", do: Process.sleep(1_050)
+      {:ok, %{value: 5}}
+    end)
+
+    expect(ReqLLM, :generate_text, fn model, context, _ ->
+      {:ok, tool_response(model, context, batch(), "tools")}
+    end)
+
+    agent = SimpleAgent.instantiate!(id: "elapsed")
+    params = %{input: "Do both", limits: %{elapsed_ms: 1_000}, tool_policy: %{execution: :sequential}}
+    assert {:ok, result, _} = run(agent, params)
+    assert_received {:started, "write"}
+    refute_received {:started, "read"}
+    assert %{status: :blocked, reason_code: :limits, tool_calls: 1, model_calls: 1} = result
+  end
+
   for policy <- [%{}, %{execution: :sequential}] do
     @tag policy: policy
     test "execution order with four workers and #{inspect(policy)}", c do
@@ -52,6 +73,22 @@ defmodule Jido.AI.Reasoning.ReAct.ToolExecutionContractTest do
       assert [first.tool_call_id, second.tool_call_id] == ["write", "read"]
       if c.policy[:execution] == :sequential, do: assert(second.output == %{"value" => 5})
       refute_received {:started, _, _}
+    end
+
+    @tag policy: policy
+    test "an inner tool exit is recorded and the next call runs with #{inspect(policy)}", c do
+      owner = self()
+
+      stub(Tools.Add, :run, fn _, %{jido_tool_call_id: id} ->
+        send(owner, {:ran, id})
+        if id == "write", do: exit(:boom)
+        {:ok, %{value: 5}}
+      end)
+
+      assert {:ok, %{tool_attempts: [first, second]}, _} = ToolRound.run(turn(c.policy), %{})
+      assert {first.status, second.status} == {:error, :ok}
+      assert_received {:ran, "write"}
+      assert_received {:ran, "read"}
     end
 
     @tag policy: policy
