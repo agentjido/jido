@@ -6,7 +6,7 @@ This guide follows one tool call in `Jido.AI.Reasoning.ReAct` from the model's r
 
 1. The model returns a response with tool calls.
 2. `Jido.AI.Reasoning.Actions.GuardOutput` validates the whole batch. A bad batch runs no tools.
-3. If any call needs review, the Flow waits for approval.
+3. If any call needs review, the Flow waits for approval of the batch or [each selected call](tool-review.md#review-individual-calls).
 4. The Flow runs one Action per call. Optional Agent guards can skip one call or withhold its result. Results stay in call order.
 5. `Jido.AI.Reasoning.ReAct.Actions.RecordToolResults` converts each result, then appends a `:ai_tool_attempt` entry and a `:tool` message to the Thread.
 6. The next model call sees the tool messages.

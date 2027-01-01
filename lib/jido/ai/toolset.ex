@@ -45,12 +45,14 @@ defmodule Jido.AI.Toolset do
            :ok <- validate_name_list(:review, review),
            :ok <- known_names(visible ++ hidden ++ review, allowed),
            :ok <- validate_execution(field(policy, :execution)),
+           :ok <- validate_review_policy(policy),
            :ok <- validate_requirement(requirement) do
         selected = select_tools(tools, visible, hidden, requirement)
         selected_names = names(selected)
 
         with {:ok, selection} <- selection(selected, selected_names, allowed, review, requirement, reason) do
-          {:ok, put_execution(selection, field(policy, :execution))}
+          selection = put_execution(selection, field(policy, :execution))
+          {:ok, Map.merge(selection, review_options(policy))}
         end
       end
     end
@@ -108,6 +110,43 @@ defmodule Jido.AI.Toolset do
       reason: field(request, :reason) || field(agent, :reason)
     }
     |> put_execution(narrow_execution(field(agent, :execution), field(request, :execution)))
+    |> Map.merge(narrow_review(agent, request))
+  end
+
+  defp validate_review_policy(policy) do
+    scope = field(policy, :review_scope)
+    denial = field(policy, :on_denial)
+
+    cond do
+      scope not in [nil, :call, :group] ->
+        {:error, {:invalid_tool_review_scope, scope}}
+
+      denial not in [nil, :stop, :continue] ->
+        {:error, {:invalid_tool_denial_policy, denial}}
+
+      scope == :call and field(policy, :execution) != :sequential ->
+        {:error, :call_review_requires_sequential_execution}
+
+      denial == :continue and scope != :call ->
+        {:error, :continuation_requires_call_review}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp review_options(policy) do
+    for key <- [:review_scope, :on_denial], value = field(policy, key), not is_nil(value), into: %{}, do: {key, value}
+  end
+
+  defp narrow_review(agent, request) do
+    options = review_options(agent)
+
+    cond do
+      options == %{} and field(agent, :review) in [nil, []] -> review_options(request)
+      field(request, :on_denial) == :stop -> Map.put(options, :on_denial, :stop)
+      true -> options
+    end
   end
 
   # Omit the default from legacy selections and custom Flows.

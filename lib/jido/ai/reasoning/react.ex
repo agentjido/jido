@@ -13,6 +13,11 @@ defmodule Jido.AI.Reasoning.ReAct do
   `tool_policy.execution` to `:sequential` to finish each call before
   starting the next in model order. A request cannot relax this setting.
 
+  For individual decisions set `review_scope: :call` with sequential
+  execution. ReAct stops on denial unless `on_denial: :continue` is set.
+  A denied call then yields a safe result in its original position.
+  A timeout or cancellation always stops the Turn.
+
   ## Prepare the messages for one attempt
 
   The optional Agent function `jido_react_context/2` receives the projected
@@ -70,6 +75,8 @@ defmodule Jido.AI.Reasoning.ReAct do
                 visible: Joi.list(Joi.string()) |> Joi.default([]),
                 hidden: Joi.list(Joi.string()) |> Joi.default([]),
                 review: Joi.list(Joi.string()) |> Joi.default([]),
+                review_scope: Joi.enum([:group, :call]) |> Joi.optional(),
+                on_denial: Joi.enum([:stop, :continue]) |> Joi.optional(),
                 execution: Joi.enum([:parallel, :sequential]) |> Joi.default(:parallel),
                 requirement:
                   Joi.enum([:optional, :required, :disabled])

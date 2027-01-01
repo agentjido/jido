@@ -1171,16 +1171,22 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       end
     end
 
-    @tag :tmp_dir
-    @tag obligation: "jido.ai.react.I11"
-    test "review precedes the saved call guard and a rejected call never executes", c do
+    for policy <- [%{}, %{review_scope: :call, execution: :sequential, on_denial: :continue}] do
+      @tag :tmp_dir
+      @tag obligation: "jido.ai.react.I11"
+      test "review with #{inspect(policy)} precedes the saved guard and a rejected call never executes", c do
+        check_review_guard(c, unquote(Macro.escape(policy)))
+      end
+    end
+
+    defp check_review_guard(c, policy) do
       {_, server, _, _} = start_persisted_agent(c.tmp_dir, "reject-review", [], TicketAgent)
 
       expect(ReqLLM, :generate_text, fn model, context, _ ->
         {:ok, tool_response(model, context, [ticket("review", "abcd")], "review")}
       end)
 
-      request = TicketAgent.request_signal!(%{input: "Check", review_tools: true})
+      request = TicketAgent.request_signal!(%{input: "Check", review_tools: true, tool_policy: policy})
       pending = Server.submit(server, request)
       wait = waiting(server)
       assert {:ok, %{status: :waiting}} = Server.await(pending)

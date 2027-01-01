@@ -39,7 +39,7 @@ model-visible results. It does not own ReAct routing or approval waits.
 ### jido.ai.tools.I3 — Request policy only reduces capability
 
 - **scope:** `Jido.AI.Toolset.select/2`, `narrow_policy/2`, `Jido.AI.RequestPolicy`
-- **must:** Apply Agent policy before the selected root Flow reads the request in direct and live commands. Preserve Agent instructions and limits, and keep review for Agent-reviewed tools that remain visible. Keep sequential execution if either the Agent or the request requires it. Disabling optional tools removes their inherited review. Use the selected Toolset for the model context and provider options. Reject unknown tool names.
+- **must:** Apply Agent policy before the selected root Flow reads the request in direct and live commands. Preserve Agent instructions and limits, and keep review for Agent-reviewed tools that remain visible. Keep sequential execution if either the Agent or the request requires it. A request cannot relax the Agent review scope or change terminal denial to continuation. Disabling optional tools removes their inherited review. Use the selected Toolset for the model context and provider options. Reject unknown tool names.
 - **kind:** security
 - **status:** active
 

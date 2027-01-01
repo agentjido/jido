@@ -20,7 +20,16 @@ defmodule Jido.AI.RequestPolicy do
   alias Jido.Joi
 
   @policy_fields [:instructions, :review_tools, :tool_policy, :limits]
-  @neutral_tool_policy %{execution: :parallel, visible: [], hidden: [], review: [], requirement: :optional, reason: nil}
+  @neutral_tool_policy %{
+    review_scope: :group,
+    on_denial: :stop,
+    execution: :parallel,
+    visible: [],
+    hidden: [],
+    review: [],
+    requirement: :optional,
+    reason: nil
+  }
 
   @limit_params %{
     model_calls: :max_model_calls,
@@ -135,6 +144,23 @@ defmodule Jido.AI.RequestPolicy do
 
   defp keep_review(params, %{review_tools: true}), do: Map.put(params, :review_tools, true)
   defp keep_review(params, _defaults), do: params
+
+  # Keep review-all terminal and grouped unless the Agent opted into individual review.
+  # Leave invalid values for Flow validation and omit unused fields on custom Flows.
+  defp narrow_tool_policy(%{tool_policy: policy} = params, %{review_tools: true} = defaults) when is_map(policy) do
+    policy =
+      if get_in(defaults, [:tool_policy, :review_scope]) == :call do
+        policy
+      else
+        Map.reject(policy, fn
+          {key, :call} when key in [:review_scope, "review_scope"] -> true
+          {key, :continue} when key in [:on_denial, "on_denial"] -> true
+          _ -> false
+        end)
+      end
+
+    narrow_tool_policy(%{params | tool_policy: policy}, Map.delete(defaults, :review_tools))
+  end
 
   defp narrow_tool_policy(params, %{tool_policy: agent_policy}) do
     Map.put(params, :tool_policy, Toolset.narrow_policy(agent_policy, map_field(params, :tool_policy)))

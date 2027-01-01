@@ -142,7 +142,7 @@ pending =
 
 ## Tell the reviewer
 
-The model call runs, and it requests the tool. A batch waits as one unit if any of its calls needs review. The Flow then publishes `jido.ai.review.requested` to the `:jido_ai_dispatch` target and opens the wait.
+The model call runs, and it requests the tool. By default, a batch waits as one unit if any of its calls needs review. The Flow then publishes `jido.ai.review.requested` to the `:jido_ai_dispatch` target and opens the wait.
 
 Durable Turn context must be portable, so the target is a registered name, not a PID. With a PID target, `await/2` returns a `Jido.Error.ValidationError` with the code `:non_portable_term`, and the request does not run.
 
@@ -221,7 +221,7 @@ session = Jido.AgentServer.snapshot(server).agent.state.session
 
 ## Deny a call
 
-A denial ends the request as `:blocked` with reason code `:review`. The tool does not run, and the model is not called again. An unanswered wait does the same with the reason `"tool review expired"` when the 5 minutes pass.
+By default, a denial ends the request as `:blocked` with reason code `:review`. The tool does not run, and the model is not called again. An unanswered wait does the same with the reason `"tool review expired"` when the 5 minutes pass.
 
 ```elixir
 pending =
@@ -252,6 +252,30 @@ Process.unregister(:billing_reviews)
 Messages from a request that ends `:blocked` stay out of later model context. See [Thread Projection](thread-projection.md).
 
 The review timer is separate from `limits.elapsed_ms`. Time in review counts against the original Turn deadline, including time while the Agent is offline. After approval, ReAct records the decision and checks the remaining time, token and cost budgets. An exhausted budget blocks the request with `:limits` before the tools run.
+
+## Review individual calls
+
+Use this policy when a single response contains independent reads and sensitive edits.
+
+```elixir
+%{
+  execution: :sequential,
+  review: ["edit_file"],
+  review_scope: :call,
+  on_denial: :continue
+}
+```
+
+Set these fields in the Agent's `tool_policy` block to enforce this policy for all requests. Use a tool name from the Agent's visible Toolset. `review_scope: :call` requires sequential execution. The default is `:group`. The default `on_denial` is `:stop`. A request cannot relax an Agent's review requirements. It can ask to stop on denial.
+
+ReAct validates the full batch before it starts. It runs permitted calls in order and waits before each reviewed call. For a read, edit and second read, the first read completes before the edit prompt appears. A decision can return `:waiting` again. Fetch the new wait before the next decision.
+
+1. Authenticate the reviewer in the host. Show the single entry in `review.tool_calls` with the exact diff and resource revision. Check the revision again when applying the edit.
+2. Get the matching option from the current wait. Copy its full `match` into the Signal. It contains the request, run and review IDs, the one-based `tool_round`, zero-based `position` and `tool_call_id`. Keep these values across restart. A match identifies the decision. It does not grant permission.
+3. On approval the normal guards and receipt checks still apply. With `:continue`, explicit human denial skips the tool. The next model call receives a non-retryable `tool_review_denied` error in the original position. The reviewer's note stays out of model context. The skipped call counts toward call and error limits. The batch counts as one round.
+4. Cancellation, expiry or an exhausted budget stops new work. Calls already completed before a later denial or timeout can have external effects. The host must handle those effects.
+
+The Agent keeps each review decision in the Thread. Observe `review.status == :denied` and `execution_status == :skipped` on the refused tool attempt. Use `jido_ai_review_dispatch` for sensitive details when an output guard is active.
 
 ## Survive a restart
 

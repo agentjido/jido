@@ -43,7 +43,7 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I3 — Approval precedes reviewed execution
 
 - **scope:** `Jido.AI.Reasoning.ReAct.ToolReview`, review Actions
-- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer.
+- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer. In per-call mode, wait in sequence and bind the decision to the request, run, review, round, position and provider ID, including across restart. Only explicit denial with continuation enabled can substitute a refusal for a reviewed call.
 - **kind:** ordering
 - **status:** active
 
@@ -64,7 +64,7 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I6 — One durable observation per tool attempt
 
 - **scope:** `Jido.AI.Reasoning.ReAct.Actions.RecordToolResults`
-- **must:** Append one versioned `ai_tool_attempt` record for each executed or skipped call with identity, input, status, bounded output, content parts, error, timing, effects count, round, and review state.
+- **must:** Append one versioned `ai_tool_attempt` record for each executed or skipped call with identity, input, status, bounded output, content parts, error, timing, effects count, round, and review state. Record human refusal as skipped and denied, retain its position, count it once, and exclude private reviewer text from model context.
 - **kind:** persisted-format
 - **status:** active
 

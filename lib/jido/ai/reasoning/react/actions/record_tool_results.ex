@@ -67,14 +67,27 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
         turn
         | session: Jido.Session.encode(session),
           model_attempt: 0,
-          tool_rounds: turn.tool_rounds + 1,
           tool_call_count: turn.tool_call_count + length(results),
           tool_error_count: turn.tool_error_count + errors,
-          tool_attempts: turn.tool_attempts ++ attempts,
-          model_outcome: nil
+          tool_attempts: turn.tool_attempts ++ attempts
       }
 
-      {:ok, %{turn: next_turn}}
+      {:ok, %{turn: advance(next_turn)}}
+    end
+  end
+
+  @doc false
+  @spec more_calls?(map()) :: boolean()
+  def more_calls?(%{tool_position: position} = turn), do: position + 1 < length(turn.model_outcome.tool_calls)
+  def more_calls?(_turn), do: false
+
+  defp advance(turn) do
+    turn = Map.delete(turn, :review_denied_at_ms)
+
+    if more_calls?(turn) do
+      %{turn | tool_position: turn.tool_position + 1}
+    else
+      Map.delete(%{turn | model_outcome: nil, tool_rounds: turn.tool_rounds + 1}, :tool_position)
     end
   end
 
@@ -136,6 +149,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
         attempt
     end
   end
+
+  defp review(%{review_denied_at_ms: _}, _name), do: %{required: true, status: :denied}
 
   defp review(turn, name) do
     required = name in Map.get(turn, :review_tools, [])
