@@ -50,7 +50,7 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I5 — Portable model errors and contexts
 
 - **scope:** `Jido.AI.Context`, `Jido.AI.Context.Snapshot`, `Jido.AI.Context.Explanation`, model outcomes
-- **must:** Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Keep optional explanations bounded. Report projection decisions, named operations and unavailable details without copying messages or raw references. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
+- **must:** Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Keep optional explanations bounded. Report projection decisions, the current call's named operations and unavailable details without copying messages or raw references. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
 - **kind:** security
 - **status:** active
 

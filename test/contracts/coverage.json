@@ -2565,7 +2565,7 @@
         "jido.ai.model_execution.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 14,
+          "passing": 15,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2576,6 +2576,7 @@
             "test a transform that drops message provenance leaves change details unavailable",
             "test budget helpers report each configured limit and remaining request time",
             "test budgets check elapsed time, tokens, and provider-reported cost",
+            "test custom and old operation IDs do not displace the current transforms",
             "test model admission returns one stable outcome when a request budget is spent",
             "test recording and replay report different stages for the same response",
             "test reports only the shortened read, retains the latest after denial and leaves both in the Thread",
@@ -2644,7 +2645,7 @@
         "jido.ai.model_execution.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 31,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2656,6 +2657,7 @@
             "test a streaming client failure is still an invocation",
             "test a transform that drops message provenance leaves change details unavailable",
             "test applies a generic transformation once and sends the exact ReqLLM request",
+            "test custom and old operation IDs do not displace the current transforms",
             "test model errors keep stable categories, retryability, and safe messages",
             "test multimodal input reaches ReqLLM as content parts",
             "test multimodal input validates existing content part structs",
@@ -2701,7 +2703,7 @@
         "jido.ai.model_execution.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 12,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2710,6 +2712,7 @@
             "test a local budget stop reports the projection without claiming preparation",
             "test a streaming client failure is still an invocation",
             "test a transform that drops message provenance leaves change details unavailable",
+            "test custom and old operation IDs do not displace the current transforms",
             "test one attempt ID links model boundaries, ReqLLM and the normalized outcome",
             "test recording and replay report different stages for the same response",
             "test reports only the shortened read, retains the latest after denial and leaves both in the Thread",

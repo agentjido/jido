@@ -45,6 +45,7 @@ defmodule Jido.AI.Context.Explanation do
 
       %{
         invoked: :atomics.new(1, []),
+        react_context: turn[:react_context],
         meta: %{
           agent_id: identifier(context[:agent_id]),
           turn_id: identifier(context[:turn_id]),
@@ -111,7 +112,7 @@ defmodule Jido.AI.Context.Explanation do
         request_digest: prepared && prepared.digest,
         projected: before.summary,
         prepared: final && final.summary,
-        operations: operations(prepared),
+        operations: operations(prepared, observer),
         details: details(decisions, entries),
         entry_count: length(entries),
         entries: select(entries)
@@ -151,13 +152,14 @@ defmodule Jido.AI.Context.Explanation do
 
   defp inventory(context) do
     messages = context.request.context.messages
-    grouped = Enum.group_by(messages, &source/1)
 
-    bytes =
-      Enum.reduce(messages, %{}, fn message, totals ->
-        size = size(message)
-        Map.update(totals, role(message), size, &(&1 + size))
+    {rows, bytes} =
+      Enum.map_reduce(messages, %{}, fn message, totals ->
+        size = :erlang.external_size(Map.delete(message, :metadata))
+        {{message, size}, Map.update(totals, role(message), size, &(&1 + size))}
       end)
+
+    grouped = Enum.group_by(rows, fn {message, _} -> source(message) end)
 
     %{
       messages: grouped,
@@ -172,8 +174,6 @@ defmodule Jido.AI.Context.Explanation do
   defp role(%{role: role}) when role in [:system, :user, :assistant, :tool, :developer], do: role
   defp role(_), do: :other
 
-  defp size(message), do: :erlang.external_size(Map.delete(message, :metadata))
-
   defp entry(decision, before, final) do
     key = {decision.seq, decision.entry_id}
     original = Map.get(before.messages, key)
@@ -184,9 +184,9 @@ defmodule Jido.AI.Context.Explanation do
       state: if(decision.state in [:included, :excluded], do: decision.state, else: :unknown),
       reason: if(decision.reason in @reasons, do: decision.reason, else: :unknown),
       change: change(decision.state, original, current, before, final),
-      role: single(original, &role/1),
-      before_bytes: single(original, &size/1),
-      after_bytes: single(current, &size/1)
+      role: single(original, fn {msg, _} -> role(msg) end),
+      before_bytes: single(original, &elem(&1, 1)),
+      after_bytes: single(current, &elem(&1, 1))
     }
   end
 
@@ -194,28 +194,29 @@ defmodule Jido.AI.Context.Explanation do
   defp single(_, _), do: nil
 
   defp change(:excluded, _, _, _, _), do: :excluded
+  defp change(state, _, _, _, _) when state != :included, do: :unavailable
   defp change(_, _, _, _, nil), do: :unavailable
   defp change(_, [message], [message], _, _), do: :unchanged
-  defp change(_, [left], [right], _, _), do: if(size(right) < size(left), do: :shortened, else: :changed)
+  defp change(_, [{_, left}], [{_, right}], _, _), do: if(right < left, do: :shortened, else: :changed)
   defp change(_, [_], nil, before, final) when final.anonymous == before.anonymous, do: :removed
   defp change(_, _, _, _, _), do: :unavailable
 
   defp details(nil, _), do: :unavailable
   defp details(_, entries), do: if(Enum.any?(entries, &(&1.change == :unavailable)), do: :partial, else: :complete)
 
-  defp operations(nil), do: []
+  defp operations(nil, _), do: []
 
-  defp operations(prepared) do
-    for {key, %{before_digest: left, after_digest: right}} <- prepared.operations, name = operation(key), name != nil do
+  defp operations(prepared, observer) do
+    call = observer.identity.model_call
+    module = observer.react_context
+    keys = [{"model-request", "model-request:#{call}"}]
+    keys = if module, do: [{"react-context", "react-context:#{inspect(module)}:#{call}"} | keys], else: keys
+
+    for {name, key} <- keys,
+        %{before_digest: left, after_digest: right} <- [Map.get(prepared.operations, key)] do
       %{name: name, changed: left != right}
     end
-    |> Enum.sort_by(& &1.name, :desc)
-    |> Enum.take(2)
   end
-
-  defp operation("react-context:" <> _), do: "react-context"
-  defp operation("model-request:" <> _), do: "model-request"
-  defp operation(_), do: nil
 
   defp select(entries) do
     {changes, rest} =

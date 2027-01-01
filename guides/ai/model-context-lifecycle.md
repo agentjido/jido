@@ -275,7 +275,7 @@ describe the proposed call and the attempt on the selected model. Count
 prepared request digest. Both the digest and `prepared` are absent
 (`nil`) at the projected stage. Each available summary gives the message
 count and `bytes_by_role`. Sizes use the Erlang external size of each
-message without its metadata. Use them for local comparisons. Provider
+message without its metadata. Use them for local comparisons. Message lengths can reveal information about the source. Restrict the reports to people authorized to inspect that Turn. Provider
 wire size and token usage can differ.
 
 `entries` retains the Thread sequence, projection state and reason. A

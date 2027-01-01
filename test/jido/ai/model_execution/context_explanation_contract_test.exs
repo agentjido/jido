@@ -251,6 +251,30 @@ defmodule Jido.AI.ModelExecution.ContextExplanationContractTest do
     refute JSON.encode!(record) =~ "secret-"
   end
 
+  test "custom and old operation IDs do not displace the current transforms" do
+    observer = Explanation.start(%{model_calls: 1, react_context: FileAgent}, %{}, "attempt")
+    decision = %{seq: 1, entry_id: "private-id", state: :future, reason: :custom}
+    projection = %{metadata: %{projection: %{decisions: [decision]}}, request: %{context: %{messages: []}}}
+    change = %{before_digest: "a", after_digest: "b"}
+    unchanged = %{before_digest: "a", after_digest: "a"}
+
+    operations = %{
+      "react-context:secret:2" => unchanged,
+      "react-context:#{inspect(FileAgent)}:1" => unchanged,
+      "react-context:#{inspect(FileAgent)}:2" => change,
+      "model-request:custom" => change,
+      "model-request:2" => unchanged
+    }
+
+    prepared = Map.merge(projection, %{operations: operations, digest: "request"})
+    Explanation.observe(observer, projection, prepared, fn -> {{:ok, :recorded}, nil} end)
+    assert_received {:explanation, %{explanation: report}}
+    assert [%{name: "react-context", changed: true}, %{name: "model-request", changed: false}] = report.operations
+    assert [%{state: :unknown, change: :unavailable}] = report.entries
+    assert report.details == :partial
+    refute JSON.encode!(report) =~ "secret"
+  end
+
   test "a large Thread has a bounded, explicitly truncated report" do
     session =
       Enum.reduce(1..128, Jido.Session.new(), fn i, acc ->
