@@ -3,6 +3,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview do
   @moduledoc "Turns a durable wait result into an explicit graph decision."
 
   alias Jido.AI.{Budget, Reasoning.Result, Thread.Projection}
+  alias Jido.AI.Reasoning.ReAct.Actions.RequestToolReview
 
   use Jido.Action,
     id: "jido.ai/reasoning/react/actions/resolve-tool-review",
@@ -17,6 +18,8 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview do
     status = review_status(decision.selected)
     at = System.system_time(:millisecond)
 
+    identity = review_identity(turn)
+
     session =
       Projection.observe(
         Jido.Session.decode!(turn.session),
@@ -27,8 +30,9 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview do
           selected: decision.selected,
           review_id: turn.review_id,
           decision: decision_payload(decision)
-        },
-        %{review_id: turn.review_id, request_id: turn.request_id, run_id: turn.run_id},
+        }
+        |> Map.merge(Map.take(identity, [:position, :tool_round, :tool_call_id])),
+        identity,
         at
       )
 
@@ -36,19 +40,31 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview do
 
     case status do
       :approved ->
-        case Budget.resources(turn) do
-          :ok ->
-            {:ok, %{kind: :tools, input: %{turn: turn, routes: routes}, target: Map.fetch!(routes, :tools)}}
+        continue(turn, routes)
 
-          {:error, _budget, reason} ->
-            {:ok, complete(turn, :limits, reason)}
-        end
+      :denied when is_map_key(turn, :tool_position) and turn.tool_selection.on_denial == :continue ->
+        continue(Map.put(turn, :review_denied_at_ms, at), routes)
 
       :denied ->
         {:ok, complete(turn, :review, "tool use was denied")}
 
       :expired ->
         {:ok, complete(turn, :review, "tool review expired")}
+    end
+  end
+
+  defp review_identity(%{tool_position: _} = turn), do: RequestToolReview.identity(turn)
+
+  defp review_identity(turn),
+    do: %{review_id: turn.review_id, request_id: turn.request_id, run_id: turn.run_id}
+
+  defp continue(turn, routes) do
+    case Budget.resources(turn) do
+      :ok ->
+        {:ok, %{kind: :tools, input: %{turn: turn, routes: routes}, target: Map.fetch!(routes, :tools)}}
+
+      {:error, _budget, reason} ->
+        {:ok, complete(turn, :limits, reason)}
     end
   end
 

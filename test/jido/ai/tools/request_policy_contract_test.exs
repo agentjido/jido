@@ -196,6 +196,46 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
 
   describe "a request against Agent review" do
     @tag obligation: "jido.ai.tools.I3"
+    test "review_tools preserves custom input shape and rejects invalid tool policies" do
+      params = %{input: "go", review_tools: true}
+      assert RequestPolicy.narrow(params, %{review_tools: true}, %{}) == params
+
+      for invalid <- [42, %{review_scope: :none}, %{on_denial: :allow}] do
+        assert {:error, _} = ReviewAllAgent.preflight(%{input: "go", tool_policy: invalid})
+      end
+    end
+
+    @tag obligation: "jido.ai.tools.I3"
+    test "cannot relax an Agent's review or denial policy" do
+      continuing = %{execution: :sequential, review_scope: :call, on_denial: :continue}
+
+      for agent <- [ReviewedAgent, ReviewAllAgent] do
+        assert {:ok, %{params: %{tool_policy: policy}}} = agent.preflight(%{input: "go", tool_policy: continuing})
+        assert Map.get(policy, :review_scope, :group) == :group
+        assert Map.get(policy, :on_denial, :stop) == :stop
+      end
+
+      mandatory = Map.put(continuing, :review, ["add"])
+
+      assert %{review_scope: :call, on_denial: :continue, execution: :sequential} =
+               Toolset.narrow_policy(mandatory, %{review_scope: :group, execution: :parallel})
+
+      assert %{on_denial: :stop} = Toolset.narrow_policy(mandatory, %{on_denial: :stop})
+      terminal = Map.delete(mandatory, :on_denial)
+      refute Map.has_key?(Toolset.narrow_policy(terminal, continuing), :on_denial)
+    end
+
+    @tag obligation: "jido.ai.tools.I3"
+    test "rejects ambiguous review configurations before any dispatch" do
+      assert {:error, :call_review_requires_sequential_execution} = Toolset.select([Tools.Add], %{review_scope: :call})
+      assert {:error, :continuation_requires_call_review} = Toolset.select([Tools.Add], %{on_denial: :continue})
+
+      for invalid <- [%{on_denial: :skip}, %{review_scope: :tool}] do
+        assert {:error, _} = OpenAgent.preflight(%{input: "go", tool_policy: invalid})
+      end
+    end
+
+    @tag obligation: "jido.ai.tools.I3"
     test "can disable optional tools with inherited review" do
       policy = %{requirement: :disabled}
 

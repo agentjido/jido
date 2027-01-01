@@ -9,7 +9,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
     id: "jido.ai/reasoning/react/actions/request-tool-review",
     vsn: 1,
     name: "jido_ai_react_request_tool_review",
-    description: "Request approval for one tool group",
+    description: "Request approval for one tool call or group",
     schema: Joi.map(),
     output_schema: Joi.map()
 
@@ -23,7 +23,9 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
   def run(%{turn: turn}, context) do
     at = System.system_time(:millisecond)
     session = Jido.Session.decode!(turn.session)
-    review_id = "review:#{turn.run_id}:#{turn.tool_rounds + 1}"
+    %{review_id: review_id} = identity = identity(turn)
+    details = Map.take(identity, [:position, :tool_round, :tool_call_id])
+    calls = selected_calls(turn)
     expires_at_ms = at + @window_ms
 
     data = %{
@@ -36,10 +38,10 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
       expires_at_ms: expires_at_ms,
       options: [:approved, :denied],
       policy_reason: Map.get(turn.tool_selection, :reason) || "tool review required",
-      tool_calls: turn.model_outcome.tool_calls
+      tool_calls: calls
     }
 
-    _result = dispatch_review_signal(context, data, Guards.output?(turn))
+    _result = dispatch_review_signal(context, Map.merge(data, details), Guards.output?(turn))
 
     next_session =
       Projection.observe(
@@ -52,20 +54,47 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RequestToolReview do
           expires_at_ms: expires_at_ms,
           options: [:approved, :denied],
           policy_reason: data.policy_reason,
-          tool_calls: turn.model_outcome.tool_calls
-        },
-        %{review_id: review_id, request_id: turn.request_id, run_id: turn.run_id},
+          tool_calls: calls
+        }
+        |> Map.merge(details),
+        identity,
         at
       )
 
     {:ok, %{turn: %{turn | review_id: review_id, session: Jido.Session.encode(next_session)}}}
   end
 
+  @doc false
+  @spec identity(map()) :: map()
+  def identity(turn) do
+    round = turn.tool_rounds + 1
+    id = "review:#{turn.run_id}:#{round}"
+    identity = %{review_id: id, request_id: turn.request_id, run_id: turn.run_id}
+
+    case turn do
+      %{tool_position: position} ->
+        [call] = selected_calls(turn)
+
+        Map.merge(identity, %{
+          review_id: "#{id}:#{position}",
+          tool_round: round,
+          position: position,
+          tool_call_id: call.id
+        })
+
+      _ ->
+        identity
+    end
+  end
+
+  defp selected_calls(%{tool_position: position} = turn), do: [Enum.fetch!(turn.model_outcome.tool_calls, position)]
+  defp selected_calls(turn), do: turn.model_outcome.tool_calls
+
   defp dispatch_review_signal(context, data, guarded?) do
     {dispatch, data} =
       if guarded? do
         case Map.get(context, :jido_ai_review_dispatch) do
-          nil -> {Map.get(context, :jido_ai_dispatch), Map.drop(data, [:tool_calls, :policy_reason])}
+          nil -> {Map.get(context, :jido_ai_dispatch), Map.drop(data, [:tool_calls, :policy_reason, :tool_call_id])}
           reviewer -> {reviewer, data}
         end
       else
