@@ -3,7 +3,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
   @moduledoc "Executes one resolved tool and returns a timed observation envelope."
 
   alias Jido.AI.Reasoning.ReAct.Guards
-  alias Jido.AI.{ToolResult, ToolSource}
+  alias Jido.AI.{Budget, ToolResult, ToolSource}
 
   use Jido.Action,
     id: "jido.ai/reasoning/react/actions/execute-tool",
@@ -14,7 +14,17 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
     output_schema: Joi.map()
 
   @impl Jido.Action
-  def run(%{call: call} = params, context) do
+  def run(%{sequential_budget: budget} = params, context) do
+    # A preceding call can consume the rest of the round's time.
+    case Budget.resources(budget) do
+      :ok -> run_call(params, context)
+      {:error, :elapsed_ms, _} -> {:ok, %{budget_exhausted: true}}
+    end
+  end
+
+  def run(params, context), do: run_call(params, context)
+
+  defp run_call(%{call: call} = params, context) do
     recorder = Jido.Exec.Runtime.tool_recorder()
     execute = fn -> observe(call, Map.put(context, :jido_tool_call_id, call.id)) end
 
@@ -29,6 +39,9 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
       end
 
     case result do
+      {:ok, {%{guard_failure: stage}, _}} when is_map_key(params, :sequential_budget) ->
+        {:error, {:tool_guard_failed, stage}}
+
       {:ok, {observation, effects}} ->
         # A replay can receive a new provider ID for the same validated call.
         observation = put_in(observation.call.id, call.id)

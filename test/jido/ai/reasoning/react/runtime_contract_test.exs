@@ -1070,8 +1070,14 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   describe "recoverable tool rejection" do
     setup :register_ticket
 
-    @tag obligation: "jido.ai.react.I11"
-    test "a mixed batch returns ordered safe errors and a corrected call runs once" do
+    for policy <- [%{}, %{execution: :sequential}] do
+      @tag obligation: "jido.ai.react.I11"
+      test "a mixed batch with #{inspect(policy)} returns ordered safe errors and a corrected call runs once" do
+        check_mixed_batch(unquote(Macro.escape(policy)))
+      end
+    end
+
+    defp check_mixed_batch(policy) do
       handler = make_ref()
 
       :ok =
@@ -1113,7 +1119,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       end)
 
       agent = TicketAgent.instantiate!(id: "mixed")
-      assert {:ok, reply, agent} = run_as(TicketAgent, agent, %{input: "Use the reference"})
+      assert {:ok, reply, agent} = run_as(TicketAgent, agent, %{input: "Use the reference", tool_policy: policy})
       assert %{status: :completed, tool_calls: 5, tool_errors: 3, retries: 0} = reply
       assert Enum.map(reply.tool_attempts, & &1.tool_call_id) == ~w(a b c d fixed)
       assert Enum.all?(reply.tool_attempts, &(&1.tool_name == "ticket"))
@@ -1165,16 +1171,22 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       end
     end
 
-    @tag :tmp_dir
-    @tag obligation: "jido.ai.react.I11"
-    test "review precedes the saved call guard and a rejected call never executes", c do
+    for policy <- [%{}, %{review_scope: :call, execution: :sequential, on_denial: :continue}] do
+      @tag :tmp_dir
+      @tag obligation: "jido.ai.react.I11"
+      test "review with #{inspect(policy)} precedes the saved guard and a rejected call never executes", c do
+        check_review_guard(c, unquote(Macro.escape(policy)))
+      end
+    end
+
+    defp check_review_guard(c, policy) do
       {_, server, _, _} = start_persisted_agent(c.tmp_dir, "reject-review", [], TicketAgent)
 
       expect(ReqLLM, :generate_text, fn model, context, _ ->
         {:ok, tool_response(model, context, [ticket("review", "abcd")], "review")}
       end)
 
-      request = TicketAgent.request_signal!(%{input: "Check", review_tools: true})
+      request = TicketAgent.request_signal!(%{input: "Check", review_tools: true, tool_policy: policy})
       pending = Server.submit(server, request)
       wait = waiting(server)
       assert {:ok, %{status: :waiting}} = Server.await(pending)
@@ -1269,13 +1281,16 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
     @tag obligation: "jido.ai.react.I11"
     test "errors, invalid decisions, crashes and effects stop the turn" do
-      for ref <- ~w(invalid-input invalid-output fail bad crash effect) do
+      for ref <- ~w(invalid-input invalid-output fail bad crash effect), policy <- [%{}, %{execution: :sequential}] do
+        calls = [ticket("terminal", ref)]
+        calls = if policy[:execution], do: calls ++ [ticket("later", "send")], else: calls
+
         expect(ReqLLM, :generate_text, fn model, context, _ ->
-          {:ok, tool_response(model, context, [ticket("terminal", ref)], "terminal")}
+          {:ok, tool_response(model, context, calls, "terminal")}
         end)
 
         agent = TicketAgent.instantiate!(id: "terminal-#{ref}")
-        assert {:error, error} = run_as(TicketAgent, agent, %{input: "Check"})
+        assert {:error, error} = run_as(TicketAgent, agent, %{input: "Check", tool_policy: policy})
         assert inspect(error) =~ "tool_guard_failed"
         refute inspect(error) =~ "private-crash"
         refute_received {:ran, _}

@@ -25,8 +25,9 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
   @spec build(map(), map(), keyword()) :: {:ok, Jido.Flow.t()} | {:error, term()}
   def build(turn, context, opts \\ [])
       when is_map(turn) and is_map(context) and is_list(opts) do
-    with {:ok, calls} <- resolve_calls(turn.tools, turn.model_outcome.tool_calls),
-         :ok <- Telemetry.record_tool_calls(context, tool_call_index(calls)) do
+    with {:ok, batch} <- resolve_calls(turn.tools, turn.model_outcome.tool_calls),
+         calls = selected_calls(batch, turn),
+         :ok <- Telemetry.record_tool_calls(context, tool_call_index(batch)) do
       build_flow(
         calls,
         turn,
@@ -35,6 +36,9 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
       )
     end
   end
+
+  defp selected_calls(batch, %{tool_position: position}), do: [Enum.fetch!(batch, position)]
+  defp selected_calls(batch, _turn), do: batch
 
   defp resolve_calls(tools, calls) when is_list(calls) and calls != [] do
     calls
@@ -53,13 +57,14 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
   defp resolve_calls(_tools, calls), do: {:error, {:invalid_tool_calls, calls}}
 
   defp build_flow(calls, turn, continuation, handoff_continuation?) do
-    components = [parallel(calls, turn), record(calls)]
+    {steps, results} = execution(calls, turn)
+    components = steps ++ [record(results)]
 
     {schema, components, output} =
       if continuation do
         {
           Joi.object(%{turn: Joi.any(), routes: Joi.map()}),
-          components ++ [continuation(continuation, handoff_continuation?)],
+          components ++ [continuation(continuation, handoff_continuation?, turn)],
           Ref.result("model")
         }
       else
@@ -76,24 +81,66 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     })
   end
 
-  defp parallel(calls, turn) do
+  # A human refusal is an observation, never an invocation or an execution receipt.
+  defp execution([call], %{review_denied_at_ms: now}) do
+    error = %{type: :tool_review_denied, message: "Tool use was denied", retryable?: false}
+
+    skipped = %{
+      version: 1,
+      call: Map.take(call, [:id, :name, :arguments]),
+      tool: call.tool,
+      outcome: %{status: :error, error: error},
+      execution_status: :skipped,
+      rejection_stage: :review,
+      started_at_ms: now,
+      completed_at_ms: now,
+      duration_ms: 0,
+      effects_count: 0
+    }
+
+    {[], [result(call, %{status: :ok, value: skipped})]}
+  end
+
+  defp execution(calls, turn) do
     guards = Map.take(Map.get(turn, :react_guards, %{}), [:tool_call, :tool_result])
 
-    %{
-      kind: :parallel,
-      name: "tools",
-      on_error: :collect_errors,
-      actions:
-        calls
-        |> Enum.with_index()
-        |> Enum.map(fn {call, index} ->
-          %{
-            name: action_name(index),
-            action: ExecuteTool,
-            params: Map.put(receipt_params(turn, index), :call, execution_call(call, guards))
-          }
-        end)
-    }
+    actions =
+      Enum.with_index(calls, fn call, index ->
+        %{
+          name: action_name(Map.get(turn, :tool_position, index)),
+          action: ExecuteTool,
+          params:
+            Map.put(receipt_params(turn, Map.get(turn, :tool_position, index)), :call, execution_call(call, guards))
+        }
+      end)
+
+    schedule(actions, calls, turn)
+  end
+
+  defp schedule(actions, calls, %{tool_selection: %{execution: :sequential}} = turn) do
+    budget = Map.take(turn, [:started_at_ms, :max_elapsed_ms])
+    # Explicit edges preserve order at any host concurrency, including on a resumed graph.
+    steps =
+      Enum.with_index(actions, fn action, index ->
+        needs = if index == 0, do: [], else: [action_name(index - 1)]
+
+        action
+        |> Map.merge(%{kind: :step, needs: needs})
+        |> put_in([:params, :sequential_budget], budget)
+      end)
+
+    results =
+      Enum.zip_with(calls, actions, fn call, action ->
+        result(call, %{status: :ok, value: Ref.result(action.name)})
+      end)
+
+    {steps, results}
+  end
+
+  defp schedule(actions, calls, _turn) do
+    group = %{kind: :parallel, name: "tools", on_error: :collect_errors, actions: actions}
+    results = Enum.with_index(calls, fn call, index -> result(call, Ref.result("tools", [index])) end)
+    {[group], results}
   end
 
   defp execution_call(call, guards) do
@@ -106,19 +153,19 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
 
   defp receipt_params(_turn, _index), do: %{}
 
-  defp record(calls) do
+  defp record(results) do
     %{
       kind: :step,
       name: "record",
       action: RecordToolResults,
       params: %{
         turn: Ref.input(:turn),
-        results: result_refs(calls)
+        results: results
       }
     }
   end
 
-  defp continuation(target, false) do
+  defp continuation(target, false, _turn) do
     %{
       kind: :subflow,
       name: "model",
@@ -127,26 +174,22 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     }
   end
 
-  defp continuation(target, true) do
+  defp continuation(target, true, turn) do
+    kind = if RecordToolResults.more_calls?(turn), do: :review, else: :model
+
     %{
       kind: :handoff,
       name: "model",
       selector: ExpandNext,
       params: %{
-        kind: :model,
+        kind: kind,
         input: %{turn: Ref.result("record", :turn), routes: Ref.input(:routes)},
         target: target
       }
     }
   end
 
-  defp result_refs(calls) do
-    calls
-    |> Enum.with_index()
-    |> Enum.map(fn {call, index} ->
-      %{id: call.id, name: call.name, outcome: Ref.result("tools", [index])}
-    end)
-  end
+  defp result(call, outcome), do: %{id: call.id, name: call.name, outcome: outcome}
 
   defp tool_call_index(calls) do
     calls
