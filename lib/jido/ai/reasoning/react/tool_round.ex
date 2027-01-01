@@ -92,7 +92,8 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     schedule(actions, calls, turn)
   end
 
-  defp schedule(actions, calls, %{tool_selection: %{execution: :sequential}}) do
+  defp schedule(actions, calls, %{tool_selection: %{execution: :sequential}} = turn) do
+    budget = Map.take(turn, [:started_at_ms, :max_elapsed_ms])
     # Explicit edges preserve order at any host concurrency, including on a resumed graph.
     steps =
       Enum.with_index(actions, fn action, index ->
@@ -100,7 +101,7 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
 
         action
         |> Map.merge(%{kind: :step, needs: needs})
-        |> put_in([:params, :sequential], true)
+        |> put_in([:params, :sequential_budget], budget)
       end)
 
     results =

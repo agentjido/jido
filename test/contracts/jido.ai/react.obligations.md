@@ -36,7 +36,7 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I2 — Deterministic tool order
 
 - **scope:** ReAct tool-call Flow expansion and result recording
-- **must:** Validate the entire batch before any call starts. By default run independent graph Actions. For sequential execution, finish each Action before the next can start, including after review and recovery. Append results in model order in both modes.
+- **must:** Validate the entire batch before any call starts. By default run independent graph Actions. For sequential execution, finish each Action and recheck the elapsed time before the next can start, including after review and recovery. Append results in model order in both modes.
 - **kind:** ordering
 - **status:** active
 

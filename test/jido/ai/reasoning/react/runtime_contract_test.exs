@@ -1275,13 +1275,16 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
 
     @tag obligation: "jido.ai.react.I11"
     test "errors, invalid decisions, crashes and effects stop the turn" do
-      for ref <- ~w(invalid-input invalid-output fail bad crash effect) do
+      for ref <- ~w(invalid-input invalid-output fail bad crash effect), policy <- [%{}, %{execution: :sequential}] do
+        calls = [ticket("terminal", ref)]
+        calls = if policy[:execution], do: calls ++ [ticket("later", "send")], else: calls
+
         expect(ReqLLM, :generate_text, fn model, context, _ ->
-          {:ok, tool_response(model, context, [ticket("terminal", ref)], "terminal")}
+          {:ok, tool_response(model, context, calls, "terminal")}
         end)
 
         agent = TicketAgent.instantiate!(id: "terminal-#{ref}")
-        assert {:error, error} = run_as(TicketAgent, agent, %{input: "Check"})
+        assert {:error, error} = run_as(TicketAgent, agent, %{input: "Check", tool_policy: policy})
         assert inspect(error) =~ "tool_guard_failed"
         refute inspect(error) =~ "private-crash"
         refute_received {:ran, _}

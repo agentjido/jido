@@ -2859,7 +2859,7 @@
         "jido.ai.react.I1": {
           "failing": 0,
           "kind": "functional",
-          "passing": 57,
+          "passing": 60,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2880,6 +2880,7 @@
             "test a restart inside the ReAct loop reuses the stored tool result",
             "test a retryable provider failure can fall back without becoming a conversation message",
             "test a second request projects the complete committed conversation",
+            "test a slow sequential call cannot start the next tool past the deadline",
             "test a successful tool round starts a new retry budget for the next model round",
             "test a tool Action failure becomes a tool result that the model can repair",
             "test a tool review wait survives restart and resumes the same graph",
@@ -2888,6 +2889,8 @@
             "test a validated structured output tool response completes as a final answer",
             "test an answer over limits.output_chars starts a repair that names the limit",
             "test an answer that stays over limits.output_chars blocks and keeps the attempt text",
+            "test an inner tool exit is recorded and the next call runs with %{execution: :sequential}",
+            "test an inner tool exit is recorded and the next call runs with %{}",
             "test an unconfirmed tool result stops ReAct before the next model call",
             "test cancelling a reviewed batch with %{execution: :sequential} starts no tools",
             "test cancelling a reviewed batch with %{} starts no tools",
@@ -2971,7 +2974,7 @@
         "jido.ai.react.I2": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 52,
+          "passing": 55,
           "status": "active",
           "testable": true,
           "tests": [
@@ -2989,6 +2992,7 @@
             "test a restart inside the ReAct loop reuses the stored tool result",
             "test a retryable provider failure can fall back without becoming a conversation message",
             "test a second request projects the complete committed conversation",
+            "test a slow sequential call cannot start the next tool past the deadline",
             "test a successful tool round starts a new retry budget for the next model round",
             "test a tool Action failure becomes a tool result that the model can repair",
             "test a tool review wait survives restart and resumes the same graph",
@@ -2997,6 +3001,8 @@
             "test a validated structured output tool response completes as a final answer",
             "test an answer over limits.output_chars starts a repair that names the limit",
             "test an answer that stays over limits.output_chars blocks and keeps the attempt text",
+            "test an inner tool exit is recorded and the next call runs with %{execution: :sequential}",
+            "test an inner tool exit is recorded and the next call runs with %{}",
             "test an unconfirmed tool result stops ReAct before the next model call",
             "test cancelling a reviewed batch with %{execution: :sequential} starts no tools",
             "test cancelling a reviewed batch with %{} starts no tools",
@@ -3088,7 +3094,7 @@
         "jido.ai.react.I4": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 55,
+          "passing": 58,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3106,6 +3112,7 @@
             "test a restart inside the ReAct loop reuses the stored tool result",
             "test a retryable provider failure can fall back without becoming a conversation message",
             "test a second request projects the complete committed conversation",
+            "test a slow sequential call cannot start the next tool past the deadline",
             "test a successful tool round starts a new retry budget for the next model round",
             "test a tool Action failure becomes a tool result that the model can repair",
             "test a tool review wait survives restart and resumes the same graph",
@@ -3114,6 +3121,8 @@
             "test a validated structured output tool response completes as a final answer",
             "test an answer over limits.output_chars starts a repair that names the limit",
             "test an answer that stays over limits.output_chars blocks and keeps the attempt text",
+            "test an inner tool exit is recorded and the next call runs with %{execution: :sequential}",
+            "test an inner tool exit is recorded and the next call runs with %{}",
             "test an unconfirmed tool result stops ReAct before the next model call",
             "test cancelling a reviewed batch with %{execution: :sequential} starts no tools",
             "test cancelling a reviewed batch with %{} starts no tools",
@@ -3253,7 +3262,7 @@
         "jido.ai.react.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 57,
+          "passing": 60,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3273,6 +3282,7 @@
             "test a resumed loop can request a second approval and finish",
             "test a retryable provider failure can fall back without becoming a conversation message",
             "test a second request projects the complete committed conversation",
+            "test a slow sequential call cannot start the next tool past the deadline",
             "test a successful tool round starts a new retry budget for the next model round",
             "test a tool Action failure becomes a tool result that the model can repair",
             "test a tool review wait survives restart and resumes the same graph",
@@ -3281,6 +3291,8 @@
             "test a validated structured output tool response completes as a final answer",
             "test an answer over limits.output_chars starts a repair that names the limit",
             "test an answer that stays over limits.output_chars blocks and keeps the attempt text",
+            "test an inner tool exit is recorded and the next call runs with %{execution: :sequential}",
+            "test an inner tool exit is recorded and the next call runs with %{}",
             "test an unconfirmed tool result stops ReAct before the next model call",
             "test cancelling a reviewed batch with %{execution: :sequential} starts no tools",
             "test cancelling a reviewed batch with %{} starts no tools",
