@@ -4,7 +4,7 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
   alias Jido.AI.{Budget, InferenceAttempt, ModelOptions, Toolset, Usage}
   alias Jido.AI.Context, as: AIContext
-  alias Jido.AI.Context.Snapshot
+  alias Jido.AI.Context.{Explanation, Snapshot}
   alias Jido.AI.InferenceClient.Selection
   alias Jido.AI.Reasoning.ReAct.Guards
   alias Jido.Telemetry.AI, as: Telemetry
@@ -20,8 +20,12 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
   @impl Jido.Action
   def run(%{turn: turn, context: model_context} = params, context) do
     case Budget.before_model(turn) do
-      :ok -> call_model(turn, model_context, params, context)
-      {:error, budget, reason} -> budget_outcome(turn, model_context, budget, reason)
+      :ok ->
+        call_model(turn, model_context, params, context)
+
+      {:error, budget, reason} ->
+        Explanation.projected(Explanation.start(turn, context, nil), model_context, budget)
+        budget_outcome(turn, model_context, budget, reason)
     end
   end
 
@@ -45,26 +49,34 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     correlation = Map.merge(agent_context(turn, session), attempt)
     :ok = Telemetry.record_agent_context(context, correlation)
 
+    observer = Explanation.start(turn, context, attempt.model_attempt_id)
+
     with {:ok, tools} <- model_tools(turn, Map.get(params, :tools, true)),
-         {:ok, model_context} <- apply_react_context(model_context, turn),
+         {:ok, transformed} <- apply_react_context(model_context, turn),
          {:ok, prepared_context} <-
-           prepare_context(model_context, turn, attempt.model, tools, started_at, correlation) do
+           prepare_context(transformed, turn, attempt.model, tools, started_at, correlation) do
       :ok = Telemetry.model_context_ready(attempt, System.monotonic_time() - started_monotonic)
 
       {result, req_llm_request_id} =
-        with_request_id(prepared_context.request, &call_attempt(&1, turn, correlation, context, params))
+        Explanation.observe(observer, model_context, prepared_context, fn ->
+          with_request_id(prepared_context.request, &call_attempt(&1, turn, correlation, context, params, observer))
+        end)
 
       case result do
         {:error, {:budget, reason}} ->
-          budget_outcome(turn, model_context, reason, "shared run limit: #{reason}")
+          budget_outcome(turn, transformed, reason, "shared run limit: #{reason}")
 
         _ ->
           normalize(result, turn, attempt, started_at, prepared_context, req_llm_request_id)
       end
+    else
+      error ->
+        Explanation.projected(observer, model_context, nil)
+        error
     end
   end
 
-  defp call_attempt(request, turn, correlation, context, params) do
+  defp call_attempt(request, turn, correlation, context, params, observer) do
     operation = if turn.stream, do: :stream, else: :text
 
     # Bind replay to the same saved reference used by infer/3, including
@@ -72,7 +84,8 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
     attempt = Map.put(request, :inference_binding, inference_binding(turn, context))
 
     InferenceAttempt.call(context, {operation, turn.model_calls + 1}, attempt, fn options ->
-      call_with_telemetry(%{attempt | options: options}, turn, correlation, context, params)
+      invocation = Map.put(%{attempt | options: options}, :observer, observer)
+      call_with_telemetry(invocation, turn, correlation, context, params)
     end)
   end
 
@@ -182,21 +195,25 @@ defmodule Jido.AI.Reasoning.Actions.CallModel do
 
       case request.inference_binding do
         {:ok, ref} ->
-          infer_with_binding(client, operation, args, ref)
+          infer_with_binding(client, operation, args, ref, request.observer)
 
         :missing ->
           {:error, :missing_inference_binding}
 
         :unbound ->
+          Explanation.invoked(request.observer)
           apply(client, operation, args)
       end
     end
   end
 
-  defp infer_with_binding(client, operation, args, ref) do
-    if function_exported?(client, operation, 4),
-      do: apply(client, operation, args ++ [ref]),
-      else: {:error, :unsupported_inference_binding}
+  defp infer_with_binding(client, operation, args, ref, observer) do
+    if function_exported?(client, operation, 4) do
+      Explanation.invoked(observer)
+      apply(client, operation, args ++ [ref])
+    else
+      {:error, :unsupported_inference_binding}
+    end
   end
 
   defp selected_client(context) do

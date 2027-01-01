@@ -220,6 +220,86 @@ true = prepared_record["digest"] == completed_record["digest"]
 
 The digest stays the same across the two stages because `complete/3` does not change the request.
 
+## Inspect one attempt
+
+The default attempt snapshots contain a summary. To get a separate report,
+attach a local `:telemetry` handler before the request. Detach it when
+you finish. For example, a test can forward one Turn's reports to its owner.
+
+```elixir
+defmodule ContextGuide.Observer do
+  def receive_attempt(_event, _measurements, %{turn_id: id, explanation: report}, {id, owner})
+      when is_binary(id) do
+    send(owner, {:model_attempt, report})
+  end
+
+  def receive_attempt(_, _, _, _), do: :ok
+
+  # Supply the authorized Turn ID and run the request inside the callback.
+  def observe(turn_id, run) do
+    handler = make_ref()
+
+    :ok =
+      :telemetry.attach(handler, Jido.AI.Context.Explanation.event(),
+        &__MODULE__.receive_attempt/4, {turn_id, self()})
+
+    try do
+      run.()
+    after
+      :telemetry.detach(handler)
+    end
+  end
+end
+```
+
+The event is `[:jido, :ai, :model, :context_explanation]`. Its metadata
+carries the available `agent_id`, `turn_id`, `trace_id` and `span_id`.
+Check the emitting runtime and partition before you display data. A local
+handler can receive events for other Agents. Keep identifiers opaque, use
+bounded storage and apply the same access rules as for the Turn.
+
+The `explanation` map has `version: 1`. Use `request_id`, `run_id`,
+`model_attempt_id` and the source `thread_rev` to compare attempts.
+A retry gets a new ID. The one-based `model_call` and `model_attempt`
+describe the proposed call and the attempt on the selected model. Count
+`client_invoked: true` to measure real client calls.
+
+| Stage | What Jido observed |
+| --- | --- |
+| `:projected` | Jido selected history but did not prepare a request. A local limit or a failed transform can stop here. |
+| `:prepared` | A request exists. A shared budget or a client configuration error prevented invocation. |
+| `:replayed` | A recording supplied the response or recorded failure. |
+| `:invoked` | Jido called the inference client. This includes streaming and failed calls. It does not prove that a remote service received the request. |
+
+`budget` names a limit when one stopped the call. `request_digest` is the
+prepared request digest. Both the digest and `prepared` are absent
+(`nil`) at the projected stage. Each available summary gives the message
+count and `bytes_by_role`. Sizes use the Erlang external size of each
+message without its metadata. Use them for local comparisons. Message lengths can reveal information about the source. Restrict the reports to people authorized to inspect that Turn. Provider
+wire size and token usage can differ.
+
+`entries` retains the Thread sequence, projection state and reason. A
+failed or blocked request has reason `:request_not_completed`. Other
+reasons include `:incomplete_tool_exchange` and `:outside_context_window`.
+Compare `before_bytes`, `after_bytes` and `change` to see whether the
+transform shortened, changed or removed an included message. A shortened
+message has fewer encoded bytes. The Agent decides which content to
+shorten. The source Thread is unchanged.
+
+`operations` reports the standard names `react-context` and
+`model-request` and whether each changed the context digest. The report
+matches messages by source entry ID and sequence. If a custom transform
+drops that identity or duplicates it, a change can be `:unavailable`.
+Check `details` for `:complete`, `:partial` or `:unavailable`. Never
+infer an empty context from a missing report.
+
+Each report fits within `Jido.AI.Context.Explanation.max_bytes/0` (16 KiB)
+as JSON and as an Erlang external term. It keeps up to 48 entries. Recent
+changes have priority, then recent decisions. Compare `entry_count` with
+the retained entries and check `truncated`. The report contains no prompts,
+tool arguments, results, raw references or provider errors. A host that
+does not subscribe gets the usual snapshots only.
+
 ## Related
 
 - [Thread Projection](thread-projection.md) decides which messages open a context.

@@ -2565,13 +2565,25 @@
         "jido.ai.model_execution.I2": {
           "failing": 0,
           "kind": "functional",
-          "passing": 3,
+          "passing": 15,
           "status": "active",
           "testable": true,
           "tests": [
+            "test a client without a bound callback did not receive the prepared request",
+            "test a large Thread has a bounded, explicitly truncated report",
+            "test a local budget stop reports the projection without claiming preparation",
+            "test a streaming client failure is still an invocation",
+            "test a transform that drops message provenance leaves change details unavailable",
             "test budget helpers report each configured limit and remaining request time",
             "test budgets check elapsed time, tokens, and provider-reported cost",
-            "test model admission returns one stable outcome when a request budget is spent"
+            "test custom and old operation IDs do not displace the current transforms",
+            "test model admission returns one stable outcome when a request budget is spent",
+            "test recording and replay report different stages for the same response",
+            "test reports only the shortened read, retains the latest after denial and leaves both in the Thread",
+            "test retry and shared budget refusal identify the actual client calls",
+            "test the explanation and settled Turn share the same correlation IDs",
+            "test the explanation retains projection reasons and never carries raw references",
+            "test without a subscriber the standard attempt contains only the projection summary"
           ]
         },
         "jido.ai.model_execution.I3": {
@@ -2633,13 +2645,19 @@
         "jido.ai.model_execution.I5": {
           "failing": 0,
           "kind": "security",
-          "passing": 20,
+          "passing": 32,
           "status": "active",
           "testable": true,
           "tests": [
             "test Context enforces an idempotent open, prepared, and completed lifecycle",
             "test ReAct returns a provider-validated structured object",
+            "test a client without a bound callback did not receive the prepared request",
+            "test a large Thread has a bounded, explicitly truncated report",
+            "test a local budget stop reports the projection without claiming preparation",
+            "test a streaming client failure is still an invocation",
+            "test a transform that drops message provenance leaves change details unavailable",
             "test applies a generic transformation once and sends the exact ReqLLM request",
+            "test custom and old operation IDs do not displace the current transforms",
             "test model errors keep stable categories, retryability, and safe messages",
             "test multimodal input reaches ReqLLM as content parts",
             "test multimodal input validates existing content part structs",
@@ -2647,15 +2665,21 @@
             "test one embedding Action accepts one value or a batch",
             "test prepared contexts have a safe portable snapshot for either call mode",
             "test projection explains exclusions and returns a canonical ReqLLM context",
+            "test recording and replay report different stages for the same response",
+            "test reports only the shortened read, retains the latest after denial and leaves both in the Thread",
+            "test retry and shared budget refusal identify the actual client calls",
             "test snapshots expose ReqLLM shape, safe options, response context, and call metadata",
             "test snapshots hash tool schemas and expose full schemas on request",
             "test snapshots keep fallback request and response shapes portable",
             "test snapshots keep tool output only when full content is requested",
             "test snapshots safely expose full, redacted, and invalid result shapes",
             "test the embedding Action returns provider errors",
+            "test the explanation and settled Turn share the same correlation IDs",
+            "test the explanation retains projection reasons and never carries raw references",
             "test the output guard applies the size limit to structured objects",
             "test thread projection preserves ReqLLM tool-call metadata",
             "test thread projection restores rich content and reasoning details",
+            "test without a subscriber the standard attempt contains only the projection summary",
             "test wraps an existing ReqLLM context without thread or reasoning dependencies"
           ]
         },
@@ -2679,11 +2703,23 @@
         "jido.ai.model_execution.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 1,
+          "passing": 13,
           "status": "active",
           "testable": true,
           "tests": [
-            "test one attempt ID links model boundaries, ReqLLM and the normalized outcome"
+            "test a client without a bound callback did not receive the prepared request",
+            "test a large Thread has a bounded, explicitly truncated report",
+            "test a local budget stop reports the projection without claiming preparation",
+            "test a streaming client failure is still an invocation",
+            "test a transform that drops message provenance leaves change details unavailable",
+            "test custom and old operation IDs do not displace the current transforms",
+            "test one attempt ID links model boundaries, ReqLLM and the normalized outcome",
+            "test recording and replay report different stages for the same response",
+            "test reports only the shortened read, retains the latest after denial and leaves both in the Thread",
+            "test retry and shared budget refusal identify the actual client calls",
+            "test the explanation and settled Turn share the same correlation IDs",
+            "test the explanation retains projection reasons and never carries raw references",
+            "test without a subscriber the standard attempt contains only the projection summary"
           ]
         }
       }

@@ -1,7 +1,5 @@
 defmodule Jido.Action.InlineTest do
-  # The lookup test checks the VM-wide atom count. Other async tests can
-  # load modules and change it even outside the inline compiler group.
-  use Covenant.Case, component: "jido.action.inline", async: false
+  use Covenant.Case, component: "jido.action.inline", async: true, group: :inline_compiler
 
   alias Jido.Action.Inline
 
@@ -470,28 +468,37 @@ defmodule Jido.Action.InlineTest do
   test "lookup is inert and unknown paths do not create atoms" do
     owner = unique_owner("Lookup")
 
-    compile_source(owner, """
-    action [host: :test, declaration: "work", role: :action], :callback, params, context: ctx do
-      send(ctx.owner, :inline_work)
-      {:ok, params}
-    end
-    """)
+    modules =
+      compile_source(owner, """
+      action [host: :test, declaration: "work", role: :action], :callback, params, context: ctx do
+        send(ctx.owner, :inline_work)
+        {:ok, params}
+      end
+      """)
 
     target = Inline.target!(owner, path("work"))
     assert {:ok, %{}} = target.validate_params(%{})
     refute_received :inline_work
+    # The VM atom count also includes modules loaded by background processes.
+    # Exercise the compiled owner in a separate VM with no application workers.
+    {^owner, beam} = List.keyfind(modules, owner, 0)
+    {:ok, peer, _} = :peer.start(%{connection: :standard_io, args: [~c"+S", ~c"2"]})
+    on_exit(fn -> :peer.stop(peer) end)
+    assert :ok = :peer.call(peer, :code, :add_paths, [:code.get_path()])
+    assert {:ok, _} = :peer.call(peer, Application, :ensure_all_started, [:elixir])
+    assert {:module, ^owner} = :peer.call(peer, :code, :load_binary, [owner, ~c"inline_compile.ex", beam])
     names = for i <- 1..50, do: "unknown_#{i}_#{System.unique_integer([:positive])}"
 
     lookup = fn ->
       for name <- names,
-          do: assert_raise(ArgumentError, fn -> Inline.target!(owner, path(name)) end)
+          do: assert_raise(ArgumentError, fn -> :peer.call(peer, Inline, :target!, [owner, path(name)]) end)
     end
 
     lookup.()
-    count = :erlang.system_info(:atom_count)
+    count = :peer.call(peer, :erlang, :system_info, [:atom_count])
     for _ <- 1..3, do: lookup.()
-    assert :erlang.system_info(:atom_count) == count
-    for name <- names, do: assert_raise(ArgumentError, fn -> String.to_existing_atom(name) end)
+    assert :peer.call(peer, :erlang, :system_info, [:atom_count]) == count
+    for name <- names, do: assert_raise(ArgumentError, fn -> :peer.call(peer, String, :to_existing_atom, [name]) end)
     assert target.run(%{new: true}, %{owner: self()}) == {:ok, %{new: true}}
     assert_received :inline_work
   end
