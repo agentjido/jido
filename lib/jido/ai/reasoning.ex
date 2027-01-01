@@ -97,6 +97,8 @@ defmodule Jido.AI.Reasoning do
       Map.merge(
         %{
           elapsed_ms: Joi.integer(gte: 1, lte: 3_600_000) |> Joi.default(120_000),
+          input_chars: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
+          input_bytes: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
           input_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
           output_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
           total_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.default(nil),
@@ -110,6 +112,8 @@ defmodule Jido.AI.Reasoning do
       Map.merge(
         %{
           elapsed_ms: 120_000,
+          input_chars: nil,
+          input_bytes: nil,
           input_tokens: nil,
           output_tokens: nil,
           total_tokens: nil,
