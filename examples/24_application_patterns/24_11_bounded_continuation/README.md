@@ -62,3 +62,5 @@ For an archive of completed Turns, see the
 [long-running Agent](../../20_context_and_memory_flows/20_05_long_running_agent/README.md).
 
 Previous [Generated Approval](../24_10_generated_approval/README.md)
+
+Next [Offline Coding Agent](../24_12_coding_agent/README.md)
