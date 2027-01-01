@@ -68,7 +68,7 @@ true = is_boolean(ModelCapabilitiesGuide.ModelCheck.tools_ready?("anthropic:clau
 
 ## Send media input
 
-`input` is a string or a list of content part maps. The input guard accepts a list when a part has text, or a non-empty `url`, `data`, or `file_id`. A string has a 2,000-character limit, and a list has a 2 MB limit on its encoded size. An input of only empty parts is blocked with `"input is empty"`.
+`input` is a string or a list of content part maps. The input guard accepts a list when a part has text, or a non-empty `url`, `data`, or `file_id`. By default, a string has a 2,000-character limit. A list has a 2,000,000-byte limit on its encoded size. An input of only empty parts is blocked with `"input is empty"`.
 
 The next example sends one text part and one image URL to a local client and shows what the model receives.
 
@@ -130,6 +130,42 @@ input = [
   )
 
 %{status: :completed, output: "Parts: text,image_url"} = reply.data
+```
+
+## Input size limits
+
+Set both limits on the Agent when it must accept a long issue or diff. A request can lower an Agent limit. A larger value or `nil` cannot remove it. Omitted options keep the defaults for each input type.
+
+- `input_chars` counts Unicode graphemes with `String.length/1`. For parts, Jido joins the text fields in order without inserting spaces. A grapheme can span two parts. An attachment without text contributes zero characters.
+- `input_bytes` counts UTF-8 bytes for a string. For a list, it counts the bytes in `:erlang.term_to_binary(parts)`, including part structure, inline data and references. It does not fetch linked files.
+- The checks accept an input exactly at the limit. Larger inputs return `:blocked` with reason code `:input` before inference. Empty input and blocked instructions still fail. The provider's `input_tokens` budget and the context window are separate.
+
+```elixir
+defmodule ModelCapabilitiesGuide.CodingAgent do
+  use Jido.AI.Agent, name: "coding_agent"
+
+  ai do
+    reasoning Jido.AI.Reasoning.ReAct do
+      limits do
+        input_chars 32_000
+        input_bytes 2_000_000
+      end
+    end
+  end
+end
+
+coding = ModelCapabilitiesGuide.CodingAgent.instantiate!(id: "coding-1")
+task = "Review this change.\n" <> String.duplicate("+ new line\n", 200)
+true = String.length(task) > 2_000
+
+{:ok, _agent, [%{signal: result}]} =
+  ModelCapabilitiesGuide.CodingAgent.cmd(
+    coding,
+    ModelCapabilitiesGuide.CodingAgent.request_signal!(%{input: task}),
+    context: %{jido_ai_inference_client: ModelCapabilitiesGuide.LocalModel}
+  )
+
+%{status: :completed, model_calls: 1} = result.data
 ```
 
 ## Related

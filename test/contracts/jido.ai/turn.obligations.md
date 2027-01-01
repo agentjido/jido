@@ -45,7 +45,7 @@ model attempt. It does not own strategy-specific routing.
 ### jido.ai.turn.I4 — Unsuccessful requests do not enter later context
 
 - **scope:** input and output guards, finalization, conversation projection
-- **must:** Keep blocked and failed request data available for inspection while excluding their user, assistant, and tool messages from later model context.
+- **must:** Apply the configured text and byte limits before inference in every built-in reasoning Flow. Count graphemes across part boundaries. Keep the original string and part defaults when omitted. Keep blocked and failed request data available for inspection while excluding their user, assistant, and tool messages from later model context.
 - **kind:** security
 - **status:** active
 

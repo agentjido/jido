@@ -141,12 +141,16 @@ Use atom keys for `options` in Elixir. JSON requests can use known ReqLLM option
 | `tool_calls` | 8 | 1 to 64 |
 | `retries` | 1 | 0 to 4 |
 | `elapsed_ms` | 120,000 | 1 to 3,600,000 |
+| `input_chars` | `nil` (2,000 for a string, no text limit for parts) | 1 or more |
+| `input_bytes` | `nil` (2,000,000 for parts, no byte limit for a string) | 1 or more |
 | `input_tokens` | `nil` (no limit) | 1 or more |
 | `output_tokens` | `nil` (no limit) | 1 or more |
 | `total_tokens` | `nil` (no limit) | 1 or more |
 | `total_cost` | `nil` (no limit) | 0 or more |
 | `output_chars` | 32,000 | 1 to 1,000,000 |
 | `tool_output_bytes` | 16,384 | 256 to 1,000,000 |
+
+Use [input size limits](model-capabilities.md#input-size-limits) for local checks before inference. Provider token budgets apply separately.
 
 `output_chars` caps each final answer, and it is the limit to raise for long documents. Raise `options.max_tokens` and `elapsed_ms` with it. See [Output limits](budgets-and-usage.md#output-limits).
 

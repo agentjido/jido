@@ -38,6 +38,8 @@ defmodule Jido.AI.Reasoning.Adaptive do
             Joi.object(
               %{
                 elapsed_ms: Joi.integer(gte: 1, lte: 3_600_000) |> Joi.optional(),
+                input_chars: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.optional(),
+                input_bytes: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.optional(),
                 input_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.optional(),
                 output_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.optional(),
                 total_tokens: Joi.integer(gte: 1) |> Joi.nullable() |> Joi.optional(),

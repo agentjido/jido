@@ -28,6 +28,8 @@ defmodule Jido.AI.RequestPolicy do
     tool_calls: :max_tool_calls,
     retries: :max_retries,
     elapsed_ms: :max_elapsed_ms,
+    input_chars: :max_input_chars,
+    input_bytes: :max_input_bytes,
     input_tokens: :max_input_tokens,
     output_tokens: :max_output_tokens,
     total_tokens: :max_total_tokens,

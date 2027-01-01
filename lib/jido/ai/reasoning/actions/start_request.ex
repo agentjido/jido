@@ -91,6 +91,9 @@ defmodule Jido.AI.Reasoning.Actions.StartRequest do
         tool_attempts: []
       }
 
+      # Leave the legacy Turn shape intact when input limits are omitted.
+      input_limits = params |> Map.take([:max_input_chars, :max_input_bytes]) |> Map.reject(fn {_, v} -> is_nil(v) end)
+      turn = Map.merge(turn, input_limits)
       turn = if binding_ref, do: Map.put(turn, :inference_binding, binding_ref), else: turn
       turn = capture_react_context(turn, context)
       profile = Jido.Character.Plugin.profile(context)

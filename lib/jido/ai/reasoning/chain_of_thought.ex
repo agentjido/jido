@@ -72,6 +72,8 @@ defmodule Jido.AI.Reasoning.ChainOfThought do
         max_model_calls: 1,
         max_retries: 0,
         max_elapsed_ms: input([:limits, :elapsed_ms]),
+        max_input_chars: input([:limits, :input_chars]),
+        max_input_bytes: input([:limits, :input_bytes]),
         max_input_tokens: input([:limits, :input_tokens]),
         max_output_tokens: input([:limits, :output_tokens]),
         max_total_tokens: input([:limits, :total_tokens]),

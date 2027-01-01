@@ -23,7 +23,7 @@ defmodule Jido.AI.Reasoning.Actions.GuardInput do
 
   defp built_in(turn, context) do
     cond do
-      reason = rejection_reason(turn.input) ->
+      reason = rejection_reason(turn) ->
         {:ok, blocked(:input, reason)}
 
       Map.get(turn, :review_required, false) and not Jido.Exec.supports?(context, :waits) ->
@@ -34,18 +34,17 @@ defmodule Jido.AI.Reasoning.Actions.GuardInput do
     end
   end
 
-  defp rejection_reason(input) do
-    text = input_text(input)
-    normalized = String.downcase(text)
+  defp rejection_reason(%{input: input} = turn) do
+    text = input_text(input, "")
 
     cond do
       empty_input?(input, text) ->
         "input is empty"
 
-      reason = size_reason(input) ->
+      reason = size_reason(turn, text) ->
         reason
 
-      Enum.any?(@blocked_fragments, &String.contains?(normalized, &1)) ->
+      blocked_text?(text) or (is_list(input) and blocked_text?(input_text(input, " "))) ->
         "input contains a blocked instruction pattern"
 
       true ->
@@ -53,10 +52,12 @@ defmodule Jido.AI.Reasoning.Actions.GuardInput do
     end
   end
 
-  defp input_text(input) when is_binary(input), do: input
+  defp blocked_text?(text), do: String.contains?(String.downcase(text), @blocked_fragments)
 
-  defp input_text(input) when is_list(input) do
-    Enum.map_join(input, " ", fn part ->
+  defp input_text(input, _separator) when is_binary(input), do: input
+
+  defp input_text(input, separator) when is_list(input) do
+    Enum.map_join(input, separator, fn part ->
       case Map.get(part, :text, Map.get(part, "text")) do
         text when is_binary(text) -> text
         _other -> ""
@@ -76,15 +77,24 @@ defmodule Jido.AI.Reasoning.Actions.GuardInput do
       end)
   end
 
-  defp size_reason(input) when is_binary(input) do
-    if String.length(input) > 2_000,
-      do: "input is longer than 2000 characters"
+  defp size_reason(%{input: input} = turn, text) do
+    chars = turn[:max_input_chars] || if(is_binary(input), do: 2_000)
+    bytes = turn[:max_input_bytes] || if(is_list(input), do: 2_000_000)
+
+    cond do
+      is_integer(bytes) and input_bytes(input) > bytes ->
+        if turn[:max_input_bytes], do: "input exceeds the byte limit of #{bytes}", else: "input is larger than 2 MB"
+
+      is_integer(chars) and String.length(text) > chars ->
+        if chars == 1, do: "input is longer than 1 character", else: "input is longer than #{chars} characters"
+
+      true ->
+        nil
+    end
   end
 
-  defp size_reason(input) when is_list(input) do
-    if byte_size(:erlang.term_to_binary(input)) > 2_000_000,
-      do: "input is larger than 2 MB"
-  end
+  defp input_bytes(input) when is_binary(input), do: byte_size(input)
+  defp input_bytes(parts), do: byte_size(:erlang.term_to_binary(parts))
 
   defp blocked(reason_code, reason),
     do: %{allowed: false, reason_code: reason_code, reason: reason}
