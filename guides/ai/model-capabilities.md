@@ -134,7 +134,7 @@ input = [
 
 ## Input size limits
 
-Set both limits on the Agent when it must accept a long issue or diff. A request can lower an Agent limit. A larger value or `nil` cannot remove it. Omitted options keep the defaults for each input type.
+Set both limits on the Agent when it must accept a long issue or diff. A request can lower an Agent limit. A larger value or `nil` cannot remove it. Only the Agent can raise the default 2,000-character cap for a string or the 2,000,000-byte cap for parts. A request can tighten either cap.
 
 - `input_chars` counts Unicode graphemes with `String.length/1`. For parts, Jido joins the text fields in order without inserting spaces. A grapheme can span two parts. An attachment without text contributes zero characters.
 - `input_bytes` counts UTF-8 bytes for a string. For a list, it counts the bytes in `:erlang.term_to_binary(parts)`, including part structure, inline data and references. It does not fetch linked files.

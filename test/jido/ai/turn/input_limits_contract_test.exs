@@ -106,10 +106,24 @@ defmodule Jido.AI.Turn.InputLimitsContractTest do
     end
   end
 
+  test "requests cannot raise the default Agent caps for strings or parts" do
+    reject(&ReqLLM.generate_text/3)
+    agent = SimpleAgent.instantiate!(id: "default-limits")
+
+    for {input, key, cap} <- [
+          {String.duplicate("x", 2_001), :input_chars, 2_000},
+          {[%{type: :text, text: String.duplicate("x", 2_000_001)}], :input_bytes, 2_000_000}
+        ] do
+      request = %{input: input, limits: %{key => cap * 2}}
+      assert {:ok, %{status: :blocked, reason_code: :input, model_calls: 0}, _} = run(agent, request)
+      assert {:ok, %{params: %{limits: %{^key => ^cap}}}} = SimpleAgent.preflight(request)
+    end
+  end
+
   test "Agent preflight accepts explicit limits and rejects malformed ones" do
     limits = %{input_chars: 2_001, input_bytes: 8_192}
 
-    assert {:ok, %{params: %{limits: %{input_chars: 2_001, input_bytes: 8_192}}}} =
+    assert {:ok, %{params: %{limits: %{input_chars: 2_000, input_bytes: 8_192}}}} =
              SimpleAgent.preflight(%{input: "go", limits: limits})
 
     for field <- [:input_chars, :input_bytes], invalid <- [0, -1, "many"] do

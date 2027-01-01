@@ -3734,7 +3734,7 @@
         "jido.ai.turn.I4": {
           "failing": 0,
           "kind": "security",
-          "passing": 20,
+          "passing": 21,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3754,6 +3754,7 @@
             "test output guards describe every provider stop reason",
             "test output guards enforce final-answer requirements and exact size limits",
             "test output guards give one stable reason for each invalid tool response",
+            "test requests cannot raise the default Agent caps for strings or parts",
             "test stock ReAct admits a long task at the Agent boundary with any text representation",
             "test text parts have the same grapheme limit as the equivalent string",
             "test the defaults and built-in checks still apply",

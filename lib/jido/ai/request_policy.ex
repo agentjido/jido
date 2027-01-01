@@ -41,11 +41,25 @@ defmodule Jido.AI.RequestPolicy do
   @doc false
   @spec prepare(module(), map(), map(), map()) :: map()
   def prepare(flow, params, defaults, request) do
-    case Map.take(defaults, @policy_fields) do
+    case Map.take(defaults, @policy_fields) |> input_defaults(params) do
       policy when map_size(policy) == 0 -> params
       policy -> apply_policy(flow.schema(), params, policy, request)
     end
   end
+
+  # An Agent must opt in to larger inputs. Leave nil and invalid request fields
+  # alone so the normal Flow defaults and validation still apply.
+  defp input_defaults(defaults, %{input: input, limits: limits}) when is_map(limits) do
+    {key, cap} = if is_binary(input), do: {:input_chars, 2_000}, else: {:input_bytes, 2_000_000}
+
+    if is_integer(limits[key]) and is_nil(get_in(defaults, [:limits, key])) do
+      Map.update(defaults, :limits, %{key => cap}, &Map.put(&1, key, cap))
+    else
+      defaults
+    end
+  end
+
+  defp input_defaults(defaults, _params), do: defaults
 
   @doc false
   @spec prepare_request(module(), map(), map(), map()) :: {:ok, map()} | {:error, term()}
@@ -118,10 +132,10 @@ defmodule Jido.AI.RequestPolicy do
         {limit, Map.fetch!(params, param)}
       end
 
-    narrowed =
-      params
-      |> Map.put(:limits, limits)
-      |> narrow(Plugin.prepared_defaults(context), request(context))
+    input = Map.put(params, :limits, limits)
+    defaults = Plugin.prepared_defaults(context)
+    defaults = if get_in(context, [:plugin_inputs, Plugin]), do: input_defaults(defaults, input), else: defaults
+    narrowed = narrow(input, defaults, request(context))
 
     @limit_params
     |> Enum.filter(fn {_limit, param} -> is_map_key(params, param) end)
