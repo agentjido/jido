@@ -29,6 +29,9 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.ExecuteTool do
       end
 
     case result do
+      {:ok, {%{guard_failure: stage}, _}} when params.sequential ->
+        {:error, {:tool_guard_failed, stage}}
+
       {:ok, {observation, effects}} ->
         # A replay can receive a new provider ID for the same validated call.
         observation = put_in(observation.call.id, call.id)

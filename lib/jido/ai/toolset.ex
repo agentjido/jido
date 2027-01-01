@@ -44,11 +44,14 @@ defmodule Jido.AI.Toolset do
            :ok <- validate_name_list(:hidden, hidden),
            :ok <- validate_name_list(:review, review),
            :ok <- known_names(visible ++ hidden ++ review, allowed),
+           :ok <- validate_execution(field(policy, :execution)),
            :ok <- validate_requirement(requirement) do
         selected = select_tools(tools, visible, hidden, requirement)
         selected_names = names(selected)
 
-        selection(selected, selected_names, allowed, review, requirement, reason)
+        with {:ok, selection} <- selection(selected, selected_names, allowed, review, requirement, reason) do
+          {:ok, put_execution(selection, field(policy, :execution))}
+        end
       end
     end
   end
@@ -83,6 +86,7 @@ defmodule Jido.AI.Toolset do
   The request can only narrow the Agent's policy. Hidden and review names add
   up, visible names intersect, and a reviewed tool stays reviewed while it is
   selected. A `:required` or `:disabled` requirement set by the Agent stays.
+  Either side can require sequential execution.
   """
   @spec narrow_policy(map(), map()) :: map()
   def narrow_policy(agent, request) when is_map(agent) and is_map(request) do
@@ -103,7 +107,18 @@ defmodule Jido.AI.Toolset do
       requirement: requirement,
       reason: field(request, :reason) || field(agent, :reason)
     }
+    |> put_execution(narrow_execution(field(agent, :execution), field(request, :execution)))
   end
+
+  # Omit the default from legacy selections and custom Flows.
+  defp put_execution(policy, mode) when mode in [nil, :parallel], do: policy
+  defp put_execution(policy, mode), do: Map.put(policy, :execution, mode)
+
+  defp narrow_execution(:sequential, _), do: :sequential
+  defp narrow_execution(_, request), do: request
+
+  defp validate_execution(mode) when mode in [nil, :parallel, :sequential], do: :ok
+  defp validate_execution(mode), do: {:error, {:invalid_tool_execution, mode}}
 
   defp retained_review(agent, visible, hidden, requirement) do
     Enum.filter(field(agent, :review) || [], fn name ->

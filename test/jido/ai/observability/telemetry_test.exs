@@ -42,7 +42,14 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert [:jido, :ai, :telemetry, :correlation, :size] in names
   end
 
-  test "one AgentServer request correlates telemetry with a long tool call ID" do
+  for policy <- [%{}, %{execution: :sequential}] do
+    @tag policy: policy
+    test "one AgentServer request with #{inspect(policy)} correlates telemetry with a long tool call ID", c do
+      check_tool_telemetry(c.policy)
+    end
+  end
+
+  defp check_tool_telemetry(policy) do
     owner = self()
     handler_id = "jido-ai-test-#{System.unique_integer([:positive])}"
     tool_call_id = String.duplicate("sum-", 70)
@@ -85,7 +92,7 @@ defmodule Jido.AI.Observability.TelemetryTest do
     assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
              AgentServer.call(
                server,
-               SimpleAgent.request_signal!(%{input: "Add 2 and 3."})
+               SimpleAgent.request_signal!(%{input: "Add 2 and 3.", tool_policy: policy})
              )
 
     assert_receive {:telemetry, [:jido, :ai, :agent, :start], _, agent_start}

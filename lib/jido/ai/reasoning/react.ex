@@ -9,6 +9,10 @@ defmodule Jido.AI.Reasoning.ReAct do
   review, and all recipe Actions are public modules under this namespace.
   See `Jido.AI.Reasoning.ReAct.Guards` to add Agent guard Actions.
 
+  Tool calls in one response can run in parallel by default. Set
+  `tool_policy.execution` to `:sequential` to finish each call before
+  starting the next in model order. A request cannot relax this setting.
+
   ## Prepare the messages for one attempt
 
   The optional Agent function `jido_react_context/2` receives the projected
@@ -45,7 +49,7 @@ defmodule Jido.AI.Reasoning.ReAct do
     id: "jido.ai/reasoning/react",
     vsn: 1,
     name: "jido_ai_reasoning_react",
-    description: "A persisted conversation, model, and parallel tool graph",
+    description: "A persisted conversation, model, and tool graph",
     schema:
       Joi.object(
         %{
@@ -66,6 +70,7 @@ defmodule Jido.AI.Reasoning.ReAct do
                 visible: Joi.list(Joi.string()) |> Joi.default([]),
                 hidden: Joi.list(Joi.string()) |> Joi.default([]),
                 review: Joi.list(Joi.string()) |> Joi.default([]),
+                execution: Joi.enum([:parallel, :sequential]) |> Joi.default(:parallel),
                 requirement:
                   Joi.enum([:optional, :required, :disabled])
                   |> Joi.default(:optional),
@@ -77,6 +82,7 @@ defmodule Jido.AI.Reasoning.ReAct do
               visible: [],
               hidden: [],
               review: [],
+              execution: :parallel,
               requirement: :optional,
               reason: nil
             }),

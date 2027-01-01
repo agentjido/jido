@@ -1070,8 +1070,14 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
   describe "recoverable tool rejection" do
     setup :register_ticket
 
-    @tag obligation: "jido.ai.react.I11"
-    test "a mixed batch returns ordered safe errors and a corrected call runs once" do
+    for policy <- [%{}, %{execution: :sequential}] do
+      @tag obligation: "jido.ai.react.I11"
+      test "a mixed batch with #{inspect(policy)} returns ordered safe errors and a corrected call runs once" do
+        check_mixed_batch(unquote(Macro.escape(policy)))
+      end
+    end
+
+    defp check_mixed_batch(policy) do
       handler = make_ref()
 
       :ok =
@@ -1113,7 +1119,7 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeContractTest do
       end)
 
       agent = TicketAgent.instantiate!(id: "mixed")
-      assert {:ok, reply, agent} = run_as(TicketAgent, agent, %{input: "Use the reference"})
+      assert {:ok, reply, agent} = run_as(TicketAgent, agent, %{input: "Use the reference", tool_policy: policy})
       assert %{status: :completed, tool_calls: 5, tool_errors: 3, retries: 0} = reply
       assert Enum.map(reply.tool_attempts, & &1.tool_call_id) == ~w(a b c d fixed)
       assert Enum.all?(reply.tool_attempts, &(&1.tool_name == "ticket"))

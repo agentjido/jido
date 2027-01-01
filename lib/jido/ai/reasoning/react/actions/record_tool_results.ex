@@ -1,6 +1,6 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
   alias Jido.Joi
-  @moduledoc "Appends ordered Parallel tool results to the Session."
+  @moduledoc "Appends ordered tool results to the Session."
 
   alias Jido.AI.{Thread.Projection, ToolResult}
   alias Jido.Telemetry.AI, as: Telemetry
