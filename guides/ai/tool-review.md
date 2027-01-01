@@ -251,6 +251,8 @@ Process.unregister(:billing_reviews)
 
 Messages from a request that ends `:blocked` stay out of later model context. See [Thread Projection](thread-projection.md).
 
+The review timer is separate from `limits.elapsed_ms`. Time in review counts against the original Turn deadline, including time while the Agent is offline. After approval, ReAct records the decision and checks the remaining time, token and cost budgets. An exhausted budget blocks the request with `:limits` before the tools run.
+
 ## Survive a restart
 
 The wait is part of the durable Turn. If the AgentServer stops or restarts, activation restores the same wait. Send the decision to the same Agent Address and read the result from the call.
