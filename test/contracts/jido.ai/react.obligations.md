@@ -20,7 +20,7 @@ modules:
 ## Purpose
 
 Protect the standard ReAct graph. This component owns model-to-tool routing,
-validated parallel tool execution, approval waits, repeated-call repair,
+validated parallel and sequential tool execution, approval waits, repeated-call repair,
 durable tool-attempt observations, and ReAct limits. It uses the shared turn,
 model-execution, conversation, and tools components.
 
@@ -33,17 +33,17 @@ model-execution, conversation, and tools components.
 - **kind:** functional
 - **status:** active
 
-### jido.ai.react.I2 — Deterministic parallel result order
+### jido.ai.react.I2 — Deterministic tool order
 
 - **scope:** ReAct tool-call Flow expansion and result recording
-- **must:** Run one independent graph Action per tool call and append results in the model call order, independent of completion order.
+- **must:** Validate the entire batch before any call starts. By default run independent graph Actions. For sequential execution, finish each Action and recheck the elapsed time before the next can start, including after review and recovery. Append results in model order in both modes.
 - **kind:** ordering
 - **status:** active
 
 ### jido.ai.react.I3 — Approval precedes reviewed execution
 
 - **scope:** `Jido.AI.Reasoning.ReAct.ToolReview`, review Actions
-- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer.
+- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer. In per-call mode, wait in sequence and bind the decision to the request, run, review, round, position and provider ID, including across restart. Only explicit denial with continuation enabled can substitute a refusal for a reviewed call. Preserve the call position during dispatch. Stop before the next wait when time runs out.
 - **kind:** ordering
 - **status:** active
 
@@ -64,14 +64,14 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I6 — One durable observation per tool attempt
 
 - **scope:** `Jido.AI.Reasoning.ReAct.Actions.RecordToolResults`
-- **must:** Append one versioned `ai_tool_attempt` record for each executed or skipped call with identity, input, status, bounded output, content parts, error, timing, effects count, round, and review state.
+- **must:** Append one versioned `ai_tool_attempt` record for each executed or skipped call with identity, input, status, bounded output, content parts, error, timing, effects count, round, and review state. Record human refusal as skipped and denied, retain its position, count it once, and exclude private reviewer text from model context.
 - **kind:** persisted-format
 - **status:** active
 
 ### jido.ai.react.I7 — Tool limits stop new work
 
-- **scope:** `Jido.AI.Reasoning.ReAct.Actions.DecideNext`
-- **must:** Enforce configured tool-round and total tool-call limits before a new tool batch starts and return a stable blocked result when a limit is reached. Accept limits up to 64 model calls, 32 tool rounds, and 64 tool calls. After tool approval, let the Turn use its remaining budget.
+- **scope:** `Jido.AI.Reasoning.ReAct.Actions.DecideNext`, `ResolveToolReview`
+- **must:** Enforce configured tool-round and total tool-call limits before a new tool batch starts and return a stable blocked result when a limit is reached. Accept limits up to 64 model calls, 32 tool rounds, and 64 tool calls. Record the matched approval and check the original Turn resource limits again, including after recovery. If a limit is reached, block with `:limits` before any tool starts.
 - **kind:** functional
 - **status:** active
 

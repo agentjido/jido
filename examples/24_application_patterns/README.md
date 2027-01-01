@@ -14,6 +14,7 @@ applications.
 9. [Support Desk](24_09_support_desk/README.md) checks requests and model replies with a custom reasoning Flow.
 10. [Generated Approval](24_10_generated_approval/README.md) migrates a workflow macro and restores a pending decision.
 11. [Bounded Continuation](24_11_bounded_continuation/README.md) carries one approved read across Turns.
+12. [Offline Coding Agent](24_12_coding_agent/README.md) restores a review and checks the file revision before writing.
 
 ```sh
 mix test.examples examples/24_application_patterns --warnings-as-errors

@@ -65,7 +65,7 @@ coordinate hosts or cover calls that bypass Jido AI. See
 | Limit | Checked | Reason text |
 | --- | --- | --- |
 | `model_calls` | Before each model call | `maximum model calls reached` |
-| `elapsed_ms` | Before each model call and tool round | `maximum elapsed time reached` |
+| `elapsed_ms` | Before each model call and tool round, and again after approval | `maximum elapsed time reached` |
 | `input_tokens` | Before each model call and tool round | `maximum input tokens reached` |
 | `output_tokens` | Before each model call and tool round | `maximum output tokens reached` |
 | `total_tokens` | Before each model call and tool round | `maximum total tokens reached` |

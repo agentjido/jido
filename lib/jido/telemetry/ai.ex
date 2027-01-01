@@ -790,6 +790,11 @@ defmodule Jido.Telemetry.AI do
     not is_nil(CorrelationStore.get({:agent, turn_id}))
   end
 
+  defp ai_tool_action?(%{turn_id: turn_id, component: "tool_" <> _, component_kind: :step} = metadata)
+       when is_binary(turn_id) do
+    not is_nil(agent_context(turn_id)) and is_map_key(registered_tool_call(metadata), :id)
+  end
+
   defp ai_tool_action?(_metadata), do: false
 
   defp tool_status(:exception, _metadata), do: :error

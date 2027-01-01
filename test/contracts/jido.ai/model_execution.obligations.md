@@ -3,6 +3,7 @@ modules:
   - Jido.AI.Actions.Embed
   - Jido.AI.Budget
   - Jido.AI.Context
+  - Jido.AI.Context.Explanation
   - Jido.AI.Context.Snapshot
   - Jido.AI.ModelOptions
   - Jido.AI.Reasoning.Actions.CallModel
@@ -48,8 +49,8 @@ requests. It does not own reasoning strategy routing.
 
 ### jido.ai.model_execution.I5 — Portable model errors and contexts
 
-- **scope:** `Jido.AI.Context`, `Jido.AI.Context.Snapshot`, model outcomes
-- **must:** Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
+- **scope:** `Jido.AI.Context`, `Jido.AI.Context.Snapshot`, `Jido.AI.Context.Explanation`, model outcomes
+- **must:** Preserve the exact prepared ReqLLM request, store safe portable snapshots, summarize recorded attempt context without copying message content or a per-message inventory, and convert provider faults into bounded retryable or terminal data without raw exception or process-local values. Keep optional explanations bounded. Report projection decisions, the current call's named operations and unavailable details without copying messages or raw references. Model options accept atom keys and known string names. Reject unknown string names and duplicate spellings.
 - **kind:** security
 - **status:** active
 
@@ -63,6 +64,6 @@ requests. It does not own reasoning strategy routing.
 ### jido.ai.model_execution.I7 — Model attempt correlation
 
 - **scope:** `Jido.AI.Reasoning.Actions.CallModel`, ReqLLM telemetry, model outcomes
-- **must:** Assign each admitted model attempt a fresh portable identifier. Carry it through attempt and context preparation telemetry, ReqLLM options, and the normalized outcome. Resolve the ReqLLM request identifier by attempt, including for attempts that share a conversation.
+- **must:** Assign each admitted model attempt a fresh portable identifier. Carry it through attempt and context preparation telemetry, ReqLLM options, and the normalized outcome. Resolve the ReqLLM request identifier by attempt, including for attempts that share a conversation. Distinguish projection, preparation, client invocation, replay and budget refusal in an explanation. Keep the original Turn and attempt correlation.
 - **kind:** functional
 - **status:** active

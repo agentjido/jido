@@ -1076,6 +1076,92 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     assert Server.snapshot(server).agent.state.session == nil
   end
 
+  for restart? <- [false, true], late? <- [false, true] do
+    @tag :tmp_dir
+    @tag :review_deadline
+    @tag obligation: ["jido.ai.react.I3", "jido.ai.react.I4", "jido.ai.react.I7"]
+    test "tool approval respects the original deadline (restart=#{restart?}, late=#{late?})", context do
+      check_review_deadline(context.tmp_dir, unquote(restart?), unquote(late?))
+    end
+  end
+
+  defp check_review_deadline(path, restart?, late?) do
+    owner = self()
+    limit = if late?, do: 3_000, else: 30_000
+
+    stub(Tools.Add, :run, fn %{left: left, right: right}, execution ->
+      send(owner, {:tool_started, execution.jido_tool_call_id})
+      {:ok, %{value: left + right}}
+    end)
+
+    stub(ReqLLM, :generate_text, fn model, context, _options ->
+      send(owner, :model_started)
+
+      case roles(context) do
+        [:system, :user] ->
+          call = ReqLLM.ToolCall.new("reviewed", "add", ~s({"left":1,"right":2}))
+          {:ok, tool_response(model, context, [call], "check")}
+
+        [:system, :user, :assistant, :tool] ->
+          {:ok, response(model, context, "3", "done")}
+      end
+    end)
+
+    {instance, server, _, address} = start_persisted_agent(path, "deadline")
+
+    request =
+      SimpleAgent.request_signal!(%{
+        input: "Add 1 and 2",
+        tool_policy: %{review: ["add"]},
+        limits: %{elapsed_ms: limit}
+      })
+
+    pending = Server.submit(server, request)
+    wait = waiting(server)
+    assert {:ok, %{status: :waiting}} = Server.await(pending)
+    assert_received :model_started
+    refute_received {:tool_started, _}
+
+    # Expire the original Turn before recovery. A fresh deadline on restart would allow the call.
+    if late?, do: Process.sleep(limit + 10)
+    server = if restart?, do: restore_review(instance, server, address, wait), else: server
+    approval = Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
+    assert {:ok, %{status: :committed, reply: reply}} = Server.call(server, approval, 10_000)
+
+    thread = Server.snapshot(server).agent.state.session.thread
+    reviews = Jido.Thread.filter_by_kind(thread, :ai_review)
+    assert Enum.map(reviews, & &1.payload["status"]) == ["requested", "approved"]
+
+    if late? do
+      assert %{status: :blocked, reason_code: :limits, model_calls: 1} = reply.data
+      assert reply.data.budget.elapsed_ms >= limit
+
+      assert [%{payload: %{"status" => "blocked", "reason_code" => "limits"}}] =
+               Jido.Thread.filter_by_kind(thread, :ai_request_outcome)
+
+      refute_received {:tool_started, _}
+      assert reply.data.tool_calls == 0
+    else
+      assert %{status: :completed, model_calls: 2, tool_calls: 1} = reply.data
+      assert_received {:tool_started, "reviewed"}
+      assert_received :model_started
+    end
+
+    Server.call(server, approval)
+    assert Server.snapshot(server).agent.state.session.thread == thread
+    refute_received {:tool_started, _}
+    refute_received :model_started
+  end
+
+  defp restore_review(instance, server, address, wait) do
+    root = Jido.Test.AgentServer.Assertions.activation(server)
+    assert :ok = DynamicSupervisor.terminate_child(Jido.Instance.Names.agent_supervisor(instance), root)
+    assert {:ok, restored} = Jido.activate_agent(instance, address)
+    assert :ok = Server.await_ready(restored)
+    assert waiting(restored).id == wait.id
+    restored
+  end
+
   @tag :tmp_dir
   test "a tool review wait survives restart and resumes the same graph", context do
     {instance, server, _persistence, address} = start_persisted_agent(context.tmp_dir, "review")
@@ -1117,18 +1203,12 @@ defmodule Jido.AI.Reasoning.ReAct.RuntimeRecoveryContractTest do
     wait = waiting(server)
     assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting}} = Server.await(pending)
 
-    root = Jido.Test.AgentServer.Assertions.activation(server)
-    assert :ok = DynamicSupervisor.terminate_child(Jido.Instance.Names.agent_supervisor(instance), root)
-    assert {:ok, restored} = Jido.activate_agent(instance, address)
-    assert :ok = Server.await_ready(restored)
-
-    restored_wait = waiting(restored)
-    assert restored_wait.id == wait.id
+    restored = restore_review(instance, server, address, wait)
 
     refute_received {:approved_call, _}
 
     approval =
-      Jido.Signal.new!("jido.ai.review.approved", review_match(restored_wait, "approved"), source: "/tests")
+      Jido.Signal.new!("jido.ai.review.approved", review_match(wait, "approved"), source: "/tests")
 
     assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} =
              Server.call(restored, approval)
