@@ -27,7 +27,7 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
       when is_map(turn) and is_map(context) and is_list(opts) do
     with {:ok, batch} <- resolve_calls(turn.tools, turn.model_outcome.tool_calls),
          calls = selected_calls(batch, turn),
-         :ok <- Telemetry.record_tool_calls(context, tool_call_index(calls)) do
+         :ok <- Telemetry.record_tool_calls(context, tool_call_index(batch)) do
       build_flow(
         calls,
         turn,
@@ -107,7 +107,7 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     actions =
       Enum.with_index(calls, fn call, index ->
         %{
-          name: action_name(index),
+          name: action_name(Map.get(turn, :tool_position, index)),
           action: ExecuteTool,
           params:
             Map.put(receipt_params(turn, Map.get(turn, :tool_position, index)), :call, execution_call(call, guards))
@@ -117,7 +117,8 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     schedule(actions, calls, turn)
   end
 
-  defp schedule(actions, calls, %{tool_selection: %{execution: :sequential}}) do
+  defp schedule(actions, calls, %{tool_selection: %{execution: :sequential}} = turn) do
+    budget = Map.take(turn, [:started_at_ms, :max_elapsed_ms])
     # Explicit edges preserve order at any host concurrency, including on a resumed graph.
     steps =
       Enum.with_index(actions, fn action, index ->
@@ -125,12 +126,12 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
 
         action
         |> Map.merge(%{kind: :step, needs: needs})
-        |> put_in([:params, :sequential], true)
+        |> put_in([:params, :sequential_budget], budget)
       end)
 
     results =
-      Enum.with_index(calls, fn call, index ->
-        result(call, %{status: :ok, value: Ref.result(action_name(index))})
+      Enum.zip_with(calls, actions, fn call, action ->
+        result(call, %{status: :ok, value: Ref.result(action.name)})
       end)
 
     {steps, results}

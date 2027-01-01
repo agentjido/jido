@@ -146,7 +146,7 @@ By default, calls from one response can overlap. Results still appear in the ord
 
 Set `tool_policy: %{execution: :sequential}` to finish one call before the next starts. For example, use this policy to read a file after a write. Set `execution :sequential` in the Agent's `tool_policy` block when the order is mandatory. A request cannot change that policy to `:parallel`.
 
-Each call depends on the previous Action in the Flow. The full batch must pass validation and fit the call limit. A normal tool error or guard refusal still contributes a result at that position. If the model must choose the next arguments based on that result, use separate rounds.
+Each call depends on the previous Action in the Flow. The full batch must pass validation and fit the call limit. Before each sequential call, ReAct checks the remaining time. If a call ends after the deadline, later calls cannot start. A normal tool error or guard refusal still contributes a result at that position. A failure of the execution worker or the guard itself stops the Turn. If the model must choose the next arguments based on that result, use separate rounds.
 
 After recovery, a matching confirmed receipt supplies the result for that position. The provider can assign a new call ID. Changing the validated operation at that position stops recovery. A call without a confirmed receipt can run again. Use an application idempotency key for external writes.
 

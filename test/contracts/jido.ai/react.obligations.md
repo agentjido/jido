@@ -36,14 +36,14 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I2 — Deterministic tool order
 
 - **scope:** ReAct tool-call Flow expansion and result recording
-- **must:** Validate the entire batch before any call starts. By default run independent graph Actions. For sequential execution, finish each Action before the next can start, including after review and recovery. Append results in model order in both modes.
+- **must:** Validate the entire batch before any call starts. By default run independent graph Actions. For sequential execution, finish each Action and recheck the elapsed time before the next can start, including after review and recovery. Append results in model order in both modes.
 - **kind:** ordering
 - **status:** active
 
 ### jido.ai.react.I3 — Approval precedes reviewed execution
 
 - **scope:** `Jido.AI.Reasoning.ReAct.ToolReview`, review Actions
-- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer. In per-call mode, wait in sequence and bind the decision to the request, run, review, round, position and provider ID, including across restart. Only explicit denial with continuation enabled can substitute a refusal for a reviewed call.
+- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer. In per-call mode, wait in sequence and bind the decision to the request, run, review, round, position and provider ID, including across restart. Only explicit denial with continuation enabled can substitute a refusal for a reviewed call. Preserve the call position during dispatch. Stop before the next wait when time runs out.
 - **kind:** ordering
 - **status:** active
 

@@ -1,5 +1,7 @@
 defmodule Jido.Action.InlineTest do
-  use Covenant.Case, component: "jido.action.inline", async: true, group: :inline_compiler
+  # The lookup test checks the VM-wide atom count. Other async tests can
+  # load modules and change it even outside the inline compiler group.
+  use Covenant.Case, component: "jido.action.inline", async: false
 
   alias Jido.Action.Inline
 
