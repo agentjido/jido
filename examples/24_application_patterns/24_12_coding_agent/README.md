@@ -60,7 +60,12 @@ during the edit. The read allowance does not limit the entire prompt.
 
 ReAct owns ordering, review, refusal and time limits. AgentServer owns the
 durable wait. The host owns access to the project, reviewer identity and
-the proposed diff. For concurrent writers, use storage that checks a
+the proposed diff. Restarting the Agent does not send the review request
+again. A host that can also restart must save the trusted proposal, its
+match fields and its wait target before it presents the diff. Check that
+the wait is still open before accepting a decision.
+
+For concurrent writers, use storage that checks a
 revision and writes in one operation. Reconcile unknown outcomes before
 retrying an external write.
 

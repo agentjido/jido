@@ -79,6 +79,9 @@ defmodule Jido.Examples.CodingAgentTest do
       verify_context(final, server)
       # A later model step has closed this wait. The same Signal cannot start a new edit.
       assert {:error, :stale_wait} = App.deliver(c.instance, c.address, review, approval)
+      # Even an ordinary duplicate Signal has no pending edit to approve.
+      _reply = Jido.call(c.instance, c.address, approval, timeout: 15_000)
+      assert Server.status(server).waits == []
       assert_files(c, @updated)
       stop(server)
     end
