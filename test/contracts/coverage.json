@@ -6951,7 +6951,7 @@
         "jido.plugin.character.I3": {
           "failing": 0,
           "kind": "functional",
-          "passing": 96,
+          "passing": 97,
           "status": "active",
           "testable": true,
           "tests": [
@@ -7048,6 +7048,7 @@
             "test update/2 applies nested string keys to struct sections",
             "test update/2 deep merges nested maps and replaces lists",
             "test update/2 ignores id, created_at and version in the attributes",
+            "test update/2 preserves opaque extension keys while updating schema fields",
             "test update/2 starts version at 1 when the character has none",
             "test validate/1 missing id fails",
             "test validate/1 passes attrs with an id and applies defaults"
