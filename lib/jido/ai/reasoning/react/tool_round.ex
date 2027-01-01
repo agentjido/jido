@@ -27,7 +27,7 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
       when is_map(turn) and is_map(context) and is_list(opts) do
     with {:ok, batch} <- resolve_calls(turn.tools, turn.model_outcome.tool_calls),
          calls = selected_calls(batch, turn),
-         :ok <- Telemetry.record_tool_calls(context, tool_call_index(calls)) do
+         :ok <- Telemetry.record_tool_calls(context, tool_call_index(batch)) do
       build_flow(
         calls,
         turn,
@@ -107,7 +107,7 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
     actions =
       Enum.with_index(calls, fn call, index ->
         %{
-          name: action_name(index),
+          name: action_name(Map.get(turn, :tool_position, index)),
           action: ExecuteTool,
           params:
             Map.put(receipt_params(turn, Map.get(turn, :tool_position, index)), :call, execution_call(call, guards))
@@ -129,8 +129,8 @@ defmodule Jido.AI.Reasoning.ReAct.ToolRound do
       end)
 
     results =
-      Enum.with_index(calls, fn call, index ->
-        result(call, %{status: :ok, value: Ref.result(action_name(index))})
+      Enum.zip_with(calls, actions, fn call, action ->
+        result(call, %{status: :ok, value: Ref.result(action.name)})
       end)
 
     {steps, results}

@@ -43,7 +43,7 @@ model-execution, conversation, and tools components.
 ### jido.ai.react.I3 — Approval precedes reviewed execution
 
 - **scope:** `Jido.AI.Reasoning.ReAct.ToolReview`, review Actions
-- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer. In per-call mode, wait in sequence and bind the decision to the request, run, review, round, position and provider ID, including across restart. Only explicit denial with continuation enabled can substitute a refusal for a reviewed call.
+- **must:** Suspend before a reviewed tool executes, accept only the matching wait decision, record the request and decision, and execute only after approval. Use the same duration for the published expiry estimate and the durable timer. In per-call mode, wait in sequence and bind the decision to the request, run, review, round, position and provider ID, including across restart. Only explicit denial with continuation enabled can substitute a refusal for a reviewed call. Preserve the call position during dispatch. Stop before the next wait when time runs out.
 - **kind:** ordering
 - **status:** active
 

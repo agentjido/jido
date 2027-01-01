@@ -160,6 +160,45 @@ defmodule Jido.AI.Reasoning.ReAct.CallReviewContractTest do
     refute_received {:edited, _, _}
   end
 
+  test "each per-call action keeps its position in the telemetry index" do
+    calls = for id <- ["first", "second"], do: %{id: id, name: "add", arguments: %{"left" => 1, "right" => 2}}
+    turn = %{tools: [Tools.Add], tool_position: 1, tool_selection: @policy, model_outcome: %{tool_calls: calls}}
+    assert {:ok, graph} = Jido.AI.Reasoning.ReAct.ToolRound.build(turn, %{})
+    assert Map.has_key?(graph.components, "tool_1")
+    refute Map.has_key?(graph.components, "tool_0")
+  end
+
+  test "the deadline between a read and a reviewed edit stops before the wait", c do
+    owner = self()
+
+    stub(Tools.Add, :run, fn _, _ ->
+      send(owner, :read_started)
+      Process.sleep(2_050)
+      {:ok, %{value: 3}}
+    end)
+
+    script([read("before"), edit("later", 1)])
+    {_, server, _, _} = start_persisted_agent(c.tmp_dir, "elapsed", [], ReviewAgent)
+    dispatch = {:named, target: {:name, Edit}, delivery_mode: :async}
+
+    request =
+      ReviewAgent.request_signal!(%{input: "Read then edit", tool_policy: @policy, limits: %{elapsed_ms: 2_000}})
+
+    pending = Server.submit(server, request, context: %{jido_ai_dispatch: dispatch})
+    assert_receive :read_started, 5_000
+    assert {:ok, %{status: :committed, reply: %{data: result}}} = Server.await(pending, 10_000)
+    assert %{status: :blocked, reason_code: :limits, model_calls: 1, tool_calls: 1} = result
+    assert Server.status(server).waits == []
+    refute_received {:edited, _, _}
+    refute_received {:model_results, _}
+    refute_received {:signal, %{type: "jido.ai.review.requested"}}
+    thread = Server.snapshot(server).agent.state.session.thread
+    assert [] == Jido.Thread.filter_by_kind(thread, :ai_review)
+
+    assert [%{payload: %{"status" => "blocked", "reason_code" => "limits"}}] =
+             Jido.Thread.filter_by_kind(thread, :ai_request_outcome)
+  end
+
   test "expiry and exhausted budgets are terminal even when denial would continue" do
     turn = %{
       run_id: "run",
