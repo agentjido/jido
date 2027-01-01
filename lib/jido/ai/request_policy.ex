@@ -20,7 +20,7 @@ defmodule Jido.AI.RequestPolicy do
   alias Jido.Joi
 
   @policy_fields [:instructions, :review_tools, :tool_policy, :limits]
-  @neutral_tool_policy %{visible: [], hidden: [], review: [], requirement: :optional, reason: nil}
+  @neutral_tool_policy %{execution: :parallel, visible: [], hidden: [], review: [], requirement: :optional, reason: nil}
 
   @limit_params %{
     model_calls: :max_model_calls,

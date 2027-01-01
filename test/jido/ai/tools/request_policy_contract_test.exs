@@ -367,6 +367,22 @@ defmodule Jido.AI.Tools.RequestPolicyContractTest do
 
   describe "narrow_policy/2" do
     @tag obligation: "jido.ai.tools.I3"
+    test "a request can require ordering but cannot remove it" do
+      sequential = %{execution: :sequential}
+
+      for {agent, request} <- [{sequential, %{}}, {sequential, %{execution: :parallel}}, {%{}, sequential}] do
+        assert %{execution: :sequential} = policy = Toolset.narrow_policy(agent, request)
+        assert {:ok, %{execution: :sequential}} = Toolset.select([Tools.Add], policy)
+      end
+
+      assert {:error, {:invalid_tool_execution, :unordered}} =
+               Toolset.select([Tools.Add], %{execution: :unordered})
+
+      assert {:error, error} = OpenAgent.preflight(%{input: "go", tool_policy: %{execution: :unordered}})
+      assert Exception.message(error) =~ "tool_policy.execution"
+    end
+
+    @tag obligation: "jido.ai.tools.I3"
     test "is unchanged by narrowing a policy with itself" do
       policy = %{visible: ["add"], hidden: ["multiply"], review: ["add"], requirement: :required, reason: "why"}
 

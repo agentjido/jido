@@ -20,7 +20,7 @@ modules:
 ## Purpose
 
 Protect the standard ReAct graph. This component owns model-to-tool routing,
-validated parallel tool execution, approval waits, repeated-call repair,
+validated parallel and sequential tool execution, approval waits, repeated-call repair,
 durable tool-attempt observations, and ReAct limits. It uses the shared turn,
 model-execution, conversation, and tools components.
 
@@ -33,10 +33,10 @@ model-execution, conversation, and tools components.
 - **kind:** functional
 - **status:** active
 
-### jido.ai.react.I2 — Deterministic parallel result order
+### jido.ai.react.I2 — Deterministic tool order
 
 - **scope:** ReAct tool-call Flow expansion and result recording
-- **must:** Run one independent graph Action per tool call and append results in the model call order, independent of completion order.
+- **must:** Validate the entire batch before any call starts. By default run independent graph Actions. For sequential execution, finish each Action and recheck the elapsed time before the next can start, including after review and recovery. Append results in model order in both modes.
 - **kind:** ordering
 - **status:** active
 

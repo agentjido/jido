@@ -1,6 +1,6 @@
 defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
   alias Jido.Joi
-  @moduledoc "Appends ordered Parallel tool results to the Session."
+  @moduledoc "Appends ordered tool results to the Session."
 
   alias Jido.AI.{Thread.Projection, ToolResult}
   alias Jido.Telemetry.AI, as: Telemetry
@@ -20,6 +20,10 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
         results,
         {:ok, Jido.Session.decode!(turn.session), []},
         fn
+          # Preserve completed calls. The next budget check terminates this request.
+          %{outcome: %{status: :ok, value: %{budget_exhausted: true}}}, acc ->
+            {:halt, acc}
+
           %{outcome: %{status: :ok, value: %{guard_failure: stage}}}, _acc ->
             {:halt, {:error, {:tool_guard_failed, stage}}}
 
@@ -68,7 +72,7 @@ defmodule Jido.AI.Reasoning.ReAct.Actions.RecordToolResults do
         | session: Jido.Session.encode(session),
           model_attempt: 0,
           tool_rounds: turn.tool_rounds + 1,
-          tool_call_count: turn.tool_call_count + length(results),
+          tool_call_count: turn.tool_call_count + length(attempts),
           tool_error_count: turn.tool_error_count + errors,
           tool_attempts: turn.tool_attempts ++ attempts,
           model_outcome: nil

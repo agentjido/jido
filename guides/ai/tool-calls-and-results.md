@@ -1,13 +1,13 @@
 # Tool Calls and Results
 
-This guide follows one tool call in `Jido.AI.Reasoning.ReAct` from the model's request to the result the model reads next. It covers validation, parallel execution, error handling, and the size limit on results. Read [Tools and Toolsets](tools-skills-and-toolsets.livemd) first for how to declare tools.
+This guide follows one tool call in `Jido.AI.Reasoning.ReAct` from the model's request to the result the model reads next. It covers validation, execution order, error handling, and the size limit on results. Read [Tools and Toolsets](tools-skills-and-toolsets.livemd) first for how to declare tools.
 
 ## The path of a tool call
 
 1. The model returns a response with tool calls.
 2. `Jido.AI.Reasoning.Actions.GuardOutput` validates the whole batch. A bad batch runs no tools.
 3. If any call needs review, the Flow waits for approval.
-4. A Flow Parallel component runs each call as its own node. Optional Agent guards can skip one call or withhold its result. Results stay in call order.
+4. The Flow runs one Action per call. Optional Agent guards can skip one call or withhold its result. Results stay in call order.
 5. `Jido.AI.Reasoning.ReAct.Actions.RecordToolResults` converts each result, then appends a `:ai_tool_attempt` entry and a `:tool` message to the Thread.
 6. The next model call sees the tool messages.
 
@@ -139,6 +139,16 @@ defmodule ToolCallsGuide do
   end
 end
 ```
+
+## Choose the order of execution
+
+By default, calls from one response can overlap. Results still appear in the order the model requested them. A host concurrency setting limits the number of workers. It does not specify which call must run first.
+
+Set `tool_policy: %{execution: :sequential}` to finish one call before the next starts. For example, use this policy to read a file after a write. Set `execution :sequential` in the Agent's `tool_policy` block when the order is mandatory. A request cannot change that policy to `:parallel`.
+
+Each call depends on the previous Action in the Flow. The full batch must pass validation and fit the call limit. Before each sequential call, ReAct checks the remaining time. If a call ends after the deadline, later calls cannot start. A normal tool error or guard refusal still contributes a result at that position. A failure of the execution worker or the guard itself stops the Turn. If the model must choose the next arguments based on that result, use separate rounds.
+
+After recovery, a matching confirmed receipt supplies the result for that position. The provider can assign a new call ID. Changing the validated operation at that position stops recovery. A call without a confirmed receipt can run again. Use an application idempotency key for external writes.
 
 ## Parallel calls and ordered results
 
