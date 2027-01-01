@@ -3009,7 +3009,7 @@
         "jido.ai.react.I3": {
           "failing": 0,
           "kind": "ordering",
-          "passing": 43,
+          "passing": 47,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3054,6 +3054,10 @@
             "test the standard ReAct graphs expose every ordered component",
             "test the total tool-call budget blocks a later tool batch before it executes",
             "test token budget stops tool work after the model call that consumes it",
+            "test tool approval respects the original deadline (restart=false, late=false)",
+            "test tool approval respects the original deadline (restart=false, late=true)",
+            "test tool approval respects the original deadline (restart=true, late=false)",
+            "test tool approval respects the original deadline (restart=true, late=true)",
             "test tool results preserve model-visible content parts",
             "test two sequential tool rounds keep a valid model conversation"
           ]
@@ -3061,7 +3065,7 @@
         "jido.ai.react.I4": {
           "failing": 0,
           "kind": "persisted_format",
-          "passing": 42,
+          "passing": 46,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3105,6 +3109,10 @@
             "test the hard model-call budget stops a continued tool loop before another provider call",
             "test the total tool-call budget blocks a later tool batch before it executes",
             "test token budget stops tool work after the model call that consumes it",
+            "test tool approval respects the original deadline (restart=false, late=false)",
+            "test tool approval respects the original deadline (restart=false, late=true)",
+            "test tool approval respects the original deadline (restart=true, late=false)",
+            "test tool approval respects the original deadline (restart=true, late=true)",
             "test tool results preserve model-visible content parts",
             "test two sequential tool rounds keep a valid model conversation"
           ]
@@ -3213,7 +3221,7 @@
         "jido.ai.react.I7": {
           "failing": 0,
           "kind": "functional",
-          "passing": 44,
+          "passing": 48,
           "status": "active",
           "testable": true,
           "tests": [
@@ -3258,6 +3266,10 @@
             "test the hard model-call budget stops a continued tool loop before another provider call",
             "test the total tool-call budget blocks a later tool batch before it executes",
             "test token budget stops tool work after the model call that consumes it",
+            "test tool approval respects the original deadline (restart=false, late=false)",
+            "test tool approval respects the original deadline (restart=false, late=true)",
+            "test tool approval respects the original deadline (restart=true, late=false)",
+            "test tool approval respects the original deadline (restart=true, late=true)",
             "test tool limits stop a new batch before expansion",
             "test tool results preserve model-visible content parts",
             "test two sequential tool rounds keep a valid model conversation"
