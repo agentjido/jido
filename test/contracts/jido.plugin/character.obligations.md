@@ -45,7 +45,7 @@ opted-in Agent its own persona and prepare a limited profile for each Turn.
 ### jido.plugin.character.I3 — Standalone behavior
 
 - **scope:** `Jido.Character`, renderers, schemas and persistence adapters
-- **must:** Preserve nested updates, versioning, aging, memory decay, template defaults, renderer selection, exports and standalone storage without an Agent.
+- **must:** Preserve caller-owned extension keys during nested updates. Preserve versioning, aging, memory decay, template defaults, renderer selection, exports and standalone storage without an Agent.
 - **kind:** functional
 - **status:** active
 

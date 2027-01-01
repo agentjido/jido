@@ -224,14 +224,19 @@ defmodule Jido.Character do
 
   defp bump_version(attrs, _), do: Map.put_new(attrs, :version, 1)
 
-  defp deep_merge(map1, map2) when is_map(map1) and is_map(map2) do
-    Map.merge(map1, map2, fn _k, v1, v2 ->
+  defp deep_merge(map1, map2, scope \\ :schema) when is_map(map1) and is_map(map2) do
+    Map.merge(map1, map2, fn key, v1, v2 ->
       cond do
         is_struct(v1) and is_map(v2) and not is_struct(v2) ->
           struct(v1.__struct__, deep_merge(Map.from_struct(v1), normalize_keys(v2)))
 
         is_map(v1) and is_map(v2) and not is_struct(v1) and not is_struct(v2) ->
-          deep_merge(v1, normalize_keys(v2))
+          # Extension keys belong to the caller, even when they match schema atoms.
+          if scope == :extensions or key == :extensions do
+            deep_merge(v1, v2, :extensions)
+          else
+            deep_merge(v1, normalize_keys(v2))
+          end
 
         true ->
           v2
